@@ -248,6 +248,59 @@ const WINDOWS: [string, string][] = [
   ["90", "Last 90 days"],
 ];
 
+/** How much each column of the never-dispensed table holds.
+ *
+ *  Declared rather than taken from the data, for the reason the dispensed
+ *  table declares its own: a width that comes from whichever row sorts first
+ *  changes shape as the page loads. */
+const UNDISPENSED = ["12ch", "11ch", "20ch", "26ch", "5ch", "30ch", "12ch"];
+
+/** ONE NAMED QUESTION, not a combination of switches.
+ *
+ *  This screen had eleven independent filters, every one of them added for a
+ *  real question, and together they made the real questions hard to ask:
+ *  finding the rejected claims meant knowing which three to set and which
+ *  eight to leave alone. A view IS the question. What remains beside it
+ *  narrows an answer rather than defining one, which is the whole difference.
+ *
+ *  The names and the counts come from the server, so the screen cannot drift
+ *  from what the server will actually return for them.
+ */
+type View = {
+  name: string;
+  label: string;
+  about: string;
+  count: number;
+  has_paper_filter: boolean;
+};
+
+/** A script line that was never dispensed. A different shape from a
+ *  dispensing because it IS a different thing - there is no dispensing - and
+ *  pretending otherwise would mean a table of empty cells. */
+type Undispensed = {
+  id: number;
+  prescription_id: number | null;
+  rx_number: string;
+  date_prescribed: string | null;
+  patient_id: number | null;
+  patient: string;
+  product_id: number | null;
+  product: string;
+  quantity: number;
+  reason: string;
+};
+
+/** What may sit UNDER a view rather than beside it.
+ *
+ *  Only the claim views have one. "Is the paper on file" is a question about
+ *  a claim and nonsense about a cash sale, and a control that is nonsense
+ *  where it is shown teaches people to stop reading the controls. */
+const PAPER: [string, string][] = [
+  ["", "Paper, either way"],
+  ["linked", "Paper on file"],
+  ["missing", "No paper on file"],
+];
+
 /** The claim statuses in the words a dispenser uses for them.
  *
  *  The column holds the switch's vocabulary - submitted, partial, deferred -
@@ -283,6 +336,16 @@ export default function DispensingHistory() {
    *  sentence somebody needs when a scheme asks why a claim is late. */
   const [settledToo, setSettledToo] = useState(false);
   const [data, setData] = useState<Paged<Row> | null>(null);
+  /** The named views and their counts. Asked for separately from the rows so
+   *  the list - the thing somebody is waiting to read - is never held up
+   *  behind eight counts. */
+  const [views, setViews] = useState<View[] | null>(null);
+  const [view, setView] = useState("all");
+  const [paper, setPaper] = useState("");
+  /** The never-dispensed lines, and their own page. Their own state because
+   *  they are their own table over their own rows. */
+  const [undispensed, setUndispensed] =
+    useState<Paged<Undispensed> | null>(null);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
   const [days, setDays] = useState("30");
@@ -336,6 +399,28 @@ export default function DispensingHistory() {
       ...(payment ? { payment } : {}),
       ...(unhappy ? { rated: "unhappy" } : {}),
     });
+    // THE ONE VIEW THAT IS NOT A DISPENSING. A line that was never dispensed
+    // has no dispensing row to ask about, so it is its own request over its
+    // own table - shown beside the others because somebody asking "what
+    // happened to that script" does not care which table the answer is in.
+    if (view === "not_dispensed") {
+      const own = new URLSearchParams({
+        page: String(page), per_page: "25", days,
+        ...(q.trim() ? { q: q.trim() } : {}),
+      });
+      api.get<Paged<Undispensed>>(
+        `/api/dispensing/history/not-dispensed?${own}`)
+        .then((r) => { setUndispensed(r); setFailed(""); })
+        .catch((e) => setFailed(errorText(
+          e, "The lines that were not dispensed could not be loaded.")))
+        .finally(() => {
+          setLoading(false);
+          window.setTimeout(() => setSpinning(false), 400);
+        });
+      return;
+    }
+    if (view !== "all") params.set("view", view);
+    if (paper) params.set("paper", paper);
     api.get<Paged<Row>>(`/api/dispensing/history?${params}`)
       .then((r) => { setData(r); setFailed(""); })
       .catch((e) => setFailed(errorText(e, "The history could not be loaded.")))
@@ -345,7 +430,34 @@ export default function DispensingHistory() {
         setLoading(false);
         window.setTimeout(() => setSpinning(false), 400);
       });
-  }, [tab, page, q, days, schedule, unpaid, uncollected, supply, payment, unhappy]);
+  }, [tab, page, q, days, schedule, unpaid, uncollected, supply, payment,
+      unhappy, view, paper]);
+
+  /** The tab counts, under whatever filters are set.
+   *
+   *  Its own request, and deliberately NOT keyed on the page: turning to
+   *  page four does not change how many rejected claims there are, and
+   *  re-counting eight views to find that out is eight counts nobody asked
+   *  for. */
+  const loadViews = useCallback(() => {
+    if (tab !== "out") return;
+    const params = new URLSearchParams({
+      days, schedule,
+      ...(q.trim() ? { q: q.trim() } : {}),
+      ...(unpaid ? { unpaid_only: "true" } : {}),
+      ...(uncollected ? { uncollected_only: "true" } : {}),
+      ...(supply ? { supply } : {}),
+      ...(payment ? { payment } : {}),
+      ...(unhappy ? { rated: "unhappy" } : {}),
+      ...(paper ? { paper } : {}),
+    });
+    api.get<{ views: View[] }>(`/api/dispensing/history/views?${params}`)
+      .then((r) => setViews(r.views))
+      // A COUNT THAT DID NOT ARRIVE IS NOT A ZERO. The tabs stay as they
+      // were and say nothing rather than claiming there is nothing there.
+      .catch(() => setViews(null));
+  }, [tab, q, days, schedule, unpaid, uncollected, supply, payment, unhappy,
+      paper]);
 
   const loadAttempts = useCallback(() => {
     setAttempts(null);
@@ -376,6 +488,7 @@ export default function DispensingHistory() {
   }, [days, reversedOnly, q]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadViews(); }, [loadViews]);
   useEffect(() => { if (tab === "refused") loadAttempts(); },
     [tab, loadAttempts]);
   useEffect(() => { if (tab === "captures") loadCaptures(); },
@@ -383,7 +496,15 @@ export default function DispensingHistory() {
   // Any filter change starts again at the first page — page 4 of a different
   // question is not a page anybody asked for.
   useEffect(() => { setPage(1); },
-    [q, days, schedule, unpaid, uncollected, supply, payment, unhappy]);
+    [q, days, schedule, unpaid, uncollected, supply, payment, unhappy,
+     view, paper]);
+  // A sub-filter belongs to the view above it, so it is dropped when that
+  // view is left. Carried along it would silently narrow the next view - a
+  // list short by half with no visible reason why.
+  useEffect(() => {
+    const here = views?.find((v) => v.name === view);
+    if (paper && here && !here.has_paper_filter) setPaper("");
+  }, [view, views, paper]);
 
   const rows = data?.items ?? [];
   const owing = rows.reduce((sum, r) => sum + r.outstanding, 0);
@@ -763,6 +884,50 @@ export default function DispensingHistory() {
       )}
 
       <div className="card" hidden={tab !== "out"}>
+        {/* THE QUESTION, ABOVE THE NARROWING.
+            A view is picked here and everything below narrows the answer to
+            it. The two were one undifferentiated row of controls, which is
+            why nobody could find the rejected claims. */}
+        <div className="view-strip" role="tablist"
+             aria-label="What to look at">
+          {(views ?? []).map((v) => (
+            <button
+              key={v.name} role="tab" aria-selected={view === v.name}
+              title={v.about}
+              className={`view-chip ${view === v.name ? "on" : ""}`}
+              onClick={() => setView(v.name)}
+            >
+              {v.label}
+              {/* THE COUNT IS THE POINT OF THE TAB. Without it a tab has to
+                  be opened to be ruled out, and ruling things out is most of
+                  what this screen is for. */}
+              <b className="view-count">{v.count.toLocaleString()}</b>
+            </button>
+          ))}
+          {views === null && (
+            <span className="muted small">
+              The counts could not be loaded, so the views are not listed.
+              The list below is unaffected.
+            </span>
+          )}
+        </div>
+
+        {/* UNDER the view, not beside it, and only where it means
+            something. */}
+        {views?.find((v) => v.name === view)?.has_paper_filter && (
+          <div className="view-under">
+            {PAPER.map(([value, label]) => (
+              <button
+                key={value || "any"}
+                className={`btn small ${paper === value ? "" : "ghost"}`}
+                onClick={() => setPaper(value)}
+              >
+                <Paperclip size={13} /> {label}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="filter-bar">
           <input
             type="search" className="filter-search" autoFocus
@@ -774,6 +939,13 @@ export default function DispensingHistory() {
             <Select value={days} onChange={setDays} ariaLabel="Period"
                     options={WINDOWS.map(([v, l]) => ({ value: v, label: l }))} />
           </span>
+          {/* A CONTROL THAT CANNOT DO ANYTHING HERE IS NOT SHOWN.
+              A line that was never dispensed has no schedule recorded
+              against it, no way it was supplied, no payment and nothing to
+              collect - and a control shown where it does nothing teaches
+              people to stop reading the controls. The search and the period
+              apply to both, so they stay. */}
+          {view !== "not_dispensed" && (<>
           <span className="filter-dim">
             <Select
               value={schedule} onChange={setSchedule} ariaLabel="Schedule"
@@ -805,10 +977,101 @@ export default function DispensingHistory() {
                   onClick={() => setUnhappy(!unhappy)}>
             Unhappy
           </button>
+          </>)}
         </div>
 
         {failed && <div className="alert error">{failed}</div>}
 
+        {/* THE LINES THAT NEVER LEFT THE SHELF.
+            Its own table because it is its own thing: there is no dispensing,
+            so there is no time, no dispenser, no money and no collection. The
+            alternative was a row of eight empty cells, which says "we have
+            lost this" rather than "this was not supplied". */}
+        {view === "not_dispensed" && (
+          <Refreshable
+            loading={loading}
+            hasData={!!undispensed?.items?.length}
+            skeleton={<TableSkeleton cols={UNDISPENSED.length} rowHeight={56}
+              headers={["Script", "When", "Patient", "Medicine", "Qty",
+                        "Why not", ""]}
+              widths={UNDISPENSED} />}
+          >
+            <div className="dt-scroll">
+              <table className="dt">
+                <Proportions widths={UNDISPENSED} />
+                <thead>
+                  <tr>
+                    <Th>Script</Th>
+                    <Th>Prescribed</Th>
+                    <Th>Patient</Th>
+                    <Th>Medicine</Th>
+                    <Th className="num">Qty</Th>
+                    <Th>Why it was not supplied</Th>
+                    <Th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {(undispensed?.items ?? []).map((r) => (
+                    <tr key={r.id}>
+                      <td>
+                        {r.prescription_id ? (
+                          <EntityLink kind="prescription" id={r.prescription_id}>
+                            {r.rx_number}
+                          </EntityLink>
+                        ) : r.rx_number}
+                      </td>
+                      <td>{r.date_prescribed
+                        ? fmtDate(r.date_prescribed)
+                        : "No date on the script"}</td>
+                      <td>
+                        {r.patient_id ? (
+                          <EntityLink kind="patient" id={r.patient_id}>
+                            {r.patient}
+                          </EntityLink>
+                        ) : r.patient}
+                      </td>
+                      <td>
+                        {r.product_id ? (
+                          <EntityLink kind="product" id={r.product_id}>
+                            {r.product}
+                          </EntityLink>
+                        ) : r.product}
+                      </td>
+                      <td className="num">{r.quantity}</td>
+                      <td className="muted">{sentence(r.reason)}</td>
+                      <td className="right">
+                        {/* BACK TO THE SCRIPT, because the reason somebody is
+                            on this list is to supply the line now. */}
+                        {r.prescription_id && (
+                          <Link className="btn small secondary"
+                                to={`/dispense?rx=${r.prescription_id}`}>
+                            <ArrowUUpLeft size={13} /> Pick it up
+                          </Link>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {undispensed && undispensed.total === 0 && (
+              <div className="empty">
+                <b>Every line on every script in this period was supplied.</b>
+                <p>
+                  A line appears here when a dispenser marked it as not
+                  dispensed - out of stock, the patient declined it, or the
+                  prescriber is being queried.
+                </p>
+              </div>
+            )}
+            {undispensed && (
+              <Pagination meta={undispensed} onPage={setPage}
+                          noun="script lines" />
+            )}
+          </Refreshable>
+        )}
+
+        {view !== "not_dispensed" && (<>
         {/* "Nothing matches that" is a finding, and it can only be reported
             once the server has answered. It used to be rendered on the first
             paint, before anything had been asked, so the screen told the
@@ -1076,6 +1339,7 @@ export default function DispensingHistory() {
                 feature that is absent. */}
             {pick.bar}
             </Refreshable>
+        </>)}
           </>
         )}
       </div>

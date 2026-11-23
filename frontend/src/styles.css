@@ -22543,3 +22543,66 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 /* The scheme, its number, and what the funder says about it, on one line. The
    mark carries its own explanation; see `prose goes behind the icon`. */
 .pd-cover { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ===========================================================================
+   THE NAMED VIEW: the question, above the narrowing
+   ===========================================================================
+   A screen's filters answered two different kinds of question in one
+   undifferentiated rail - "which claims were rejected", which IS the
+   question, and "only in the last 7 days", which narrows whatever question
+   was asked. Eleven controls of the second kind hid the first, and the
+   rejected claims could not be found by anybody who did not already know
+   which three switches to set.
+
+   So the question is picked here, in its own strip, and the rail below it
+   narrows the answer. The hierarchy is the whole point and it is the only
+   thing these rules draw.                                                  */
+.view-strip {
+  display: flex; flex-wrap: wrap; gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+.view-chip {
+  display: inline-flex; align-items: center; gap: var(--s2);
+  /* ONE CONTROL, ONE HEIGHT. The same `--control` every other control on
+     this screen stands at, so a strip of chips above a rail of filters is
+     two rows of one system rather than two systems. */
+  min-height: var(--control); padding: 0 var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink-soft);
+  font-size: var(--t-sm); font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease,
+              border-color 120ms ease;
+}
+.view-chip:hover { border-color: var(--line-strong); }
+.view-chip.on {
+  background: var(--accent); border-color: var(--accent);
+  color: var(--surface); font-weight: 600;
+}
+/* THE COUNT CARRIES THE TAB. A tab with no number has to be opened to be
+   ruled out, and ruling things out is most of what the screen is for. It is
+   a figure rather than a badge: a pill around a number that is often four
+   digits long is a box drawn round nothing. */
+.view-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600; color: var(--ink);
+}
+.view-chip.on .view-count { color: var(--surface); }
+
+/* A FILTER THAT BELONGS TO THE VIEW ABOVE IT.
+   Nested rather than beside, because "is the paper on file" is a question
+   about a claim and nonsense about a cash sale - so it appears under the
+   views where it means something and nowhere else. The left rule states the
+   nesting; it is not a box drawn round the controls. */
+.view-under {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2);
+  margin: 0 0 var(--s3) var(--s3);
+  padding-left: var(--s3);
+  border-left: 2px solid var(--line);
+}
+/* THE SAME HEIGHT AS THE ROW ABOVE IT. Measured: the chips stand at 40 and
+   `btn small` stands at 32, and two rows of controls stacked directly on one
+   another at different heights read as two different systems. The 32 is
+   right INSIDE the filter rail below, which declares its own 40 and holds
+   its controls off its edges; out here the button is the row. */
+.view-under .btn { min-height: var(--control); }

@@ -8,7 +8,7 @@ Three distinct workflows:
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
-from sqlalchemy import and_, func, or_, true
+from sqlalchemy import and_, case, func, or_, true
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import auth, helpers, schedule_policy, schemas
@@ -17,7 +17,8 @@ from .. import audit
 from ..database import get_db
 from ..services import (adjustments, directions, dispense_attempts, dispensing_reversal, doses, fefo, interactions, non_dispense, pack_dates, paging, permissions, searching, supply_facts, willcall)
 from ..models import (
-    Claim, Dispensing, OTCSale, Patient, Prescription, PrescriptionItem,
+    Claim, ClaimDocumentLink, Dispensing, OTCSale, Patient, Prescription,
+    PrescriptionItem,
     Product, ProductDirection, Sale,
     SaleItem, StockBatch, User, Waybill,
 )
@@ -942,46 +943,77 @@ def claim_captures(days: int = 30, q: str = "", only: str = "",
     } for c in rows]}
 
 
-# ---------------------------------------------------------- the will-call shelf
+# -------------------------------------------------- the questions this screen answers
 
-@router.get("/history")
-def dispensing_history(
-    q: str = "",
-    patient_id: int = 0,
-    product_id: int = 0,
-    schedule: int = -1,
-    dispensed_by: int = 0,
-    days: int = 0,
-    unpaid_only: bool = False,
-    uncollected_only: bool = False,
-    #: counter | will_call | delivery — how it reached the patient.
-    supply: str = "",
-    #: cash | card | mobile_money | medical_aid | account | split | unpaid.
-    payment: str = "",
-    #: Only what the patient has rated, or only what they rated badly.
-    rated: str = "",
-    page: int = 1,
-    per_page: int = paging.DEFAULT_PER_PAGE,
-    db: Session = Depends(get_db),
-):
-    """What has been dispensed, and what happened to it afterwards.
+#: The named views, in the order a dispenser reads them, each with the words
+#: that go on its tab.
+#:
+#: WHY NAMED VIEWS AND NOT MORE SWITCHES
+#:
+#: This screen had eleven independent filters - unpaid, uncollected, reversed
+#: only, settled too, rated, unhappy, failed, supply, payment, schedule, a
+#: date window - and answering "which claims were rejected" meant knowing
+#: which three to set and which eight to leave alone. Every one of them was
+#: added for a real question, and together they made the real questions hard
+#: to ask. A view IS the question; the switches that remain are the ones that
+#: narrow an answer rather than define it.
+#:
+#: `not_dispensed` is deliberately absent here: an item that was never
+#: dispensed has no dispensing row to filter, so it is its own endpoint over
+#: a different table. It appears beside these on the screen all the same,
+#: because a dispenser asking "what happened to that script" does not care
+#: which table the answer is in.
+VIEWS: list[tuple[str, str, str]] = [
+    ("all", "Everything", "Every dispensing, newest first."),
+    ("rejected", "Rejected",
+     "The funder refused it. Somebody is owed an answer."),
+    ("shortfall", "Shortfalls",
+     "The funder paid part of it and the patient owes the rest."),
+    ("claimed", "Fully claimed",
+     "The funder covered all of it and left nothing on the patient."),
+    ("reversed", "Reversed",
+     "Taken back - either the dispensing itself or the claim behind it."),
+    ("rx_claim", "Rx linked (claims)",
+     "Dispensed against a script and sent to a medical aid."),
+    ("rx_cash", "Rx linked (cash)",
+     "Dispensed against a script and paid for by the patient."),
+]
 
-    There was no such screen. The controlled register covers S5 and S6, the
-    counter log covers over-the-counter sales, and everything in between — the
-    ordinary prescription dispensed an hour ago — could only be found by
-    knowing the patient and opening their record.
+#: What may sit UNDER a view rather than beside it. Only the claim views have
+#: one, because "is the paper on file" is a question about a claim and
+#: nonsense about a cash sale.
+PAPER_APPLIES_TO = {"rejected", "shortfall", "claimed", "rx_claim"}
 
-    That is the question a pharmacy actually asks: "what went out this
-    morning", "did that one get paid for", "has she collected it". So the row
-    carries the money and the collection alongside the medicine, because those
-    are the three reasons anybody looks.
+
+def _history_base(db: Session, *, q: str = "", patient_id: int = 0,
+                  product_id: int = 0, schedule: int = -1,
+                  dispensed_by: int = 0, days: int = 0,
+                  uncollected_only: bool = False, supply: str = "",
+                  payment: str = "", rated: str = "",
+                  eager: bool = True):
+    """Everything the history is asked about BEFORE a view narrows it.
+
+    Lifted out whole so the list and the tab counts are built from the same
+    query. They were about to be written twice, and the second copy is the
+    one that quietly stops matching the first.
+
+    `eager` is off for counting: a count does not read a row, so loading its
+    patient, its prescriber and its product is work thrown away.
     """
-    query = (
-        db.query(Dispensing)
-        .join(PrescriptionItem, Dispensing.prescription_item_id == PrescriptionItem.id)
-        .join(Prescription, PrescriptionItem.prescription_id == Prescription.id)
-        .join(Product, PrescriptionItem.product_id == Product.id)
-        .options(
+    query = db.query(Dispensing).join(
+        PrescriptionItem,
+        Dispensing.prescription_item_id == PrescriptionItem.id)
+    # THE REST OF THE JOINS ONLY IF SOMETHING FILTERS ON THEM. Unconditional,
+    # they dragged the prescription and the product through the database to
+    # answer a count that never mentioned either.
+    if q.strip() or patient_id:
+        query = query.join(
+            Prescription, PrescriptionItem.prescription_id == Prescription.id)
+    if q.strip():
+        query = query.join(Product,
+                           PrescriptionItem.product_id == Product.id)
+    if eager:
+        query = query.options(
             joinedload(Dispensing.prescription_item)
             .joinedload(PrescriptionItem.product),
             joinedload(Dispensing.prescription_item)
@@ -992,7 +1024,6 @@ def dispensing_history(
             .joinedload(Prescription.doctor),
             joinedload(Dispensing.dispensed_by),
         )
-    )
 
     if q.strip():
         # WORD BY WORD, BECAUSE PEOPLE TYPE FULL NAMES.
@@ -1037,6 +1068,278 @@ def dispensing_history(
     elif rated == "unhappy":
         # Three or fewer out of five. The ones worth a telephone call.
         query = query.filter(Dispensing.rating > 0, Dispensing.rating <= 3)
+    return query
+
+
+def _paper_on_file(db: Session):
+    """The claim ids whose paper is on file, as a scalar subquery.
+
+    A subquery rather than a join: a claim with two documents would
+    otherwise return its dispensing twice, and a history that shows the same
+    row twice is a history nobody trusts.
+    """
+    return (db.query(ClaimDocumentLink.claim_id)
+              .filter(ClaimDocumentLink.claim_id.isnot(None)))
+
+
+def view_condition(view: str, paper: str = "", db: Session | None = None):
+    """What a named view MEANS, as one boolean expression.
+
+    AN EXPRESSION AND NOT A FILTER, so the same definition can be applied to
+    the list with `.filter()` and counted in a `CASE WHEN` alongside the
+    other seven in a single query. Written twice, the counts would be the
+    copy that quietly stops agreeing with the rows - a tab reading
+    "Rejected 14" over a list of eleven is exactly the hand-checking this
+    screen exists to end.
+
+    Returns None for "everything", which means no condition at all.
+    """
+    where = None
+    if view == "rejected":
+        where = Claim.status == "rejected"
+    elif view == "shortfall":
+        # What the patient is left with, not what the funder called it: a
+        # claim "approved" with a levy on it is a shortfall to the person at
+        # the counter, and `partial` with nothing left on the patient is not.
+        where = and_(Claim.id.isnot(None), Claim.patient_liable > 0.005,
+                     Claim.status != "rejected")
+    elif view == "claimed":
+        where = and_(Claim.status.in_(("approved", "settled")),
+                     Claim.patient_liable <= 0.005)
+    elif view == "reversed":
+        # TWO DIFFERENT REVERSALS, AND A DISPENSER MEANS EITHER.
+        #
+        # Measured on the real data: 0 dispensings carry `reversed_at` and 20
+        # claims do. Written as the dispensing's own reversal alone - which
+        # is how it read first - this tab was permanently empty while twenty
+        # reversals sat in the system with nowhere to be seen.
+        where = or_(Dispensing.reversed_at.isnot(None),
+                    Claim.reversed_at.isnot(None),
+                    Claim.status == "reversed")
+    elif view == "rx_claim":
+        where = Claim.id.isnot(None)
+    elif view == "rx_cash":
+        where = Claim.id.is_(None)
+
+    if paper and view in PAPER_APPLIES_TO and db is not None:
+        on_file = _paper_on_file(db)
+        if paper == "linked":
+            where = and_(where, Claim.id.in_(on_file))
+        elif paper == "missing":
+            where = and_(where, Claim.id.notin_(on_file))
+    return where
+
+
+def _with_claim(query):
+    """Join the sale and its claim, OUTER.
+
+    Outer because "dispensed against a script and paid in cash" is a row with
+    NO claim, and an inner join cannot express the absence of a thing.
+    """
+    return (query.outerjoin(Sale, Dispensing.sale_id == Sale.id)
+                 .outerjoin(Claim, Claim.sale_id == Sale.id))
+
+
+def narrow_to_view(query, view: str, paper: str = "", db: Session | None = None):
+    """Narrow a dispensing query to one named view, and its sub-filter."""
+    view = (view or "all").strip()
+    if view not in {name for name, _, _ in VIEWS}:
+        view = "all"
+    if view == "all" and not paper:
+        return query
+    query = _with_claim(query)
+    where = view_condition(view, paper, db or query.session)
+    return query.filter(where) if where is not None else query
+
+
+@router.get("/history/views")
+def history_views(
+    q: str = "",
+    patient_id: int = 0,
+    product_id: int = 0,
+    schedule: int = -1,
+    dispensed_by: int = 0,
+    days: int = 0,
+    uncollected_only: bool = False,
+    supply: str = "",
+    payment: str = "",
+    rated: str = "",
+    paper: str = "",
+    db: Session = Depends(get_db),
+):
+    """How many rows each named view holds, under the filters now set.
+
+    WHY THE SCREEN ASKS THIS SEPARATELY
+
+    Because the answer is what makes the tabs worth having. A dispenser
+    opening this screen wants to know there are four rejected claims waiting
+    without opening the tab to find out, and a tab that says nothing has to
+    be clicked to be ruled out. It is its own request so the list of rows -
+    the thing somebody is waiting to read - is never held up behind seven
+    counts.
+
+    Counted through `_history_base` and `narrow_to_view`, the same two
+    functions the list goes through, so a tab cannot say fourteen over a list
+    of eleven.
+    """
+    # ONE QUERY FOR SEVEN TABS, not seven queries.
+    #
+    # Measured against the real data on the hosted database: seven separate
+    # counts took 7.2 seconds, almost all of it round trips and four table
+    # joins no count ever needed. Counted this way it is one trip, and the
+    # joins are added only when something is actually filtering on them.
+    base = _with_claim(_history_base(
+        db, q=q, patient_id=patient_id, product_id=product_id,
+        schedule=schedule, dispensed_by=dispensed_by, days=days,
+        uncollected_only=uncollected_only, supply=supply, payment=payment,
+        rated=rated, eager=False))
+    asked = []
+    for name, _, _ in VIEWS:
+        where = view_condition(name, paper, db)
+        asked.append(
+            func.count(func.distinct(Dispensing.id)).label(name) if where is None
+            else func.count(func.distinct(
+                case((where, Dispensing.id)))).label(name))
+    row = base.with_entities(*asked).one()
+    counts = {name: int(getattr(row, name) or 0) for name, _, _ in VIEWS}
+    # The one view that is not a dispensing at all. Counted here so the
+    # screen can draw every tab from one answer.
+    counts["not_dispensed"] = int(
+        _not_dispensed_query(db, q=q, patient_id=patient_id, days=days)
+        .with_entities(func.count(func.distinct(PrescriptionItem.id)))
+        .scalar() or 0)
+    return {
+        "views": [{"name": name, "label": label, "about": about,
+                   "count": counts.get(name, 0),
+                   "has_paper_filter": name in PAPER_APPLIES_TO}
+                  for name, label, about in VIEWS]
+        + [{"name": "not_dispensed", "label": "Not dispensed",
+            "about": "On the script, and it never left the shelf.",
+            "count": counts["not_dispensed"], "has_paper_filter": False}],
+    }
+
+
+def _not_dispensed_query(db: Session, *, q: str = "", patient_id: int = 0,
+                         days: int = 0):
+    """Script lines that were never dispensed.
+
+    A different table on purpose: there is no dispensing row to filter,
+    which is the whole point of the view. It is shown beside the others
+    because a dispenser asking "what happened to that script" does not care
+    which table the answer is in.
+    """
+    query = (db.query(PrescriptionItem)
+               .join(Prescription,
+                     PrescriptionItem.prescription_id == Prescription.id)
+               .join(Product, PrescriptionItem.product_id == Product.id)
+               .filter(PrescriptionItem.not_dispensed.is_(True)))
+    if q.strip():
+        query = query.join(Patient, Prescription.patient_id == Patient.id)
+        for word in q.strip().split()[:5]:
+            like = f"%{word}%"
+            query = query.filter(or_(
+                Prescription.rx_number.ilike(like),
+                Product.name.ilike(like),
+                Patient.first_name.ilike(like),
+                Patient.last_name.ilike(like),
+            ))
+    if patient_id:
+        query = query.filter(Prescription.patient_id == patient_id)
+    if days > 0:
+        query = query.filter(
+            Prescription.date_prescribed
+            >= (datetime.utcnow() - timedelta(days=days)).date())
+    return query
+
+
+@router.get("/history/not-dispensed")
+def history_not_dispensed(
+    q: str = "",
+    patient_id: int = 0,
+    days: int = 0,
+    page: int = 1,
+    per_page: int = paging.DEFAULT_PER_PAGE,
+    db: Session = Depends(get_db),
+):
+    """The script lines that never left the shelf, paged like the rest."""
+    query = _not_dispensed_query(db, q=q, patient_id=patient_id, days=days)
+    result = paging.page(
+        query.order_by(PrescriptionItem.id.desc()), page=page,
+        per_page=per_page)
+    out = []
+    for item in result.items:
+        rx = item.prescription
+        patient = rx.patient if rx else None
+        out.append({
+            "id": item.id,
+            "prescription_id": item.prescription_id,
+            "rx_number": rx.rx_number if rx else "",
+            "date_prescribed": rx.date_prescribed if rx else None,
+            "patient_id": rx.patient_id if rx else None,
+            "patient": (f"{patient.first_name} {patient.last_name}".strip()
+                        if patient else "Walk-in"),
+            "product_id": item.product_id,
+            "product": item.product.name if item.product else "",
+            "quantity": item.quantity,
+            # WHY IT WAS NOT SUPPLIED, as far as anything here knows.
+            # Nothing records a reason against the line itself, so this says
+            # that rather than drawing an empty cell somebody has to go and
+            # ask about.
+            "reason": "No reason is recorded against a line that was not "
+                      "supplied; the script itself may say why",
+        })
+    return {"items": out, "total": result.total, "page": result.page,
+            "pages": result.pages, "per_page": result.per_page}
+
+
+# ---------------------------------------------------------- the will-call shelf
+
+@router.get("/history")
+def dispensing_history(
+    q: str = "",
+    patient_id: int = 0,
+    product_id: int = 0,
+    schedule: int = -1,
+    dispensed_by: int = 0,
+    days: int = 0,
+    unpaid_only: bool = False,
+    uncollected_only: bool = False,
+    #: counter | will_call | delivery — how it reached the patient.
+    supply: str = "",
+    #: cash | card | mobile_money | medical_aid | account | split | unpaid.
+    payment: str = "",
+    #: Only what the patient has rated, or only what they rated badly.
+    rated: str = "",
+    #: One of `VIEWS`. The named question this screen is being asked, in
+    #: place of the half dozen independent switches that used to be the only
+    #: way to ask it - see `narrow_to_view`.
+    view: str = "",
+    #: Under a claim view: `linked` or `missing`, meaning whether the paper
+    #: behind the claim is on file against it.
+    paper: str = "",
+    page: int = 1,
+    per_page: int = paging.DEFAULT_PER_PAGE,
+    db: Session = Depends(get_db),
+):
+    """What has been dispensed, and what happened to it afterwards.
+
+    There was no such screen. The controlled register covers S5 and S6, the
+    counter log covers over-the-counter sales, and everything in between — the
+    ordinary prescription dispensed an hour ago — could only be found by
+    knowing the patient and opening their record.
+
+    That is the question a pharmacy actually asks: "what went out this
+    morning", "did that one get paid for", "has she collected it". So the row
+    carries the money and the collection alongside the medicine, because those
+    are the three reasons anybody looks.
+    """
+    query = _history_base(
+        db, q=q, patient_id=patient_id, product_id=product_id,
+        schedule=schedule, dispensed_by=dispensed_by, days=days,
+        uncollected_only=uncollected_only, supply=supply,
+        payment=payment, rated=rated, eager=True)
+
+    query = narrow_to_view(query, view, paper, db)
 
     result = paging.page(query.order_by(Dispensing.dispensed_at.desc()),
                          page=page, per_page=per_page)
