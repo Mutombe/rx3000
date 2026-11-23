@@ -197,6 +197,32 @@ def _model_read(text: str, catalogue: str) -> dict:
         "\n\nPRESCRIPTION, as read off the photograph by OCR. It may contain "
         "OCR mistakes and the line order may be imperfect.\n\n"
         f"{text}")
+    # THINKING STAYS ON, AND IT IS MOST OF THE DISPENSER'S WAIT.
+    #
+    # Measured, because the wait is real: the model returns ~1,400 output
+    # tokens of thinking to produce about 150 characters of JSON, and
+    # `ask_json` throws the thinking away - it keeps only the text block. So
+    # roughly five seconds of every capture is reasoning nobody reads.
+    # Turning it off took one script from 6,235ms to 1,007ms.
+    #
+    # IT IS STILL ON BECAUSE THE GUARD SAID NO.
+    #
+    # `qa/a-capture-reads-the-same-without-thinking.py` re-read every capture
+    # on file both ways. On seven of eight the matched medicine was
+    # identical. On the eighth, thinking-off matched two medicines where
+    # thinking-on matched none - and the same guard, run thinking-on against
+    # thinking-on, matched identically on eight of eight. So the model is
+    # stable on this field between identical calls, which means that eighth
+    # script is the thinking's doing and not the weather.
+    #
+    # Two medicines proposed where the careful reading proposed none is
+    # exactly the trade this product does not make. `basketText.ts`:
+    # dispensing the wrong strength is the worst possible outcome of a
+    # convenience. Five seconds is cheaper.
+    #
+    # Worth trying next, and not tried yet: a LIMITED thinking budget rather
+    # than none, which may buy most of the speed without changing the
+    # answer. The guard above is how that would be decided.
     said = ai_service.ask_json(SYSTEM, user).strip()
     # A model told not to use a code fence sometimes uses one anyway, and
     # dying on a backtick after the reading already succeeded would be a silly

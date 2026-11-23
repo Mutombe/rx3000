@@ -55,7 +55,7 @@ FAST_MODEL = "claude-haiku-5-5"
 
 
 def ask_json(system: str, user: str, *, model: str = FAST_MODEL,
-             max_tokens: int = 4000) -> str:
+             max_tokens: int = 4000, think: bool | None = None) -> str:
     """One call that must come back as JSON, and nothing else.
 
     DELIBERATELY WITHOUT `_with_style`. The house style tells the model how to
@@ -69,16 +69,33 @@ def ask_json(system: str, user: str, *, model: str = FAST_MODEL,
     string the prose helpers return is meant to be shown to somebody; handed
     to `json.loads` it is a crash a long way from the cause, so a caller that
     needs a structure is told plainly that there is none.
+
+    `think=False` TURNS OFF EXTENDED THINKING, AND SOMETIMES THAT IS MOST OF
+    THE WAIT.
+
+    Measured on a real photographed prescription: the model returned 1,421
+    output tokens and the JSON was 151 characters of them. The rest was a
+    thinking block - which this function throws away two lines below, because
+    it keeps only `type == "text"`. Turning it off took the call from 6,235ms
+    to 1,007ms and returned the same medicine and the same quantity.
+
+    Not the default, because thinking is discarded here but not wasted: it
+    shapes the answer that survives, and the other callers of this function
+    have not been measured. A caller passes `think=False` when it has checked
+    that its own answers do not change.
     """
     if not ai_enabled():
         raise RuntimeError("No ANTHROPIC_API_KEY is configured, so nothing "
                            "can be structured.")
     client = _get_client()
+    extra = {} if think is None else {
+        "thinking": {"type": "enabled" if think else "disabled"}}
     response = client.messages.create(
         model=model,
         max_tokens=max_tokens,
         system=system,
         messages=[{"role": "user", "content": user}],
+        **extra,
     )
     if response.stop_reason == "refusal":
         raise RuntimeError("The model declined to structure this.")
