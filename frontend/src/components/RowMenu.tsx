@@ -24,7 +24,9 @@
  *  with a `title`, which is a tooltip nobody sees on a touch screen and a
  *  hover nobody waits for behind a queue. A menu has room for the sentence.
  */
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState }
+  from "react";
+import { createPortal } from "react-dom";
 import { DotsThreeVertical } from "@phosphor-icons/react";
 
 export interface RowAction {
@@ -51,11 +53,71 @@ export default function RowMenu({ actions, label = "More actions" }: {
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  /** The list itself, which is NOT inside `box` - see the portal below. */
+  const list = useRef<HTMLDivElement>(null);
+  /** Where the list is pinned, in viewport coordinates. See `place`. */
+  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+
+  /** Pin the list to the trigger, IN THE VIEWPORT.
+   *
+   *  WHY THE LIST LEAVES THE TABLE ALTOGETHER
+   *
+   *  Three ancestors each make a menu inside the row unusable, and the
+   *  first two are deliberate:
+   *
+   *    - `td.actions` is `overflow: hidden`, with a comment saying why: an
+   *      action column too narrow for its buttons must look wrong rather
+   *      than paint out over the page background.
+   *    - `.dt-scroll` is `overflow-x: auto, overflow-y: hidden`.
+   *    - `.dt tbody tr` animates in with `animation: row-in ... both`, and
+   *      `both` persists the `to` keyframe. `to { transform: none }`
+   *      computes as the IDENTITY MATRIX, not the keyword `none` - measured:
+   *      `matrix(1, 0, 0, 1, 0, 0)`, on every row, for ever. Any transform
+   *      other than `none` makes an element the containing block for a
+   *      fixed-position descendant.
+   *
+   *  So `position: absolute` is clipped to the cell and `position: fixed` is
+   *  positioned against the ROW rather than the viewport - measured, its
+   *  right edge landed on the table's edge instead of the screen's, and
+   *  nothing of the bottom item was painted at all. Neither is a bug in any
+   *  of those three rules; the menu simply cannot live inside them.
+   *
+   *  Portalled to `document.body`, where there is no transform above it and
+   *  nothing clips it. The cost is that its place has to be measured rather
+   *  than declared, and re-measured when anything moves - which is what the
+   *  listeners below are for.
+   */
+  const place = useCallback(() => {
+    const trigger = box.current?.querySelector("button");
+    if (!trigger) return;
+    const r = trigger.getBoundingClientRect();
+    /* RIGHT-ALIGNED TO THE BUTTON, because this is the last column of a
+       table: aligned on its left edge the menu opens off the right of the
+       screen. Measured from the right of the viewport so the browser does
+       not need the menu's own width to place it. */
+    /* FLIPPED ABOVE THE BUTTON NEAR THE FOOT OF THE SCREEN. The last rows
+       of a long table are the ones at the bottom of the window, so a menu
+       that only ever opens downward is unusable on exactly the rows a
+       dispenser scrolls to. 230px is the tallest this menu gets. */
+    const tall = list.current?.getBoundingClientRect().height || 230;
+    const room = window.innerHeight - r.bottom;
+    setAt({
+      top: room < tall + 12 ? Math.max(8, r.top - tall - 4) : r.bottom + 4,
+      right: Math.max(8, window.innerWidth - r.right),
+    });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    place();
     function away(e: MouseEvent) {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
+      /* BOTH BOXES. The list is portalled out of `box`, so checking the
+         trigger's wrapper alone treats a click on a menu ITEM as a click
+         outside - the menu closes and the action never runs. */
+      const t = e.target as Node;
+      if (!box.current?.contains(t) && !list.current?.contains(t)) {
+        setOpen(false);
+      }
     }
     function key(e: KeyboardEvent) {
       if (e.key === "Escape") { setOpen(false); }
@@ -65,11 +127,19 @@ export default function RowMenu({ actions, label = "More actions" }: {
        menu by navigating away from the row the menu belongs to. */
     document.addEventListener("mousedown", away, true);
     document.addEventListener("keydown", key);
+    /* A FIXED BOX DOES NOT TRAVEL WITH WHAT IT POINTS AT. The row scrolls,
+       the menu stays where it was, and it ends up labelling a different
+       row - so it is re-placed on anything that moves. Capture, because the
+       scroll happens on `.dt-scroll` rather than on the window. */
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
     return () => {
       document.removeEventListener("mousedown", away, true);
       document.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
     };
-  }, [open]);
+  }, [open, place]);
 
   if (!actions.length) return null;
 
@@ -90,8 +160,18 @@ export default function RowMenu({ actions, label = "More actions" }: {
       >
         <DotsThreeVertical size={15} weight="bold" />
       </button>
-      {open && (
-        <div className="rowmenu-list" role="menu">
+      {open && createPortal(
+        <div className="rowmenu-list" role="menu" ref={list}
+             /* The row it was opened from navigates somewhere; out here the
+                menu is no longer a descendant of it, so a click cannot
+                reach the row - but a stray one must not reach the page
+                behind either. */
+             onClick={(e) => { e.stopPropagation(); }}
+             style={at
+               ? { top: at.top, right: at.right }
+               /* Off-screen until it has been measured, so nothing is ever
+                  painted in the top-left corner for one frame. */
+               : { top: -9999, right: -9999 }}>
           {actions.map((a) => (
             <button
               key={a.key}
@@ -111,8 +191,8 @@ export default function RowMenu({ actions, label = "More actions" }: {
               </span>
             </button>
           ))}
-        </div>
-      )}
+        </div>,
+        document.body)}
     </div>
   );
 }

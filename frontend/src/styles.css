@@ -23066,19 +23066,26 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 
 .rowmenu-open {
   /* Square, because it holds one glyph and a button wider than its contents
-     reads as a word that failed to load. */
+     reads as a word that failed to load. `aspect-ratio` rather than
+     `width: var(--control)`: a small button is 32px tall, so a 40px width
+     made it a rectangle. */
   padding-inline: 0;
-  width: var(--control);
+  aspect-ratio: 1;
   justify-content: center;
 }
 
 .rowmenu-list {
-  position: absolute;
-  top: calc(100% + 4px);
-  /* OPENS LEFTWARD. This is the last column of a table that scrolls
-     horizontally; anchored to its left edge the menu would open into the
-     scroll and be unreachable. */
-  right: 0;
+  /* FIXED, NOT ABSOLUTE, and placed by `RowMenu.tsx` rather than declared
+     here.
+
+     `td.actions` is `overflow: hidden` on purpose - an action column too
+     narrow for its buttons must look wrong rather than paint over the page
+     background - and `.dt-scroll` clips as well. An absolutely positioned
+     menu inside that cell is clipped to the cell: measured, the bottom item
+     was not painted at all and `elementFromPoint` found nothing at it. A
+     fixed box is laid out against the viewport and an ordinary
+     `overflow: hidden` ancestor does not clip it. */
+  position: fixed;
   z-index: 40;
   min-width: 15rem;
   max-width: min(22rem, 80vw);
@@ -23090,10 +23097,21 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   box-shadow: 0 8px 24px rgba(17, 17, 26, 0.14);
-  /* The row beneath is laid out for a cell, not for prose. */
+  /* The cell beneath is laid out for a figure, not for prose. */
   text-align: left;
   white-space: normal;
 }
+
+/* AND ON THE ITEMS THEMSELVES. `td.actions` is `white-space: nowrap`, and
+   declaring `normal` on the list alone left the spans inside it measuring
+   nowrap - so the longest hint rendered as one line 308px wide inside a
+   352px menu and was clipped rather than wrapped. Said where it has to hold
+   rather than relied on through four levels of inheritance. */
+.rowmenu-list,
+.rowmenu-list > button,
+.rowmenu-words,
+.rowmenu-label,
+.rowmenu-hint { white-space: normal; }
 
 .rowmenu-list > button {
   display: flex;
