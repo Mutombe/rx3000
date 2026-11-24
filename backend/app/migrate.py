@@ -1049,6 +1049,66 @@ WANTED_INDEXES: list[tuple[str, str, tuple[str, ...]]] = [
     ("prescriptions", "ix_prescriptions_shop_newest",
      ("pharmacy_id", "created_at")),
 
+    # AND THE TILL'S OWN TWO LISTS, WHICH ARE THE SAME FAULT ONE FLOOR DOWN.
+    #
+    # `pos_router.register_query` asks for one shop's sales of one status,
+    # newest first, twenty of them - and it draws on opening the till and
+    # again after every sale. `ix_sales_status` could answer the status half
+    # and nothing could answer "newest first", so the database found EVERY
+    # PAID SALE IN THE SHOP through the status index and then sorted all of
+    # them to hand back twenty: `USE TEMP B-TREE FOR ORDER BY`, 51,297 rows,
+    # on every draw.
+    #
+    # Measured on the statement captured off the wire with a
+    # before_cursor_execute listener, against a copy of a real 51,297-sale
+    # database, five runs each, and run again in the reverse order so the
+    # page cache could not be what was being measured:
+    #
+    #     the page            204.5ms -> 0.9ms   (396.8ms -> 1.9ms reversed)
+    #     the pager's count    11.2ms -> 0.1ms
+    #     the header's total   11.9ms -> 1.3ms
+    #
+    # Said in the order the query asks it, so the database walks the index
+    # from the newest end and stops at twenty.
+    #
+    # `(status, pharmacy_id, created_at)` measured identically; the tenant
+    # goes first to match `uq_sales_tenant_sale_number` and because a
+    # pharmacy-only ask can then use it too. ANALYZE was tried and made it
+    # WORSE (0.9ms -> 3.7ms), so it is not run.
+    ("sales", "ix_sales_shop_status_newest",
+     ("pharmacy_id", "status", "created_at")),
+
+    # AND THE DRAWER'S OWN TAKINGS, which `/api/shifts/current` asks for and
+    # the till draws on opening. `ix_sales_shift_id` existed and the planner
+    # would not use it: asked for one drawer's paid sales it took the status
+    # index instead and read every paid sale in the shop, 37.8ms a time.
+    # Said as one key: 21.2ms -> 0.0ms, and the plan becomes a single seek.
+    ("sales", "ix_sales_shop_shift_status",
+     ("pharmacy_id", "shift_id", "status")),
+
+    # AND THE DISPENSARY HISTORY, which is the same fault on the clinical
+    # side: 56,922 dispensings, `SCAN dispensings`, every draw of the screen.
+    #
+    # Measured on the statement captured off the wire, against a copy of a
+    # real database, five runs each and again in reverse order: counting one
+    # shop's dispensings goes 15.6ms -> 0.8ms, and the page walk stops being
+    # a full scan of the date index.
+    #
+    # It does NOT fix that screen's 330ms count on its own - that count drags
+    # the sale and the claim through all 56,922 rows, which is a question
+    # about the query and not about any index. See the note in
+    # `_history_base`.
+    ("dispensings", "ix_dispensings_shop_newest",
+     ("pharmacy_id", "dispensed_at")),
+
+    # NOT SHIPPED, AND MEASURED BEFORE BEING LEFT OUT: `shifts (pharmacy_id,
+    # user_id, status, opened_at)`. It turns that lookup into a covering
+    # index and removes a `USE TEMP B-TREE FOR ORDER BY`, and it measured
+    # 0.0ms against 0.0ms, because a pharmacy has one drawer open at a time
+    # and the table is tiny. An index with no measured gain is weight on
+    # every write for nothing; the same rule left `products (pharmacy_id,
+    # name)` out. Worth revisiting the day that table is large.
+
     # ---- FOREIGN KEYS THAT WERE NEVER INDEXED ----------------------------
     #
     # A foreign key is not an index. SQLite and Postgres both index the
