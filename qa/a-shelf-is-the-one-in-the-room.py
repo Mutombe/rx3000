@@ -155,9 +155,23 @@ try:
             db, [para_id], avn, sellable_only=True)[para_id]
         check(everything == 30,
               f"a count sees all thirty on the premises (got {everything})")
-        check(sellable == 15,
-              f"a dispenser is promised the 10 in date plus the 5 undated, "
-              f"not the expired or the quarantined (got {sellable})")
+        # THIS EXPECTED 15 AND WAS WRONG, not the code it was testing.
+        #
+        # It counted the 5 undated units as sellable, on the old belief that
+        # the FEFO walk takes undated stock. The walk refuses it by name -
+        # "5 unit(s) have no expiry date recorded. Enter the expiry printed on
+        # the pack to dispense them" - and `branches.on_hand_many` was
+        # corrected to match, with the measurement that settled it written
+        # into its own comment. This guard was not corrected with it, so it
+        # sat failing and stopped protecting anything on the shelf path.
+        #
+        # 10 is the honest answer: what this counter can actually hand over.
+        # Promising the undated 5 is the exact fault `sellable_only` exists to
+        # prevent - a screen offering stock the next click refuses.
+        check(sellable == 10,
+              f"a dispenser is promised the 10 in date only - not the "
+              f"undated, which the walk refuses for want of a date, and not "
+              f"the expired or the quarantined (got {sellable})")
 
         print("\nthe call list is local")
         # Borrowdale can honour it; Avondale cannot, whatever the group says.
