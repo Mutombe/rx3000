@@ -154,9 +154,10 @@ def ensure_chart(db: Session) -> int:
     #
     # This is seeding and backfilling static reference data - the chart of
     # accounts - and it was reading every account row on every posting, which
-    # means on every sale a till takes. Measured against the live deployment a
-    # statement costs about 283ms, so a cashier waited that long for the
-    # answer "the chart is already there", which it was.
+    # means on every sale a till takes. Measured from inside the server a
+    # round trip costs 95ms, so a cashier waited that long for the answer
+    # "the chart is already there", which it was. (This said 283ms; that
+    # figure was inferred from outside and was nearly three times too high.)
     #
     # Remembered only once the work has actually been done and there was
     # nothing left to do, so the first posting in a process still seeds and

@@ -59,7 +59,10 @@ FUNDER = ("submit_claim", "defer_claim")
 #: Claim-independent work that must stay on the dispensing's own transaction,
 #: because a dispensing committed without it is a script the history filters
 #: cannot see.
-WITH_THE_DISPENSING = ("settle",)
+# `settle_all` as well as `settle`: the per-line loop became one batched call,
+# and a guard that only knew the old name stopped seeing its own subject and
+# went on saying ok. Found by changing the code the guard was written for.
+WITH_THE_DISPENSING = ("settle", "settle_all")
 
 
 def _dispense_body() -> list:
@@ -151,8 +154,8 @@ PLANTS = {
     # back onto the claim's transaction, where a funder timeout loses it.
     "the supply facts put back onto the claim's transaction": (
         "    db.commit()\n    db.refresh(sale)\n",
-        "    db.commit()\n    for row in made:\n"
-        "        supply_facts.settle(db, row)\n    db.refresh(sale)\n"),
+        "    db.commit()\n    supply_facts.settle_all(db, made)\n"
+        "    db.refresh(sale)\n"),
 }
 
 

@@ -128,8 +128,12 @@ def submit_deferred(db: Session, claim: Claim) -> Claim:
     # THE PRESS THAT SENDS THEM ALL IS WHERE A REPEAT GOES OUT TWICE.
     # A held claim is sent from a screen built for clearing the list, so the
     # same check that held it has to run here too, or one press undoes it.
-    repeat = claim_switch.already_paid_for(db, sale, patient)
-    sent = None if repeat else claim_switch.send(db, sale, patient, claim)
+    # Worked out once and used twice, for the same reason as in
+    # `submit_claim`: `route` asks the funder, and the hold below quotes it.
+    to = claim_switch.route(db, patient, sale)
+    repeat = claim_switch.already_paid_for(db, sale, patient, known_route=to)
+    sent = (None if repeat else
+            claim_switch.send(db, sale, patient, claim, known_route=to))
     if sent is not None:
         # The funder answered, refused, or could not be reached, and
         # `claim_switch` has written which on the claim and in its trail.
@@ -142,7 +146,7 @@ def submit_deferred(db: Session, claim: Claim) -> Claim:
     # STILL NOWHERE TO SEND IT, so it is still held. `submitted_at` is left
     # alone: a date in that column with no funder behind it is what made a
     # claim read as sent on a screen that was built to list the unsent.
-    stayed = claim_switch.route(db, patient, sale)
+    stayed = to
     said = repeat or stayed.said
     held_in, held_at = currency.as_claimed(db, claim)
     _not_sent(claim, sale, patient, code=held_in, rate=held_at)
@@ -546,8 +550,19 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     # script written, the member re-verified - and the counter can see all
     # of that and this software cannot. So `anyway` sends it, with the
     # decision recorded under somebody's name.
+    # ONE ROUTE, WORKED OUT ONCE, FOR EVERY QUESTION THAT NEEDS IT.
+    #
+    # Four places wanted the same answer - the repeat hold, the diagnosis
+    # hold, the send itself, and the sentence below saying why nobody was
+    # asked - and each worked it out from scratch. `claim_switch.route` asks
+    # the FUNDER where the scheme has no usable fund code, so an unroutable
+    # claim was making up to four NH263 lookups, each with a sixty-second
+    # timeout, to reach the same conclusion four times.
+    to = claim_switch.route(db, patient, sale)
+
     repeat = ("" if anyway else
-              claim_switch.already_paid_for(db, sale, patient))
+              claim_switch.already_paid_for(db, sale, patient,
+                                            known_route=to))
 
     # AND A CLAIM THIS FUNDER HAS ALREADY SAID IT WILL NOT READ.
     #
@@ -558,14 +573,15 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     # nothing they could not have been told at the counter.
     repeat = repeat or ("" if anyway else
                         claim_switch.a_line_has_no_diagnosis(
-                            db, sale, patient))
+                            db, sale, patient, known_route=to))
 
     # The print, where one was taken. Carried rather than fetched: it exists
     # for the length of this request and is never written down, so there is
     # nowhere to fetch it from, which is the point.
     sent = None if repeat else claim_switch.send(db, sale, patient, claim,
                                                  user=user,
-                                                 biometric=biometric)
+                                                 biometric=biometric,
+                                                 known_route=to)
     if sent is not None:
         # The funder answered, or refused, or could not be reached, and
         # `claim_switch` has recorded which on the claim and in its trail.
@@ -578,7 +594,7 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     # which funder is pointed at the simulator. It was being thrown away, so
     # every locally answered claim showed the same sentence and none of them
     # said what to do about it.
-    stayed = claim_switch.route(db, patient, sale)
+    stayed = to
     # WHICHEVER OF THE TWO REASONS ACTUALLY APPLIES. A repeated dispensing is
     # held on a route that works, so `stayed.said` would name a fund code that
     # is not missing and say nothing about the duplicate.

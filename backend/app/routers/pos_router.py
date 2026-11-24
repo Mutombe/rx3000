@@ -1480,9 +1480,12 @@ def _one_sale_fully(db: Session, sale_id: int):
     serialisation then walked the schema and fetched the tenders, the lines,
     each line's allocations, each allocation's batch, each line's script, the
     claim and the cashier - one lazy load at a time, after the response had
-    been decided. Measured against the live deployment a statement costs about
-    283ms, so those were most of a second and a half of a cashier's time,
-    spent assembling a receipt for a sale that was already paid for.
+    been decided. Measured from inside the server a round trip costs 95ms, so
+    those were about two thirds of a second of a cashier's time, spent
+    assembling a receipt for a sale that was already paid for.
+
+    (This said 283ms, inferred from outside by differencing two endpoints,
+    which carried the server's CPU with it. See `/api/health?db_probe=N`.)
 
     `populate_existing` because the sale is already in this session's identity
     map: without it the loader options are skipped and the lazy loads come

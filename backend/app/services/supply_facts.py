@@ -65,7 +65,7 @@ PAYMENT_SAID = {
 }
 
 
-def supply_of(db: Session, d: Dispensing) -> str:
+def supply_of(db: Session, d: Dispensing, *, driven: bool | None = None) -> str:
     """How this one reached the patient, from what the system already knows.
 
     A waybill against the same sale means it was driven. Otherwise the gap
@@ -73,8 +73,13 @@ def supply_of(db: Session, d: Dispensing) -> str:
     is a counter supply, and anything that waited is the will-call shelf.
     """
     if d.sale_id:
-        driven = (db.query(Waybill.id)
-                  .filter(Waybill.sale_id == d.sale_id).first())
+        # THE ANSWER IS ABOUT THE SALE, NOT THE LINE, so a caller settling six
+        # medicines off one sale may work it out once and hand it down. It was
+        # a round trip per line - six on a six-medicine script, each asking
+        # the identical question about the identical sale.
+        if driven is None:
+            driven = bool(db.query(Waybill.id)
+                          .filter(Waybill.sale_id == d.sale_id).first())
         if driven:
             return DELIVERY
 
@@ -148,14 +153,14 @@ def payment_of(db: Session, d: Dispensing) -> str:
     return stamped if stamped in PAYMENT_SAID else ""
 
 
-def settle(db: Session, d: Dispensing) -> bool:
+def settle(db: Session, d: Dispensing, *, driven: bool | None = None) -> bool:
     """Write down what the system worked out, if it has changed.
 
     Called wherever a dispensing's story moves on — collected, paid,
     dispatched — and cheap enough to call twice: it writes only on a change,
     because the happy path is somebody standing at a till waiting.
     """
-    supply = supply_of(db, d)
+    supply = supply_of(db, d, driven=driven)
     payment = payment_of(db, d)
     changed = False
     if supply and d.supply_type != supply:
@@ -165,6 +170,29 @@ def settle(db: Session, d: Dispensing) -> bool:
         d.payment_type = payment
         changed = True
     return changed
+
+
+def settle_all(db: Session, rows) -> int:
+    """Several dispensings at once, asking each sale's question once.
+
+    A dispensing of six medicines writes six rows that all hang off ONE sale,
+    and `supply_of` asks whether that sale was driven. Asked per row that is
+    six round trips for one answer - about 570ms on the hosted database, on
+    the path a pharmacist waits on with a patient in front of them.
+
+    Returns how many rows changed. Writes nothing itself: the caller's
+    transaction owns these rows, which is the whole reason this is called
+    before the dispensing is committed rather than after.
+    """
+    rows = [r for r in rows if r is not None]
+    if not rows:
+        return 0
+    driven: dict[int, bool] = {}
+    for sale_id in {r.sale_id for r in rows if r.sale_id}:
+        driven[sale_id] = bool(db.query(Waybill.id)
+                               .filter(Waybill.sale_id == sale_id).first())
+    return sum(1 for r in rows
+               if settle(db, r, driven=driven.get(r.sale_id, False)))
 
 
 def settle_sale(db: Session, sale_id: int) -> int:

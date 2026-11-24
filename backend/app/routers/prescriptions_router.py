@@ -731,6 +731,25 @@ def _dispense(
     if not items:
         raise HTTPException(status_code=400, detail="No valid items selected")
 
+    # EVERY LINE'S MEDICINE AND EVERY LINE'S HISTORY, IN TWO READS.
+    #
+    # `i.product` and `i.dispensings` are lazy, and this function touches both
+    # on every line: the schedule, to find the strictest on the script, and
+    # whether anything has gone out before, to decide a repeat. Left lazy that
+    # is two round trips PER MEDICINE - twelve on a six-medicine script, about
+    # 1.1 seconds on the hosted database, for two questions that could be
+    # asked once each.
+    #
+    # `populate_existing` because these very rows are already in the identity
+    # map, loaded through `rx.items` above; without it the loaders are told to
+    # fetch and then the cached objects are handed back unfilled, which is the
+    # same number of round trips plus one.
+    db.query(PrescriptionItem).filter(
+        PrescriptionItem.id.in_([i.id for i in items])).options(
+            joinedload(PrescriptionItem.product),
+            selectinload(PrescriptionItem.dispensings),
+        ).populate_existing().all()
+
     # ---- schedule policy enforcement (dangerous drugs vs ordinary medicine) ----
     # A blocking counter message stops the dispense until somebody takes
     # responsibility for it by name. This is the point where it has to bite —
@@ -1247,8 +1266,7 @@ def _dispense(
     # Inside the transaction and before the commit, so it is one write rather
     # than a second round trip, and a dispensing that fails later leaves
     # nothing behind.
-    for row in made:
-        supply_facts.settle(db, row)
+    supply_facts.settle_all(db, made)
 
     # The medicine went out, so whatever was refused on this script before now
     # is finished work rather than outstanding. On this transaction, not its

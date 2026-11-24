@@ -715,7 +715,8 @@ def _same_lines_today(db: Session, sale: Sale, patient: Patient, *,
 
 
 def seen_before(db: Session, sale: Sale, patient: Patient, *,
-                lines: list | None = None, not_claim: int | None = None) -> str:
+                lines: list | None = None, not_claim: int | None = None,
+                known_route: "Route | None" = None) -> str:
     """Where this funder has already seen one of these lines and let it go.
 
     SAID, AND NOT ACTED ON. This is the other half of `already_paid_for`: a
@@ -742,7 +743,8 @@ def seen_before(db: Session, sale: Sale, patient: Patient, *,
     """
     if not patient or not sale:
         return ""
-    chosen = route(db, patient, sale)
+    # Handed down rather than worked out again - see `known_route` in `send`.
+    chosen = known_route if known_route is not None else route(db, patient, sale)
     if not chosen.usable:
         return ""
 
@@ -774,7 +776,8 @@ def seen_before(db: Session, sale: Sale, patient: Patient, *,
 
 def already_paid_for(db: Session, sale: Sale, patient: Patient, *,
                      lines: list | None = None,
-                     being: int | None = None) -> str:
+                     being: int | None = None,
+                     known_route: "Route | None" = None) -> str:
     """Where this dispensing repeats one the funder is already holding.
 
     ONE REPEATED MEDICINE TAKES THE WHOLE CLAIM DOWN WITH IT.
@@ -834,7 +837,8 @@ def already_paid_for(db: Session, sale: Sale, patient: Patient, *,
     """
     if not patient or not sale:
         return ""
-    chosen = route(db, patient, sale)
+    # Handed down rather than worked out again - see `known_route` in `send`.
+    chosen = known_route if known_route is not None else route(db, patient, sale)
     if not chosen.usable:
         return ""
 
@@ -1513,7 +1517,8 @@ def _print_block(biometric) -> dict:
 
 def send(db: Session, sale: Sale, patient: Patient, claim, *,
          claimable: list | None = None, user=None, biometric=None,
-         correcting: str = "") -> dict | None:
+         correcting: str = "",
+         known_route: "Route | None" = None) -> dict | None:
     """Put one claim through the switch. None where there is no switch to use.
 
     The claim row is updated in place with what the funder decided, the call is
@@ -1526,7 +1531,23 @@ def send(db: Session, sale: Sale, patient: Patient, claim, *,
     claim instead, which is a state the product already has a screen for, and
     says in the deferral reason what went wrong.
     """
-    chosen = route(db, patient, sale)
+    # THE ROUTE THE CALLER ALREADY WORKED OUT, WHERE IT DID.
+    #
+    # `route` is neither cheap nor local: where the scheme carries no usable
+    # fund code it calls `member_fund`, which ASKS THE FUNDER - an HTTPS call
+    # to NH263 with a sixty-second timeout - and it reads eight rows getting
+    # there.
+    #
+    # FOUR FUNCTIONS ON ONE CLAIM PATH WORKED IT OUT SEPARATELY:
+    # `already_paid_for`, `a_line_has_no_diagnosis`, this one, and then
+    # `claims_engine` again for the sentence saying why nobody was asked. Same
+    # patient, same sale, same answer by construction, up to four times - and
+    # on an unroutable scheme, up to four funder lookups for one dispensing.
+    #
+    # So the caller works it out once and hands it down. Nothing is cached
+    # between requests: a fund linked a minute ago must be seen by the next
+    # claim, and a cache keyed on a patient is exactly how it would not be.
+    chosen = known_route if known_route is not None else route(db, patient, sale)
     if not chosen.usable:
         # A CLAIM NOBODY WAS ASKED ABOUT IS STILL A CLAIM THAT WAS TRIED.
         #
@@ -1844,7 +1865,8 @@ def learn_their_diagnosis_rule(db: Session, funder: Funder,
 
 
 def a_line_has_no_diagnosis(db: Session, sale: Sale, patient: Patient, *,
-                            lines: list | None = None) -> str:
+                            lines: list | None = None,
+                            known_route: "Route | None" = None) -> str:
     """Where this funder wants a diagnosis and the dispensing carries none.
 
     WHY THE TEST IS "NONE" AND NOT "EVERY LINE".
@@ -1861,7 +1883,8 @@ def a_line_has_no_diagnosis(db: Session, sale: Sale, patient: Patient, *,
     """
     if not patient or not sale:
         return ""
-    chosen = route(db, patient, sale)
+    # Handed down rather than worked out again - see `known_route` in `send`.
+    chosen = known_route if known_route is not None else route(db, patient, sale)
     if not chosen.usable:
         return ""
     if not bool(getattr(chosen.funder, "requires_diagnosis", False)):

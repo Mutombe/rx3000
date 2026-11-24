@@ -57,10 +57,13 @@ class BranchFreezeMiddleware(BaseHTTPMiddleware):
         #
         # This ran `_branch_of` and then `_frozen_reason`, each opening its own
         # session and sending its own statement, on EVERY write request in the
-        # product. Measured against the live deployment a single statement
-        # costs about 283ms - the API and the database are not in the same
-        # place - so pressing Complete Sale paid 566ms here before the handler
-        # that takes the money had started.
+        # product. Measured from inside the server - `/api/health?db_probe=N`
+        # - a single round trip costs 95ms, so pressing Complete Sale paid
+        # 190ms here before the handler that takes the money had started.
+        #
+        # (This said 283ms, inferred from outside by differencing two
+        # endpoints. That carried the server's own CPU with it and was nearly
+        # three times too high. The distance is real; it was never the cause.)
         #
         # The two questions are one join, and the answer is stable: a branch is
         # frozen or released by a deliberate act at head office, which happens

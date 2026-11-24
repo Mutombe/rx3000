@@ -19,14 +19,31 @@ immediately rather than in production three weeks later.
 
 AND TAKING THE MONEY, WHICH IS THE ONE A CASHIER WAITS ON.
 
-The round-trip cost was re-measured on 24 November 2026 against the live API
-and it is far worse than the ninety milliseconds above: `/api/health` makes no
-query and answers in 240ms, while a failed login on a username that does not
-exist makes exactly one and answers in 523ms. **One statement costs about
-283ms.** The API and the database are not in the same place.
+THE ROUND-TRIP COST, AND A CORRECTION THAT MATTERS.
 
-At that price `POST /api/pos/sales` sending 47 statements for a one-line cash
-sale is not a detail, it is the complaint. Eleven of them were duplicates and
+This file said 283ms, measured on 24 November 2026 by differencing
+`/api/health` (no query, 240ms) against a failed login (exactly one query,
+523ms) from OUTSIDE the server. **That was wrong.** Differencing two endpoints
+carries the server's own CPU with it, and on a small instance the login path's
+work was most of the gap.
+
+Measured the same day from INSIDE the server - `GET /api/health?db_probe=N`,
+which times `SELECT 1` with nothing between the two timestamps but the network
+and Postgres parsing it - ten samples, three runs:
+
+    ONE ROUND TRIP IS 95ms.
+
+The ninety milliseconds this file opened with, and the comment in
+`database.py`, were right all along.
+
+It matters beyond the arithmetic. 283ms made the distance between the app and
+the database look like the whole story, and it is not: at 95ms the causes are
+the COUNT of round trips - 43 for a sale, up to 131 for a claimed dispensing -
+and a shop-wide lock that used to be held across a sixty-second funder call.
+Those are our code. The distance only multiplies them.
+
+At 95ms `POST /api/pos/sales` sending 47 statements for a one-line cash sale
+is not a detail, it is the complaint. Eleven of them were duplicates and
 are gone:
 
     the freeze middleware asked twice, on every write request, and the
@@ -96,7 +113,7 @@ for path, budget in BUDGETS:
 # fails the moment a duplicate returns.
 SETTLE_BUDGET = 42
 #: Tables that must not be read twice in one settle. Each of these WAS, and
-#: each cost about 283ms of a cashier's time for an answer already in hand.
+#: each cost about 95ms of a cashier's time for an answer already in hand.
 AT_MOST_ONCE = ("trading_periods", "accounts")
 
 sent: list[str] = []
@@ -141,8 +158,8 @@ else:
         failures.append(f"the settle was refused: {made.text[:160]}")
     elif queries > SETTLE_BUDGET:
         failures.append(f"POST /api/pos/sales: {queries} statements, budget "
-                        f"{SETTLE_BUDGET} - at 283ms each that is "
-                        f"{(queries - SETTLE_BUDGET) * 0.283:.1f}s more than "
+                        f"{SETTLE_BUDGET} - at 95ms each that is "
+                        f"{(queries - SETTLE_BUDGET) * 0.095:.1f}s more than "
                         f"it should be")
     for table in AT_MOST_ONCE:
         seen = sum(1 for q in sent if q == f"SELECT {table}")

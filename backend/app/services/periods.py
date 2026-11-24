@@ -117,8 +117,9 @@ def guard(db: Session, day: date | None = None) -> TradingPeriod:
 
     ONE STATEMENT, NOT TWO. This asked `is_postable`, which reads the period,
     and then `ensure`, which reads the same period again under the same code -
-    two round trips for one fact. Measured against the live deployment a
-    statement costs about 283ms, and this sits on the path a cashier waits on.
+    two round trips for one fact. Measured from inside the server a round trip
+    costs 95ms, and this sits on the path a cashier waits on. (This said
+    283ms, inferred from outside; see `/api/health?db_probe=N`.)
 
     The rules are unchanged and the refusals are word for word the ones
     `is_postable` gives, because they are now read off the same row rather
