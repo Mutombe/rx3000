@@ -59,6 +59,26 @@ def _line_flags(item) -> dict:
             "claim_override": getattr(link, "claim_override", None)}
 
 
+def asked_of_the_funder(sale: Sale) -> float:
+    """What the scheme is being asked for on this sale, in the base currency.
+
+    THE CLAIMABLE LINES, NOT THE SALE'S TOTAL, and the difference is the whole
+    of a mixed script. A dispenser can put two medicines on the aid and send the
+    other two to the till - `claimable_lines` is what decides which, and it has
+    said so since it was written: "sending those to the funder either
+    overclaims, which is fraud, however accidental".
+
+    Both claim-raising paths wrote `sale.total` here. On a whole-script claim
+    that is the same number and nothing was ever wrong; on a mixed one it asks a
+    medical aid to pay for the medicines the patient is paying for in cash,
+    records it on the claim, and reconciles against it for months.
+
+    A line's own `claim_override` is honoured through `asked_for`, because a
+    dispenser who signed for "ask them for this much" meant it here too.
+    """
+    return round(sum(asked_for(item) for item in claimable_lines(sale)), 2)
+
+
 def defer_claim(db: Session, sale: Sale, patient: Patient, reason: str) -> Claim:
     """Hold a claim rather than lose it.
 
@@ -75,7 +95,7 @@ def defer_claim(db: Session, sale: Sale, patient: Patient, reason: str) -> Claim
         sale_id=sale.id,
         patient_id=patient.id,
         medical_aid_id=patient.medical_aid_id,
-        amount_claimed=currency.from_base(sale.total, code, rate),
+        amount_claimed=currency.from_base(asked_of_the_funder(sale), code, rate),
         amount_approved=0.0,
         # NOT CONVERTED, AND NOT AN OVERSIGHT. The two above are what a fund
         # is being asked for, in its own money. This one is what the person at
@@ -310,14 +330,23 @@ def estimate(db, patient, lines: list[tuple]) -> dict:
         product, qty = line[0], line[1]
         each = line[2] if len(line) > 2 else None
         claim = line[3] if len(line) > 3 else None
+        # And whether this line is going to the funder at all, which is the
+        # dispenser's to decide per line. A line taken off the claim is still
+        # SOLD - it is in the total and the patient pays for it - it is simply
+        # not asked of the scheme. Same rule `claimable_lines` applies to the
+        # sale once it exists; this is the estimate saying the same thing
+        # before the medicine has gone, so the figure the dispenser reads to
+        # the patient is the figure the till will ask for.
+        off_aid = bool(line[4]) if len(line) > 4 else False
         unit = product.per_unit() if each is None else float(each)
         amount = round(unit * max(1, int(qty or 1)), 2)
         priced.append((product, amount))
         # What the FUNDER is asked for, which the price does not decide. A hand
         # set claim moves this and leaves the line's own cost alone; the patient
         # covers the difference.
-        claimed.append((product, amount if claim is None
-                        else round(min(float(claim), amount), 2)))
+        claimed.append((product, 0.0 if off_aid
+                        else (amount if claim is None
+                              else round(min(float(claim), amount), 2))))
     total = round(sum(amount for _, amount in priced), 2)
 
     # No membership is not a small shortfall, it is the whole bill. Said the
@@ -526,7 +555,7 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
         sale_id=sale.id,
         patient_id=patient.id,
         medical_aid_id=patient.medical_aid_id,
-        amount_claimed=currency.from_base(sale.total, code, rate),
+        amount_claimed=currency.from_base(asked_of_the_funder(sale), code, rate),
         currency_code=code,
     )
     # ADDED BEFORE THE SWITCH IS ASKED, because the claim has to exist for its

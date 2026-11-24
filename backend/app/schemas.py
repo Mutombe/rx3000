@@ -819,6 +819,23 @@ class DispenseRequest(BaseModel):
     # Paid by medical aid, chosen at Finish. Absent, a patient with a scheme on
     # file is claimed automatically, as before.
     claim: Optional[DispenseClaim] = None
+    #: Which lines the dispenser took OFF the claim at Finish, by prescription
+    #: item id. The rest of the selected lines go to the funder.
+    #:
+    #: A SCRIPT IS NOT ALL-OR-NOTHING, and `PrescriptionItem.no_claim` has said
+    #: so since it was added - "one line of a script can be cash while the rest
+    #: is claimed" - but nothing could set it at the moment the decision is
+    #: actually made, which is the moment the bag is handed over. So a mixed
+    #: script had to be split into two scripts by hand, which is where mistakes
+    #: come from.
+    #:
+    #: NONE IS NOT THE EMPTY LIST, and the difference matters. None means the
+    #: client did not express an opinion, and the flags already on the rows are
+    #: left exactly as they are; an empty list means the dispenser looked at
+    #: every line and put none of them on the till. The desktop app updates on
+    #: its own schedule, so a build that does not know about this field must not
+    #: silently un-mark a line somebody marked cash on the script.
+    not_on_aid: Optional[list[int]] = None
     #: What the counter should ask for, rounded by the dispenser.
     #:
     #: A FIGURE, not an amount to move by. The dispenser was looking at a

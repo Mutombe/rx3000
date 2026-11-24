@@ -2254,6 +2254,31 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
   margin: 0 0 var(--s3);
 }
 .rtt-exact > b { font-size: var(--t-xl); font-variant-numeric: tabular-nums; }
+/* The figure and the two parts it is made of are one block, so the gap goes
+   under the pair rather than between them. */
+.rtt-exact:has(+ .rtt-made-of) { margin-bottom: var(--s2); }
+/* THE TWO PARTS OF A MIXED SCRIPT'S FIGURE. Under the amount, as a pair of
+   rows rather than a sentence, because the dispenser is comparing two numbers
+   and reads them off far faster in a column than in prose. Only drawn when
+   there genuinely are two. */
+.rtt-made-of {
+  /* ORDINARY SPACING, NOT A CANCELLED MARGIN. This first pulled itself up
+     under the figure with a negative top margin equal to `.rtt-exact`'s bottom
+     one - two numbers that have to stay equal in two places, and the kind of
+     arithmetic that is off by 4px the day either changes. The figure keeps its
+     own gap and this sits below it. */
+  list-style: none; margin: 0 0 var(--s3); padding: var(--s2) var(--s3);
+  border-radius: var(--r-sm); background: var(--surface-sunk);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.rtt-made-of > li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline; gap: var(--s2);
+  font-size: var(--t-sm); color: var(--ink-soft);
+}
+.rtt-made-of > li > b {
+  color: var(--ink); font-variant-numeric: tabular-nums;
+}
 .rtt-field { display: grid; gap: 6px; margin: 0 0 var(--s2); }
 .rtt-field > span { font-size: var(--t-sm); color: var(--muted); }
 .rtt-field > input {
@@ -14459,6 +14484,77 @@ button.fin-ack { cursor: pointer; }
   display: block; margin-top: 2px;
   font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.35;
 }
+/* ---- which medicines are on the aid -------------------------------------- */
+/* The same list as the breakdown above it, read one level closer, so it is the
+   same container and the same two-column row. What changes is what sits in
+   each column: a tick and a name on the left, the amount and where that amount
+   is going on the right.
+
+   WHERE IT IS GOING IS PART OF THE CONTROL, not a legend somewhere else. A
+   tick on its own tells a dispenser standing with a patient nothing about what
+   the till is about to ask for, and that is the only question being decided
+   here. */
+.fin-split-pick {
+  display: inline-flex; align-items: center; gap: var(--s2);
+  margin: 0; min-width: 0; font: inherit; font-weight: 400;
+  color: inherit; cursor: pointer;
+}
+.fin-split-pick > .cell-text { min-width: 0; }
+.fin-split-where {
+  display: inline-flex; align-items: baseline; gap: var(--s2);
+  justify-self: end; white-space: nowrap;
+}
+.fin-split-where > b {
+  font-variant-numeric: tabular-nums; color: var(--ink);
+}
+.fin-split-where > small {
+  font-size: var(--t-xs); color: var(--ink-faint);
+}
+/* A LINE THAT CAME OFF THE CLAIM IS MARKED, NOT DIMMED. It is still being
+   dispensed and the patient is still paying for it - dimming it would say the
+   opposite. The marker is on the row's edge, where the eye can run down the
+   list and see which went where without reading a word of it. */
+.fin-split-row.is-off {
+  box-shadow: inset 2px 0 0 var(--accent);
+  padding-left: var(--s2); margin-left: calc(var(--s2) * -1);
+  border-radius: var(--r-sm);
+}
+.fin-split-row.is-off .fin-split-where > small {
+  color: var(--accent); font-weight: 600;
+}
+
+/* ---- the result: where each medicine went -------------------------------- */
+/* A row of its own under the money, like the funder's sentence beside it, and
+   for the same reason: the bar above is one nowrap line that ellipsises, so a
+   list put inside it would end at "Paracetamol, Ibupro...".
+
+   Two groups at most, each naming its medicines and its own total, so the
+   question a dispenser is about to be asked - which of these is the aid paying
+   for - is answered by looking rather than by remembering. */
+.disp-done-split {
+  /* `flex: 1 0 100%`, the same way `.disp-done-claim` takes its own row, and
+     the same 4px rule above it - the two can appear together and a pair of
+     stacked rows under one bar must be spaced identically. */
+  flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4);
+  margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line);
+  font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.4;
+  white-space: normal; overflow: visible; text-overflow: clip;
+}
+.dds-group {
+  display: inline-flex; align-items: baseline; gap: var(--s2);
+  min-width: 0; max-width: 100%;
+}
+.dds-group > b { color: var(--ink-mid); white-space: nowrap; }
+.dds-meds {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dds-sum {
+  color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+/* The till group marked the same way the Finish list marks it, so the colour
+   means one thing across the two screens. */
+.dds-group.is-till > b { color: var(--accent); }
+
 .fin-due {
   display: flex; flex-direction: column; gap: 2px;
   margin-top: var(--s3); padding: var(--s3);
@@ -14470,6 +14566,15 @@ button.fin-ack { cursor: pointer; }
 }
 .fin-due b { font-size: var(--t-2xl); line-height: 1.15; font-variant-numeric: tabular-nums; }
 .fin-due small { font-size: var(--t-sm); color: var(--ink-soft); }
+/* WHAT THE FIGURE IS MADE OF, on a mixed script. Under the amount and its
+   place, in the same soft ink as the rest of the caption: it explains the
+   number above it rather than competing with it. */
+.fin-due-made-of {
+  margin: var(--s2) 0 0; padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+  font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
 .fin-compliance .field { margin-top: var(--s2); }
 
 /* ---- the line check: three answers at a glance --------------------------- */

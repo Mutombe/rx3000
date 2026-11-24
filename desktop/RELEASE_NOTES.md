@@ -1,43 +1,74 @@
-# A sale taken on the wrong instrument can be put right
+# Part on the aid, part at the till — and a much faster counter
 
-## What happened at Chinamano
+## A script no longer has to be all-or-nothing
 
-INV261100442 was paid with a card and rung up as cash. The sale said
-"Cash (USD)", and there was nowhere in the whole product to say otherwise.
+A scheme does not cover one of four medicines. Or the patient would rather pay
+cash for one than spend their benefit on it. Until now that meant writing the
+script twice.
 
-The cash-up sheet absorbs it on the night — the drawer comes up short, the
-card row is corrected against the terminal slip, and both carry the counter's
-name. That is a good record of a **discrepancy**. It is not a correction of
-the **fact**: the sale goes on reading cash for ever, the day's
-takings-by-method is wrong in two directions at once, and the books have the
-money sitting in the cash account a bookkeeper reconciles against the bank.
+**Pay & dispense has a new line in the bill: "On the aid."** Open it and every
+medicine is listed with a tick. Untick the ones that are not going to the
+scheme — the amount beside each one says where it is going as you do it — and
+dispense once.
 
-## Correct how it was paid
+What follows is automatic:
 
-On a settled sale, a manager now has **"Correct how it was paid"**. Say what
-it was actually taken on, say what happened in a few words — there are
-sentences to press rather than compose — and the sale, the takings and the
-**ledger** all move together. The correcting journal entry is dated today and
-says what it corrects, rather than quietly rewriting an entry from a month
-that may already be closed.
+- the **claim carries only the ticked medicines**, and is raised *for* their
+  amount rather than the whole script's;
+- the **unticked ones go to the till in full**, together with whatever the
+  scheme leaves on the ones that stayed on it. One payment, one sale;
+- the **patient's figure in Pay & dispense says what it is made of** —
+  "$28.00 not on the aid + $2.10 shortfall" — because that is the next question
+  anybody asks at a counter;
+- the **rounding dialog says it too**. On a mixed script it no longer says "the
+  claim leaves": it says what the till is owed and shows the two parts, so
+  nobody reads the wrong word out loud to a patient;
+- the **result bar names which medicines went where**, with each group's total,
+  so the question "which of these is the aid paying for?" is answered by
+  looking.
 
-**What it cannot do, by design.** Only the instrument moves. The amount, the
-currency, the invoice total, the VAT and the claim's own figures are refused
-by the server, every one of them. A tool that could change what a sale is
-worth, wearing a reconciliation's name, could not be told apart from a price
-edit after the fact.
+Untick everything and it is simply a cash script: **no claim is raised at
+all.** A claim with no lines on it is not a smaller claim, it is a request to a
+medical aid to pay for nothing.
 
-It also refuses to move change given back, refuses to turn a patient's
-payment into a medical-aid claim, and will not go through without a reason
-written against it. A split sale stays a split sale.
+## The counter is a great deal quicker
 
-It is a manager's action — the same authority as counting somebody else's
-drawer — because it changes a record a colleague may already have reconciled
-against.
+Nothing about what is dispensed, charged, claimed or posted has changed. What
+changed is how much waiting was built into it.
 
-## And one fault found on the way
+| | before | now |
+|---|---|---|
+| A dispensing on a medical aid | 131 journeys to the database | 74 |
+| A dispensing for cash | 58 | 41 |
+| A till sale | 44 | 24 |
+| A till settling a script | ~42 | 23 |
 
-The chart of accounts was being remembered as "already checked" even when the
-check ran with no pharmacy in force, which would have left a shop unable to
-post a sale to the books at all. Found by the new guard before it reached
-anybody. Fixed.
+On the hosted database each of those journeys is about a tenth of a second, so
+a medical-aid dispensing is roughly **five seconds shorter** and a till sale
+**nearly two**.
+
+Most of it was the same work being asked for twice: the same setting read once
+per question instead of once per script, the same medicine looked up again
+after it had just been written, a reply assembled one journey per column. The
+largest single piece was **the bookkeeping**. Posting a sale to the ledger is
+about twenty journeys — the chart of accounts, the trading period, the
+reference, the entry, its lines, a balance check — and every one of them
+happened while somebody stood at a counter waiting for it, after the money was
+already in the drawer.
+
+**It now happens the moment after the receipt, not the moment before.** The
+books are kept by the same code and balance exactly as before; if the posting
+ever fails, the sale appears on the unposted list and is posted from there, as
+it always did.
+
+## Fixed
+
+**A cash script read as selling below cost.** The strip under the dispensary
+table showed a gross of nothing and warned "this script sells at … below cost"
+on any medicine, and a printed price quote offered the patient their medicine
+for 0.00. Introduced the same day and found the same day. Both figures are
+right again, and a guard now holds the cash case and the medical-aid case
+together so a fix to one cannot break the other.
+
+**The shelf count on a dispensary line** no longer promises stock with no
+expiry date recorded, which the dispensing itself refuses.

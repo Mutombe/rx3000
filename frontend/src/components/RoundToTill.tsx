@@ -52,8 +52,25 @@ interface Asked {
 }
 
 interface Props {
-  /** The shortfall as it stands, before anybody rounds it. */
+  /** The figure the till is owed, before anybody rounds it. */
   exact: number;
+  /** What of it is medicines the dispenser kept off the medical aid.
+   *
+   *  A MIXED SCRIPT'S FIGURE IS NOT A SHORTFALL. Two medicines can go on the
+   *  aid and the other two to the till, so the amount at the counter is the
+   *  ones that came off the claim PLUS whatever the scheme left on the ones
+   *  that stayed. The pharmacist is about to read this number to the patient,
+   *  who will ask why it is not the shortfall they expected, and the answer
+   *  belongs on the screen rather than in the pharmacist's head.
+   *
+   *  Zero or absent on every ordinary script, where the whole figure is what
+   *  the claim left and the line above says exactly that. */
+  offAid?: number;
+  /** Whether the funder settled anything, which decides what the REST of the
+   *  figure may be called. A claim nobody has answered leaves the whole bill
+   *  with the patient; calling that a shortfall names a decision no funder has
+   *  made. */
+  answered?: boolean;
   /** Who is paying it, for the one line of context the dispenser needs. */
   who?: string;
   /** The figure to ask the till for, or null to ask for the exact one. */
@@ -65,7 +82,11 @@ interface Props {
 /** Two decimals, as money, with nothing clever about it. */
 const to2 = (n: number) => Math.round(n * 100) / 100;
 
-export default function RoundToTill({ exact, who = "", onDone, onCancel }: Props) {
+export default function RoundToTill({ exact, who = "", offAid = 0,
+                                      answered = true,
+                                      onDone, onCancel }: Props) {
+  /** Whether this figure is two things rather than one. */
+  const mixed = offAid > 0.005 && exact - offAid > 0.005;
   const [asked, setAsked] = useState<Asked | null>(null);
   const [typed, setTyped] = useState("");
   const [said, setSaid] = useState("");
@@ -129,10 +150,33 @@ export default function RoundToTill({ exact, who = "", onDone, onCancel }: Props
         {/* THE FIGURE THAT CAME OUT, FIRST. The dispenser is deciding how far
             to move it, and they cannot do that without seeing it. */}
         <p className="rtt-exact">
-          <span className="muted small">The claim leaves</span>
+          {/* WHAT THIS FIGURE IS, NAMED FOR WHAT IT IS. "The claim leaves" is
+              true of an ordinary script and wrong of a mixed one, where part
+              of the amount was never on the claim at all - and a dispenser
+              reading a wrong label out loud is how a patient is told the
+              wrong thing about their own medical aid. */}
+          <span className="muted small">
+            {mixed ? "The till is owed" : "The claim leaves"}
+          </span>
           <b>{money(exact)}</b>
           {who && <span className="muted small">for {who}</span>}
         </p>
+
+        {/* THE TWO PARTS, because the next question at the counter is always
+            which is which. */}
+        {mixed && (
+          <ul className="rtt-made-of">
+            <li>
+              <span>Not on the aid</span>
+              <b>{money(offAid)}</b>
+            </li>
+            <li>
+              <span>{answered ? "Shortfall on the claim"
+                              : "Still with the claim, unanswered"}</span>
+              <b>{money(to2(exact - offAid))}</b>
+            </li>
+          </ul>
+        )}
 
         <label className="rtt-field" htmlFor="rtt-figure">
           <span>Ask the counter for</span>

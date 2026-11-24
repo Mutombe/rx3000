@@ -290,8 +290,14 @@ def claim_estimate(patient_id: int | None = Body(default=None),
             # They used to be dropped here, so this endpoint answered with the
             # catalogue's price while the row on the screen showed an
             # authorised one and the sale charged it. See claims_engine.estimate.
+            # `no_claim` travels with the line for the same reason the two
+            # figures above it do: the console is showing a split that the
+            # dispenser is about to agree with the patient, and an estimate
+            # that claims a line the dispensing will not claim is a figure
+            # read out loud and then contradicted at the till.
             rows.append((product, int(line.get("quantity") or 1),
-                         _figure(line, "unit_price"), _figure(line, "claim")))
+                         _figure(line, "unit_price"), _figure(line, "claim"),
+                         bool(line.get("no_claim"))))
     # The scheme and member number chosen in Finish, where they are not (yet) on
     # the patient's record: a card shown at the counter. Estimated against them
     # without saving anything — the record is only changed when the script is
@@ -730,6 +736,50 @@ def _dispense(
     items = [i for i in rx.items if i.id in body.item_ids]
     if not items:
         raise HTTPException(status_code=400, detail="No valid items selected")
+
+    # WHICH LINES ARE GOING TO THE FUNDER, SETTLED BEFORE ANYTHING IS PRICED.
+    #
+    # Here rather than next to the claim, because everything between reads
+    # these flags: the sale's lines, `claims_engine.claimable_lines`, the
+    # amount the till will be asked for. Deciding it halfway down would price
+    # the script one way and claim it another.
+    #
+    # `None` leaves the rows alone - see `DispenseRequest.not_on_aid` for why
+    # that is not the same as an empty list, and why an older desktop build
+    # must not be able to un-mark a line somebody marked cash.
+    if body.not_on_aid is not None:
+        off_the_aid = {int(i) for i in body.not_on_aid}
+        moved = False
+        for item in items:
+            want = item.id in off_the_aid
+            if bool(item.no_claim) != want:
+                item.no_claim = want
+                moved = True
+        # WRITTEN NOW, NOT LEFT PENDING, and this cost a measurement to find.
+        #
+        # The session is `autoflush=False`, so an attribute set and not flushed
+        # is invisible to every query that follows - and `populate_existing`,
+        # which the sale is read back with, OVERWRITES it from the database.
+        # The flag was set on all four lines of a mixed script, the claim went
+        # out covering all four, and `prescription_items.no_claim` was 0 in the
+        # database afterwards. Nothing raised; the dispensing reported success
+        # and billed the funder for the two lines the patient was paying for.
+        #
+        # Only when something actually moved. On the ordinary script - every
+        # line on the aid, or every line already as the dispenser wants it -
+        # nothing is dirty and this is not a round trip at all.
+        if moved:
+            db.flush()
+
+    #: Whether the funder is being asked for anything at all.
+    #:
+    #: A dispenser who takes every line off the claim has said this is a cash
+    #: script, and a claim with no lines on it is not a smaller claim - it is a
+    #: request to a medical aid to pay for nothing, which `claim_switch` would
+    #: dutifully send. The patient's own record is not updated from the card
+    #: either, because no card is being used.
+    anything_for_the_funder = any(
+        not i.no_claim and not i.not_dispensed for i in items)
 
     # EVERY LINE'S MEDICINE AND EVERY LINE'S HISTORY, IN TWO READS.
     #
@@ -1379,7 +1429,8 @@ def _dispense(
     #: created a moment ago in this same transaction, so if nothing below ran,
     #: no claim can exist to read - see the re-read further down.
     a_claim_was_attempted = False
-    if patient is not None and body.claim and chosen_scheme is not None:
+    if (patient is not None and body.claim and chosen_scheme is not None
+            and anything_for_the_funder):
         a_claim_was_attempted = True
         # Paid by medical aid, chosen at Finish. The card at the counter is the
         # authority: the patient's record takes its scheme and number, so the

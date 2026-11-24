@@ -283,6 +283,22 @@ interface DraftItem {
   auto_refill: boolean;
   /** Diagnosis for this line. A claim line without one is rejected. */
   icd10_code: string;
+  /** Whether this line is going to the medical aid.
+   *
+   *  A SCRIPT IS NOT ALL-OR-NOTHING. Two medicines can go on the aid and the
+   *  other two to the till, which is what a dispenser does when the scheme
+   *  does not cover one of them, or the patient would rather pay cash for it
+   *  than spend their benefit. Until this existed the script had to be split
+   *  into two scripts by hand.
+   *
+   *  `PrescriptionItem.no_claim` has been the column for it all along and
+   *  `claims_engine.claimable_lines` has always honoured it; what was missing
+   *  was any way to say so at the moment it is decided. Undefined and false
+   *  both mean "on the aid", which is what every line was before.
+   *
+   *  It is NOT read on a cash script. Nothing is on an aid there, the Finish
+   *  dialog does not offer the choice, and the whole bill is at the till. */
+  no_claim?: boolean;
   /** The `PrescriptionItem` row behind this line, where one exists.
    *
    *  Declared rather than cast on. It was read as `(i as any).item_id`, which
@@ -666,7 +682,7 @@ export default function Dispense() {
   const [railEdit, setRailEdit] = useState<"each" | "line" | "claim" | null>(null);
   const [railDraft, setRailDraft] = useState("");
   /** Which half of the finish dialog's bill is showing the lines behind it. */
-  const [billOpen, setBillOpen] = useState<"gross" | "claim" | null>(null);
+  const [billOpen, setBillOpen] = useState<"gross" | "claim" | "aid" | null>(null);
   /** Which of those lines is being typed, and what has been typed into it. */
   const [billEdit, setBillEdit] = useState<number | null>(null);
   const [billDraft, setBillDraft] = useState("");
@@ -919,6 +935,21 @@ export default function Dispense() {
   const [ixAcknowledged, setIxAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [doneSale, setDoneSale] = useState<Sale | null>(null);
+  /** Which medicines went to the aid and which to the till, on the script
+   *  just dispensed.
+   *
+   *  KEYED BY THE SALE IT DESCRIBES, and read only when the key matches what
+   *  is on screen. `doneSale` is cleared in nine places - a new patient, a new
+   *  capture, a dismissed bar - and a second piece of state that has to be
+   *  cleared in all nine of them is a stale split waiting to be shown against
+   *  somebody else's script. The same shape `lineChecks` uses for the same
+   *  reason: stamp it, then compare.
+   *
+   *  Null on every script that was wholly on the aid or wholly cash, which is
+   *  most of them, and the bar says nothing extra for those. */
+  const [doneAidSplit, setDoneAidSplit] = useState<
+    { saleId: number;
+      rows: { name: string; amount: number; onAid: boolean }[] } | null>(null);
   /** The script whose labels were NOT printed because the claim fell through.
    *
    *  Held, never cancelled. The dispenser decides what happens next - the
@@ -1268,7 +1299,20 @@ export default function Dispense() {
    *  figure - and not raised at all where there is nothing to ask: paid in
    *  full, already round, or no limit set. */
   const [roundFor, setRoundFor] = useState<
-    { saleId: number; exact: number; said: string } | null>(null);
+    { saleId: number; exact: number; said: string;
+      /** What of that figure is medicines the dispenser kept off the claim.
+       *
+       *  On a mixed script the amount at the till is not a shortfall: it is
+       *  the medicines that went to the till PLUS whatever the scheme left on
+       *  the ones that stayed on the claim. The pharmacist is about to read
+       *  the figure to the patient, so the dialog has to be able to say which
+       *  part is which. Zero on every ordinary script. */
+      offAid: number;
+      /** Whether the funder settled anything, which decides what the rest of
+       *  the figure may be CALLED. A claim nobody has answered leaves the
+       *  whole bill with the patient, and calling that a shortfall would name
+       *  a decision no funder has made. */
+      answered: boolean } | null>(null);
   /** How far this pharmacy allows the counter's figure to move. Zero switches
    *  the dialog off entirely, which is how dispensing worked before it. Read
    *  once, because it is a setting and not a fact about a script. */
@@ -3035,6 +3079,28 @@ export default function Dispense() {
    *  Like the price beside it, the figure is never sent with the script: what
    *  is quoted is the id of a row written when the code was accepted.
    */
+  /** Put one line on the medical aid, or take it off and send it to the till.
+   *
+   *  THE WHOLE OF THE MIXED SCRIPT, AND IT NEEDS NO SERVER CALL.
+   *
+   *  Unlike a price or a claim amount, this is not money and nobody has to
+   *  authorise it: it is a billing route, the dispenser owns it, and the next
+   *  thing that happens either way is that the strip and the claim estimate
+   *  re-price the basket - both of which read `pricedItems`, so the figures
+   *  move on their own as soon as this does. The decision reaches the server
+   *  once, with the dispensing, as `not_on_aid`.
+   *
+   *  Deliberately not written to the script line as it is ticked. A script is
+   *  dispensed from this console in one act, and a POST per tick would be a
+   *  round trip for a decision that is not final until the button is pressed -
+   *  and would leave a half-answered split on the row if somebody closed the
+   *  dialog. `PrescriptionItem.no_claim` is set by the dispensing itself.
+   */
+  function setLineOnAid(idx: number, onAid: boolean) {
+    setItems((was) => was.map((line, i) => (
+      i === idx ? { ...line, no_claim: !onAid } : line)));
+  }
+
   async function setLineClaim(idx: number, amount: number): Promise<boolean> {
     const it = items[idx];
     if (!it) return false;
@@ -3295,7 +3361,7 @@ export default function Dispense() {
     const it = items[idx];
     setBillEdit(null);
     setBillDraft("");
-    if (!which || !it || billDraft.trim() === "") return;
+    if (!which || which === "aid" || !it || billDraft.trim() === "") return;
     if (!Number.isFinite(typed) || typed < 0) return;
     if (which === "gross") {
       void setLinePrice(idx, { each: typed / Math.max(1, it.quantity || 1),
@@ -5522,6 +5588,10 @@ export default function Dispense() {
           repeat_interval_days: i.repeat_interval_days ?? 30,
           auto_refill: !!i.auto_refill,
           icd10_code: i.icd10_code || DEFAULT_DIAGNOSIS,
+          // Carried, because the line may already have been marked cash when
+          // the script was written. Dropping it would put a medicine back on
+          // the aid that somebody deliberately took off it.
+          no_claim: !!i.no_claim,
           item_id: i.id,
         }));
       if (!ready.length) {
@@ -5983,8 +6053,18 @@ export default function Dispense() {
         // already round.
         if (roundLimit > 0 && owed > 0.005
             && Math.round(owed * 100) % 10 !== 0 && made?.id) {
+          // WHAT THAT FIGURE IS MADE OF, from the basket this request was
+          // built from. The lines the dispenser took off the aid are the ones
+          // priced here, on the same per-unit arithmetic the claim estimate
+          // used - which matched the server to the cent on a four-line mixed
+          // script, 49.00 both ways.
+          const offTheAid = items.reduce(
+            (n, i) => n + (i.no_claim ? lineEach(i) * (i.quantity || 0) : 0), 0);
+          const settled = !!claim && !nothingCovered;
           setRoundFor({ saleId: made.id, exact: Math.round(owed * 100) / 100,
-                        said: made.sale_number || "" });
+                        said: made.sale_number || "",
+                        offAid: Math.round(offTheAid * 100) / 100,
+                        answered: settled });
         }
 
         if (trouble) {
@@ -6213,6 +6293,34 @@ export default function Dispense() {
         throw new Said("None of the lines on screen are on that script any more. "
                         + "Reopen it and try again.");
       }
+      // WHICH LINES ARE NOT GOING TO THE AID, keyed exactly as `selected` is.
+      //
+      // By product, off `rx.items`, and not off each row's own `item_id` -
+      // which is only trustworthy immediately after the server handed it over,
+      // and a stale one here would name a line the server does not recognise.
+      // The server ignores an id it was not asked to dispense, so a stale id
+      // fails by leaving a medicine ON the aid, which is the wrong direction
+      // for a billing decision to fail in. Derived from the same source as
+      // `selected`, every id in this set is one the server will be looking at.
+      //
+      // A medicine listed TWICE on one script - two strengths through a taper,
+      // a split supply - cannot be told apart by product, so both copies
+      // follow the same choice. The same limitation `selected` has had all
+      // along, and the Finish list shows one row per line so the dispenser can
+      // see that both moved.
+      //
+      // Sent on every claiming script, even when nothing is off the aid: the
+      // server reads an empty list as "the dispenser looked and put none of
+      // them on the till", which is what clears a flag somebody set earlier
+      // and then changed their mind about. Null - the field left off - is what
+      // means "no opinion", and that is for a build that does not know about
+      // this at all.
+      const offAidProducts = new Set(
+        items.filter((i) => i.no_claim).map((i) => i.product.id));
+      const notOnAid = (rx.items ?? [])
+        .filter((i: any) => onScreen.has(i.product_id)
+                            && offAidProducts.has(i.product_id))
+        .map((i: any) => i.id);
       // THROUGH `guarded`, BECAUSE A LOT TAKEN OUT OF TURN NEEDS A SUPERVISOR.
       //
       // The server answers 428 to ask for one, and this is the call that
@@ -6227,6 +6335,7 @@ export default function Dispense() {
         "stock.batch_override",
         (token) => api.post<Sale>(`/api/prescriptions/${rx.id}/dispense`, {
         item_ids: selected,
+        not_on_aid: notOnAid,
         receipt_private: receiptPrivate,
         // THE PHOTOGRAPH GOES WITH THE DISPENSING, NOT AFTER IT.
         //
@@ -6395,6 +6504,24 @@ export default function Dispense() {
       }
       if (screenStillOn(before.patient)) {
         setDoneSale(finished); setDoneRxId(rx.id);
+        // WHERE EACH MEDICINE WENT, from the basket this dispensing was built
+        // from rather than from the sale that came back: the sale's lines do
+        // not carry the decision, and reading it off the script row behind
+        // each one would be a query per line on a path that was just taken
+        // down from 131 round trips to 74.
+        //
+        // Only recorded where it is worth saying. A script wholly on the aid
+        // or wholly cash has nothing to explain, and the bar stays one line.
+        if (items.some((i) => i.no_claim) && items.some((i) => !i.no_claim)) {
+          setDoneAidSplit({
+            saleId: finished.id,
+            rows: items.map((i) => ({
+              name: lineName(i.product),
+              amount: lineEach(i) * (i.quantity || 0),
+              onAid: !i.no_claim,
+            })),
+          });
+        }
         // THE CONSOLE FILLS WITH THE CLAIM IT JUST MADE, where there was one.
         // Only while the dispenser is still on this script: taking their
         // screen over to report on the last patient is the thing the check
@@ -6521,10 +6648,12 @@ export default function Dispense() {
    *  scrolls down behind a toggle.
    */
   //
-  //  `no_claim` used to be passed here as `(i as any).no_claim`. `DraftItem`
-  //  has no such field and nothing on this screen sets one, so it was always
-  //  undefined — a cast that stopped the compiler asking and hid the fact that
-  //  the flag does not exist. Dropped rather than left looking supported.
+  //  `no_claim` was once passed here as `(i as any).no_claim` when `DraftItem`
+  //  had no such field - a cast that stopped the compiler asking and hid that
+  //  the flag did not exist, so it was dropped rather than left looking
+  //  supported. It is a declared field now and it is read for real: the strip
+  //  under the table and `/api/claim-estimate` both price a line off the aid
+  //  as the patient's, so the figures agree with what the till will ask for.
   const pricedItems = items.map((i) => ({
     product_id: i.product.id, quantity: i.quantity,
     // A price set by hand goes into the sums, so the footer under the table
@@ -6534,6 +6663,9 @@ export default function Dispense() {
     // Sent for arithmetic only. What the funder is actually asked for comes off
     // the authorised record, never off this.
     ...(i.claim !== undefined ? { claim: i.claim } : {}),
+    // Only when it is true, so the key this is cached on does not change for
+    // every script that has never touched the choice.
+    ...(i.no_claim ? { no_claim: true } : {}),
   }));
   const pricing = useScriptPricing(pricedItems, patient?.medical_aid_id ?? null);
 
@@ -9384,6 +9516,41 @@ ${d.action}`}
                         A row of its own because the bar above it is one
                         nowrap line that ellipsises - a sentence put in there
                         would end at "The scheme refused this c...". */}
+                    {/* WHERE EACH MEDICINE WENT, on a script that was split.
+                        
+                        The bar above says the two figures - what the patient
+                        owes and what the scheme carries - and on an ordinary
+                        script that is the whole story. On a mixed one it
+                        leaves the question a dispenser is about to be asked at
+                        the counter: which of these four is the aid paying for?
+                        So the medicines are named, grouped by where they went,
+                        with each group's total beside it.
+                        
+                        Drawn only when the split it holds belongs to the sale
+                        on screen. Nothing is cleared when the bar changes;
+                        the key is compared instead. */}
+                    {doneAidSplit && doneAidSplit.saleId === doneSale.id && (
+                      <span className="disp-done-split">
+                        {([true, false] as const).map((onAid) => {
+                          const rows = doneAidSplit.rows.filter(
+                            (r) => r.onAid === onAid);
+                          if (!rows.length) return null;
+                          const sum = rows.reduce((n, r) => n + r.amount, 0);
+                          return (
+                            <span key={String(onAid)}
+                                  className={`dds-group${onAid ? "" : " is-till"}`}>
+                              <b>{onAid
+                                ? `On ${doneSale.claim?.scheme_name || "the aid"}`
+                                : "At the till"}</b>
+                              <span className="dds-meds">
+                                {rows.map((r) => r.name).join(", ")}
+                              </span>
+                              <span className="dds-sum">{money(sum)}</span>
+                            </span>
+                          );
+                        })}
+                      </span>
+                    )}
                     {(() => {
                       const trouble = claimTrouble(doneSale);
                       if (!trouble) return null;
@@ -9899,6 +10066,14 @@ ${d.action}`}
               const why = blockedBecause();
               const fee = payHow === "delivery" ? (Number(deliveryFee) || 0) : 0;
               const gross = split?.total ?? pricing?.totals.gross ?? 0;
+              /** How many lines are going to the medical aid. */
+              const onAidCount = items.filter((i) => !i.no_claim).length;
+              /** And what the ones that are not come to, which the patient
+               *  pays at the till whatever the claim does. Off the console's
+               *  own per-unit arithmetic, the same basis as the Gross above
+               *  it, so the two cannot disagree by a rounding. */
+              const offAidTotal = items.reduce(
+                (n, i) => n + (i.no_claim ? lineEach(i) * (i.quantity || 0) : 0), 0);
               return (
                 <div className="modal-backdrop" role="dialog" aria-modal="true"
                      aria-label={stage === "settle" ? "Before you finish" : "Pay and dispense"}
@@ -11148,7 +11323,47 @@ ${d.action}`}
                                   either way, because a claim override is
                                   wanted exactly as often on a scheme nobody
                                   has recorded terms for. */}
-                              {schemeCarries && (
+                              {/* WHICH MEDICINES ARE ON THE AID, when there
+                                  is an aid for them to be on.
+                                  
+                                  A script is not all-or-nothing: the scheme
+                                  may not cover one of four medicines, or the
+                                  patient may rather pay cash for one than
+                                  spend the benefit on it. Before this the
+                                  dispenser had to write the script twice.
+                                  
+                                  It is not drawn on a cash script. There is no
+                                  aid to be on, every line is at the till
+                                  already, and a row reading "none of 4 on the
+                                  aid" would be a control for a decision
+                                  nobody has. */}
+                              {claiming && (
+                                <>
+                                  <dt>On the aid</dt>
+                                  <dd>
+                                    <button type="button" className="fin-figure"
+                                            aria-expanded={billOpen === "aid"}
+                                            onClick={() => { setBillEdit(null);
+                                              setBillOpen(billOpen === "aid" ? null : "aid"); }}>
+                                      {onAidCount === items.length
+                                        ? `All ${items.length}`
+                                        : onAidCount === 0
+                                          ? "None of them"
+                                          : `${onAidCount} of ${items.length}`}
+                                      <CaretDown size={10} weight="bold" aria-hidden="true" />
+                                    </button>
+                                  </dd>
+                                </>
+                              )}
+                              {/* AND NOT WHEN NOTHING IS ON THE AID. With
+                                  every line unticked no claim is raised at
+                                  all, and this row would read "Discovery
+                                  Health pays 0.00" directly above a note
+                                  saying the scheme is not being asked for
+                                  anything. A figure of nought is not an
+                                  answer to "what does the scheme pay"; it is
+                                  the absence of the question. */}
+                              {schemeCarries && onAidCount > 0 && (
                                 <>
                                   <dt>
                                     {/* "First Mutual Health pays 2.44" sat
@@ -11181,7 +11396,54 @@ ${d.action}`}
                               )}
                               {fee > 0 && (<><dt>Delivery</dt><dd>{money(fee)}</dd></>)}
                             </dl>
-                            {billOpen !== null && (
+                            {/* THE TICK LIST. One row per line, the amount
+                                beside it, and where that amount is going -
+                                because "unticked" on its own does not tell a
+                                dispenser standing with a patient what the
+                                till is about to ask for. */}
+                            {billOpen === "aid" && (
+                              <ul className="fin-breakdown">
+                                {items.map((it, idx) => {
+                                  const on = !it.no_claim;
+                                  const amount = lineEach(it) * (it.quantity || 0);
+                                  return (
+                                    <li key={it.product.id}
+                                        className={`fin-breakdown-row fin-split-row${
+                                          on ? "" : " is-off"}`}>
+                                      <label className="fin-split-pick">
+                                        <input type="checkbox" checked={on}
+                                               onChange={(e) =>
+                                                 setLineOnAid(idx, e.target.checked)} />
+                                        <span className="cell-text">
+                                          {lineName(it.product)}
+                                        </span>
+                                      </label>
+                                      <span className="fin-split-where">
+                                        <b>{money(amount)}</b>
+                                        <small>{on ? (split?.scheme || "the aid")
+                                                    : "at the till"}</small>
+                                      </span>
+                                    </li>
+                                  );
+                                })}
+                                <li className="fin-breakdown-note">
+                                  {onAidCount === 0
+                                    ? <>Nothing is on {split?.scheme || "the aid"},
+                                        so no claim is raised and the patient
+                                        pays the whole bill at the till.</>
+                                    : offAidTotal > 0.005
+                                      ? <>{money(offAidTotal)} comes off the claim
+                                          and goes to the till with whatever{" "}
+                                          {split?.scheme || "the scheme"} leaves on
+                                          the rest. One payment, one sale.</>
+                                      : <>Untick a medicine to keep it off the
+                                          claim. It is still dispensed and still
+                                          on this sale - the patient pays for it
+                                          at the till instead.</>}
+                                </li>
+                              </ul>
+                            )}
+                            {billOpen !== null && billOpen !== "aid" && (
                               <ul className="fin-breakdown">
                                 {items.map((it, idx) => {
                                   const qty = Math.max(1, it.quantity || 1);
@@ -11289,6 +11551,29 @@ ${d.action}`}
                                   : payHow === "aid" ? "at the till"
                                     : "to the driver, at the door"}
                               </small>
+                              {/* WHAT THE FIGURE IS MADE OF, when it is made
+                                  of two things.
+                                  
+                                  On a mixed script the amount at the till is
+                                  the medicines that came off the claim PLUS
+                                  whatever the scheme leaves on the ones that
+                                  stayed on it. A dispenser reads this figure
+                                  out loud to a patient who is about to ask
+                                  why it is not the shortfall they expected,
+                                  and the answer should be on the screen
+                                  rather than in the dispenser's head.
+                                  
+                                  Only when there is a second part to name. An
+                                  ordinary script - every line on the aid, or
+                                  no aid at all - says nothing extra. */}
+                              {offAidTotal > 0.005 && claiming && (
+                                <p className="fin-due-made-of">
+                                  {money(offAidTotal)} not on the aid
+                                  {dueNow - offAidTotal > 0.005 && (estimated
+                                    ? <> + {money(dueNow - offAidTotal)} shortfall</>
+                                    : <>, and whatever the claim leaves on the rest</>)}
+                                </p>
+                              )}
                             </div>
                             {claimHeld && (
                               <p className="fin-note">
@@ -12437,6 +12722,8 @@ ${d.action}`}
       {roundFor !== null && (
         <RoundToTill
           exact={roundFor.exact}
+          offAid={roundFor.offAid}
+          answered={roundFor.answered}
           who={patient ? `${patient.first_name} ${patient.last_name}`.trim() : ""}
           onDone={(to) => {
             const { saleId, said } = roundFor;
