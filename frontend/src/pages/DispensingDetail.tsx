@@ -31,6 +31,7 @@ import LabelSheet from "../components/LabelSheet";
 import FunderCalls, { FunderCall } from "../components/FunderCalls";
 import { useLabelPrinter } from "../hooks/useLabelPrinter";
 import ClaimFormButton from "../components/ClaimFormButton";
+import { REVERSAL_REASONS } from "../reversal";
 
 /** A bill the till can still add to. A settled sale cannot be changed: the
  *  receipt has been handed over. The server refuses the same states in
@@ -302,7 +303,8 @@ export default function DispensingDetail() {
         </>
       ),
       field: "Why it is being reversed",
-      placeholder: "Wrong member, wrong quantity, patient declined the shortfall…",
+      suggestions: REVERSAL_REASONS,
+      placeholder: "Or type the reason",
       required: true,
       maxLength: 200,
       confirmLabel: "Reverse it",

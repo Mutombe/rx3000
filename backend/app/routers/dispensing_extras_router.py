@@ -1032,6 +1032,30 @@ def fail(waybill_id: int, reason: str = Body(..., embed=True),
 # Export
 # ---------------------------------------------------------------------------
 
+
+def _whose_pharmacy(db) -> str:
+    """The pharmacy's own name, for a provenance header.
+
+    A header must never break an export - the branch lookup beside it
+    already follows that rule - so this swallows everything and falls back
+    to the environment, which is what the line used unconditionally
+    before. That fallback is the single-tenant desktop install, the one
+    case those variables were ever right for.
+
+    NOT `_who`: that name is taken further down this file by an unrelated
+    scope resolver, and being defined later it would have been the one
+    bound here - so every export would have called it with a Session.
+    """
+    from ..services import pharmacy_identity
+
+    if db is None:
+        return settings.PHARMACY_NAME
+    try:
+        return pharmacy_identity.name_of(db)
+    except Exception:
+        return settings.PHARMACY_NAME
+
+
 def _csv(rows: list[dict], filename: str, db: Session | None = None,
          *, dataset: str = "") -> Response:
     """Write a dataset out, with a header saying what it is and where it is from.
@@ -1048,7 +1072,7 @@ def _csv(rows: list[dict], filename: str, db: Session | None = None,
             branch_name = branches.default_branch(db).name
         except Exception:      # a provenance header must never break an export
             branch_name = ""
-    buffer.write(f"# {settings.PHARMACY_NAME}\r\n")
+    buffer.write(f"# {_whose_pharmacy(db)}\r\n")
     if branch_name:
         buffer.write(f"# Branch: {branch_name}\r\n")
     buffer.write(f"# Exported: {datetime.now().strftime('%Y-%m-%d %H:%M')}\r\n")
@@ -1143,7 +1167,7 @@ def _xlsx(rows: list[dict], filename: str, db: Session | None = None,
     if title or purpose:
         about = book.create_sheet("What this is")
         lines = [(title, True), (purpose, False), ("", False),
-                 (f"{settings.PHARMACY_NAME}", False)]
+                 (f"{_whose_pharmacy(db)}", False)]
         if branch_name:
             lines.append((f"Branch: {branch_name}", False))
         lines += [(f"Taken: {datetime.now():%d %b %Y at %H:%M}", False),
@@ -2334,12 +2358,83 @@ def repeats_daily(days: int = 14, db: Session = Depends(get_db)):
 # Alter script
 # ---------------------------------------------------------------------------
 
+def _remove_line(db: Session, rx, item, reason: str, user):
+    """Take a line off a captured script, and leave its history behind.
+
+    Only a line that has done nothing yet. A line that has been dispensed,
+    billed, entered in the controlled register or owed to a patient is a line
+    other records point at, and removing it would leave those rows explaining
+    nothing. Each of those is a refusal that names the route out rather than a
+    wall: reverse the dispensing, credit the sale, and the line can go.
+
+    `script_changes` is kept and DETACHED rather than deleted. The record of
+    what somebody did to a line has to outlive the line, or removal becomes
+    the one alteration that erases its own history.
+    """
+    from ..models import (OwedItem, PrescriptionItem, PriceOverride,
+                          RegisterEntry, RepeatRequest, SaleItem, ScriptChange)
+
+    # A SCRIPT WITH NO MEDICINES ON IT IS NOT A SCRIPT. Signposted rather than
+    # simply refused: there is a right way to get rid of the whole thing.
+    left = (db.query(PrescriptionItem)
+            .filter(PrescriptionItem.prescription_id == rx.id).count())
+    if left <= 1:
+        raise HTTPException(
+            status_code=400,
+            detail="This is the only medicine on the script. Void the whole "
+                   "script rather than emptying it.")
+
+    for model, what in ((SaleItem, "billed on a sale"),
+                        (RegisterEntry, "written into the controlled register"),
+                        (OwedItem, "owed to the patient")):
+        if db.query(model).filter(
+                model.prescription_item_id == item.id).first():
+            name = item.product.name if item.product else "That line"
+            raise HTTPException(
+                status_code=400,
+                detail=f"{name} has been {what}, so it cannot simply be "
+                       "removed - that record would be left pointing at "
+                       "nothing. Reverse or credit that first.")
+
+    name = item.product.name if item.product else f"#{item.product_id}"
+    quantity = item.quantity
+
+    # The history survives the line it is about.
+    (db.query(ScriptChange)
+       .filter(ScriptChange.prescription_item_id == item.id)
+       .update({"prescription_item_id": None}, synchronize_session=False))
+    db.add(ScriptChange(
+        prescription_id=rx.id, prescription_item_id=None,
+        field="removed", old_value=f"{name} x{quantity}", new_value="",
+        reason=reason, changed_at=datetime.utcnow(), changed_by_id=user.id))
+
+    # A repeat of a line that is going away means nothing, and the column
+    # cannot be nulled.
+    (db.query(RepeatRequest)
+       .filter(RepeatRequest.prescription_item_id == item.id)
+       .delete(synchronize_session=False))
+    (db.query(PriceOverride)
+       .filter(PriceOverride.prescription_item_id == item.id)
+       .update({"prescription_item_id": None}, synchronize_session=False))
+
+    db.delete(item)
+    stamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M")
+    rx.notes = (f"{rx.notes}\n[{stamp}] {user.full_name} removed "
+                f"{name} x{quantity}. Reason: {reason}").strip()
+    db.commit()
+    return {"altered": True, "removed": True, "rx_number": rx.rx_number,
+            "changes": [f"removed {name} x{quantity}"],
+            "by": user.full_name, "note": rx.notes.splitlines()[-1]}
+
+
 @router.post("/prescriptions/{rx_id}/alter")
 def alter_script(rx_id: int, item_id: int = Body(...),
                  quantity: int | None = Body(default=None),
                  dosage_instructions: str | None = Body(default=None),
                  icd10_code: str | None = Body(default=None),
                  supply_days: int | None = Body(default=None),
+                 product_id: int | None = Body(default=None),
+                 remove: bool = Body(default=False),
                  reason: str = Body(...),
                  db: Session = Depends(get_db),
                  user: User = Depends(get_current_user),
@@ -2376,6 +2471,16 @@ def alter_script(rx_id: int, item_id: int = Body(...),
 
     from ..models import ScriptChange
 
+    # `is True`, NOT truthiness. `remove: bool = Body(default=False)` is a
+    # `Body` OBJECT until FastAPI resolves it, and an object is truthy - so
+    # any direct Python call to this function that did not mention `remove`
+    # went straight into the removal branch and deleted the line. Found by a
+    # harness calling it to prove the SWAP worked, which deleted the line
+    # instead. Over HTTP it was always False; the destructive default was
+    # reachable only from inside, which is the worst place to leave one.
+    if remove is True:
+        return _remove_line(db, rx, item, reason.strip(), user)
+
     changes = []
     # Each change is also written as a row, not only as prose in the notes.
     # A sentence appended to a free-text field cannot be queried, filtered by
@@ -2395,6 +2500,23 @@ def alter_script(rx_id: int, item_id: int = Body(...),
             changed_by_id=user.id,
         ))
 
+    if product_id is not None and product_id != item.product_id:
+        swap_to = db.get(Product, product_id)
+        if not swap_to:
+            raise HTTPException(status_code=404,
+                                detail="That medicine is not in the catalogue.")
+        was = item.product.name if item.product else f"#{item.product_id}"
+        changes.append(f"medicine {was} to {swap_to.name}")
+        record("product_id", was, swap_to.name)
+        item.product_id = product_id
+        # A PRICE AGREED FOR THE OTHER MEDICINE IS NOT A PRICE FOR THIS ONE.
+        # Left in place, a swap would carry the old item's agreed price onto a
+        # different product and bill it - quietly, and correctly as far as
+        # every total on the screen could tell.
+        if item.unit_price_override is not None:
+            record("unit_price_override", item.unit_price_override, "")
+            item.unit_price_override = None
+            changes.append("agreed price cleared with the swap")
     if quantity is not None and quantity != item.quantity:
         if quantity <= 0:
             raise HTTPException(status_code=400, detail="Quantity must be positive.")

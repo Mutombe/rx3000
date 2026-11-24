@@ -47,6 +47,7 @@ import { useParams } from "react-router-dom";
 import Person from "../components/Person";
 import Th from "../components/Th";
 import { badgeOf } from "../verdict";
+import { REVERSAL_REASONS } from "../reversal";
 
 interface Line {
   product_id: number | null; product: string; quantity: number; line_total: number;
@@ -143,12 +144,11 @@ export default function ClaimDetail() {
        a message this screen wrote about a button it had disabled. */
     const answer = await askFor({
       title: `Reverse this claim with ${d.scheme.name || "the scheme"}?`,
-      body: `${d.scheme.name || "The scheme"} is told to take the claim back. `
-        + `${d.sale_number || "The sale"} is withdrawn, the medicine goes back `
-        + "to the batches it came from, and the script returns to the "
-        + "dispensing console to be corrected and sent again.",
+      body: "The claim is withdrawn, the stock goes back, and the script "
+        + "returns to the dispensing console to correct and send again.",
       field: "Why it is being reversed",
-      placeholder: "Wrong member, wrong quantity, patient declined the shortfall…",
+      suggestions: REVERSAL_REASONS,
+      placeholder: "Or type the reason",
       required: true,
       maxLength: 200,
       confirmLabel: "Reverse it",

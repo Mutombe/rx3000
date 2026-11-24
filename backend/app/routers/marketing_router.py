@@ -15,6 +15,7 @@ from ..auth import get_current_user, require_role
 from ..database import get_db
 from ..models import Campaign, Message, Patient, PrescriptionItem, Sale, User
 from ..services import messaging, paging
+from ..services import pharmacy_identity
 
 # WHO MAY WORK THE SELLING SIDE.
 #
@@ -152,7 +153,11 @@ def send_campaign(
                 .replace("{first_name}", patient.first_name)
                 .replace("{last_name}", patient.last_name)
                 .replace("{points}", str(patient.loyalty_points))
-                .replace("{pharmacy}", settings.PHARMACY_NAME))
+                # The {pharmacy} token is the one a campaign writer puts
+                # in precisely so the patient sees the shop's own name. Filled
+                # from the environment it said the same thing to every
+                # tenant's customers.
+                .replace("{pharmacy}", pharmacy_identity.name_of(db)))
         message = Message(
             patient_id=patient.id,
             channel=campaign.channel,

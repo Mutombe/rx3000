@@ -222,7 +222,7 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
             Hidden on a cash patient, where it is nought and a row of zeroes
             teaches people to stop reading the strip. */}
         {t && t.fee > 0.005 && (
-          <span className="st-foot-cell st-foot-fee">
+          <span className="st-foot-cell">
             <span>Fee</span>
             <b><Figure ready={ready} w="8ch">{money(t.fee)}</Figure></b>
           </span>

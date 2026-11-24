@@ -29,7 +29,7 @@
  *  have to be right about.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarBlank, MagnifyingGlass, PencilSimple, Warning, X } from "@phosphor-icons/react";
+import { CalendarBlank, MagnifyingGlass, PencilSimple, Trash, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
 import { useOptimistic } from "../hooks/useOptimistic";
@@ -38,6 +38,8 @@ import BusyButton from "./BusyButton";
 import { CANCELLED, useStepUp } from "./StepUp";
 import { useToast } from "./Toast";
 import InfoHint from "./InfoHint";
+import { useAsk } from "./Confirm";
+import { REMOVAL_REASONS } from "../reversal";
 
 interface Line {
   id: number; product_id: number; quantity: number;
@@ -111,7 +113,17 @@ export default function AlterScript({ onClose, onAltered, rxId,
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState("");
   const [itemId, setItemId] = useState<number | 0>(0);
+  const askFor = useAsk();
   const [quantity, setQuantity] = useState("");
+  /** The medicine to swap this line to, and the search behind it. Null means
+   *  "leave it as it is", which is why it is not seeded from the line: a
+   *  product_id sent back unchanged is a no-op the server has to spot, and a
+   *  swap field pre-filled with the current medicine reads like a choice
+   *  somebody already made. */
+  const [swapTo, setSwapTo] = useState<{ id: number; name: string;
+                                         strength?: string } | null>(null);
+  const [swapQ, setSwapQ] = useState("");
+  const [swapHits, setSwapHits] = useState<any[]>([]);
   const [dosage, setDosage] = useState("");
   const [supplyDays, setSupplyDays] = useState("");
   const [reason, setReason] = useState("");
@@ -161,6 +173,9 @@ export default function AlterScript({ onClose, onAltered, rxId,
   // a second mistake gets made while fixing the first.
   useEffect(() => {
     if (!line) return;
+    // A medicine chosen for the PREVIOUS line must not follow the cursor to
+    // this one: that is a swap nobody asked for, applied to the wrong row.
+    setSwapTo(null); setSwapQ(""); setSwapHits([]);
     setQuantity(String(line.quantity ?? ""));
     setDosage(line.dosage_instructions ?? "");
     setSupplyDays(String(line.supply_days ?? ""));
@@ -205,6 +220,62 @@ export default function AlterScript({ onClose, onAltered, rxId,
     void openId(found.id);
   };
 
+  /** The catalogue, as they type. Two characters before asking, the same as
+   *  every other picker in the product. */
+  useEffect(() => {
+    if (swapQ.trim().length < 2) { setSwapHits([]); return; }
+    const timer = setTimeout(() => {
+      api.get<any>(
+        `/api/products?q=${encodeURIComponent(swapQ.trim())}&limit=6`)
+        .then((d) => setSwapHits(d.items ?? d ?? []))
+        .catch(() => setSwapHits([]));
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [swapQ]);
+
+  /** Take the line off the script. Its own act, with its own confirmation:
+   *  removal is the one correction here that cannot be undone by correcting
+   *  it back, so it does not share a button with the edits. */
+  async function removeLine() {
+    if (!rx || !itemId || !line) return;
+    const name = line.product?.name ?? `#${line.product_id}`;
+    const go = await askFor({
+      title: `Take ${name} off ${rx.rx_number}?`,
+      body: "The line goes from the script. What has been dispensed, billed "
+        + "or entered in the register cannot be removed, and the record of "
+        + "this stays on the script with your name.",
+      field: "Why it is coming off",
+      suggestions: REMOVAL_REASONS,
+      placeholder: "Or type the reason",
+      required: true,
+      maxLength: 200,
+      confirmLabel: "Take it off",
+      destructive: true,
+    });
+    if (!go.ok) return;
+    run({
+      // DELIBERATELY NOT onClose. The edits shut the modal because correcting
+      // one line is the whole errand; a script captured with a duplicate on
+      // it usually has one more thing wrong with it, and closing after each
+      // removal means finding the script again every time.
+      shut: () => setItemId(0),
+      work: async () => {
+        const result = await guarded(
+          "script.alter",
+          (token) => api.post(`/api/prescriptions/${rx.id}/alter`, {
+            item_id: itemId, remove: true, reason: go.value.trim(),
+          }, token),
+          `Remove a line from ${rx.rx_number}`,
+        );
+        if (result === CANCELLED) return;
+        toast.ok(`${name} taken off ${rx.rx_number}.`);
+        await openId(rx.id);
+        onAltered?.();
+      },
+      failed: "That line could not be taken off.",
+    });
+  }
+
   async function save() {
     if (!rx || !itemId) return;
     run({
@@ -218,6 +289,7 @@ export default function AlterScript({ onClose, onAltered, rxId,
             quantity: quantity === "" ? null : Number(quantity),
             dosage_instructions: dosage || null,
             supply_days: supplyDays === "" ? null : Number(supplyDays),
+            product_id: swapTo ? swapTo.id : null,
             reason: reason.trim(),
           }, token),
           `Alter ${rx.rx_number}`,
@@ -386,6 +458,63 @@ export default function AlterScript({ onClose, onAltered, rxId,
 
                 {line && (
                   <>
+                    {/* WHICH MEDICINE, above the numbers about it. Everything
+                        below describes this line; if the line is the wrong
+                        medicine entirely then none of it is worth typing, so
+                        the swap comes first. */}
+                    <div className="field">
+                      <label>Medicine</label>
+                      {swapTo ? (
+                        <div className="product-pick">
+                          <span>
+                            <b>{swapTo.name}</b> {swapTo.strength ?? ""}
+                            <span className="muted"> · swapping in</span>
+                          </span>
+                          <button type="button" className="btn ghost small"
+                                  onClick={() => { setSwapTo(null); setSwapQ(""); }}>
+                            Leave it as it is
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="product-pick is-current">
+                            <span>
+                              <b>{line.product?.name ?? `#${line.product_id}`}</b>{" "}
+                              {line.product?.strength ?? ""}
+                            </span>
+                            <span className="muted small">on the script now</span>
+                          </div>
+                          <input type="search" value={swapQ}
+                                 placeholder="Swap it for another medicine…"
+                                 onChange={(e) => setSwapQ(e.target.value)} />
+                          {swapHits
+                            .filter((p: any) => p.id !== line.product_id)
+                            .map((p: any) => (
+                            <div key={p.id} className="product-pick"
+                                 role="button" tabIndex={0}
+                                 onClick={() => { setSwapTo(p); setSwapQ(""); }}
+                                 onKeyDown={(e) => {
+                                   if (e.key === "Enter" || e.key === " ") {
+                                     e.preventDefault();
+                                     setSwapTo(p); setSwapQ("");
+                                   }
+                                 }}>
+                              <span><b>{p.name}</b> {p.strength ?? ""}</span>
+                              <span className="muted small">
+                                {p.here ?? p.quantity_on_hand ?? 0} on the shelf
+                              </span>
+                            </div>
+                          ))}
+                        </>
+                      )}
+                      {swapTo && (
+                        <span className="field-hint">
+                          Any price agreed for the old medicine is cleared with
+                          the swap - it was agreed for a different product.
+                        </span>
+                      )}
+                    </div>
+
                     <div className="form-row">
                       <div className="field span-3">
                         <label>Quantity</label>
@@ -421,6 +550,17 @@ export default function AlterScript({ onClose, onAltered, rxId,
         </div>
 
         <div className="modal-actions">
+          {/* ITS OWN ACT, on the far side of the row. Correcting a line and
+              taking it off are different kinds of thing, and the one that
+              cannot be corrected back should not sit under the same hand as
+              the one that can. It does not need the Why field above, because
+              it asks for its own. */}
+          {line && (
+            <button type="button" className="btn ghost alt-remove"
+                    onClick={removeLine}>
+              <Trash size={14} weight="bold" /> Take this line off
+            </button>
+          )}
           <BusyButton className="btn primary" disabled={!ready} onClick={save}
                       busyLabel="Correcting…"><PencilSimple size={14} weight="bold" /> 
             Correct it

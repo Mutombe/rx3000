@@ -11,6 +11,7 @@ from ..config import settings
 from ..database import SessionLocal, job_session
 from ..models import Message, Patient, PrescriptionItem
 from . import messaging
+from . import pharmacy_identity
 
 log = logging.getLogger("rx5000.scheduler")
 
@@ -126,17 +127,23 @@ def queue_repeat_reminders() -> int:
             if _already_queued(db, patient.id, "repeat", product.name):
                 continue
             msg_type = "auto_refill" if item.auto_refill else "repeat"
+            # THE PHARMACY SENDING IT, not the one in the environment. This
+            # loop sets the tenant per pharmacy and says why at length, and
+            # then signed every message with one global name - so CareXpress's
+            # patients were told their repeat was ready by "RX5000 Pharmacy
+            # Central", a business they have never heard of.
+            shop_name = pharmacy_identity.name_of(db)
             if item.auto_refill:
                 body = (
                     f"Hi {patient.first_name}, your repeat of {product.name} is being prepared "
                     f"automatically and will be ready for collection from {item.next_repeat_date:%d %b}. "
-                    f"- {settings.PHARMACY_NAME}"
+                    f"- {shop_name}"
                 )
             else:
                 body = (
                     f"Hi {patient.first_name}, your repeat of {product.name} is due on "
                     f"{item.next_repeat_date:%d %b}. Reply or visit us to have it ready. "
-                    f"- {settings.PHARMACY_NAME}"
+                    f"- {shop_name}"
                 )
             db.add(Message(
                 patient_id=patient.id,
@@ -199,7 +206,7 @@ def queue_birthday_messages() -> int:
                 subject="Happy birthday!",
                 body=(
                     f"Happy birthday {patient.first_name}! Wishing you a healthy year ahead "
-                    f"from all of us at {settings.PHARMACY_NAME}."
+                    f"from all of us at {pharmacy_identity.name_of(db)}."
                 ),
             ))
             created += 1

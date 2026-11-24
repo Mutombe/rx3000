@@ -77,8 +77,14 @@ def sweep() -> None:
     # file and so was satisfied by the bar variant's copy of the same test:
     # hiding the footer's fee left the guard green, which a plant caught and
     # reading would not have.
+    # Anchored on the Fee LABEL rather than a modifier class. The first
+    # version watched for `st-foot-cell st-foot-fee`, and `st-foot-fee` had
+    # no rule anywhere - a class that styles nothing, which qa/dead-classes.py
+    # then reported. Dropping it would have failed this guard; watching the
+    # thing a person actually reads does not depend on it existing.
     cell = re.search(r"\{\s*t\s*&&\s*t\.fee\s*>\s*0\.005\s*&&\s*\("
-                     r"\s*<span className=\"st-foot-cell st-foot-fee\"",
+                     r"\s*<span className=\"st-foot-cell\">"
+                     r"\s*<span>Fee</span>",
                      front)
     report(cell is not None,
            "the FOOTER cell is the one shown where there is a fee, not a "
@@ -126,8 +132,8 @@ PLANTS = [
      '        totals["fee"] += 0.0',
      "the fee stops being totalled, so the strip cannot be reconciled"),
     (STRIP,
-     "        {t && t.fee > 0.005 && (\n          <span className=\"st-foot-cell st-foot-fee\">",
-     "        {t && false && (\n          <span className=\"st-foot-cell st-foot-fee\">",
+     '        {t && t.fee > 0.005 && (\n          <span className="st-foot-cell">\n            <span>Fee</span>',
+     '        {t && false && (\n          <span className="st-foot-cell">\n            <span>Fee</span>',
      "the fee is hidden again and the footer stops explaining itself"),
 ]
 

@@ -87,6 +87,20 @@ def branch_in_force(db: Session) -> Branch | None:
                 .first())
 
 
+def name_of(db: Session) -> str:
+    """What to sign a message to a patient with.
+
+    `of()` returns ten fields and a message wants one, and the difference
+    matters: a caller reaching for `settings.PHARMACY_NAME` because the full
+    lookup looked like work is how every tenant's patients came to be wished a
+    happy birthday by somebody else's pharmacy. One short call, no excuse.
+
+    Falls back to the environment for the single-tenant desktop install, which
+    is the one case those variables were ever right for.
+    """
+    return (of(db).get("name") or "").strip() or settings.PHARMACY_NAME
+
+
 def of(db: Session, branch: Branch | None = None) -> dict:
     """The pharmacy in force: its name, registration number, address and phone.
 

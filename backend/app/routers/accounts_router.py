@@ -31,6 +31,7 @@ from ..models import (AccountOpeningBalance, AccountPayment, CreditAccount,
                       Patient, Sale, User)
 from . import shifts_router
 from ..services import account_collect, permissions, till
+from ..services import pharmacy_identity
 
 router = APIRouter(prefix="/api/accounts", tags=["accounts"],
                    dependencies=[Depends(get_current_user)])
@@ -493,8 +494,9 @@ def statement_pdf(account_id: int, db: Session = Depends(get_db),
     account = db.get(CreditAccount, account_id)
     pdf = account_statement_pdf.build(
         said,
-        pharmacy=getattr(getattr(me, "pharmacy", None), "name", "")
-                 or settings.PHARMACY_NAME,
+        # The registered name on the user's row is not the name over the
+        # door, and the environment is not this tenant at all.
+        pharmacy=pharmacy_identity.name_of(db),
         printed_by=(me.full_name or me.username or ""))
     # A FILENAME SOMEBODY CAN FIND AGAIN. It lands in a downloads folder
     # beside forty other things and is attached to an email an hour later,

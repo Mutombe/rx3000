@@ -118,6 +118,7 @@ import NewMedicine, { MedicineDraft } from "../components/NewMedicine";
 import ScriptTotals, { useScriptPricing } from "../components/ScriptTotals";
 import { spreadOverLines } from "../spreadTotal";
 import MarginTag, { shelfMargin } from "../components/MarginTag";
+import { REVERSAL_REASONS } from "../reversal";
 import { Block, TableSkeleton } from "../components/Skeleton";
 import { PaperThumb } from "../components/PaperFile";
 import AdjustStock from "../components/AdjustStock";
@@ -3633,12 +3634,11 @@ export default function Dispense() {
     if (!capture) return;
     const answer = await askFor({
       title: `Reverse this claim with ${capture.funder || "the scheme"}?`,
-      body: `${capture.funder || "The scheme"} is told to take the claim back. `
-        + `${capture.sale_number} is withdrawn, the medicine goes back to the `
-        + "batches it came from, and the script returns to this console for "
-        + "you to correct and send again.",
+      body: `${capture.sale_number} is withdrawn, the stock goes back, and `
+        + "the script returns here to correct and send again.",
       field: "Why it is being reversed",
-      placeholder: "Wrong member, wrong quantity, patient declined the shortfall…",
+      suggestions: REVERSAL_REASONS,
+      placeholder: "Or type the reason",
       required: true,
       maxLength: 200,
       confirmLabel: "Reverse it",

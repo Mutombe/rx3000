@@ -17,7 +17,8 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, PencilSimpleLine, Plus } from "@phosphor-icons/react";
-import { api, errorText, fmtDate, money, prefetchRoute } from "../api";
+import { api, errorText, fmtDate, prefetchRoute } from "../api";
+import AlterScript from "../components/AlterScript";
 import ClaimFormButton from "../components/ClaimFormButton";
 import { EntityLink } from "../components/Filters";
 import CopyNumber from "../components/CopyNumber";
@@ -125,6 +126,8 @@ export default function Scripts() {
   const [status, setStatus] = useState("");
   const [days, setDays] = useState("0");
   const [altered, setAltered] = useState(false);
+  /** Which script the Alter dialog is open on, by id. */
+  const [altering, setAltering] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [spinning, setSpinning] = useState(false);
@@ -275,13 +278,13 @@ export default function Scripts() {
                   <Th className="num">Items</Th>
                   <Th className="num">Dispensed</Th>
                   <Th>Written</Th>
-                  {/* THE MONEY THIS LIST NEVER CARRIED.
-                      A script's shortfall was reachable only by opening it,
-                      and it is the thing a pharmacy scans this list for: the
-                      ones a funder left something on are the ones that need a
-                      claim form filling in. The form is beside the figure,
-                      because that is the only reason to want it. */}
-                  <Th>Shortfall</Th>
+                  {/* WHAT CAN BE DONE WITH THE ROW, which is what this
+                      column now holds. It carried the shortfall and a claim
+                      form beside it; the figure was asked for and taken out,
+                      and the heading went with it rather than standing over
+                      a cell that no longer answers it. The money is still on
+                      the script's own page. */}
+                  <Th>Actions</Th>
                 </tr>
               </thead>
               <tbody>
@@ -357,26 +360,24 @@ export default function Scripts() {
                     <td className="muted">
                       {r.date_prescribed ? fmtDate(r.date_prescribed) : "No date"}
                     </td>
-                    <td>
-                      {/* NEVER A DASH. Three different true answers, each said
-                          in its own words: no claim was raised, the funder
-                          covered it, or this much is the patient's. */}
-                      {!r.shortfall ? (
-                        <span className="muted small">
-                          {r.dispensed_count
-                            ? "Nothing left to the patient"
-                            : "Not dispensed yet"}
-                        </span>
-                      ) : (
-                        <>
-                          <b>{money(r.shortfall)}</b>
-                          <div className="sc-claimform">
-                            <ClaimFormButton rxId={r.id}
-                                             className="btn small secondary"
-                                             said={r.script_id} />
-                          </div>
-                        </>
-                      )}
+                    <td onClick={(e) => e.stopPropagation()}>
+                      {/* THE WHOLE ROW IS A LINK, so a button inside it has
+                          to stop the click travelling or every press opens
+                          the script underneath it. */}
+                      <div className="sc-actions">
+                        <button type="button" className="btn small ghost"
+                                onClick={() => setAltering(r.id)}>
+                          <PencilSimpleLine size={13} weight="bold" /> Alter
+                        </button>
+                        {/* Only where a funder left something: a claim form
+                            for a script with no shortfall is a sheet nobody
+                            has a reason to print. */}
+                        {!!r.shortfall && (
+                          <ClaimFormButton rxId={r.id}
+                                           className="btn small secondary"
+                                           said={r.script_id} />
+                        )}
+                      </div>
                     </td>
                   </RowLink>
                 ))}
@@ -387,6 +388,16 @@ export default function Scripts() {
         )}
 
         {data && <Pagination meta={data} onPage={setPage} noun="scripts" />}
+
+        {/* Opened straight onto the row's own script, so the picker inside it
+            is skipped: somebody who pressed Alter on a line has already said
+            which script they mean, and asking again is the question answered
+            twice. */}
+        {altering !== null && (
+          <AlterScript rxId={altering}
+                       onClose={() => setAltering(null)}
+                       onAltered={() => { setAltering(null); void load(); }} />
+        )}
       </div>
     </div>
   );

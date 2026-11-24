@@ -55,6 +55,20 @@ export interface Ask {
    *  out at a counter weeks later. `value` is what gets returned, `says` is
    *  what somebody reads, and `why` is the line under it. */
   choices?: { value: string; says: string; why?: string }[];
+  /** Wordings to offer beside the field, which FILL it rather than replace it.
+   *
+   *  Different from `choices` on purpose. `choices` is a closed set and
+   *  returns one of them; these put their words in the box and leave it a
+   *  box, for the case where there is a usual answer and a tail that still
+   *  matters.
+   *
+   *  The thirty-one reversals in production are the argument: "wrong code"
+   *  six times, one meaning spelled six ways across RECAPTURE / RETRY /
+   *  retrry / try again / redo, another spelled three ways, two membership
+   *  numbers typed into the reason box and three answers that were somebody's
+   *  palm on the keyboard. A closed set would have lost "which code"; a bare
+   *  box produced that list. */
+  suggestions?: string[];
 }
 
 type Answer = { ok: boolean; value: string };
@@ -170,6 +184,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 ))}
               </div>
             ) : ask.field && (
+              <>
               <label className="cf-field">
                 <span>
                   {ask.field}
@@ -191,6 +206,30 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                   }}
                 />
               </label>
+              {/* OUTSIDE the label, deliberately: a button inside one takes
+                  the label's click as well as its own, so every chip fired
+                  twice and the second fire moved the caret. */}
+              {!!ask.suggestions?.length && (
+                <div className="cf-suggests">
+                  {ask.suggestions.map((s) => (
+                    <button
+                      type="button"
+                      key={s}
+                      className={`cf-suggest${
+                        value.trim().toLowerCase() === s.toLowerCase()
+                          ? " on" : ""}`}
+                      // It FILLS the box and hands the cursor back, so the
+                      // usual case is one tap and the unusual one is a tap
+                      // and then type the rest.
+                      onClick={() => {
+                        setValue(s);
+                        fieldRef.current?.focus();
+                      }}
+                    >{s}</button>
+                  ))}
+                </div>
+              )}
+              </>
             )}
             <div className="cf-actions">
               <button

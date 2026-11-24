@@ -2223,6 +2223,30 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 /* The claim-form button in the Scripts shortfall cell. It shares the cell
    with the figure, so it sits on its own line rather than pushing the money
    out of its column. */
+/* The row's own buttons, side by side rather than stacked. They sit in a
+   cell of a fixed-layout table, so they wrap instead of widening the column
+   and clipping the one beside it. */
+/* THE FAR SIDE OF THE ROW. Correcting a line and taking it off are
+   different kinds of act, and `.modal-actions` packs everything to the
+   right - which put a one-press removal directly under the thumb that
+   reaches for Correct it. `margin-right: auto` is the whole fix: it holds
+   the left edge without the row needing to know what else is in it. */
+/* THE MEDICINE ALREADY ON THE LINE, which is not one of the hits.
+   It is drawn as a `.product-pick` so the swap reads as a list with the
+   current entry at the top of it, but it cannot be picked - so it loses the
+   hover and the pointer that say "press me", and sits on the sunk ground the
+   rest of the dialog uses for a fact rather than a choice. */
+.product-pick.is-current {
+  background: var(--surface-sunk); cursor: default;
+}
+.product-pick.is-current:hover { border-color: var(--line); }
+
+.modal-actions .alt-remove { margin-right: auto; }
+
+.sc-actions {
+  display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center;
+}
+
 .sc-claimform { display: block; margin-top: var(--s1); }
 
 .rtt-exact {
@@ -10617,6 +10641,38 @@ table.dt.sub th { font-size: var(--t-xs); }
    typed wrong is an account that quietly grants nothing. Each row carries the
    line that says what it is FOR, because the words alone have never been
    enough to choose between them. */
+/* WORDINGS THAT FILL THE FIELD, under the field they fill.
+   Not `.cf-choices`: those are a closed set and sit above a value they
+   replace. These are offers, so they are quieter than the box, wrap freely,
+   and the one matching what is typed lights up - which is how somebody who
+   typed the words by hand still sees that there was a button for it. */
+.cf-suggests {
+  display: flex; flex-wrap: wrap; gap: var(--s2);
+  margin: var(--s2) 0 0;
+}
+.cf-suggest {
+  border: 1px solid var(--line); background: var(--surface);
+  color: var(--ink-mid); border-radius: 999px;
+  padding: 4px var(--s3); font-size: var(--t-sm); font-weight: 500;
+  cursor: pointer; transition: border-color .12s, background .12s, color .12s;
+}
+.cf-suggest:hover {
+  border-color: var(--line-strong); background: var(--surface-sunk);
+  color: var(--ink);
+}
+.cf-suggest.on {
+  /* `--tint` and weight, exactly as `.cf-choice.on` does it: selection in
+     this interface is carried by contrast, which leaves real colour free to
+     mean passed, check, stop. The first go reached for `--accent-wash`,
+     which does not exist in this stylesheet - an undefined custom property
+     paints nothing at all, so the chosen chip would have been the one chip
+     with no background. */
+  border-color: var(--accent); background: var(--tint); color: var(--ink);
+}
+.cf-suggest:focus-visible {
+  outline: none; box-shadow: 0 0 0 var(--ring-w) var(--accent-ring);
+}
+
 .cf-choices {
   display: flex; flex-direction: column; gap: var(--s2);
   margin: var(--s4) 0 var(--s2);
