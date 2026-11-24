@@ -574,8 +574,56 @@ def _code_stamp() -> dict:
 
 
 @app.get("/api/health")
-def health():
-    return {"status": "ok", "pharmacy": settings.PHARMACY_NAME, **_code_stamp()}
+def health(db_probe: int = 0):
+    """Alive, and what code is running.
+
+    `?db_probe=N` ALSO TIMES N TRIVIAL ROUND TRIPS TO THE DATABASE.
+
+    Everything we believe about why this product is slow rests on one figure:
+    what a single database round trip costs from inside this server. It was
+    inferred from OUTSIDE, by comparing an endpoint that makes no query with
+    one that makes exactly one, and that inference carries the whole of the
+    server's own CPU and scheduling with it - on a small instance that could
+    be most of the difference rather than the wire.
+
+    So it is measured here instead, where the only thing between the two
+    timestamps is the network and Postgres parsing `SELECT 1`.
+
+    Off by default, so the ordinary health poll still makes no query at all.
+    Capped at ten, runs nothing but `SELECT 1`, returns no data of any kind
+    and takes no parameter that reaches the database. It exists to answer one
+    question and it cannot answer any other.
+    """
+    out = {"status": "ok", "pharmacy": settings.PHARMACY_NAME, **_code_stamp()}
+    if db_probe:
+        import time
+
+        from sqlalchemy import text as _text
+
+        from .database import SessionLocal
+
+        rounds = max(1, min(10, int(db_probe)))
+        probe = SessionLocal()
+        try:
+            probe.execute(_text("SELECT 1"))          # warm: pool checkout
+            each = []
+            for _ in range(rounds):
+                at = time.perf_counter()
+                probe.execute(_text("SELECT 1"))
+                each.append(round((time.perf_counter() - at) * 1000, 2))
+            each.sort()
+            out["db_probe"] = {
+                "rounds": rounds,
+                "fastest_ms": each[0],
+                "median_ms": each[len(each) // 2],
+                "slowest_ms": each[-1],
+                "dialect": probe.bind.dialect.name,
+            }
+        except Exception as wrong:                     # noqa: BLE001
+            out["db_probe"] = {"failed": str(wrong)[:200]}
+        finally:
+            probe.close()
+    return out
 
 
 @app.get("/api/nav/counts")
