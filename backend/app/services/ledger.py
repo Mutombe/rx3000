@@ -137,6 +137,11 @@ class Line:
     party_id: int | None = None
 
 
+#: Pharmacies whose chart this process has already found complete. See the
+#: note inside `ensure_chart`.
+_CHART_DONE: set = set()
+
+
 def ensure_chart(db: Session) -> int:
     """Seed the chart, and give the accounts already there their section.
 
@@ -145,6 +150,28 @@ def ensure_chart(db: Session) -> int:
     a chart that groups half its rows under "unclassified" is one nobody reads.
     Only ever fills a blank: an account somebody has since moved stays moved.
     """
+    # ONCE PER PROCESS PER PHARMACY, NOT ONCE PER SALE.
+    #
+    # This is seeding and backfilling static reference data - the chart of
+    # accounts - and it was reading every account row on every posting, which
+    # means on every sale a till takes. Measured against the live deployment a
+    # statement costs about 283ms, so a cashier waited that long for the
+    # answer "the chart is already there", which it was.
+    #
+    # Remembered only once the work has actually been done and there was
+    # nothing left to do, so the first posting in a process still seeds and
+    # still backfills. Keyed by pharmacy, so a shop added while the process is
+    # running gets its own chart.
+    #
+    # WHAT THIS REMOVES: a chart hand-edited in the database behind the
+    # application's back is no longer re-backfilled on the next sale, until
+    # the process restarts. An account added THROUGH the application gets its
+    # section when it is created, so the ordinary path is unaffected.
+    from .. import tenancy
+    whose = tenancy.current_pharmacy_id()
+    if whose in _CHART_DONE:
+        return 0
+
     created = 0
     have = {a.code: a for a in db.query(Account).all()}
     touched = False
@@ -171,6 +198,10 @@ def ensure_chart(db: Session) -> int:
 
     if created or touched:
         db.commit()
+    else:
+        # Nothing to seed and nothing to backfill, so this pharmacy's chart is
+        # settled and the read above need not happen again in this process.
+        _CHART_DONE.add(whose)
     return created
 
 

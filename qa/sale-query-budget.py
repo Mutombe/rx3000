@@ -16,6 +16,27 @@ level not named in the loader is a round trip per row.
 This asserts a budget rather than an exact number — a legitimate change may add
 a query, but a budget low enough that a reintroduced lazy load fails it
 immediately rather than in production three weeks later.
+
+AND TAKING THE MONEY, WHICH IS THE ONE A CASHIER WAITS ON.
+
+The round-trip cost was re-measured on 24 November 2026 against the live API
+and it is far worse than the ninety milliseconds above: `/api/health` makes no
+query and answers in 240ms, while a failed login on a username that does not
+exist makes exactly one and answers in 523ms. **One statement costs about
+283ms.** The API and the database are not in the same place.
+
+At that price `POST /api/pos/sales` sending 47 statements for a one-line cash
+sale is not a detail, it is the complaint. Eleven of them were duplicates and
+are gone:
+
+    the freeze middleware asked twice, on every write request, and the
+      answer is now one join held for ten seconds
+    the response was assembled by seven lazy loads AFTER the sale was
+      already paid for - see `_one_sale_fully`
+    the trading period was read twice for one fact
+    the chart of accounts was read and backfilled on every single sale
+
+The budget below is what stops them coming back one at a time.
 """
 import os
 import pathlib
@@ -66,6 +87,70 @@ for path, budget in BUDGETS:
           f"(budget {budget})  {path}")
     if not ok:
         failures.append(f"{path}: {queries} queries, budget {budget}")
+
+# ---- AND THE SETTLE ITSELF ------------------------------------------------
+#
+# A budget, like the reads above, and generous: the point is that a lazy load
+# or a second lookup cannot creep back in unnoticed. 36 statements at the time
+# of writing, measured; 42 leaves room for a legitimate addition and still
+# fails the moment a duplicate returns.
+SETTLE_BUDGET = 42
+#: Tables that must not be read twice in one settle. Each of these WAS, and
+#: each cost about 283ms of a cashier's time for an answer already in hand.
+AT_MOST_ONCE = ("trading_periods", "accounts")
+
+sent: list[str] = []
+
+
+@event.listens_for(engine, "before_cursor_execute")
+def _which(conn, cursor, statement, params, context, executemany):
+    one = " ".join(statement.split())
+    if one[:6].upper() == "SELECT" and " FROM " in one:
+        sent.append("SELECT " + one.split(" FROM ", 1)[1].split(" ")[0])
+
+
+# A till cannot take money without a drawer somebody opened, which is the
+# rule `one-drawer-one-count` exists to protect. So open one, rather than
+# reaching past it.
+if client.get("/api/shifts/current", headers=headers).json() in (None, {}):
+    client.post("/api/shifts/open", json={"opening_float": 0.0},
+                headers=headers)
+
+line = client.get("/api/products?limit=60", headers=headers).json()
+rows = line.get("items", line) if isinstance(line, dict) else line
+pick = next((r for r in rows
+             if (r.get("category") or "") == "front_shop"
+             and (r.get("quantity_on_hand") or 0) > 20), None)
+if pick is None:
+    print("  --   no over-the-counter stock on this database, settle not timed")
+else:
+    body = {"items": [{"product_id": pick["id"], "quantity": 1}],
+            "payment_method": "cash",
+            "amount_tendered": float(pick.get("unit_price") or 1) + 50}
+    # Warm: the first settle in a process seeds the chart of accounts and opens
+    # the trading period, which are one-off costs and not what is budgeted.
+    client.post("/api/pos/sales", json=body, headers=headers)
+    count["n"] = 0
+    sent.clear()
+    made = client.post("/api/pos/sales", json=body, headers=headers)
+    queries = count["n"]
+    ok = made.status_code == 200 and queries <= SETTLE_BUDGET
+    print(f"  {'ok  ' if ok else 'FAIL'} {queries:4} statements to take the "
+          f"money (budget {SETTLE_BUDGET})  POST /api/pos/sales")
+    if made.status_code != 200:
+        failures.append(f"the settle was refused: {made.text[:160]}")
+    elif queries > SETTLE_BUDGET:
+        failures.append(f"POST /api/pos/sales: {queries} statements, budget "
+                        f"{SETTLE_BUDGET} - at 283ms each that is "
+                        f"{(queries - SETTLE_BUDGET) * 0.283:.1f}s more than "
+                        f"it should be")
+    for table in AT_MOST_ONCE:
+        seen = sum(1 for q in sent if q == f"SELECT {table}")
+        if seen > 1:
+            failures.append(f"{table} was read {seen} times in one settle; "
+                            f"one answer was already in hand")
+        else:
+            print(f"  ok   {table} read {seen}x")
 
 print()
 if failures:
