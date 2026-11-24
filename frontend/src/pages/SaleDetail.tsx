@@ -10,8 +10,10 @@ import { Highlights } from "../components/record";
 import * as labelRun from "../labelRun";
 import { Patient, Sale, SaleItem } from "../types";
 import { usePharmacy } from "../hooks/usePharmacy";
-import { ArrowLeft, ArrowUUpLeft, Printer, Receipt, UserCircle } from "@phosphor-icons/react";
+import { ArrowLeft, ArrowUUpLeft, CreditCard, Printer, Receipt, UserCircle } from "@phosphor-icons/react";
 import { useStepUp, CANCELLED } from "../components/StepUp";
+import CorrectTender from "../components/CorrectTender";
+import { useCan } from "../session";
 import { useConfirm } from "../components/Confirm";
 import ReturnLines from "../components/ReturnLines";
 import { useToast } from "../components/Toast";
@@ -36,6 +38,14 @@ export default function SaleDetail() {
   const confirm = useConfirm();
   const toast = useToast();
   const work = useRowWork();
+
+  // Authority over a record somebody else may already have reconciled
+  // against, which is the question `cash.reconcile` asks. The endpoint is
+  // gated on the same capability; this only decides whether the button is
+  // drawn, because a control that refuses after it is pressed teaches people
+  // to stop trusting the ones that do not.
+  const mayCorrect = useCan("cash.reconcile");
+  const [correcting, setCorrecting] = useState(false);
 
   function load() {
     api.get<Sale>(`/api/pos/sales/${id}`).then(setSale).catch((e) => setError(e.message));
@@ -203,11 +213,25 @@ export default function SaleDetail() {
                     + "that was rung up wrongly is a void and a re-ring, so "
                     + "that both halves are on the record.",
           } || undefined },
+        // AND IT FOLLOWS THEM, SO THE PAYMENTS ARE WHAT GET CORRECTED.
+        //
+        // This refused outright, which was true as far as it went and left
+        // nowhere to go. A card payment rung up as cash is a fact that is
+        // wrong: the sale reads cash for ever, the day's takings-by-method
+        // is out in two directions at once, and the ledger has the money in
+        // the cash account a bookkeeper reconciles against the bank. The
+        // refusal now names the route instead of being the end of the road.
         { label: "Paid by", value: tender,
           edit: sale && {
             label: "Paid by", current: tender,
             refuse: "This is read from the payments actually taken against "
-                    + "this sale, so it follows them rather than being set.",
+                    + "this sale, so it follows them rather than being set. "
+                    + (mayCorrect
+                       ? "If it was taken on something else, use “Correct "
+                         + "how it was paid” above — that corrects the "
+                         + "payment, and the books with it."
+                       : "If it was taken on something else, a manager can "
+                         + "correct the payment itself."),
           } || undefined },
         // AND THE ONE THAT IS. A walk-in rung up at a busy counter has nobody
         // attached; five minutes later the customer produces a loyalty card
@@ -253,6 +277,14 @@ export default function SaleDetail() {
           {sale?.status === "pending" && !sale.transferred_at && (
             <button className="btn secondary" onClick={toAccount}>
               <UserCircle size={14} weight="bold" /> Put on account
+            </button>
+          )}
+          {/* Only on a sale that has actually been paid for: there is no
+              instrument to correct on one nobody has settled. */}
+          {mayCorrect && sale && (sale.tenders || []).some((t) => !t.is_change)
+            && (
+            <button className="btn secondary" onClick={() => setCorrecting(true)}>
+              <CreditCard size={14} weight="bold" /> Correct how it was paid
             </button>
           )}
           {/* Part of it, rather than all of it. A customer bringing one of
@@ -370,6 +402,12 @@ export default function SaleDetail() {
         <ReturnLines saleId={sale.id} items={sale.items ?? []}
           onClose={() => setReturning(false)}
           onDone={load} />
+      )}
+      {correcting && sale && (
+        <CorrectTender saleId={sale.id} saleNumber={sale.sale_number}
+          tenders={sale.tenders ?? []}
+          onCancel={() => setCorrecting(false)}
+          onDone={() => { setCorrecting(false); load(); }} />
       )}
       {prompt}
     </RecordPage>

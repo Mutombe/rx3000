@@ -169,7 +169,16 @@ def ensure_chart(db: Session) -> int:
     # section when it is created, so the ordinary path is unaffected.
     from .. import tenancy
     whose = tenancy.current_pharmacy_id()
-    if whose in _CHART_DONE:
+    # NEVER REMEMBER UNDER "NO PHARMACY".
+    #
+    # Caught by a guard rather than by a shop. `current_pharmacy_id()` is None
+    # inside `tenancy.unscoped()` and in every scheduled job, and the first
+    # version of this remembered None like any other key - so one call from an
+    # unscoped context marked the chart complete for EVERY tenant, and the
+    # next pharmacy to post found no accounts and could not post at all.
+    # `ledger.post` refuses an account code it does not know, so the symptom
+    # is a sale that will not reach the books, on a shop nobody touched.
+    if whose is not None and whose in _CHART_DONE:
         return 0
 
     created = 0
@@ -198,9 +207,10 @@ def ensure_chart(db: Session) -> int:
 
     if created or touched:
         db.commit()
-    else:
+    elif whose is not None:
         # Nothing to seed and nothing to backfill, so this pharmacy's chart is
         # settled and the read above need not happen again in this process.
+        # Only where we know WHOSE chart it was: see the note above.
         _CHART_DONE.add(whose)
     return created
 

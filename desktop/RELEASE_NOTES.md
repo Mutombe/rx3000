@@ -1,33 +1,43 @@
-# The dispensing history says what happened, loudly enough to see
+# A sale taken on the wrong instrument can be put right
 
-## You were right that you could not see the colour coding
+## What happened at Chinamano
 
-It shipped in 1.8.82 as a two-pixel line down the left edge of the row. That
-was copied from the claim-capture table, where it works because that table is
-a dozen lines of one claim. This table is three hundred and sixty-eight rows
-carrying a patient, a medicine, a quantity, a dispenser, a figure and a
-collection state — and against all of that, two pixels is not a signal.
+INV261100442 was paid with a card and rung up as cash. The sale said
+"Cash (USD)", and there was nowhere in the whole product to say otherwise.
 
-**The whole line is now washed in the verdict's colour.** Rejected and
-reversed in red, shortfalls in amber. An accepted claim is left plain on
-purpose: on a good morning it is most of the table, and colouring that too
-would turn the page into stripes and hide the one row that matters.
+The cash-up sheet absorbs it on the night — the drawer comes up short, the
+card row is corrected against the terminal slip, and both carry the counter's
+name. That is a good record of a **discrepancy**. It is not a correction of
+the **fact**: the sale goes on reading cash for ever, the day's
+takings-by-method is wrong in two directions at once, and the books have the
+money sitting in the cash account a bookkeeper reconciles against the bank.
 
-## The filter chips are the same colours as the rows they find
+## Correct how it was paid
 
-A strip of ten identical grey chips made "Rejected 76" no easier to find than
-"Rx linked (cash) 0". **Rejected and Reversed now count in red, Shortfalls in
-amber, Fully claimed in green**, with a hairline to match — so the chip you
-press and the rows it returns agree.
+On a settled sale, a manager now has **"Correct how it was paid"**. Say what
+it was actually taken on, say what happened in a few words — there are
+sentences to press rather than compose — and the sale, the takings and the
+**ledger** all move together. The correcting journal entry is dated today and
+says what it corrects, rather than quietly rewriting an entry from a month
+that may already be closed.
 
-## The link button no longer sits adrift of the two beside it
+**What it cannot do, by design.** Only the instrument moves. The amount, the
+currency, the invoice total, the VAT and the claim's own figures are refused
+by the server, every one of them. A tool that could change what a sale is
+worth, wearing a reconciliation's name, could not be told apart from a price
+edit after the fact.
 
-The first slot in the actions column is wider than a square, because that
-button grows to carry the number of pages on file. A plain link button is not
-that wide, and it was being laid out at the **start** of that slot — a third
-of an inch to the left of the printer and the dots, on every row with a claim
-and no paper. Which is most of them: 114 of CareXpress's 159.
+It also refuses to move change given back, refuses to turn a patient's
+payment into a medical-aid claim, and will not go through without a reason
+written against it. A split sale stays a split sale.
 
-It is pushed to the end of its slot now. The three controls read as one group,
-and they sit in the same place on every row whether or not the row has all
-three.
+It is a manager's action — the same authority as counting somebody else's
+drawer — because it changes a record a colleague may already have reconciled
+against.
+
+## And one fault found on the way
+
+The chart of accounts was being remembered as "already checked" even when the
+check ran with no pharmacy in force, which would have left a shop unable to
+post a sale to the books at all. Found by the new guard before it reached
+anybody. Fixed.

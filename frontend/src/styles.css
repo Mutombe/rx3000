@@ -19968,6 +19968,49 @@ td.actions.dh-actions .icon-btn.has-count { width: 100%; }
    there for the other two to line up. */
 .icon-btn.is-gap { visibility: hidden; }
 
+/* THE SENTENCES SOMEBODY WOULD OTHERWISE HAVE TO COMPOSE.
+
+   A row of offered phrases under a free-text box - see `CorrectTender.tsx`.
+   Pressing one FILLS the box rather than replacing the control, so it can be
+   finished ("..., terminal slip 0042"), which is what makes the reason worth
+   reading six weeks later at reconciliation.
+
+   Wrapping, because these are whole phrases rather than words and a row that
+   will not wrap either scrolls sideways or truncates the one that says what
+   actually happened. */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: calc(var(--s2) * -1) 0 var(--s3);
+}
+/* Quieter and smaller than the field above them: they are an offer, not the
+   answer, and a row of full-weight buttons under an input reads as the thing
+   to press. */
+.chip-row .btn {
+  height: auto;
+  min-height: var(--control-sm);
+  padding: 4px var(--s3);
+  font-size: var(--t-xs);
+  font-weight: 500;
+  white-space: normal;
+  text-align: left;
+  /* AN OFFER STILL HAS TO LOOK PRESSABLE. `.ghost` is borderless on purpose
+     where it sits beside a solid button and the row is obviously controls.
+     Here it sits under a text box as a row of SENTENCES, and without an edge
+     it reads as help text nobody tries to press - which was exactly how it
+     came out the first time it was drawn. */
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink-mid);
+}
+.chip-row .btn:hover {
+  border-color: var(--line-strong);
+  background: var(--hover);
+  color: var(--ink);
+}
+
 /* ========================================================================
    MAKING PACKS OUT OF A DRUM
    See `MakePacks.tsx`. The dialog is a short form with one computed sentence

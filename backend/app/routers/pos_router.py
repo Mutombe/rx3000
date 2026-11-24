@@ -1907,6 +1907,72 @@ def void_sale(sale_id: int, request: Request, db: Session = Depends(get_db),
 # settle — everything this could not do. An unfiltered list of a table that
 # grows forever is a wrong answer waiting for the pharmacy to get busy.
 
+@router.post("/sales/{sale_id}/retender")
+def retender_sale(sale_id: int,
+                  tender_id: int = Body(...),
+                  method: str = Body(...),
+                  instrument: str = Body(default=""),
+                  reference: str | None = Body(default=None),
+                  why: str = Body(default=""),
+                  db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user),
+                  acting: User = Depends(auth.acting_user),
+                  _may=Depends(auth.requires("cash.reconcile"))):
+    """Say that a settled sale was taken on a different instrument.
+
+    A card payment rung up as cash is not a discrepancy to be absorbed by a
+    cash-up - it is a fact that is wrong, and until now there was nowhere in
+    the product to correct it. See `services/retender.py` for exactly what
+    this moves and, more importantly, what it refuses to move.
+
+    GATED ON `cash.reconcile`, NOT ON `cash.count`. Counting your own drawer
+    is the cashier's job and is gated accordingly. Changing what a settled
+    sale says it was paid with is authority over a record somebody else may
+    already have reconciled against, which is the question `cash.reconcile`
+    asks.
+    """
+    from ..services import retender as retender_svc
+
+    sale = db.query(Sale).filter(Sale.id == sale_id).first()
+    if not sale:
+        raise HTTPException(status_code=404, detail="That sale no longer exists.")
+    tender = (db.query(SaleTender)
+              .filter(SaleTender.id == tender_id,
+                      SaleTender.sale_id == sale_id).first())
+    if not tender:
+        raise HTTPException(
+            status_code=404,
+            detail="That payment is not on this sale any more.")
+
+    try:
+        done = retender_svc.move_instrument(
+            db, sale=sale, tender=tender, method=method,
+            instrument=instrument, reference=reference, why=why,
+            actor_id=getattr(acting, "id", None) or getattr(user, "id", None))
+    except retender_svc.RetenderError as refused:
+        # 422 rather than 400: the request was understood and is refused on
+        # its contents, which is what every other refusal on this router says.
+        raise HTTPException(status_code=422, detail=str(refused))
+    except Exception as wrong:                             # noqa: BLE001
+        # A LEDGER THAT REFUSES MUST NOT LOOK LIKE A SAVE THAT WORKED.
+        # `ledger.post` refuses a closed period and an unbalanced entry, and
+        # either leaves the sale untouched on purpose - so say so, rather
+        # than letting a 500 suggest the correction half-happened.
+        db.rollback()
+        log.exception("Could not move %s to another instrument", sale_id)
+        raise HTTPException(
+            status_code=422,
+            detail=(f"The correction was not made: {wrong}. The sale is "
+                    f"exactly as it was."))
+
+    audit.note(
+        db, user,
+        (f"Corrected {done['sale_number']}: {done['moved']:.2f} moved from "
+         f"{done['from_method']} to {done['to_method']} - {done['why']}"),
+        path=f"/api/pos/sales/{sale_id}/retender", acting=acting)
+    return done
+
+
 @router.post("/sales/{sale_id}/return")
 def return_lines(sale_id: int,
                  lines: list[dict] = Body(default_factory=list),
