@@ -377,6 +377,7 @@ def consume_stock_fefo(
     reason_code: str = "",
     prefer_batch_id: int | None = None,
     override_note: str = "",
+    already_locked: bool = False,
 ) -> list[BatchAllocation]:
     """Draw stock First-Expiry-First-Out, from one branch.
 
@@ -416,8 +417,16 @@ def consume_stock_fefo(
     quantity = in_units(product, quantity, in_packs)
     # The shelf as it is now, not as it was when this request first looked:
     # two counters reading ten units each drew one and both wrote nine.
+    #
+    # `already_locked` is for a caller that has taken every line's lock in one
+    # go - see `concurrency.lock_products`, which exists because this was
+    # three round trips per medicine. The lock is TRANSACTION-scoped, so if
+    # that caller took it, it is still held here and re-taking it would buy
+    # nothing but a journey. A caller that does not say so locks again, which
+    # is slower and still right.
     from . import concurrency
-    concurrency.lock_product(db, product)
+    if not already_locked:
+        concurrency.lock_product(db, product)
 
     query = (
         db.query(StockBatch)

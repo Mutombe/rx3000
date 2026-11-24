@@ -64,3 +64,53 @@ def lock_product(db: Session, product):
     db.flush()
     db.refresh(product)
     return product
+
+
+def lock_products(db: Session, products) -> list:
+    """Several medicines at once: every lock, then ONE flush and ONE re-read.
+
+    WHY, AND WHAT IT IS WORTH.
+
+    `lock_product` does three things per medicine - take the lock, flush, and
+    re-read that one row. A six-medicine script called it six times, so the
+    flush and the re-read happened six times each: twelve round trips, about
+    1.1 seconds on the hosted database at 95ms, for work that only has to
+    happen once. The LOCKS still cost one statement each, because each is a
+    different key and that is the whole point of them.
+
+    AND IT TAKES THEM IN A FIXED ORDER, WHICH FIXES SOMETHING ELSE.
+
+    Sorted by product id, deliberately. `lock_product` was called in the order
+    the lines happened to be in, so two dispensings of the same two medicines
+    in opposite orders could each hold what the other was waiting for -
+    `pg_advisory_xact_lock` does not time out and no `lock_timeout` is set, so
+    that is a deadlock that sits there. A consistent order makes it
+    impossible: whoever gets the lowest id first gets all of them.
+
+    FAIL-SAFE BY DESIGN. A caller that uses this and then does NOT pass
+    `already_locked` to the stock walk simply locks twice - slower, still
+    correct. The opposite arrangement, where the walk assumed somebody else
+    had locked, would lose a stock update the first time a caller forgot.
+    """
+    rows = [p for p in products if p is not None and p.id is not None]
+    if not rows:
+        return []
+    seen, ordered = set(), []
+    for p in sorted(rows, key=lambda r: r.id):
+        if p.id not in seen:
+            seen.add(p.id)
+            ordered.append(p)
+    for p in ordered:
+        serialise(db, f"product:{p.id}")
+    # Once, not once per medicine: this request's own changes go down, then
+    # every locked row comes back in a single statement. `populate_existing`
+    # because these objects are already in the identity map - without it the
+    # query returns the cached copies and the re-read does nothing at all.
+    db.flush()
+    from .models import Product
+
+    (db.query(Product)
+       .filter(Product.id.in_([p.id for p in ordered]))
+       .populate_existing()
+       .all())
+    return ordered

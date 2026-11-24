@@ -122,7 +122,7 @@ if (!planting) {
     const text = plantingSource ? guessAMethod(raw) : raw;
     const guessed = [
       ...text.matchAll(/setSettling\(\{[^}]*method:\s*"(cash|card|mobile_money)"/g),
-      ...text.matchAll(/<SettleSale[\s\S]{0,900}?method=\{?"(cash|card|mobile_money)"/g),
+      ...text.matchAll(/<SettleSale[\s\S]{0,900}?\bmethod=\{?"(cash|card|mobile_money)"/g),
     ].map((m) => m[1]);
     if (guessed.length) {
       findings.push(`${name} hands the collect dialog a method nobody chose `

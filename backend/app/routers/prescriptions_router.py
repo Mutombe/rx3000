@@ -1005,6 +1005,28 @@ def _dispense(
     subtotal = vat_total = 0.0
     #: The rows written below, so what is true of them can be worked out once
     #: at the end rather than per line. See the settle call after the claim.
+    # EVERY MEDICINE'S LOCK TAKEN HERE, ONCE, INSTEAD OF THREE ROUND TRIPS A
+    # LINE INSIDE THE LOOP.
+    #
+    # `consume_stock_fefo` locks the medicine it is about to draw from, and
+    # `concurrency.lock_product` is three things: the lock, a flush, and a
+    # re-read of that one row. Per line. A six-medicine script therefore
+    # flushed six times and re-read six single rows - twelve round trips,
+    # about 1.1 seconds on the hosted database, for work that only has to
+    # happen once. `lock_products` takes all the locks, flushes once, and
+    # brings every locked row back in a single statement.
+    #
+    # AND IT TAKES THEM IN A FIXED ORDER, which closes a deadlock that was
+    # open: the locks used to be taken in whatever order the lines happened to
+    # be in, so two dispensings of the same two medicines in opposite orders
+    # could each sit holding what the other was waiting for, and
+    # `pg_advisory_xact_lock` neither times out nor is bounded by any
+    # `lock_timeout`. See `concurrency.lock_products`.
+    #
+    # `already_locked=True` below is what spends it. A caller that forgets it
+    # locks twice: slower, still correct - which is the right way round.
+    concurrency.lock_products(db, [i.product for i in items])
+
     made: list[Dispensing] = []
     for position, item in enumerate(items, start=1):
         product = item.product
@@ -1122,6 +1144,8 @@ def _dispense(
                 db, product, supplied, "sale", user.id,
                 reference=rx.rx_number, sale_item_id=sale_item.id,
                 prefer_batch_id=prefer, override_note=why_taken,
+                # Taken above, for every line at once and in a fixed order.
+                already_locked=True,
             )
             helpers.record_register_entry(
                 db, product, -supplied, "dispense", user.id,
@@ -1335,7 +1359,12 @@ def _dispense(
     # claim that could not be raised is held, which is the state the claiming
     # screens exist to work through.
     patient = rx.patient
+    #: Whether this request tried to raise or hold a claim at all. The sale was
+    #: created a moment ago in this same transaction, so if nothing below ran,
+    #: no claim can exist to read - see the re-read further down.
+    a_claim_was_attempted = False
     if patient is not None and body.claim and chosen_scheme is not None:
+        a_claim_was_attempted = True
         # Paid by medical aid, chosen at Finish. The card at the counter is the
         # authority: the patient's record takes its scheme and number, so the
         # claim, the next dispensing and the patient's page all agree with it.
@@ -1419,8 +1448,19 @@ def _dispense(
     # None and would still answer None for the claim that was raised four
     # lines ago - and the shelf would quietly stay deducted, which is the
     # exact fault this block exists to fix.
-    raised = (db.query(Claim).filter(Claim.sale_id == sale.id)
-              .order_by(Claim.id.desc()).first())
+    #
+    # AND NOT ASKED AT ALL ON A CASH DISPENSING. The sale was created in this
+    # transaction, a few hundred lines up, so the only claim that could be on
+    # it is one raised above - and if nothing above ran there is nothing to
+    # find. The read went out on every cash dispensing in the product and came
+    # back empty every time: one round trip, about 95ms, for a certainty.
+    #
+    # The flag rather than `body.claim`, because the condition above is three
+    # terms and reproducing two of them here is how the two drift apart.
+    raised = None
+    if a_claim_was_attempted:
+        raised = (db.query(Claim).filter(Claim.sale_id == sale.id)
+                  .order_by(Claim.id.desc()).first())
     if raised is not None and stock_at_the_till.refused(raised):
         stock_at_the_till.put_the_stock_back(
             db, sale, user.id,
