@@ -22,7 +22,13 @@
  *
  *  THE ITEMS SAY WHAT THEY DO IN WORDS. The squares they replace were icons
  *  with a `title`, which is a tooltip nobody sees on a touch screen and a
- *  hover nobody waits for behind a queue. A menu has room for the sentence.
+ *  hover nobody waits for behind a queue. A menu has room for the words.
+ *
+ *  TWO OR THREE OF THEM, THOUGH, NOT A SENTENCE EACH. The first draft put
+ *  the label and a second explanatory line on every item, and four of those
+ *  is a wall of grey prose that has to be read through every single time to
+ *  find the one thing somebody came to press. The sentence moved to the
+ *  `title`; the label is what a dispenser would say out loud.
  */
 import { ReactNode, useCallback, useEffect, useRef, useState }
   from "react";
@@ -32,7 +38,13 @@ import { DotsThreeVertical } from "@phosphor-icons/react";
 export interface RowAction {
   key: string;
   label: string;
-  /** Said under the label where the outcome is not obvious from the name. */
+  /** The longer reading, ON THE HOVER rather than under the label.
+   *
+   *  It used to be drawn beneath every item, which turned a four-item menu
+   *  into nine lines of prose - and by the tenth visit a dispenser is
+   *  reading past all of it to reach the one word that tells them which row
+   *  of the menu to press. The words are kept because the first visit is
+   *  real; they are just no longer in the way of the hundredth. */
   hint?: string;
   icon?: ReactNode;
   run: () => void;
@@ -184,14 +196,22 @@ export default function RowMenu({ actions, label = "More actions" }: {
               role="menuitem"
               className={a.separated ? "sep" : undefined}
               disabled={!!a.unavailable}
-              title={a.unavailable || undefined}
+              /* THE SENTENCE IS ON THE HOVER, NOT UNDER THE LABEL.
+                 "the options button is showing clustured shitty UI, why not
+                 just put 2-3 word buttons". Four items, each a sentence with
+                 a second sentence under it, is nine lines of prose in a menu
+                 somebody opened to press one thing. The reason an item is
+                 GREYED still shows under it - that one is not furniture,
+                 because without it the item has simply gone dim for no
+                 stated reason. */
+              title={a.unavailable || a.hint || undefined}
               onClick={() => { setOpen(false); a.run(); }}
             >
               {a.icon && <span className="rowmenu-icon">{a.icon}</span>}
               <span className="rowmenu-words">
                 <span className="rowmenu-label">{a.label}</span>
-                {(a.unavailable || a.hint) && (
-                  <span className="rowmenu-hint">{a.unavailable || a.hint}</span>
+                {a.unavailable && (
+                  <span className="rowmenu-hint">{a.unavailable}</span>
                 )}
               </span>
             </button>

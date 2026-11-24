@@ -794,7 +794,14 @@ export function labelLines(l: Label, width = 32): Line[] {
   ].filter(Boolean).join("  ");
   if (batch) lines.push({ text: batch.slice(0, width) });
 
-  lines.push({ text: l.patient_name.slice(0, width), bold: true });
+  /* NOT EVERY STICKER HAS A PATIENT. A prepack made out of a drum goes on a
+     shelf and is sold over the counter, so there is nobody to name - and an
+     unconditional push put a blank bold line where the name would be, which
+     on a 42mm sticker reads as a name that failed to print. The sheet printer
+     in `print.ts` has always guarded this; the roll did not. */
+  if (l.patient_name) {
+    lines.push({ text: l.patient_name.slice(0, width), bold: true });
+  }
   lines.push({ text: new Date(l.dispensed_at).toLocaleString("en-GB", { hour12: false }) });
   if (l.dispensed_by) lines.push({ text: `Disp by. ${l.dispensed_by}`.slice(0, width) });
   if (l.doctor_name) lines.push({ text: `Doc. ${l.doctor_name}`.slice(0, width) });

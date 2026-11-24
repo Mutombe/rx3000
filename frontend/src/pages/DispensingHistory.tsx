@@ -97,6 +97,11 @@ interface Row {
    *  screen never reads this without reading `claim_id` beside it. */
   documents: number;
   scheme_pays: number;
+  /** What the funder left on the patient. Not `outstanding`: that is what
+   *  the till is still owed, and a shortfall somebody has already paid is
+   *  nil there while remaining a shortfall. This is the column the
+   *  "Shortfalls" tab counts, so the row and the tab agree. */
+  patient_liable: number;
   outstanding: number;
   /** How it reached them, how it was paid, whether somebody signed at the
    *  door, and what the patient thought. Four facts a dispensing record
@@ -302,6 +307,55 @@ const CAPTURE_WORDS: Record<string, string> = {
   reversed: "Reversed",
   settled: "Settled",
 };
+
+/** WHAT THE FUNDER DID WITH THIS LINE, said three ways at once.
+ *
+ *  "we need color codign in our histoty to show rejected, accepted, etc, and
+ *  we need that look we had when we had filters that showed a refused medical
+ *  claim in its line in the table".
+ *
+ *  The claim's status was already on every row of this table and was drawn
+ *  nowhere: a rejection looked exactly like a payment, and the only way to
+ *  find one was to press the Rejected tab and lose the rest of the morning
+ *  from the screen. A tab that filters is not the same thing as a list you
+ *  can read down.
+ *
+ *  THREE WAYS AT ONCE AND NOT ONE, deliberately. The word is the answer; the
+ *  badge's colour makes it findable while scrolling; the mark down the left
+ *  of the row is what carries at arm's length, and is the same two-pixel
+ *  inset the capture screen already uses for a refused line, so the two
+ *  screens do not teach a dispenser two different reds. Colour is never
+ *  alone - every one of these carries its word.
+ */
+interface Verdict { word: string; badge: string; row: string }
+
+function verdict(status: string, liable: number): Verdict | null {
+  if (!status) return null;
+  /* REVERSED OUTRANKS EVERYTHING. A claim taken back is not a shortfall and
+     not a payment, whatever it was before it was reversed. */
+  if (status === "reversed") {
+    return { word: "Reversed", badge: "bad", row: "is-reversed" };
+  }
+  if (status === "rejected") {
+    return { word: "Rejected", badge: "bad", row: "is-rejected" };
+  }
+  if (status === "deferred") {
+    return { word: "Not sent", badge: "warn", row: "is-shortfall" };
+  }
+  if (status === "submitted") {
+    return { word: "With the funder", badge: "waiting", row: "" };
+  }
+  /* APPROVED WITH A LEVY ON IT IS A SHORTFALL to the person at the counter,
+     whatever the funder called it - the same reading the Shortfalls tab
+     takes, so the row and the tab cannot disagree. */
+  if (liable > 0.005) {
+    return { word: "Shortfall", badge: "warn", row: "is-shortfall" };
+  }
+  if (status === "approved" || status === "settled" || status === "partial") {
+    return { word: "Accepted", badge: "ok", row: "is-accepted" };
+  }
+  return { word: sentence(status), badge: "muted", row: "" };
+}
 
 export default function DispensingHistory() {
   const sched = useScheduleCodes();
@@ -914,8 +968,15 @@ export default function DispensingHistory() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {rows.map((r) => {
+                  /* Read once per row and used in two places - the mark down
+                     the left and the word in the money cell - so the two can
+                     never say different things about the same claim. */
+                  const said = r.claim_id
+                    ? verdict(r.claim_status, r.patient_liable) : null;
+                  return (
                   <RowLink key={r.id} to={`/dispensings/${r.id}`}
+                           className={`dh-row${said?.row ? ` ${said.row}` : ""}`}
                            prefetch={prefetchRoute}>
                     {pick.cell(r)}
                     <td>{fmtDateTime(r.dispensed_at)}</td>
@@ -981,6 +1042,19 @@ export default function DispensingHistory() {
                           </EntityLink></>
                         ) : null}
                       </span>
+                      {/* THE WORD, BESIDE THE MONEY IT EXPLAINS. A figure of
+                          nothing from the scheme means one thing if the
+                          claim was refused and another if it has not been
+                          answered yet, and the row used to show the same
+                          "scheme 0.00" for both. */}
+                      {said && (
+                        <span className={`badge ${said.badge} dh-verdict`}
+                              title={r.claim_number
+                                ? `${r.claim_number} · ${said.word}`
+                                : said.word}>
+                          {said.word}
+                        </span>
+                      )}
                     </td>
                     <td>
                       {r.collected_at
@@ -1002,7 +1076,16 @@ export default function DispensingHistory() {
                             )}</>
                         : <span className="badge warn">On the shelf</span>}
                     </td>
-                    <td className="actions">
+                    {/* THREE SLOTS, ALWAYS, WHETHER OR NOT ALL THREE ARE
+                        USED. "the dispensary history buttons should be
+                        horicontally aligned from top to bottom, nomatter how
+                        much few other are in their cells" - the cell was
+                        right-aligned over a variable number of buttons, so
+                        the printer moved left on every cash row and the dots
+                        moved with it. A column of controls that shifts
+                        between rows cannot be hit without looking at it, and
+                        this is a screen worked down. See `.dh-actions`. */}
+                    <td className="actions dh-actions">
                       {/* WHAT THIS SCREEN IS FOR, AND WHAT IT MERELY ALLOWS.
                           There were six icon squares here in an order
                           nobody chose. Two of them are what a dispensary
@@ -1019,7 +1102,7 @@ export default function DispensingHistory() {
                           button people stop trusting. Drawn only where
                           there is a claim: a cash sale has no paper either
                           and nobody will ever ask it for one. */}
-                      {r.claim_id && (
+                      {r.claim_id ? (
                         <button
                           /* QUIET AT REST, like every other action icon in
                              the app. `.icon-btn`'s own comment says why: a
@@ -1053,6 +1136,14 @@ export default function DispensingHistory() {
                             ? <><Paperclip size={13} /> {r.documents}</>
                             : <LinkSimple size={13} />}
                         </button>
+                      ) : (
+                        /* THE SLOT, WITHOUT THE BUTTON. A cash sale has no
+                           paper and never will, but the two controls to its
+                           right have to stay where they are on every row.
+                           `.icon-btn` so the stylesheet's own sizing of this
+                           column - which counts icon buttons - goes on
+                           seeing three of them. */
+                        <span className="icon-btn is-gap" aria-hidden="true" />
                       )}
 
                       {/* WHERE IT GOES IS ON THE BUTTON, not discovered after
@@ -1076,7 +1167,11 @@ export default function DispensingHistory() {
                         actions={[
                           {
                             key: "alter",
-                            label: "Correct what is still outstanding",
+                            /* TWO OR THREE WORDS. The sentence that used
+                               to be the label, and the one that used to sit
+                               under it, are both on the hover now: a menu
+                               read at the counter is scanned, not read. */
+                            label: "Alter script",
                             /* The line on THIS row has gone out and cannot
                                be altered - a dispensed line records
                                something that physically happened. The rest
@@ -1092,14 +1187,15 @@ export default function DispensingHistory() {
                           },
                           {
                             key: "add",
-                            label: `Add something else to ${r.sale_number || "this bill"}`,
+                            label: "Add to bill",
                             /* A patient picking up a script with a shortfall
                                to pay often has something else to buy, and
                                that used to be a second sale with a second
                                receipt. A settled sale cannot be added to,
                                and the server refuses the same states. */
-                            hint: "Opens the till on the bag already waiting, "
-                                + "so both go on one receipt",
+                            hint: `Opens the till on ${r.sale_number
+                                || "the bag"}, already waiting, so both go `
+                                + "on one receipt",
                             icon: <Basket size={14} />,
                             unavailable: (r.sale_id
                               && ["pending", "held", "parked", "part_paid"]
@@ -1110,7 +1206,7 @@ export default function DispensingHistory() {
                           },
                           {
                             key: "claimform",
-                            label: "Print the medical aid claim form",
+                            label: "Claim form",
                             /* IT WAS ONE OF THE SIX SQUARES AND IT IS STILL
                                HERE. Moving the occasional actions behind the
                                dots was meant to stop the column being a
@@ -1130,13 +1226,14 @@ export default function DispensingHistory() {
                           },
                           {
                             key: "withdraw",
-                            label: "The patient did not go through with it",
+                            label: "Not taken",
                             /* Almost always the shortfall: the figure comes
                                back larger than expected and they walk away.
                                Once anything is collected or paid this is a
                                return or a refund, both of which have their
                                own route. */
-                            hint: "Puts the stock back and closes the sale",
+                            hint: "The patient did not go through with it. "
+                                + "Puts the stock back and closes the sale",
                             icon: <Prohibit size={14} />,
                             separated: true,
                             unavailable: (r.sale_id && !r.collected_at
@@ -1152,7 +1249,8 @@ export default function DispensingHistory() {
                       />
                     </td>
                   </RowLink>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
             </div>

@@ -344,6 +344,22 @@ export default function FreetypeLabel(
               Shown at {paper.wide} × {paper.tall} mm, this till's label paper.
               Change it under Settings · Printers.
             </small>
+            {/* WHERE A PREPACK BELONGS, said once, here, because here is
+                where it was being typed instead.
+
+                "most of the medicine that is done for Free Type labels is
+                the medicine that comes prepacked from the manufacturer eg.
+                paracetamol comes in packs of 1000 tins" - and a sticker
+                typed out here moves no stock, carries no batch and carries
+                no expiry, so the drum stays at a thousand until a stocktake
+                finds it short. Make packs does all three and prints this
+                same roll. Not a refusal: a free-type label is still the
+                right answer for a bottle already on the shelf. */}
+            <small className="muted ft-prepack">
+              Counting a bulk pack down into smaller ones? Do it from the
+              medicine's own page, under Make packs — the stock moves across
+              and the sticker carries its batch and expiry.
+            </small>
           </div>
         </div>
 

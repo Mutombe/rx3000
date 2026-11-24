@@ -3653,6 +3653,65 @@ class BatchAllocation(Base, TenantMixin):
     sale_item = relationship("SaleItem", backref="allocations")
 
 
+class Repack(Base, TenantMixin):
+    """A manufacturer's bulk pack broken down into smaller ones.
+
+    WHY A PHARMACY DOES THIS AT ALL
+
+    Most of what a counter sticks a typed label on arrived in a tin of a
+    thousand. Paracetamol, amoxicillin, chlorpheniramine: the manufacturer
+    sells the pharmacy a drum and the patient buys twenty. Somebody counts
+    twenty into a bag, writes on it, and hands it over - and until now the
+    system knew nothing about any of it. The thousand stayed a thousand on
+    the shelf figure until a stocktake found it short, and the twenty was a
+    sticker typed out by hand with no medicine behind it.
+
+    WHY IT IS NOT A STOCK ADJUSTMENT, WHICH IS WHAT IT LOOKS LIKE
+
+    Two adjustments - a thousand off the drum, a thousand onto the pack line -
+    are two unexplained corrections a month apart in the movement list, and
+    either one alone is a shrinkage. They are one act: this row is what says
+    so, and it is what lets the label be printed again next week without
+    anybody counting anything twice.
+
+    THE UNITS ARE UNITS ON BOTH SIDES. `Product.quantity_on_hand` counts
+    DISPENSABLE UNITS, not packs - a drum of 1,000 is 1,000. So making fifty
+    packs of twenty moves a thousand units from one line to the other and the
+    count is conserved exactly. `pack_size` is what one of the new line's
+    packs holds, and it is written on this row as well as on the product
+    because a product's pack size can be edited afterwards and this is a
+    record of what was actually counted into a bag on the day.
+    """
+    __tablename__ = "repacks"
+    id = Column(Integer, primary_key=True)
+    #: The drum it came out of, and the line it went on to. Never the same
+    #: product: a pack made from itself is stock going round in a circle.
+    from_product_id = Column(Integer, ForeignKey("products.id"),
+                             nullable=False, index=True)
+    to_product_id = Column(Integer, ForeignKey("products.id"),
+                           nullable=False, index=True)
+    pack_size = Column(Integer, nullable=False)
+    packs_made = Column(Integer, nullable=False)
+    #: `packs_made * pack_size`, written down rather than recomputed, because
+    #: this is the number that left the drum and the arithmetic behind it is
+    #: what an auditor is checking.
+    units_taken = Column(Integer, nullable=False)
+    #: The batch the units were drawn from, carried onto the new packs. A
+    #: recall reaches a repack only if this follows the medicine across.
+    batch_number = Column(String(60), default="")
+    expiry_date = Column(Date, nullable=True)
+    #: What goes on the sticker. Usually "As directed" on an over-the-counter
+    #: pack, which is why it is not required.
+    directions = Column(String(200), default="")
+    reference = Column(String(60), default="", index=True)
+    made_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    made_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    from_product = relationship("Product", foreign_keys=[from_product_id])
+    to_product = relationship("Product", foreign_keys=[to_product_id])
+    made_by = relationship("User")
+
+
 class Message(Base, TenantMixin):
     """Outbound patient communication: repeat reminders, birthdays, free-type."""
     __tablename__ = "messages"

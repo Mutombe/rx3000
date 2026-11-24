@@ -1652,6 +1652,14 @@ def dispensing_history(
             "documents": papered.get(claim.id, 0) if claim else 0,
             "claim_status": claim.status if claim else "",
             "scheme_pays": round(claim.amount_approved, 2) if claim else 0.0,
+            # WHAT THE FUNDER LEFT ON THE PATIENT, which is not the same
+            # number as `outstanding` below: that one is what is still owed
+            # on the till, and a shortfall that has been paid is nil there
+            # while remaining a shortfall. The row needs this one to agree
+            # with the "Shortfalls" tab above it, which counts on exactly
+            # this column - see `view_condition`.
+            "patient_liable": round(claim.patient_liable or 0.0, 2)
+                              if claim else 0.0,
             # What the patient still has to hand over. The reason a dispensing
             # is looked up at all, as often as not.
             "outstanding": owed,

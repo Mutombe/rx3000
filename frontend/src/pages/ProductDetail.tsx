@@ -18,10 +18,11 @@ import { PriceChange, Product, ProductDetail as Detail, PurchaseLine,
 import CounsellingPoints from "../components/CounsellingPoints";
 import ProductBarcodes from "../components/ProductBarcodes";
 import AdjustStock from "../components/AdjustStock";
+import MakePacks from "../components/MakePacks";
 import Usage from "../components/Usage";
 import Th from "../components/Th";
 import InfoHint from "../components/InfoHint";
-import { ListNumbers, PencilSimple } from "@phosphor-icons/react";
+import { ListNumbers, Package, PencilSimple } from "@phosphor-icons/react";
 
 type Tab = "batches" | "movements" | "usage" | "dispensings" | "pricing" | "buying";
 
@@ -42,6 +43,11 @@ export default function ProductDetail() {
   const [filing, setFiling] = useState(false);
   /** The product whose count is being corrected, which is always this one. */
   const [adjusting, setAdjusting] = useState<Product | null>(null);
+  /* Breaking this line's own pack down into smaller ones. Offered on
+     every product rather than only on the obvious drums: what counts as
+     bulk is the pharmacy's judgement, and a tin of 500 is a drum in a
+     small shop and a week's dispensing in a big one. */
+  const [packing, setPacking] = useState<Product | null>(null);
   const toast = useToast();
 
   const load = useCallback(() => {
@@ -423,6 +429,17 @@ export default function ProductDetail() {
                   onClick={() => p && setAdjusting(p)}><PencilSimple size={14} weight="bold" /> 
             Adjust the count
           </button>
+          {/* PREPACKING, FROM THE SHELF FIGURE IT COMES OUT OF. A pharmacy
+              breaking a tin of a thousand into packs of twenty is looking at
+              this number when they decide to do it, and the arithmetic -
+              how many packs, what is left over - is this number divided by
+              one more. */}
+          <button type="button" className="btn secondary" disabled={!p}
+                  onClick={() => p && setPacking(p)}
+                  title="Count this out into smaller packs of its own, with a
+                         label for each">
+            <Package size={14} weight="bold" /> Make packs
+          </button>
           {shelf && (shelf.here + shelf.here_undated) <= shelf.reorder_level && (
             <span className="pd-flag is-low">
               At or below the reorder level of {shelf.reorder_level}
@@ -568,6 +585,22 @@ export default function ProductDetail() {
           initialSort={{ key: "expiry_date", dir: "asc" }}
           empty="No stock on hand, nothing has been received for this product"
         />
+      )}
+
+      {packing && (
+        <MakePacks
+          product={packing}
+          onClose={() => setPacking(null)}
+          onMade={(left) => {
+            /* The drum's figure moves at once, for the same reason the
+               adjustment's does: this screen must not be the one place the
+               stock looks as though it did not move. The batches and the
+               movement list behind it are a heavier read and wait. */
+            setData((d) => (d && d.shelf
+              ? { ...d, shelf: { ...d.shelf, here: left } }
+              : d));
+            load();
+          }} />
       )}
 
       {adjusting && (

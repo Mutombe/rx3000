@@ -19836,6 +19836,101 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .dh-rating.is-poor { color: var(--danger); }
 
+/* WHAT THE FUNDER DID, DOWN THE LEFT OF THE ROW.
+
+   "we need color codign in our histoty to show rejected, accepted, etc, and we
+   need that look we had when we had filters that showed a refused medical
+   claim in its line in the table".
+
+   The same two-pixel inset the claim-capture table marks a refused line with,
+   so a dispenser who has learnt one screen has learnt both. On the FIRST cell
+   only: a border round the whole row reads as a selection, and the row already
+   has a selected state.
+
+   The word is on the row as well - see `.dh-verdict` - so none of this is
+   colour carrying the meaning on its own. A cash sale gets no mark at all,
+   which is itself the answer to "was there a claim on this one". */
+.dh-row.is-rejected > td:first-child,
+.dh-row.is-reversed > td:first-child {
+  box-shadow: inset 2px 0 0 var(--danger);
+}
+.dh-row.is-shortfall > td:first-child {
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+/* Quieter than the other two on purpose. A paid claim is the ordinary case -
+   on a good morning it is most of the table - and a mark as loud as the
+   rejection's would turn the column into stripes and hide the one row that
+   matters. */
+.dh-row.is-accepted > td:first-child {
+  box-shadow: inset 2px 0 0 var(--ok-line);
+}
+
+/* The verdict sits under the invoice number rather than beside it: this
+   column already carries a figure and a payment word on one line, and a third
+   thing on the same line is what made the cell unreadable before. */
+.dh-verdict { display: inline-flex; margin-top: 3px; }
+
+/* THREE SLOTS, THE SAME THREE ON EVERY ROW.
+
+   "the dispensary history buttons should be horicontally aligned from top to
+   bottom, nomatter how much few other are in their cells". The cell is
+   right-aligned over however many buttons the row happens to need, so a row
+   with no claim behind it drew the printer where the paperclip is on the row
+   above, and the dots moved with it. Hitting a moving target needs the eyes,
+   and this is a screen worked down at speed.
+
+   A grid, not a flex row, because only a grid gives a column its width
+   whether or not anything is in it. The first track is wider than a square:
+   that button grows to carry the number of pages on file - `.icon-btn
+   .has-count` - and a track sized for the glyph alone would be pushed out by
+   the count on exactly the rows that have one. */
+td.actions.dh-actions {
+  display: grid;
+  grid-template-columns: 2.9rem var(--control-sm) var(--control-sm);
+  justify-content: end;
+  align-items: center;
+  gap: 2px;
+}
+/* The grid owns the spacing between the slots; the generic rules for an
+   action cell would add their own on top and put the track widths out. */
+td.actions.dh-actions > * + * { margin-left: 0; }
+td.actions.dh-actions .icon-btn.has-count { width: 100%; }
+
+/* THE SLOT WITHOUT A BUTTON IN IT. It keeps `.icon-btn` so the stylesheet's
+   own sizing of an action column - which counts icon buttons to decide how
+   wide the column is - goes on seeing three of them. `visibility`, not
+   `display: none`, because a grid track with nothing in it still has to be
+   there for the other two to line up. */
+.icon-btn.is-gap { visibility: hidden; }
+
+/* ========================================================================
+   MAKING PACKS OUT OF A DRUM
+   See `MakePacks.tsx`. The dialog is a short form with one computed sentence
+   in the middle of it, and that sentence is the thing somebody is reading. */
+.mp-modal { max-width: 32rem; }
+
+/* THE ANSWER, NOT A FIELD. "1,000 tablet(s) on the shelf makes 50 packs of
+   20, with nothing left over" is the whole reason this dialog exists, so it
+   is set apart from the inputs above and below it rather than running on as
+   another line of helper text. */
+.mp-sum {
+  margin: var(--s3) 0;
+  padding: var(--s2) var(--s3);
+  background: var(--surface-sunk);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--r-sm);
+}
+.mp-warn {
+  display: flex; align-items: center; gap: 6px;
+  margin: var(--s2) 0; color: var(--warn);
+}
+.mp-done { margin: var(--s3) 0; font-weight: 600; }
+
+/* The one line on the free-type label that points somewhere else. Set apart
+   from the paper-size note above it, which is about this dialog; this one is
+   about not using this dialog. */
+.ft-prepack { display: block; margin-top: var(--s2); }
+
 
 /* ========================================================================
    THE DRIVERS TABLE
