@@ -40,9 +40,27 @@ _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
 
 def text(db: Session, key: str, default: str = "") -> str:
-    """A setting as it was typed, or the default where nobody has set it."""
-    row = db.query(Setting).filter(Setting.key == key).first()
-    value = (row.value if row else "") or ""
+    """A setting as it was typed, or the default where nobody has set it.
+
+    THROUGH THE REQUEST'S OWN COPY. This read a row per call, and the product
+    asks for several in one request - at 95ms a round trip on the hosted
+    database that is real time on a path somebody is waiting on. The cache is
+    `settings_router._settings_now`: one query for the lot, held on the
+    session, keyed by the pharmacy in force, and dropped the moment a setting
+    is written. See its docstring for why the key matters.
+
+    Falls back to its own read where nothing is in force, because unscoped
+    every pharmacy's rows come back at once and `key` is not unique across
+    them.
+    """
+    from ..routers.settings_router import _settings_now
+
+    held = _settings_now(db)
+    if held is not None:
+        value = (held.get(key) or "")
+    else:
+        row = db.query(Setting).filter(Setting.key == key).first()
+        value = (row.value if row else "") or ""
     return value.strip() or default
 
 
@@ -86,6 +104,11 @@ def put(db: Session, key: str, value: str) -> str:
         row.updated_at = datetime.utcnow()
     else:
         db.add(Setting(key=key, value=value, updated_at=datetime.utcnow()))
+        # This request's cached settings are now wrong - see
+        # `settings_router.forget_settings`.
+        from ..routers.settings_router import forget_settings
+
+        forget_settings(db)
     return value
 
 

@@ -42,7 +42,7 @@ from ..services import stock_at_the_till  # noqa: E402  (the shelf, at billing)
 from ..services import (branches, claims_engine, counselling, currency, fefo,
                         holds, messages, paging,
                         permissions, prescription_capture, proppharm, rounding,
-                        sig, supply_facts, to_follows)
+                        sale_reading, sig, supply_facts, to_follows)
 
 router = APIRouter(prefix="/api", tags=["prescriptions"])
 
@@ -1472,10 +1472,23 @@ def _dispense(
                         rx.rx_number, exc)
 
     db.commit()
-    db.refresh(sale)
-    # After the refresh, because it is not a column: what became of the
-    # rounding the dispenser asked for, in words, for the one case the figure
-    # cannot say by itself. See `schemas.SaleOut.rounding_said`.
+    # READ BACK IN ONE STATEMENT, NOT TEN.
+    #
+    # This was `db.refresh(sale)`, which refreshes the row and nothing else -
+    # so serialisation then went and fetched the tenders, the lines, each
+    # line's allocations, each allocation's batch, each line's script, that
+    # script's prescription, the claim, the patient, their medical aid and the
+    # cashier, one lazy load at a time. Measured: ten round trips, about a
+    # second at 95ms, AFTER the medicine was off the shelf and the claim was
+    # answered - spent assembling a reply that was already decided.
+    #
+    # Three of those ten were a chain rather than a fan: `SaleOut.rx_number`
+    # walks line -> prescription item -> prescription, each waiting on the one
+    # before, so no amount of concurrency would have helped either.
+    sale = sale_reading.one_sale_fully(db, sale.id)
+    # After the read, because it is not a column: what became of the rounding
+    # the dispenser asked for, in words, for the one case the figure cannot
+    # say by itself. See `schemas.SaleOut.rounding_said`.
     if rounded_said:
         sale.rounding_said = rounded_said
     return sale

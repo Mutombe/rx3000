@@ -41,7 +41,7 @@ from types import SimpleNamespace
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from .. import nexus_funders
+from .. import nexus_funders, tenancy
 from ..models import Branch, Funder, Patient, Pharmacy, Sale, ScriptDocument
 from . import claim_documents, claim_trail, currency, gateway, scheme_codes
 
@@ -1074,9 +1074,23 @@ def provider_at(db: Session, *, pharmacy_id=None, branch_id=None) -> dict:
     # under another pharmacy's provider number, so it is asked for by
     # pharmacy, and the scoped read stays as the fallback for a caller that
     # did not say which.
+    # THE REQUEST'S OWN COPY, BUT ONLY WHERE IT IS THIS SHOP BEING ASKED
+    # ABOUT. The cache in `settings_router` holds the settings of the pharmacy
+    # IN FORCE. This function is deliberately able to ask about a different
+    # one - a background job must quote the right provider number and not
+    # whichever shop happens to be scoped - so the cache is used only when the
+    # two are the same, and the scoped read stays for when they are not.
+    from ..routers.settings_router import _settings_now
+
+    held = (_settings_now(db)
+            if (not pharmacy_id or pharmacy_id == tenancy.current_pharmacy_id())
+            else None)
     for key in ("company.ahfoz_number", "claimform.pharmacy_no"):
         if number:
             break
+        if held is not None:
+            number = (held.get(key) or "").strip()
+            continue
         rows = db.query(Setting).filter(Setting.key == key)
         if pharmacy_id:
             rows = rows.filter(Setting.pharmacy_id == pharmacy_id)

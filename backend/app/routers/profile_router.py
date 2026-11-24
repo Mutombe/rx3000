@@ -114,6 +114,11 @@ def _set(db: Session, key: str, value: str) -> None:
         row.value = value
     else:
         db.add(Setting(key=key, value=value))
+        # This request's cached settings are now wrong - see
+        # `settings_router.forget_settings`.
+        from ..routers.settings_router import forget_settings
+
+        forget_settings(db)
 
 
 @router.get("/me")

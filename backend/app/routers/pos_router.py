@@ -1466,52 +1466,14 @@ def reconcile_card(body: schemas.CardReconcileRequest, db: Session = Depends(get
 def _one_sale_fully(db: Session, sale_id: int):
     """One sale with everything `SaleOut` renders, in ONE statement.
 
-    WHY THIS IS JOINED WHERE `_sale_graph` IS SELECTIN.
-
-    `_sale_graph` serves a LIST, where joining two one-to-many relations
-    multiplies the rows out and a page of twenty-five sales comes back
-    hundreds of times over. For a single sale that multiplication is a few
-    dozen rows and the round trips are what cost: selectin would be one
-    statement per relation, joined is one statement for all of them.
-
-    AND IT IS THE DIFFERENCE BETWEEN A SETTLE AND A SLOW ONE.
-
-    `create_sale` ended with `db.refresh(sale)` and returned it, so
-    serialisation then walked the schema and fetched the tenders, the lines,
-    each line's allocations, each allocation's batch, each line's script, the
-    claim and the cashier - one lazy load at a time, after the response had
-    been decided. Measured from inside the server a round trip costs 95ms, so
-    those were about two thirds of a second of a cashier's time, spent
-    assembling a receipt for a sale that was already paid for.
-
-    (This said 283ms, inferred from outside by differencing two endpoints,
-    which carried the server's CPU with it. See `/api/health?db_probe=N`.)
-
-    `populate_existing` because the sale is already in this session's identity
-    map: without it the loader options are skipped and the lazy loads come
-    straight back.
+    MOVED TO `services/sale_reading.py`, because the dispensary needed the
+    identical thing and a second copy of the loader list is a second thing to
+    forget the day `SaleOut` grows a field. Kept as a name here because this
+    module's own comments point at it.
     """
-    return (db.query(Sale)
-            .options(
-                joinedload(Sale.patient).joinedload(Patient.medical_aid),
-                joinedload(Sale.items)
-                .joinedload(SaleItem.allocations)
-                .joinedload(BatchAllocation.batch),
-                joinedload(Sale.items)
-                .joinedload(SaleItem.prescription_item)
-                .joinedload(PrescriptionItem.prescription),
-                joinedload(Sale.tenders)
-                .joinedload(SaleTender.instrument_row),
-                joinedload(Sale.claim),
-                # `SaleOut.cashier_name` and `settled_by_name` each read a
-                # user off the row, which is two more lazy loads on a response
-                # that has already been worked out.
-                joinedload(Sale.cashier),
-                joinedload(Sale.settled_by),
-            )
-            .populate_existing()
-            .filter(Sale.id == sale_id)
-            .one())
+    from ..services.sale_reading import one_sale_fully
+
+    return one_sale_fully(db, sale_id)
 
 
 def _sale_graph():

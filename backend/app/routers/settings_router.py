@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
-from .. import schedule_policy
+from .. import schedule_policy, tenancy
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -319,13 +319,82 @@ def _typed(declared: Declared, raw: str):
     return raw
 
 
+#: Where this request's settings are kept, on the session, the same way
+#: `permissions.role_matrix_rows` keeps the role matrix.
+_SETTINGS_ON_SESSION = "_rx_settings_for"
+
+
+def forget_settings(db: Session) -> None:
+    """Drop this request's cached settings, because one has just been written.
+
+    Called from every place that writes a `Setting` row. A request that sets a
+    value and then reads it back - which the settings screen itself does - must
+    see what it just wrote, not what was there when the request started.
+    """
+    try:
+        delattr(db, _SETTINGS_ON_SESSION)
+    except Exception:                                      # noqa: BLE001
+        pass
+
+
+def _settings_now(db: Session) -> dict[str, str] | None:
+    """Every stored setting for the pharmacy in force, once per request.
+
+    ONE QUERY INSTEAD OF ONE PER SETTING. `get_value` read a row per key, and
+    a request asks for several: a dispensing asks three, and each was its own
+    round trip - about 95ms each on the hosted database, on the path a
+    pharmacist waits on. There are a few dozen settings in all, so reading the
+    lot costs the same single journey as reading one of them.
+
+    Held on the session, which lives exactly as long as the request, so there
+    is no staleness to reason about between requests - and `forget_settings`
+    covers the one case inside a request.
+
+    KEYED BY THE PHARMACY IN FORCE, because `Setting` carries `TenantMixin`:
+    the query below is already filtered to one shop, so a cache that ignored
+    which shop would hand one pharmacy's settings to the next. That matters
+    for the scheduled jobs, which walk every pharmacy on ONE session.
+
+    Returns None where there is nothing safe to hold, and there are TWO such
+    cases - the second one found by the guard rather than by thinking:
+
+      nothing in force at all, outside a request; and
+
+      INSIDE `tenancy.unscoped()`, where `current_pharmacy_id()` still
+        answers. `unscoped` sets its own flag and the tenancy filter checks
+        THAT, not the pharmacy - so the query below comes back with every
+        pharmacy's rows while `whose` still names one of them. Cached, that
+        hands one shop every other shop's settings, under its own key,
+        whichever row happened to land last.
+
+    In both the caller falls back to reading its one row.
+    """
+    whose = tenancy.current_pharmacy_id()
+    if whose is None or tenancy.is_unscoped():
+        return None
+    held = getattr(db, _SETTINGS_ON_SESSION, None)
+    if isinstance(held, tuple) and held[0] == whose:
+        return held[1]
+    rows = {s.key: s.value for s in db.query(Setting).all()}
+    try:
+        setattr(db, _SETTINGS_ON_SESSION, (whose, rows))
+    except Exception:                                      # noqa: BLE001
+        pass                      # a session that will not hold it still works
+    return rows
+
+
 def get_value(db: Session, key: str):
     """Read one setting, typed, falling back to its declared default."""
     declared = BY_KEY.get(key)
     if not declared:
         raise KeyError(key)
-    row = db.query(Setting).filter(Setting.key == key).first()
-    return _typed(declared, row.value if row and row.value != "" else declared.default)
+    held = _settings_now(db)
+    if held is not None:
+        raw = held.get(key, "")
+    else:
+        row = db.query(Setting).filter(Setting.key == key).first()
+        raw = row.value if row else ""
+    return _typed(declared, raw if raw != "" else declared.default)
 
 
 @router.get("")
@@ -436,9 +505,11 @@ def update(key: str, value: str = Body(..., embed=True),
     row = db.query(Setting).filter(Setting.key == key).first()
     if row:
         row.value = text
+        forget_settings(db)
         row.updated_at = datetime.utcnow()
     else:
         db.add(Setting(key=key, value=text, updated_at=datetime.utcnow()))
+        forget_settings(db)
     db.commit()
     return {
         "key": key,
