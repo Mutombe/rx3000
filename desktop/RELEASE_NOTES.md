@@ -1,55 +1,61 @@
-# Settings, and a history with one row of tabs
+# A child's claim, and the dispensing history
 
-## The backups tile could never go green
+## Children's claims were being rejected, and the counter was asked to enrol a baby
 
-On a pharmacy whose database is hosted, the Settings page said **Not
-protected** on every visit, for ever. No backup file had been written on that
-machine and none ever would be, because a hosted database is backed up where
-it is hosted. A red mark that can never be satisfied is the fastest way to
-teach somebody to stop reading the marks.
+A claim for a seven-month-old came back from Alliance Health with two things
+said in one reply:
 
-It now names who is actually holding the data — **"Backed up in the cloud by
-Neon"** — and the tile is green, because it is true. The name and nothing
-else: never the address, never the password.
+- *Claim has been allowed without biometrics because the beneficiary is under
+  6 years old*
+- *Not authorised to submit biometric bypass*
 
-## Cards that do not match are no longer forced side by side
+and was rejected. USD 10.00 claimed, nothing paid, the whole of it left on a
+patient whose scheme covers it.
 
-Printers sat beside the fingerprint reader because both are hardware plugged
-into the till. But printers carries six document routes and a label language,
-and the reader is four lines, so the pair drew a column of settings beside a
-column of white space. The same was true of **What is connected** and **This
-machine**, and worse — a three-column table was being asked to live in half a
-screen.
+The rule for children was already written and was already right. It worked
+out the age from **this pharmacy's own record**, and a dependant typed in at a
+counter usually has no date of birth on it - the screen says "ID not on file".
+So the age was unknown, the claim was treated as a member with no fingerprint
+enrolled, and it went out asking to skip the print. That is the one thing the
+funder refuses.
 
-They run one under the other now. Licence and Updates stay side by side,
-because those two really are the same size.
+The funder has been sending the beneficiary's date of birth in the very same
+reply all along. It is now read, used, and written onto the record where there
+was nothing, so the next claim knows without asking again.
 
-## Every card now says how it stands
+**"Enrol this member" is no longer offered for a child.** A baby cannot give a
+fingerprint, and the funder's vault will never hold one, so the offer could
+only ever waste somebody's time at a busy counter.
 
-Backups and What is connected had a one-word verdict in the top corner.
-Printers, the fingerprint reader and the machines list did not, so somebody
-scanning the page for "is anything wrong" found some cards answering and
-others silent. All of them answer now.
+And a funder who refuses to accept a skipped print **is now remembered as
+refusing it**, so the next child's claim does not repeat the same rejection.
 
-The printers verdict is counted, not guessed: **"All go straight out"** or
-**"2 will open a dialogue"**. Those are different days at a counter.
+## The dispensing history says what the funder did
 
-## The backups block was six shapes stacked
+Every row with a claim on it now carries the verdict in a word - Accepted,
+Rejected, Shortfall, Reversed, With the funder, Not sent - and the row itself
+is marked down its left edge in the same colours the claim screens use. The
+word is beside the colour, so nothing depends on seeing the colour.
 
-A heading, a paragraph, a note field and a button dressed up as a table
-filter, two more paragraphs, then a table — none of it lining up with any of
-the rest. The facts are laid out as facts now: where the backups are, how many
-are kept, when the last one was taken, and whether anything leaves this
-machine, all readable across in one pass. Taking a backup is its own line.
+## The row's own buttons line up
 
-## The dispensary history has one row of tabs instead of two
+The options list on the right of each row was a stack of long sentences. It is
+two and three word items now - Alter script, Add to bill, Claim form, Not
+taken - with the explanation on the hover. And the buttons in the column sit
+in fixed places down the page, so a row with fewer of them leaves a gap rather
+than shuffling the rest sideways.
 
-**Went out**, **Did not go through** and **Claims captured** sat above a
-second strip — all, rejected, shortfall, claimed, reversed, on account, cash
-— and mostly repeated it. The outer row is gone and the page opens straight
-on the list.
+## Packs can be made out of a drum
 
-With it go two screens: the log of refused dispensings and the log of
-captures. What each funder answered is read off the claim views, which is
-where people were already looking.
+Paracetamol arrives in a tin of a thousand. Making twenty-packs out of it used
+to mean a typed label and a stock count that no longer matched the shelf.
 
+On a medicine's own page there is now **Make packs**: give it a pack size and
+it works out how many whole packs the stock on hand will make, says what is
+left over, moves the units onto the pack line, and prints a sticker for each
+pack - the medicine, the strength, the quantity, the batch, the expiry, the
+directions and the dispensary's own details. No patient and no script number,
+because this medicine is sold over the counter.
+
+Nothing is created or destroyed: the drum falls by exactly what the packs
+hold, and the batch follows the medicine so a recall still finds it.
