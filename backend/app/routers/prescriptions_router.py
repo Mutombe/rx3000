@@ -761,6 +761,7 @@ def _dispense(
     # all. Recorded in the dispensing user's name; only what is actually
     # blocking this dispensing is taken, so an id sent here cannot be used to
     # wave through something else.
+    found = None
     if body.acknowledged_message_ids:
         found = messages.for_dispensing(
             db, patient_id=rx.patient_id,
@@ -777,7 +778,13 @@ def _dispense(
         messages.guard_dispense(
             db, prescription_id=rx.id, patient_id=rx.patient_id,
             product_ids=[i.product_id for i in items],
-            medical_aid_id=(rx.patient.medical_aid_id if rx.patient else None))
+            medical_aid_id=(rx.patient.medical_aid_id if rx.patient else None),
+            # Worked out just above where the counter sent acknowledgements,
+            # and the same question. Computing it twice cost about nine round
+            # trips of patient, products, messages, allergies, conditions and
+            # refill timing. See `messages.guard_dispense` for why reusing it
+            # is sound.
+            known=found)
     except messages.MessageError as exc:
         raise HTTPException(status_code=409, detail={
             "error_code": "MESSAGE_UNACKNOWLEDGED", "message": str(exc)}) from exc
@@ -1226,7 +1233,16 @@ def _dispense(
         if is_repeat:
             item.repeats_used += 1
         if item.repeats_used < item.repeats_allowed:
-            item.next_repeat_date = date.today() + timedelta(days=item.repeat_interval_days)
+            # `or 30` because the column is nullable with no server default:
+            # the model's own default fills it for anything the product
+            # creates, but a seeding script or an estate fix writing rows in
+            # raw SQL can leave it NULL, and `timedelta(days=None)` is a 500
+            # at the counter with the medicine already off the shelf. Both
+            # live databases have nought such rows today; this is so the day
+            # one appears it costs a default rather than a crash. 30 is the
+            # model's own default, not a new number.
+            item.next_repeat_date = date.today() + timedelta(
+                days=item.repeat_interval_days or 30)
         else:
             item.next_repeat_date = None
 

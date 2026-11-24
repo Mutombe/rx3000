@@ -225,10 +225,29 @@ def acknowledged_ids(db: Session, prescription_id: int) -> set:
 
 
 def guard_dispense(db: Session, *, prescription_id: int, patient_id: int | None,
-                   product_ids: list[int], medical_aid_id: int | None = None) -> None:
-    """Refuse the dispense while a blocking message stands unacknowledged."""
-    found = for_dispensing(db, patient_id=patient_id, product_ids=product_ids,
-                           medical_aid_id=medical_aid_id)
+                   product_ids: list[int], medical_aid_id: int | None = None,
+                   known: dict | None = None) -> None:
+    """Refuse the dispense while a blocking message stands unacknowledged.
+
+    `known` is `for_dispensing` already worked out by the caller. The
+    dispensing path computes it to decide which of the ids the counter sent
+    are really blocking, and then came straight here and computed the whole
+    thing a second time - the patient, the products, the messages on each
+    scope, the allergy catalogue, the recorded conditions and the refill
+    timing, twice, about nine round trips of it, on the path a pharmacist
+    waits on. Found by `a-dispensing-query-budget`, which noticed `products`
+    being read five times where four was already generous.
+
+    REUSING IT IS SAFE, and it is worth saying why rather than leaving the
+    next reader to work it out. What `for_dispensing` returns is which
+    messages EXIST and which of them block; acknowledging one does not change
+    that set. What changes is which have been SEEN, and that is read fresh
+    below, after the acknowledgements have been written. So the expensive half
+    is reused and the half that moves is not.
+    """
+    found = known if known is not None else for_dispensing(
+        db, patient_id=patient_id, product_ids=product_ids,
+        medical_aid_id=medical_aid_id)
     if not found["blocking"]:
         return
     seen = acknowledged_ids(db, prescription_id)
