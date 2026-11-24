@@ -20,6 +20,7 @@
  *      sending the prompt.
  */
 import { useEffect, useMemo } from "react";
+import { WALLET_LOGO } from "../paymentLogos";
 
 export interface Wallet {
   id: string;
@@ -92,7 +93,16 @@ export default function MobileMoney({
             className={`mm-wallet${w.id === chosen.id ? " is-on" : ""}`}
             onClick={() => onWallet(w.id)}
           >
-            <b>{w.name}</b>
+            {/* The wallet's own wordmark, which IS its name - so the name
+                goes to the alt text rather than being printed twice. A
+                wallet with no logo on file still says who it is. */}
+            {WALLET_LOGO[w.id] ? (
+              <span className="mm-wallet-logo">
+                <img src={WALLET_LOGO[w.id].src} alt={w.name} />
+              </span>
+            ) : (
+              <b>{w.name}</b>
+            )}
             <span>{w.currencies.join(" · ")}</span>
           </button>
         ))}

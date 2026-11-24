@@ -24,6 +24,7 @@ import { money } from "../api";
 import Select from "./Select";
 import Choice from "./Choice";
 import { WALLETS, walletForNumber } from "./MobileMoney";
+import { logosFor } from "../paymentLogos";
 
 export interface TenderLine {
   /** cash | card | mobile_money | medical_aid */
@@ -495,12 +496,31 @@ export default function Tenders({
               {METHODS.map((m, n) => {
                 const f = METHOD_FACE[m.value];
                 const on = line.method === m.value;
+                const logos = logosFor(m.value);
                 return (
                   <button key={m.value} type="button" role="radio"
                           aria-checked={on}
                           className={`pay-method${on ? " on" : ""}`}
                           onClick={() => pickMethod(m.value)}>
-                    {f?.Icon && <f.Icon size={22} weight={on ? "fill" : "regular"} />}
+                    {/* THE MARK ON THE THING IN THE CUSTOMER'S HAND.
+                        Cash and medical aid have no brand, so they keep
+                        their drawing; see `paymentLogos.ts`. The row is
+                        held to the glyph's own height so that putting a
+                        logo on two of the four buttons does not make those
+                        two taller - and a button that is taller reads as
+                        the answer, which is exactly what the comment
+                        above forbids. */}
+                    {logos.length > 0 ? (
+                      <span className="pay-logos">
+                        {logos.map((logo) => (
+                          <span className="pay-logo" key={logo.src}>
+                            <img src={logo.src} alt={logo.name} />
+                          </span>
+                        ))}
+                      </span>
+                    ) : f?.Icon ? (
+                      <f.Icon size={22} weight={on ? "fill" : "regular"} />
+                    ) : null}
                     <span className="pay-method-name">{m.label}</span>
                     {/* The number it answers to. A counter that takes the
                         same payment three hundred times learns the key, and

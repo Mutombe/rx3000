@@ -8246,6 +8246,30 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   text-align: left;
 }
 .mm-wallet b { font-size: var(--t-base); color: var(--ink); }
+/* The wallet's own wordmark, on the same white plate and for the same reason
+   as `.pay-logo`. Sized to the line the name occupied so choosing a wallet
+   does not move the row below it. */
+.mm-wallet-logo {
+  display: inline-flex;
+  align-items: center;
+  /* Taller than the mark on a method button, because this button has the room
+     and this is the choice that has to be RIGHT: the method row says "we take
+     these wallets", this one says "charge THIS one". Omari's file is nearly
+     square, so at the method row's 16px its wordmark is a few pixels tall -
+     here it has enough height to be read. */
+  height: 30px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.10);
+}
+.mm-wallet-logo img {
+  display: block;
+  height: 24px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
 .mm-wallet span { font-size: var(--t-xs); letter-spacing: .04em; color: var(--ink-faint); }
 .mm-wallet:hover { border-color: var(--ink-faint); background: var(--hover); }
 .mm-wallet.is-on {
@@ -23078,6 +23102,51 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   padding: calc(var(--s3) - 1px) calc(var(--s2) - 1px);
   background: var(--ok-soft);
   color: var(--ok);
+}
+
+/* THE MARKS A METHOD CARRIES, AT EXACTLY THE HEIGHT OF THE GLYPH THEY
+   REPLACED.
+
+   22px, which is the size the Phosphor icon was drawn at, so that putting
+   logos on Card and Mobile and leaving Cash with its drawing does not make
+   two of the four buttons taller. A taller button reads as the recommended
+   one, and `.pay-method.on` above exists precisely because the chosen method
+   must be the ONLY thing that looks chosen.
+
+   A WHITE PLATE UNDER EVERY MARK, IN BOTH THEMES. These are brand files and
+   half of them are dark ink on nothing - InnBucks is navy, Visa is dark blue,
+   Omari is near-black - so on the dark theme's #191920 surface they would be
+   a smudge. White is also where every one of these logos is designed to sit.
+   On the light theme the plate is the same colour as the panel and simply
+   disappears. */
+.pay-logos {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  max-width: 100%;
+}
+
+.pay-logo {
+  display: flex;
+  align-items: center;
+  /* Shrinkable, so a cramped button letterboxes its logos rather than
+     pushing one off the edge where it is clipped in half. */
+  min-width: 0;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: #fff;
+  /* Reads as an edge on a white panel; invisible against the plate on dark,
+     which is correct - there is nothing to separate it from there. */
+  border: 1px solid rgba(0, 0, 0, 0.10);
+}
+
+.pay-logo img {
+  display: block;
+  height: 16px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
 }
 
 .pay-method-name { font-weight: 600; font-size: var(--t-md, 15px); }
