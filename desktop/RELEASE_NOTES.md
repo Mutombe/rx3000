@@ -1,42 +1,33 @@
-# The marks on the money, and a faster Complete Sale
+# The dispensing history says what happened, loudly enough to see
 
-## The till shows the logos of what it takes
+## You were right that you could not see the colour coding
 
-"How is the patient paying?" offered four line drawings — a banknote, a card,
-a phone, a first-aid kit. A cashier does not look for *the card one*. They look
-for the mark printed on the thing in the customer's hand.
+It shipped in 1.8.82 as a two-pixel line down the left edge of the row. That
+was copied from the claim-capture table, where it works because that table is
+a dozen lines of one claim. This table is three hundred and sixty-eight rows
+carrying a patient, a medicine, a quantity, a dispenser, a figure and a
+collection state — and against all of that, two pixels is not a signal.
 
-So the card button now carries **Visa, Mastercard and ZimSwitch**, and the
-mobile button carries **EcoCash, Omari and InnBucks**. Choosing a wallet shows
-each wallet's own mark rather than its name in text.
+**The whole line is now washed in the verdict's colour.** Rejected and
+reversed in red, shortfalls in amber. An accepted claim is left plain on
+purpose: on a good morning it is most of the table, and colouring that too
+would turn the page into stripes and hide the one row that matters.
 
-**Cash keeps its drawing**, deliberately — cash has no brand, and a made-up
-mark for it would be the only invented thing on the screen. Medical aid keeps
-its drawing too: the scheme is named in words on the line below, and there are
-thirty-eight of them.
+## The filter chips are the same colours as the rows they find
 
-The marks sit on a white plate in both the light and the dark theme, because
-that is where every one of these logos is designed to sit, and half of them are
-dark ink that would disappear on a dark screen.
+A strip of ten identical grey chips made "Rejected 76" no easier to find than
+"Rx linked (cash) 0". **Rejected and Reversed now count in red, Shortfalls in
+amber, Fully claimed in green**, with a hairline to match — so the chip you
+press and the rows it returns agree.
 
-## Taking the money got about three seconds faster
+## The link button no longer sits adrift of the two beside it
 
-Every statement the till sends to the database costs about a quarter of a
-second, because the server and the database are not in the same place. A
-one-line cash sale was sending **47 of them**. It now sends 36.
+The first slot in the actions column is wider than a square, because that
+button grows to carry the number of pages on file. A plain link button is not
+that wide, and it was being laid out at the **start** of that slot — a third
+of an inch to the left of the printer and the dots, on every row with a claim
+and no paper. Which is most of them: 114 of CareXpress's 159.
 
-Four things were being asked twice, or asked at all when they need not have
-been:
-
-- The branch-freeze check read the user and then the branch, **on every single
-  write the product makes**. It is now one question, and the answer is held for
-  ten seconds — so a freeze put on or lifted at head office takes up to ten
-  seconds to take effect.
-- The receipt was assembled one lookup at a time **after the sale was already
-  paid for**. It is now fetched in one.
-- The trading period was read twice to answer one question.
-- The chart of accounts was read, and offered a correction, **on every sale**.
-  It is now done once when the server starts.
-
-None of this changes a figure, a rule or a record. It is the same sale, with
-the waiting taken out.
+It is pushed to the end of its slot now. The three controls read as one group,
+and they sit in the same place on every row whether or not the row has all
+three.

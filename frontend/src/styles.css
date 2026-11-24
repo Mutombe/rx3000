@@ -19881,6 +19881,38 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .dh-row.is-shortfall > td:first-child {
   box-shadow: inset 2px 0 0 var(--warn);
 }
+
+/* AND THE LINE ITSELF, NOT JUST ITS EDGE.
+
+   "we need that look we had when we had filters that showed a refused medical
+   claim in its line in the table ... i just want that page to be perfect".
+
+   The two-pixel inset above was copied from the claim-capture table, where it
+   works because that table is a dozen lines of one claim. This table is three
+   hundred and sixty-eight rows carrying a patient, a medicine, a quantity, a
+   dispenser, a figure and a collection state, and against all of that a
+   two-pixel edge is not a signal - it was shipped, and it was not seen.
+
+   So the row is washed. ONLY the exceptional ones: rejected, reversed and
+   shortfall. An accepted claim is the ordinary case - on a good morning it is
+   most of the table - and washing that too would turn the page into stripes
+   and hide the one row that matters, which is the whole point of doing this.
+   Accepted keeps its quiet edge and its word.
+
+   On the cell rather than the row because `<tr>` backgrounds lose to the
+   `<td>` backgrounds this table already sets, and the row's hover and
+   selected states have to stay able to paint over this one. */
+.dh-row.is-rejected > td,
+.dh-row.is-reversed > td { background: var(--danger-soft); }
+.dh-row.is-shortfall > td { background: var(--warn-soft); }
+
+/* Hover still has to read as hover on a washed row, or the row a cursor is on
+   becomes the one row with no feedback. */
+.dh-row.is-rejected:hover > td,
+.dh-row.is-reversed:hover > td,
+.dh-row.is-shortfall:hover > td {
+  filter: brightness(0.97);
+}
 /* Quieter than the other two on purpose. A paid claim is the ordinary case -
    on a good morning it is most of the table - and a mark as loud as the
    rejection's would turn the column into stripes and hide the one row that
@@ -19913,6 +19945,15 @@ td.actions.dh-actions {
   grid-template-columns: 2.9rem var(--control-sm) var(--control-sm);
   justify-content: end;
   align-items: center;
+  /* THE TRACK IS WIDE; THE BUTTON IN IT IS NOT.
+     The first track is 2.9rem so the paperclip can carry a page count, but a
+     plain link glyph is only `--control-sm` wide and was laid out at the
+     START of that track - sunk against its left margin, a third of an inch
+     adrift of the two buttons beside it, on every row that has a claim and no
+     paper. Which is most of them: 114 of CareXpress's 159. Pushed to the end
+     instead, so the three controls read as one group and the counted button
+     still grows leftwards into the room this track exists to give it. */
+  justify-items: end;
   gap: 2px;
 }
 /* The grid owns the spacing between the slots; the generic rules for an
@@ -22914,6 +22955,39 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   font-weight: 600; color: var(--ink);
 }
 .view-chip.on .view-count { color: var(--surface); }
+
+/* THE CHIP AND THE ROW IT FINDS ARE THE SAME COLOUR.
+
+   A strip of ten identical grey chips makes "Rejected 76" no easier to find
+   than "Rx linked (cash) 0", and the whole reason the strip exists is that
+   nobody could find the rejected claims. The three that correspond to a
+   verdict now carry that verdict's colour, so the chip pressed and the rows
+   it returns agree - which is the only reason to colour either.
+
+   The count, not the whole chip: a row of tinted boxes is the coloured
+   furniture `.icon-btn` warns about, and the selected chip's own dark fill
+   has to go on being the loudest thing in the strip. The word stays black,
+   so this is never colour carrying the meaning by itself. */
+.view-chip--rejected .view-count,
+.view-chip--reversed .view-count { color: var(--danger); }
+.view-chip--shortfall .view-count { color: var(--warn); }
+.view-chip--claimed .view-count { color: var(--ok); }
+
+/* Selected, the chip is filled with the accent and everything on it has to
+   stay legible against that - the verdict colours do not. */
+.view-chip.on .view-count,
+.view-chip.on.view-chip--rejected .view-count,
+.view-chip.on.view-chip--reversed .view-count,
+.view-chip.on.view-chip--shortfall .view-count,
+.view-chip.on.view-chip--claimed .view-count { color: var(--surface); }
+
+/* A hairline in the verdict's colour, so the chip is findable at rest and
+   not only once its number is read. */
+.view-chip--rejected,
+.view-chip--reversed { border-color: var(--danger-line); }
+.view-chip--shortfall { border-color: var(--warn-line); }
+.view-chip--claimed { border-color: var(--ok-line); }
+.view-chip.on { border-color: var(--accent); }
 
 /* A FILTER THAT BELONGS TO THE VIEW ABOVE IT.
    Nested rather than beside, because "is the paper on file" is a question

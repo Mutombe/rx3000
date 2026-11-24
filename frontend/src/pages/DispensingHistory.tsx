@@ -618,7 +618,12 @@ export default function DispensingHistory() {
             <button
               key={v.name} role="tab" aria-selected={view === v.name}
               title={v.about}
-              className={`view-chip ${view === v.name ? "on" : ""}`}
+              /* The verdict views carry their verdict's colour; see
+                 `.view-chip--rejected` and the note beside it. Every other
+                 view - the paper ones, "Everything" - takes no modifier and
+                 stays grey, which is correct: they are not verdicts. */
+              className={`view-chip view-chip--${v.name}`
+                         + (view === v.name ? " on" : "")}
               onClick={() => setView(v.name)}
             >
               {v.label}
