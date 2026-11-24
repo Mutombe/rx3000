@@ -78,6 +78,33 @@ def next_number(db: Session, model, prefix: str, field: str,
         if tail.isdigit():
             n = int(tail) + 1
 
+    # WHEN THE CANDIDATE DOES NOT HAVE TO BE CHECKED, AND WHEN IT DOES.
+    #
+    # The check below used to run unconditionally, and on Postgres it is a
+    # whole round trip - about 95ms, on a path every sale, dispensing, claim
+    # and waybill goes through, nineteen numbered documents in all. It is
+    # usually asking a question the lock above has already answered.
+    #
+    # `serialise` is held until this transaction ends, so no other request in
+    # this pharmacy can issue a number between the read above and the write
+    # below. `max` is the highest issued, so `max + 1` is free by definition.
+    # Two cases that reasoning does NOT cover, and both are decidable here
+    # without asking the database again:
+    #
+    #   the width ran out - five digits exhausted, so the candidate is wider
+    #     than every number this comparison was drawn against; and
+    #   the width CHANGED - a legacy run four digits wide sorts above a
+    #     current one five digits wide, because `max` on a string is not
+    #     numeric ordering. `INV26119999` beats `INV261100012`, so `max + 1`
+    #     is not the next number and may well be taken.
+    #
+    # Either of those and it walks, exactly as before. Neither, and the lock
+    # is the answer.
+    sure = (n < 10 ** width
+            and (not highest or len(str(highest)[len(stamp):]) == width))
+    if sure:
+        return f"{stamp}{n:0{width}d}"
+
     # Walk forward off any number already taken. Bounded, because an unbounded
     # loop against a database is how a slow page becomes a hung one.
     for _ in range(1000):

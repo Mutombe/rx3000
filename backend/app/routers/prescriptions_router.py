@@ -1222,6 +1222,87 @@ def _dispense(
             log.warning("the photograph behind %s could not be filed: %s",
                         rx.rx_number, exc)
 
+    # WHAT IS TRUE OF IT THE MOMENT IT EXISTS.
+    #
+    # `supply_facts.settle` was called wherever a dispensing's story moved on —
+    # paid at the till, collected off the shelf, dispatched on a round, rated
+    # by the patient — and never at the moment the story starts. So a script
+    # dispensed and bagged carried no supply and no payment at all until
+    # something else happened to it.
+    #
+    # Which is the wrong way round, because this is the one state the system
+    # can work out with certainty: dispensed, not collected and not driven
+    # anywhere is the will-call shelf, by definition, and the sale behind it is
+    # pending, which is "not yet paid". `supply_of` and `payment_of` both say
+    # so already. Nothing asked them.
+    #
+    # What that cost: the dispensing history's own filters read these columns,
+    # so "what is sitting on the shelf" and "what has not been paid for" could
+    # not see a single script until it had already stopped being either. The
+    # export said "Not recorded" for a fact the system held, and the patient's
+    # app left the line blank. Every older row looks right only because a
+    # backfill filled it in; three rows on this database were blank, and all
+    # three were dispensed today.
+    #
+    # Inside the transaction and before the commit, so it is one write rather
+    # than a second round trip, and a dispensing that fails later leaves
+    # nothing behind.
+    for row in made:
+        supply_facts.settle(db, row)
+
+    # The medicine went out, so whatever was refused on this script before now
+    # is finished work rather than outstanding. On this transaction, not its
+    # own: if the dispensing below is rolled back the refusals must stay open,
+    # because nothing was handed to anybody.
+    from ..services import dispense_attempts as _attempts
+
+    _attempts.settle(db, rx_id=rx.id, sale_id=sale.id)
+
+    # ---- THE DISPENSING IS FINISHED HERE, BEFORE THE FUNDER IS ASKED ----
+    #
+    # WHAT THIS COMMIT IS FOR, AND IT IS NOT SPEED.
+    #
+    # `concurrency.serialise` takes a `pg_advisory_xact_lock`, which is
+    # TRANSACTION-scoped: it is held until this transaction ends and not a
+    # moment less. By the time the claim below goes out, this one is holding
+    #
+    #   {pharmacy}:number:sales:sale_number:INV   taken by `next_number`
+    #   {pharmacy}:product:{id}                   taken per line by FEFO
+    #
+    # and the claim speaks to NH263 over HTTPS with a sixty-second timeout,
+    # as many as three calls in a row - the member lookup, fund discovery,
+    # then the claim itself. No `lock_timeout` is set anywhere, so waiters do
+    # not fail, they queue.
+    #
+    # `pos_router.create_sale` asks for that same invoice-number key. So one
+    # patient's medical aid, waiting on their funder, FROZE EVERY TILL IN THE
+    # BRANCH - for up to a minute, with nothing on any screen to say why. The
+    # operator's delay was usually not her own request. That is the fault this
+    # commit fixes, and it is an availability fault rather than a slow page.
+    #
+    # WHY IT IS SAFE TO COMMIT HERE. Everything above this line is the
+    # dispensing: the medicine is off the shelf, the register entry is
+    # written, the sale is totalled and the photograph is filed. This function
+    # already says twice that none of it may be undone by a scheme that cannot
+    # be reached - "the medicine has left the shelf ... a scheme that cannot be
+    # reached must not undo that". Committing it says exactly that, in the one
+    # place the database can hear it.
+    #
+    # WHAT IS DELIBERATELY LEFT BELOW. The claim, the shelf going back when it
+    # is refused, and the rounding. All three need the funder's answer, and all
+    # three are corrections to a dispensing that has already happened - which
+    # is why they can run without a lock on anybody else's till.
+    #
+    # WHAT THIS COSTS. A dispensing that is committed and whose claim then
+    # fails is a dispensing with no claim rather than a held one. That was
+    # already possible - `submit_claim` raising is caught below and answered
+    # with `defer_claim` - but a process that dies in the gap now leaves
+    # nothing at all. The claiming screens list a sale with no claim on it the
+    # same way they list a held one, so it is recoverable work rather than
+    # lost work, and it is the same exposure the till has carried since
+    # `client_ref` was added.
+    db.commit()
+
     # Bill the scheme here, while the patient is still at the dispensary.
     #
     # The claim used to be raised at the till, which meant the pending sale
@@ -1371,42 +1452,6 @@ def _dispense(
         except Exception as exc:                       # noqa: BLE001
             log.warning("the rounding sent with %s could not be applied: %s",
                         rx.rx_number, exc)
-
-    # WHAT IS TRUE OF IT THE MOMENT IT EXISTS.
-    #
-    # `supply_facts.settle` was called wherever a dispensing's story moved on —
-    # paid at the till, collected off the shelf, dispatched on a round, rated
-    # by the patient — and never at the moment the story starts. So a script
-    # dispensed and bagged carried no supply and no payment at all until
-    # something else happened to it.
-    #
-    # Which is the wrong way round, because this is the one state the system
-    # can work out with certainty: dispensed, not collected and not driven
-    # anywhere is the will-call shelf, by definition, and the sale behind it is
-    # pending, which is "not yet paid". `supply_of` and `payment_of` both say
-    # so already. Nothing asked them.
-    #
-    # What that cost: the dispensing history's own filters read these columns,
-    # so "what is sitting on the shelf" and "what has not been paid for" could
-    # not see a single script until it had already stopped being either. The
-    # export said "Not recorded" for a fact the system held, and the patient's
-    # app left the line blank. Every older row looks right only because a
-    # backfill filled it in; three rows on this database were blank, and all
-    # three were dispensed today.
-    #
-    # Inside the transaction and before the commit, so it is one write rather
-    # than a second round trip, and a dispensing that fails later leaves
-    # nothing behind.
-    for row in made:
-        supply_facts.settle(db, row)
-
-    # The medicine went out, so whatever was refused on this script before now
-    # is finished work rather than outstanding. On this transaction, not its
-    # own: if the dispensing below is rolled back the refusals must stay open,
-    # because nothing was handed to anybody.
-    from ..services import dispense_attempts as _attempts
-
-    _attempts.settle(db, rx_id=rx.id, sale_id=sale.id)
 
     db.commit()
     db.refresh(sale)
