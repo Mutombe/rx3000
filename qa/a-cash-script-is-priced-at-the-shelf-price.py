@@ -1,0 +1,287 @@
+# -*- coding: utf-8 -*-
+"""The strip under the dispensary table prices a cash script at its price.
+
+WHAT WENT WRONG, BECAUSE THIS GUARD EXISTS FOR ONE SPECIFIC MISTAKE
+
+`/api/script-totals` is read three times over by the console: the figures under
+the table, the printed price quote, and the price sticker. For a while it
+answered **a gross of nought** for every cash script, so the strip said
+
+    This script sells at 14.31 below cost.   Gross -   Cost 14.31   Margin -14.31
+
+on any medicine at all, and the printed quote offered the patient their
+medicine for 0.00.
+
+The cause was one word. `totals["gross"]` had been changed from the line's
+gross to what the two payers between them hand over - `claimable` plus the
+patient's portion, which is the right figure on a scheme line because it keeps
+the MMAP excess in and leaves the scheme's discount out. The test for when that
+does not apply was `no_claim`: a line a dispenser marked as not going to the
+scheme.
+
+THERE ARE TWO WAYS A LINE IS PRICED WITH NO SCHEME, and that is only the first.
+The other is that the patient has no medical aid at all - `aid` is None, so
+`price_line` was handed no scheme whatever the flag said - and that is MOST
+SCRIPTS IN A ZIMBABWEAN PHARMACY. On those lines `claimable` and the portion
+are both zero, and zero is what the footer showed.
+
+WHAT THIS HOLDS
+
+  a cash script costs its price   gross is the shelf price times the quantity,
+                                  and a product that sells above cost does not
+                                  report a loss.
+
+  the patient pays all of it      a cash patient is not short of anything; they
+                                  are buying the medicine. `patient_pays` is
+                                  the whole of it, because the printed quote
+                                  and the Finish dialog both read that field.
+
+  a scheme script still adds up    claim + patient_pays = gross, to the cent.
+                                  This is the property the broken change was
+                                  made to establish, and fixing the cash path
+                                  must not cost it.
+
+  the fee is still carried        a scheme's professional fee is in gross and
+                                  reported separately, which is why the footer
+                                  can be made to agree with its own rows.
+
+    python -E qa/a-cash-script-is-priced-at-the-shelf-price.py
+    python -E qa/a-cash-script-is-priced-at-the-shelf-price.py --plant
+"""
+import logging
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import warnings
+
+logging.disable(logging.WARNING)
+warnings.filterwarnings("ignore")
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def newest_copy() -> tuple[pathlib.Path | None, str]:
+    found = [p for p in (ROOT / "backend").glob("*.db")
+             if p.stat().st_size > 1_000_000
+             and "before-" not in p.name and p.name != "profile.db"]
+    if not found:
+        return None, "no development database to copy"
+    src = max(found, key=lambda p: p.stat().st_mtime)
+    dst = pathlib.Path(tempfile.gettempdir()) / "rx-cash-script.db"
+    shutil.copyfile(src, dst)
+    return dst, src.name
+
+
+COPY, WHICH = newest_copy()
+if COPY is None:
+    print(f"  --   {WHICH}; the strip was not priced")
+    sys.exit(0)
+
+os.environ["DATABASE_URL"] = f"sqlite:///{COPY.as_posix()}"
+sys.path.insert(0, str(ROOT / "backend"))
+
+from fastapi.testclient import TestClient                      # noqa: E402
+from sqlalchemy import text as sa_text                         # noqa: E402
+
+from app import auth, branch_scope, models, tenancy            # noqa: E402
+from app.database import SessionLocal                          # noqa: E402
+from app.main import app                                       # noqa: E402
+
+#: Set on the throwaway copy only, and gone with the temporary file.
+PASSWORD = "cash-script-guard-on-a-throwaway-copy"
+
+failures: list[str] = []
+
+
+def check(ok: bool, message: str) -> None:
+    print(f"  {'ok  ' if ok else 'FAIL'} {message}")
+    if not ok:
+        failures.append(message)
+
+
+def prepare():
+    """A signed-in dispensary, three priced medicines, and a scheme."""
+    db = SessionLocal()
+    tenancy.stamp(db)
+    branch_scope.stamp(db)
+    with tenancy.unscoped(), branch_scope.every_branch():
+        user = (db.query(models.User)
+                .filter(models.User.username == "admin").first())
+        if user is None:
+            raise RuntimeError(f"no 'admin' user in {WHICH}")
+        user.password_hash = auth.hash_password(PASSWORD)
+        db.commit()
+        # Priced ABOVE cost, so a loss reported on one is the guard's whole
+        # point rather than an honest warning about a badly priced line.
+        goods = db.execute(sa_text(
+            "SELECT id, name, unit_price, cost_price, units_per_pack "
+            "FROM products "
+            "WHERE pharmacy_id = :shop AND active = 1 "
+            "  AND unit_price > 0 AND cost_price > 0 "
+            "  AND unit_price > cost_price "
+            "LIMIT 3"), {"shop": user.pharmacy_id}).fetchall()
+        if not goods:
+            raise RuntimeError(
+                f"nothing in {WHICH} with a price above its cost, so a "
+                f"below-cost warning could not be told from the truth")
+        scheme = db.execute(sa_text(
+            "SELECT id, name FROM medical_aids LIMIT 1")).first()
+    db.close()
+
+    client = TestClient(app)
+    got = client.post("/api/auth/login",
+                      json={"username": "admin", "password": PASSWORD})
+    if got.status_code != 200:
+        raise RuntimeError(f"could not sign in to the copy of {WHICH}: "
+                           f"{got.text[:160]}")
+    return client, {"Authorization": f"Bearer {got.json()['access_token']}"}, \
+        goods, scheme
+
+
+def priced(client, headers, items, scheme_id):
+    got = client.post("/api/script-totals", headers=headers,
+                      json={"items": items, "medical_aid_id": scheme_id})
+    if got.status_code != 200:
+        raise RuntimeError(f"/api/script-totals refused: {got.text[:200]}")
+    return got.json() or {}
+
+
+def main() -> int:
+    client, headers, goods, scheme = prepare()
+
+    print("\na cash script costs its price")
+    for pid, name, price, cost, per_pack in goods:
+        quantity = 2
+        answer = priced(client, headers,
+                        [{"product_id": pid, "quantity": quantity}], None)
+        totals = answer.get("totals") or {}
+        gross = float(totals.get("gross") or 0)
+        want = round(float(price) / max(int(per_pack or 1), 1) * quantity, 2)
+        check(abs(gross - want) < 0.011,
+              f"{(name or '')[:22]:22s} {quantity} at {price} is a gross of "
+              f"{want:.2f} (got {gross:.2f})")
+        check(not answer.get("warning"),
+              f"{(name or '')[:22]:22s} sells above cost, so nothing warns "
+              f"of a loss (said {answer.get('warning') or 'nothing'!r})")
+
+    print("\nthe patient pays all of it")
+    pid, name, price, cost, per_pack = goods[0]
+    answer = priced(client, headers, [{"product_id": pid, "quantity": 3}], None)
+    totals = answer.get("totals") or {}
+    gross = float(totals.get("gross") or 0)
+    pays = float(totals.get("patient_pays") or 0)
+    check(abs(pays - gross) < 0.011,
+          f"a cash patient hands over the whole {gross:.2f}, which is what "
+          f"the printed quote and the Finish dialog read (got {pays:.2f})")
+    check(float(totals.get("claim") or 0) == 0.0,
+          "and no scheme is asked for anything")
+
+    print("\na scheme script still adds up")
+    if scheme is None:
+        print("  --   no medical aid on this database; the scheme half was "
+              "not priced")
+    else:
+        answer = priced(client, headers,
+                        [{"product_id": g[0], "quantity": 2} for g in goods],
+                        scheme[0])
+        totals = answer.get("totals") or {}
+        gross = float(totals.get("gross") or 0)
+        claim = float(totals.get("claim") or 0)
+        pays = float(totals.get("patient_pays") or 0)
+        check(gross > 0, f"{scheme[1][:18]} prices the script (got {gross})")
+        check(abs((claim + pays) - gross) < 0.011,
+              f"what the scheme is asked for plus what the member pays is the "
+              f"gross: {claim:.2f} + {pays:.2f} = {gross:.2f}")
+        check(float(totals.get("fee") or 0) > 0,
+              f"the professional fee is carried, so the footer can be made to "
+              f"agree with its own rows (got {totals.get('fee')})")
+        # A scheme gross is medicine plus the fee, so it is ABOVE the cash
+        # gross for the same basket. If a change ever makes them equal, the
+        # fee has gone missing again.
+        cash = float((priced(client, headers,
+                             [{"product_id": g[0], "quantity": 2}
+                              for g in goods], None).get("totals")
+                      or {}).get("gross") or 0)
+        check(gross > cash,
+              f"and a scheme script grosses more than the same basket for "
+              f"cash, by the fee ({gross:.2f} against {cash:.2f})")
+
+    print()
+    if failures:
+        print(f"FAIL {len(failures)} thing(s) wrong with the strip:")
+        for line in failures:
+            print("       " + line)
+        return 1
+    print("ok   a cash script is priced at the shelf price, and a scheme "
+          "script adds up")
+    return 0
+
+
+PLANTS = {
+    # THE ACTUAL BUG, restored exactly as it was shipped.
+    "the strip asking `no_claim` instead of whether a scheme priced it": (
+        "backend/app/routers/dispensing_extras_router.py",
+        "        billed = (round(priced.claimable + priced.patient_portion, 2)\n"
+        "                  if on_a_scheme else round(priced.gross, 2))",
+        "        billed = (round(priced.gross, 2) if no_claim\n"
+        "                  else round(priced.claimable + priced.patient_portion, 2))"),
+    # The same mistake in the patient's own figure, which is the one the
+    # printed quote and the Finish dialog read.
+    "the patient's share taken from a portion no scheme set": (
+        "backend/app/routers/dispensing_extras_router.py",
+        '            "levy": round(priced.patient_portion if on_a_scheme\n'
+        '                          else priced.gross, 2),',
+        '            "levy": round(priced.gross if no_claim '
+        'else priced.patient_portion, 2),'),
+    # And the other direction: pricing a scheme line at its gross drops the
+    # MMAP excess and keeps the scheme's discount, which is the fault the
+    # `billed` figure was introduced to fix. It must not be un-fixed.
+    "a scheme line priced at its gross again": (
+        "backend/app/routers/dispensing_extras_router.py",
+        "        billed = (round(priced.claimable + priced.patient_portion, 2)\n"
+        "                  if on_a_scheme else round(priced.gross, 2))",
+        "        billed = round(priced.gross, 2)\n"
+        "        priced.dispensing_fee = 0.0"),
+}
+
+
+def plant() -> int:
+    missed = []
+    for name, (rel, old, new) in PLANTS.items():
+        path = ROOT / rel
+        original = path.read_bytes()
+        text = original.decode("utf-8").replace("\r\n", "\n")
+        if text.count(old) != 1:
+            print(f"  ?? {name}: the line to break was not found once "
+                  f"({text.count(old)})")
+            missed.append(name)
+            continue
+        try:
+            path.write_text(text.replace(old, new, 1), encoding="utf-8")
+            env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+            env.pop("DATABASE_URL", None)     # the child makes its own copy
+            done = subprocess.run([sys.executable, "-E", __file__],
+                                  capture_output=True, text=True,
+                                  env=env, cwd=str(ROOT))
+            if done.returncode == 0:
+                print("  MISSED " + name)
+                missed.append(name)
+            else:
+                print("  caught " + name)
+        finally:
+            path.write_bytes(original)
+    print(f"{len(PLANTS) - len(missed)}/{len(PLANTS)} plants caught")
+    return 1 if missed else 0
+
+
+if __name__ == "__main__":
+    if "--plant" in sys.argv:
+        sys.exit(plant())
+    try:
+        sys.exit(main())
+    except RuntimeError as exc:
+        print(f"FAIL the strip could not be priced: {exc}")
+        sys.exit(1)

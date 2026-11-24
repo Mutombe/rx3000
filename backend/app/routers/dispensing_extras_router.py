@@ -1986,6 +1986,20 @@ def script_totals(items: list[dict] = Body(...),
                                 detail=f"Product {row.get('product_id')} not found")
         quantity = max(1, int(row.get("quantity") or 1))
         no_claim = bool(row.get("no_claim"))
+        # WAS THIS LINE PRICED ON A SCHEME? There are TWO ways it was not, and
+        # reading only the first of them is what broke this strip.
+        #
+        # `no_claim` is a line a dispenser marked as not going to the scheme.
+        # The other way - and the commoner one by far - is that the patient has
+        # no medical aid at all, so `aid` is None and `price_line` was handed no
+        # scheme whatever this flag says. A cash script is most scripts.
+        #
+        # Everything below that asks "is this claimed" must ask THIS, because
+        # the figures a scheme line is built from - `claimable`, the patient's
+        # portion - are both zero on a line priced with no scheme, and treating
+        # that zero as the price made every cash script read as a gross of
+        # nought selling below cost by its own cost.
+        on_a_scheme = aid is not None and not no_claim
         # A price set by hand on the screen above. Priced through the same
         # function as everything else, so the footer under the table adds up
         # the figures the rows are showing rather than the catalogue's.
@@ -2000,7 +2014,10 @@ def script_totals(items: list[dict] = Body(...),
         # disagrees with the claim is how somebody gets asked for the wrong
         # amount at the till.
         set_claim = row.get("claim")
-        if not no_claim and set_claim not in (None, ""):
+        # `on_a_scheme`, not `not no_claim`: with no medical aid there is no
+        # claimable to move the difference out of, and this would have driven
+        # the levy and the patient's portion NEGATIVE by the amount asked.
+        if on_a_scheme and set_claim not in (None, ""):
             asked = max(0.0, min(float(set_claim), priced.gross))
             priced.levy = round(priced.levy + (priced.claimable - asked), 2)
             priced.patient_portion = round(priced.patient_portion
@@ -2023,10 +2040,11 @@ def script_totals(items: list[dict] = Body(...),
         # day somebody loads an MMAP price the old line would have understated
         # the script by the shortfall and nothing on screen would have said so.
         #
-        # A no-claim line was priced with no scheme at all, so it has no
-        # claimable and no portion, and its gross IS the figure.
-        billed = (round(priced.gross, 2) if no_claim
-                  else round(priced.claimable + priced.patient_portion, 2))
+        # A line priced with no scheme has no claimable and no portion, and
+        # its gross IS the figure - see `on_a_scheme` above for the two ways
+        # that happens.
+        billed = (round(priced.claimable + priced.patient_portion, 2)
+                  if on_a_scheme else round(priced.gross, 2))
         vat = round(billed - billed / (1 + (product.vat_rate or 0.0)), 2)
 
         totals["rx_gross"] += priced.base_price
@@ -2053,12 +2071,16 @@ def script_totals(items: list[dict] = Body(...),
             "medicine": round(priced.gross - priced.dispensing_fee, 2),
             "fee": round(priced.dispensing_fee, 2),
             "cost": cost,
-            "claim": 0.0 if no_claim else round(priced.claimable, 2),
+            "claim": round(priced.claimable, 2) if on_a_scheme else 0.0,
             # What the patient is left with on this line. On screen beside the
             # claim, because the two move together the moment somebody sets one
             # by hand, and a claim shown without its shortfall invites the
             # question "so what do they pay" on every single line.
-            "levy": round(priced.gross if no_claim else priced.patient_portion, 2),
+            # The whole of it where nobody else is paying - a cash patient is
+            # not short of anything, they are buying the medicine - and the
+            # portion where a scheme carries the rest.
+            "levy": round(priced.patient_portion if on_a_scheme
+                          else priced.gross, 2),
             "claim_set": (None if no_claim or set_claim in (None, "")
                           else round(float(set_claim), 2)),
             "no_claim": no_claim,
