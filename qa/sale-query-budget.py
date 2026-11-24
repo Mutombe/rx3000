@@ -86,9 +86,24 @@ headers = {"Authorization": f"Bearer {token}"}
 count = {"n": 0}
 
 
+def _waited_for() -> bool:
+    """Whether this round trip happens before the counter gets its reply.
+
+    The ledger posting runs on a background task; under the test client that
+    runs inside the response, so the stack is what distinguishes the work
+    somebody waits for from the work that follows it. See
+    `qa/the-till-does-not-wait-for-the-books.py`.
+    """
+    import traceback
+
+    return not any(f.name == "post_in_background"
+                   for f in traceback.extract_stack())
+
+
 @event.listens_for(engine, "before_cursor_execute")
 def _tick(conn, cursor, statement, params, context, executemany):
-    count["n"] += 1
+    if _waited_for():
+        count["n"] += 1
 
 
 failures = []
@@ -109,9 +124,22 @@ for path, budget in BUDGETS:
 #
 # A budget, like the reads above, and generous: the point is that a lazy load
 # or a second lookup cannot creep back in unnoticed. 36 statements at the time
-# of writing, measured; 42 leaves room for a legitimate addition and still
-# fails the moment a duplicate returns.
-SETTLE_BUDGET = 42
+# of writing, measured; 42 left room for a legitimate addition and still
+# failed the moment a duplicate returned.
+#
+# NOW 30, AND COUNTING ONLY WHAT THE CASHIER WAITS FOR.
+#
+# The ledger posting moved off the request onto a background task - about
+# eighteen round trips of chart, period, reference, entry, five journal lines
+# and a balance check, which nobody should stand at a counter for. Measured
+# after that: 24.
+#
+# The test client runs a background task as part of the response, so a plain
+# counter still sees those eighteen and would have reported no change at all.
+# `_waited_for` below asks the stack which side of the reply each one falls
+# on. Without that split this budget would have stayed at 42 and quietly
+# permitted the posting to be put back in front of the customer.
+SETTLE_BUDGET = 30
 #: Tables that must not be read twice in one settle. Each of these WAS, and
 #: each cost about 95ms of a cashier's time for an answer already in hand.
 AT_MOST_ONCE = ("trading_periods", "accounts")

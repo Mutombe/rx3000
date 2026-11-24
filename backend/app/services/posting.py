@@ -25,7 +25,9 @@ ledger is briefly behind, and the failure is recorded rather than swallowed.
 import logging
 from datetime import date
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
+
+from .. import branch_scope, tenancy
 
 from ..config import settings
 from ..models import JournalEntry, Sale
@@ -63,18 +65,116 @@ def already_posted(db: Session, source: str, source_id: int) -> JournalEntry | N
             .first())
 
 
+def post_in_background(sale_id: int, pharmacy_id: int | None,
+                       branch_id: int | None, user_id: int | None) -> None:
+    """Post a settled sale on its own session, after the counter has its reply.
+
+    WHY THIS IS NOT DONE WHILE SOMEBODY WAITS.
+
+    Posting a one-line cash sale to the ledger costs about twenty round trips:
+    the sale read back, the chart of accounts, the trading period, the next
+    reference, the entry, five journal lines, and the balance check. At 95ms
+    each on the hosted database that is roughly TWO SECONDS, and every one of
+    them happens after the money is already in the drawer and the receipt is
+    decided. The customer is standing there for bookkeeping.
+
+    It was already treated as work that must not hold up a sale:
+    `pos_router._file_after_the_money` ran it, committed it separately, and on
+    failure logged it and left the sale standing. This moves it the last step -
+    off the request entirely - and nothing about the accounting changes except
+    when it happens, which is a moment later rather than a moment sooner.
+
+    IF IT NEVER RUNS, NOTHING IS LOST AND NOTHING IS HIDDEN. `unposted_sales`
+    already finds a sale with no journal entry, `GET /api/ledger/unposted`
+    already lists them and `POST /api/ledger/backfill` already posts them,
+    idempotently, in batches. That is not a safety net invented for this
+    change; it is the existing feature for the existing failure, which is a
+    posting that raised. A process that dies between the reply and this task
+    lands in exactly the same place.
+
+    ITS OWN SESSION, AND THE TENANT AND BRANCH SET BY HAND.
+
+    The request's session goes back to the pool when the handler returns, and
+    this runs after that. `job_session` carries the same stamps a request
+    session does, but a background task is not run in the context that queued
+    it - so the pharmacy is set explicitly, and the branch is narrowed to the
+    one the sale was rung up in. Without the branch, `branch_scope.stamp` has
+    nothing to write with and the journal entry lands belonging to no shop:
+    in every branch's figures and in none of their reconciliations. The same
+    fault that filed 1,081 stock findings nobody could see.
+
+    And it COMMITS, because `job_session` does not: a `with job_session()`
+    block closes without committing and every step still reports success.
+    """
+    from ..database import job_session
+
+    db = job_session()
+    token = None
+    try:
+        tenancy.set_current_pharmacy(pharmacy_id)
+        if branch_id is not None:
+            token = branch_scope.set_visible_branches(frozenset({branch_id}))
+        sale = db.get(Sale, sale_id)
+        if sale is None:
+            log.warning("Sale %s vanished before it could be posted", sale_id)
+            return
+        result = post_sale(db, sale, user_id)
+        db.commit()
+        if not result.get("posted") and result.get("reason") not in (
+                None, "already posted"):
+            log.warning("Sale %s was not posted: %s",
+                        sale_id, result.get("reason"))
+    except Exception:                                      # noqa: BLE001
+        # Logged and left. The sale stands - the money is in the drawer - and
+        # `/api/ledger/unposted` is where this one now shows up.
+        log.exception("Sale %s could not be posted to the ledger", sale_id)
+        try:
+            db.rollback()
+        except Exception:                                  # noqa: BLE001
+            pass
+    finally:
+        if token is not None:
+            try:
+                branch_scope.reset_visible_branches(token)
+            except Exception:                              # noqa: BLE001
+                pass
+        db.close()
+
+
 def post_sale(db: Session, sale: Sale, user_id: int | None = None) -> dict:
     """Post a settled sale. Idempotent: a sale posts once.
 
     Returns a result rather than raising, because the sale has already happened
     and the accounting must not be able to undo it.
     """
+    # EVERYTHING THIS NEEDS OFF THE SALE, IN ONE STATEMENT.
+    #
+    # The caller commits before getting here - `_file_after_the_money` does,
+    # deliberately, so one step's work is never thrown away by a later step's
+    # rollback - and a commit EXPIRES every object in the session. So the
+    # lines below walked `sale.items`, then each line's product, then the
+    # claim, and each one was its own journey to the database for a row this
+    # same request had just written. Three round trips on a one-line cash
+    # sale, about 285ms, and more as the basket grows.
+    #
+    # `populate_existing` because the sale is in the identity map already;
+    # without it the loader options are skipped and the lazy loads come back.
+    from ..models import SaleItem as _SaleItem
+
+    (db.query(Sale)
+       .options(joinedload(Sale.items).joinedload(_SaleItem.product),
+                joinedload(Sale.claim))
+       .populate_existing()
+       .filter(Sale.id == sale.id)
+       .one())
+
     existing = already_posted(db, "sale", sale.id)
     if existing:
         return {"posted": False, "reason": "already posted",
                 "reference": existing.reference}
 
     ledger.ensure_chart(db)
+
     lines: list[ledger.Line] = []
 
     # --- revenue, split by what was sold ---

@@ -229,7 +229,23 @@ def next_reference(db: Session) -> str:
     Counting rows is not the same as counting how many have existed. The
     highest number actually issued is.
     """
+    # ONE AT A TIME, PER MONTH'S PREFIX.
+    #
+    # The reference is uniquely indexed and this picks it by reading the
+    # highest in use, so two postings running together can both read the same
+    # highest and both try to write the number after it: one of them fails on
+    # the constraint, and because it fails inside a posting it takes the whole
+    # entry with it.
+    #
+    # That race was always there - two tills settling at the same moment post
+    # at the same moment - and the ledger posting now runs OFF the request,
+    # where overlapping is the normal case rather than a coincidence. So it is
+    # serialised, the same way `helpers.next_number` serialises the invoice
+    # number, and on the same key for everybody because the prefix is shared.
+    from .. import concurrency
+
     prefix = f"JE{datetime.utcnow():%y%m}"
+    concurrency.serialise(db, f"ledger:reference:{prefix}")
     highest = 0
     for (reference,) in db.query(JournalEntry.reference).filter(
             JournalEntry.reference.like(f"{prefix}%")).all():

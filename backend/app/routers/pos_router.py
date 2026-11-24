@@ -1,11 +1,13 @@
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
+from fastapi import (APIRouter, BackgroundTasks, Body, Depends, Header,
+                     HTTPException, Request)
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm.attributes import set_committed_value
 
-from .. import auth, helpers, schedule_policy, schemas
+from .. import auth, helpers, schedule_policy, schemas, tenancy
 from ..auth import get_current_user
 from .. import audit
 from ..database import get_db
@@ -546,6 +548,17 @@ def _basket_onto(db: Session, sale: Sale, items, *, user: User,
             vat_rate=product.vat_rate, line_total=line_total,
         )
         db.add(sale_item)
+        # ON THE SALE'S OWN COLLECTION TOO, where it is already loaded.
+        #
+        # `sale_id` alone leaves `sale.items` unloaded, so the ledger posting
+        # downstream read the lines back out of the database - lines this
+        # request had just written. Appending keeps the collection true as it
+        # grows. Guarded, because `_basket_onto` also serves a sale read from
+        # the database, whose collection may legitimately not be loaded; in
+        # that case the `sale_id` above is what attaches it, exactly as
+        # before.
+        if "items" in sale.__dict__:
+            sale.items.append(sale_item)
         db.flush()
         if authorised is not None:
             # The authorisation follows the money, so "who discounted this sale"
@@ -670,7 +683,8 @@ def _who_rang_it_up(db: Session, body, user: User, acting: User) -> User:
 
 
 @router.post("/sales", response_model=schemas.SaleOut)
-def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
+def create_sale(body: schemas.SaleCreate, background: BackgroundTasks,
+                db: Session = Depends(get_db),
                 user: User = Depends(get_current_user),
                 acting: User = Depends(auth.acting_user),
                 x_step_up: str = Header(default="")):
@@ -734,6 +748,41 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
     db.add(sale)
     db.flush()
 
+    # WHAT A SALE ONE MILLISECOND OLD CANNOT HAVE, said rather than asked.
+    #
+    # `sale.claim` and `sale.items` are relationships, and the session does
+    # not know this row was created on the line above - so the first thing to
+    # touch either of them sends a SELECT, and gets back what we already know.
+    # On a cash settle that was three round trips: `till.scheme_share` and
+    # `posting.post_sale` each lazy-loading a claim that no row can yet point
+    # at, and `posting.post_sale` loading the lines.
+    #
+    # `set_committed_value` is the documented way to say "this is already
+    # loaded, and it is this" without a query. It is sound here and nowhere
+    # else on this path: the INSERT is two lines up, so nothing can reference
+    # the sale yet. The lines are then appended to the collection below, which
+    # keeps it primed as they are added.
+    #
+    # The reply re-reads all of it properly in one statement at the end -
+    # `sale_reading.one_sale_fully`, with `populate_existing` - so nothing
+    # downstream is relying on these primed values.
+    set_committed_value(sale, "items", [])
+    set_committed_value(sale, "claim", None)
+
+    # THE NUMBER, WHILE IT IS STILL FREE. `_file_after_the_money` reads
+    # `sale.sale_number` defensively before it runs anything, and by then the
+    # session has been committed and the sale expired - so reading one string
+    # for one log line reloaded the whole row. It was assigned above, so it is
+    # in hand here at no cost.
+    settled_number = sale.sale_number
+    #: And the id, for the same reason. Each bookkeeping step below commits,
+    #: and a commit expires the sale - so even `sale.id` reloads the whole row,
+    #: which is a journey to the database to be told a number this request
+    #: already chose.
+    settled_id = sale.id
+    settled_branch = sale.branch_id
+    settled_pharmacy = tenancy.current_pharmacy_id()
+
     subtotal, vat_total = _basket_onto(
         db, sale, body.items, user=user, x_step_up=x_step_up,
         pack_expiries=body.pack_expiries, patient_id=body.patient_id,
@@ -768,7 +817,20 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
     # Post to the ledger. Deliberately after the sale is committed and
     # deliberately non-fatal: the medicine has gone out, and the bookkeeping
     # must not be able to undo that. A refusal lands on the unposted queue.
-    _file_after_the_money(db, sale, "ledger posting", lambda: posting.post_sale(db, sale, user.id))
+    # THE LEDGER, AFTER THE COUNTER HAS ITS REPLY.
+    #
+    # Posting a sale costs about twenty round trips - the chart, the period,
+    # the reference, the entry, five journal lines and the balance check - and
+    # at 95ms each that is nearly two seconds of somebody standing at a till
+    # waiting for bookkeeping that was never going to change what they pay.
+    #
+    # Nothing about the accounting changes except when it happens. It was
+    # already run after the money, committed on its own, and left logged on
+    # failure. If this task never runs, `/api/ledger/unposted` lists the sale
+    # and `/api/ledger/backfill` posts it - the existing feature for the
+    # existing failure. See `posting.post_in_background`.
+    background.add_task(posting.post_in_background, settled_id,
+                        settled_pharmacy, settled_branch, user.id)
     # HOW IT WAS PAID, RECORDED WHERE IT WAS PAID.
     #
     # This writes the payment method onto every dispensing behind the sale, so
@@ -782,7 +844,7 @@ def create_sale(body: schemas.SaleCreate, db: Session = Depends(get_db),
     # the money is in the drawer and a bookkeeping detail must not undo that.
     try:
         from ..services import supply_facts
-        supply_facts.settle_sale(db, sale.id)
+        supply_facts.settle_sale(db, settled_id)
     except Exception:                                  # noqa: BLE001
         log.exception("Could not record how %s was paid", sale.sale_number)
     # ONE STATEMENT INSTEAD OF A REFRESH AND SEVEN LAZY LOADS. See
@@ -831,7 +893,8 @@ def _write_down_the_filing_failure(what: str, number: str) -> None:
         pass
 
 
-def _file_after_the_money(db: Session, sale: Sale, what: str, doit) -> None:
+def _file_after_the_money(db: Session, sale: Sale, what: str, doit,
+                          *, number: str | None = None) -> None:
     """A bookkeeping step that runs after the money is in the drawer.
 
     PAST THIS POINT NOTHING MAY TELL THE COUNTER THE PAYMENT FAILED, because
@@ -857,6 +920,12 @@ def _file_after_the_money(db: Session, sale: Sale, what: str, doit) -> None:
     So a failure is logged AND the session is handed back usable. A step that
     succeeds is committed before the next one runs, so one step's work is
     never thrown away by a later step's rollback.
+
+    `number` is the sale number the caller already has. Without it this reads
+    `sale.sale_number`, and since the caller has usually just committed - this
+    function does, between steps - the sale is expired and that one string
+    costs a reload of the whole row. Passed in where the caller knows it,
+    which on the till's settle path it does.
     """
     # READ THE NUMBER WHILE THE SESSION STILL ANSWERS QUESTIONS.
     #
@@ -865,10 +934,11 @@ def _file_after_the_money(db: Session, sale: Sale, what: str, doit) -> None:
     # line raises PendingRollbackError from INSIDE the handler, which escapes
     # as the 500 this function exists to prevent. The first version of this
     # fix rolled back after logging and was still a 500 for that reason.
-    try:
-        number = sale.sale_number
-    except Exception:                                  # noqa: BLE001
-        number = f"sale {getattr(sale, 'id', '?')}"
+    if number is None:
+        try:
+            number = sale.sale_number
+        except Exception:                              # noqa: BLE001
+            number = f"sale {getattr(sale, 'id', '?')}"
 
     try:
         doit()
@@ -1288,7 +1358,8 @@ def round_a_sale(sale_id: int, to: float | None = Body(default=None, embed=True)
 
 
 @router.post("/sales/{sale_id}/hand-over", response_model=schemas.SaleOut)
-def hand_over_sale(sale_id: int, db: Session = Depends(get_db),
+def hand_over_sale(sale_id: int, background: BackgroundTasks,
+                   db: Session = Depends(get_db),
                    user: User = Depends(get_current_user),
                    acting: User = Depends(auth.acting_user)):
     """Close a bag the counter has nothing left to collect on.
@@ -1357,18 +1428,39 @@ def hand_over_sale(sale_id: int, db: Session = Depends(get_db),
 
     # Past this line the bag has been handed over; see `pay_sale` for why none
     # of the filing below may report a failure to the counter.
-    _file_after_the_money(db, sale, "ledger posting", lambda: posting.post_sale(db, sale, user.id))
+    # THE LEDGER, AFTER THE COUNTER HAS ITS REPLY.
+    #
+    # Posting a sale costs about twenty round trips - the chart, the period,
+    # the reference, the entry, five journal lines and the balance check - and
+    # at 95ms each that is nearly two seconds of somebody standing at a till
+    # waiting for bookkeeping that was never going to change what they pay.
+    #
+    # Nothing about the accounting changes except when it happens. It was
+    # already run after the money, committed on its own, and left logged on
+    # failure. If this task never runs, `/api/ledger/unposted` lists the sale
+    # and `/api/ledger/backfill` posts it - the existing feature for the
+    # existing failure. See `posting.post_in_background`.
+    background.add_task(posting.post_in_background, sale.id, sale.pharmacy_id,
+                        sale.branch_id, user.id)
     def record_how_it_was_paid():
         from ..services import supply_facts
         supply_facts.settle_sale(db, sale.id)
 
     _file_after_the_money(db, sale, "recording how it was paid", record_how_it_was_paid)
-    db.refresh(sale)
-    return sale
+    # ONE STATEMENT INSTEAD OF A REFRESH AND THE LAZY LOADS BEHIND IT.
+    #
+    # `db.refresh` refreshes the row and nothing else, so serialisation
+    # then fetched the tenders, the lines, each line's allocations, each
+    # allocation's batch, the claim, the patient, their scheme and the
+    # cashier - one journey each, for a reply already decided. See
+    # `services/sale_reading.one_sale_fully`, which the dispensary and
+    # `create_sale` both use.
+    return _one_sale_fully(db, sale.id)
 
 
 @router.post("/sales/{sale_id}/pay", response_model=schemas.SaleOut)
-def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_db),
+def pay_sale(sale_id: int, body: schemas.PayRequest, background: BackgroundTasks,
+             db: Session = Depends(get_db),
              user: User = Depends(get_current_user),
              acting: User = Depends(auth.acting_user),
              step_up: str = Header(default="", alias="X-Step-Up")):
@@ -1433,7 +1525,20 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
     # Post to the ledger. Deliberately after the sale is committed and
     # deliberately non-fatal: the medicine has gone out, and the bookkeeping
     # must not be able to undo that. A refusal lands on the unposted queue.
-    _file_after_the_money(db, sale, "ledger posting", lambda: posting.post_sale(db, sale, user.id))
+    # THE LEDGER, AFTER THE COUNTER HAS ITS REPLY.
+    #
+    # Posting a sale costs about twenty round trips - the chart, the period,
+    # the reference, the entry, five journal lines and the balance check - and
+    # at 95ms each that is nearly two seconds of somebody standing at a till
+    # waiting for bookkeeping that was never going to change what they pay.
+    #
+    # Nothing about the accounting changes except when it happens. It was
+    # already run after the money, committed on its own, and left logged on
+    # failure. If this task never runs, `/api/ledger/unposted` lists the sale
+    # and `/api/ledger/backfill` posts it - the existing feature for the
+    # existing failure. See `posting.post_in_background`.
+    background.add_task(posting.post_in_background, sale.id, sale.pharmacy_id,
+                        sale.branch_id, user.id)
     # HOW IT WAS PAID, RECORDED WHERE IT WAS PAID.
     #
     # This writes the payment method onto every dispensing behind the sale, so
@@ -1450,8 +1555,15 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, db: Session = Depends(get_d
         supply_facts.settle_sale(db, sale.id)
     except Exception:                                  # noqa: BLE001
         log.exception("Could not record how %s was paid", sale.sale_number)
-    db.refresh(sale)
-    return sale
+    # ONE STATEMENT INSTEAD OF A REFRESH AND THE LAZY LOADS BEHIND IT.
+    #
+    # `db.refresh` refreshes the row and nothing else, so serialisation
+    # then fetched the tenders, the lines, each line's allocations, each
+    # allocation's batch, the claim, the patient, their scheme and the
+    # cashier - one journey each, for a reply already decided. See
+    # `services/sale_reading.one_sale_fully`, which the dispensary and
+    # `create_sale` both use.
+    return _one_sale_fully(db, sale.id)
 
 
 @router.post("/reconciliation/card", response_model=schemas.CardReconciliation)
@@ -1863,8 +1975,15 @@ def void_sale(sale_id: int, request: Request, db: Session = Depends(get_db),
         patient.loyalty_points = max(0, patient.loyalty_points - sale.loyalty_points_earned + sale.loyalty_points_redeemed)
     sale.status = "void"
     db.commit()
-    db.refresh(sale)
-    return sale
+    # ONE STATEMENT INSTEAD OF A REFRESH AND THE LAZY LOADS BEHIND IT.
+    #
+    # `db.refresh` refreshes the row and nothing else, so serialisation
+    # then fetched the tenders, the lines, each line's allocations, each
+    # allocation's batch, the claim, the patient, their scheme and the
+    # cashier - one journey each, for a reply already decided. See
+    # `services/sale_reading.one_sale_fully`, which the dispensary and
+    # `create_sale` both use.
+    return _one_sale_fully(db, sale.id)
 
 
 # A bare list of the newest hundred claims used to be here. The claiming
@@ -2055,8 +2174,15 @@ def set_customer(sale_id: int, patient_id: int | None = Body(None, embed=True),
                    f"{was or 'walk in'} -> {patient_id or 'walk in'}",
                    path=f"/api/pos/sales/{sale.id}/customer")
     db.commit()
-    db.refresh(sale)
-    return sale
+    # ONE STATEMENT INSTEAD OF A REFRESH AND THE LAZY LOADS BEHIND IT.
+    #
+    # `db.refresh` refreshes the row and nothing else, so serialisation
+    # then fetched the tenders, the lines, each line's allocations, each
+    # allocation's batch, the claim, the patient, their scheme and the
+    # cashier - one journey each, for a reply already decided. See
+    # `services/sale_reading.one_sale_fully`, which the dispensary and
+    # `create_sale` both use.
+    return _one_sale_fully(db, sale.id)
 
 
 @router.post("/sales/{sale_id}/transfer-to-account")
