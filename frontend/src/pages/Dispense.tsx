@@ -7,7 +7,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Said, api, errorText, fmtDate, fmtDateTime, fmtWhen, money } from "../api";
 import { looksLikeCode } from "../codeShape";
 import { usePatientSearch } from "../hooks/usePatientSearch";
-import { CreditAccount } from "../hooks/useAccountSearch";
+import { CreditAccount, useAccountSearch } from "../hooks/useAccountSearch";
 import { closeTo, matches } from "../searching";
 import { useLaneList } from "../hooks/useLaneList";
 import { useSession } from "../session";
@@ -978,6 +978,9 @@ export default function Dispense() {
    *  behalf of somebody who has not decided. It is a note for the cashier,
    *  not a payment - the till records what actually happened. */
   const [agreedPay, setAgreedPay] = useState("");
+  /** Finding the payer by name, for the hospital case. The till's own hook,
+   *  deliberately not folded into the patient search - see its comment. */
+  const acctSearch = useAccountSearch();
   /** The account this patient is billed to, where they have one.
    *
    *  THE DISPENSARY KNOWS THIS FIRST AND THE TILL NEEDS IT. A hospital's
@@ -989,6 +992,17 @@ export default function Dispense() {
    *  Null is "they have none", and the failure of the lookup is NOT that:
    *  see `accountUnknown`. A dispenser told "no account" when the question
    *  could not be asked sends a hospital's patient to pay cash. */
+  /** WHICH ACCOUNT THIS BILL GOES TO, once somebody has said "on account".
+   *
+   *  Starts as the patient's own where they hold one, and is otherwise
+   *  chosen. Separate from `patientAccount`, which is a fact about the
+   *  patient; this is a decision about this script, and the hospital case is
+   *  the whole reason the two are not the same thing. */
+  const [billTo, setBillTo] = useState<CreditAccount | null>(null);
+  /** Whether this pharmacy bills anybody at all. Decides whether On account
+   *  is offered to a patient who holds no account of their own - a button
+   *  for a thing the pharmacy does not do is a button that fails. */
+  const [anyAccounts, setAnyAccounts] = useState(false);
   const [patientAccount, setPatientAccount] =
     useState<CreditAccount | null>(null);
   const [accountUnknown, setAccountUnknown] = useState(false);
@@ -1976,6 +1990,35 @@ export default function Dispense() {
     // was open has taken one since it last asked.
     refreshNextNumber();
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /** THE SAME TABLE, ASKING THE OTHER QUESTION.
+   *
+   *  "why do you clear the whole dispensing console when i click the quote
+   *  button, sometimes i want to use the medicine in the table for the quote".
+   *
+   *  New quote clears, because that is what New means, and it stays. What was
+   *  missing is the other half: six medicines are already on the table and the
+   *  patient asks what it would come to. Every one of them had to be typed
+   *  again to answer, and the answer is the same basket read differently -
+   *  a quote is this screen with nothing committed.
+   *
+   *  It goes both ways deliberately. A quote the patient accepts at the
+   *  counter is a script, and making them wait while it is retyped is the same
+   *  loss in the other direction.
+   *
+   *  NOTHING ABOUT THE LINES CHANGES. No price is re-fetched, no override is
+   *  dropped, no patient is cleared - the flag decides what the screen offers
+   *  to do with the basket, and the basket is not its business.
+   */
+  function flipQuoting() {
+    setQuoting((was) => {
+      // A script takes its number when it is dispensed, and the one shown was
+      // read when this screen loaded. Coming back from a quote it may have
+      // been taken by another counter in the meantime.
+      if (was) refreshNextNumber();
+      return !was;
+    });
   }
 
   /** THE SAME MEDICINES, ON A SCRIPT OF THEIR OWN.
@@ -3901,6 +3944,15 @@ export default function Dispense() {
       keys: "Ctrl+N", run: newScript },
     { id: "dispense.new-quote", title: "New quote", group: "Start",
       keys: "Ctrl+Q", run: () => { newScript(); setQuoting(true); } },
+    /* The basket in hand, read as the other thing. Beside New quote because
+       that is where somebody looks for it, and dimmed rather than hidden on an
+       empty table so the answer to "can I quote these" is on the screen. */
+    { id: "dispense.flip-quote",
+      title: quoting ? "Make it a script" : "Make it a quote",
+      short: quoting ? "To a script" : "To a quote", group: "Start",
+      when: () => items.length > 0,
+      because: "Nothing on the table to quote",
+      run: flipQuoting },
     { id: "dispense.alter", title: "Alter this script", short: "Alter",
       /* The label gives the table up: the script being corrected is about
          to be drawn there. See `newScript`. */
@@ -4363,29 +4415,39 @@ export default function Dispense() {
     if (!items.length) { toast.warn("Nothing on the script to price."); return; }
     setPrinting(true);
     try {
-      const priced = await Promise.all(items.map(async (line: any) => {
-        const q = await api.post<any>("/api/quick-price", {
-          product_id: line.product.id,
-          quantity: line.quantity,
-          medical_aid_id: patient?.medical_aid_id ?? null,
-        });
-        return { line, q };
-      }));
+      // THE FIGURES ON THE SCREEN, not the catalogue's.
+      //
+      // This priced every line again through `/api/quick-price`, which takes a
+      // product, a quantity and a scheme and NOTHING ELSE. So a price somebody
+      // had set by hand at the counter, authorised with a code and printed on
+      // the row, was discarded and the shelf price quoted over the top of it -
+      // "why do you change overidden prices in the downloaded quote anyway".
+      // `pricedItems` carries `unit_price` per line and `/api/script-totals`
+      // prices through it, which is also the answer the footer under the table
+      // is already showing, so the sticker and the screen cannot disagree.
+      //
+      // ZIPPED BY INDEX, never by product id. A script can carry the same
+      // medicine twice - two strengths through a taper, a split supply - and a
+      // map keyed on the product would quote one of them for both. The
+      // endpoint appends one line per item, in the order it was given them.
+      const priced = await api.post<any>("/api/script-totals", {
+        items: pricedItems,
+        medical_aid_id: patient?.medical_aid_id ?? null,
+      });
       const head = await letterhead();
-      // `scheme_price` where there is a scheme - the regulated price including
-      // the dispensing fee - and the shelf price where there is not. The same
-      // choice the printed quotation makes, for the same reason.
-      const lineTotal = (q: any) => (q.scheme ? q.scheme_price : q.cash_price) ?? 0;
-      const gross = priced.reduce((n, r) => n + lineTotal(r.q), 0);
-      const levy = priced.reduce((n, r) => n + (r.q.patient_pays ?? lineTotal(r.q)), 0);
-      const admin = priced.reduce((n, r) => n + (r.q.dispensing_fee ?? 0), 0);
+      const at = (i: number) => priced?.lines?.[i] ?? {};
       const lines = quoteLabelLines({
-        lines: priced.map(({ line, q }) => ({
+        lines: items.map((line, i) => ({
           name: `${line.product.name} ${line.product.strength ?? ""}`.trim(),
           quantity: line.quantity,
-          price: lineTotal(q),
+          price: at(i).gross ?? 0,
         })),
-        admin, gross, levy,
+        admin: priced?.totals?.fee ?? 0,
+        gross: priced?.totals?.gross ?? 0,
+        // What this patient hands over, which on a cash script is the whole of
+        // it and on a scheme is the levy. The same sum the Finish dialog
+        // collects.
+        levy: priced?.totals?.patient_pays ?? 0,
         scheme: patient?.medical_aid?.name ?? "",
         patient: patient
           ? `${patient.first_name} ${patient.last_name}`.trim() : "",
@@ -4544,6 +4606,10 @@ export default function Dispense() {
       hint: "A quote for somebody deciding. Prints from the script on screen.",
       unavailable: items.length ? undefined : "Nothing on the script to price",
       run: printPriceQuote },
+    { key: "q", label: "Quotation (A4)",
+      hint: "The same quote as a sheet, for an email or the file.",
+      unavailable: items.length ? undefined : "Nothing on the script to price",
+      run: printQuote },
     { key: "v", label: "Delivery label",
       hint: "Name, address and script number, for the driver.",
       unavailable: patient ? undefined : "No patient on this script",
@@ -6189,8 +6255,7 @@ export default function Dispense() {
         // Sent only when the dispenser actually chose it, so a
         // patient who happens to have an account and is paying cash
         // today is not billed to it.
-        account_id: agreedPay === "account" && patientAccount
-          ? patientAccount.id : null,
+        account_id: agreedPay === "account" && billTo ? billTo.id : null,
         // The code scanned for each line, keyed by the script's own item ids,
         // which only exist once the script has been written.
         scanned_codes: Object.fromEntries(
@@ -6572,10 +6637,34 @@ export default function Dispense() {
         if (stale) return;
         const live = (found?.items || []).filter((a) => a.usable);
         setPatientAccount(live[0] || null);
+        // THE PATIENT'S OWN ACCOUNT IS THE DEFAULT, never the last script's.
+        // A payer left behind from the previous patient is the one stale
+        // value on this screen that bills a stranger.
+        setBillTo(live[0] || null);
       })
       .catch(() => { if (!stale) setAccountUnknown(true); });
     return () => { stale = true; };
   }, [patient?.id]);
+
+  /** Does this pharmacy bill anybody?
+   *
+   *  Asked once. Without it, a patient who holds no account of their own
+   *  would be offered On account at a pharmacy that has never opened one -
+   *  and a hospital's patient, who holds nothing and is billed anyway, would
+   *  not be offered it at any pharmacy at all. That second case is the one
+   *  that was actually broken.
+   *
+   *  A lookup that fails leaves this false, which hides a button rather than
+   *  inventing one. `accountUnknown` already says so where it matters. */
+  useEffect(() => {
+    let stale = false;
+    api.get<{ items: CreditAccount[] }>("/api/accounts")
+      .then((found) => {
+        if (!stale) setAnyAccounts((found?.items || []).some((a) => a.usable));
+      })
+      .catch(() => { /* said by `accountUnknown` where a patient is chosen */ });
+    return () => { stale = true; };
+  }, []);
 
   // A MATCH IS AGAINST ONE CARD, so editing the card throws the answer away.
   // Left alone, "First Mutual matched this print" would sit under a
@@ -6987,23 +7076,19 @@ export default function Dispense() {
   async function printQuote() {
     if (items.length === 0) return;
     try {
-      const priced = await Promise.all(items.map(async (line: any) => {
-        const q = await api.post<any>("/api/quick-price", {
-          product_id: line.product.id,
-          quantity: line.quantity,
-          medical_aid_id: patient?.medical_aid_id ?? null,
-        });
-        return { line, q };
-      }));
+      // Priced exactly as the label beside it is - see `printPriceQuote`,
+      // which carries the reasoning. Both quoted the catalogue over the top of
+      // a price somebody had set by hand; both now ask the question the footer
+      // asks, so the sheet, the sticker and the screen agree.
+      const priced = await api.post<any>("/api/script-totals", {
+        items: pricedItems,
+        medical_aid_id: patient?.medical_aid_id ?? null,
+      });
       const head = await letterhead();
-      // `scheme_price` where there is a scheme — the regulated price including
-      // the dispensing fee, and the shelf price where there is not. Quoting
-      // the shelf price to somebody on a scheme is quoting a figure the till
-      // will not charge.
-      const lineTotal = (q: any) => q.scheme ? q.scheme_price : q.cash_price;
-      const total = priced.reduce((n, r) => n + (lineTotal(r.q) ?? 0), 0);
-      const scheme = priced.reduce((n, r) => n + (r.q.scheme_pays ?? 0), 0);
-      const own = priced.reduce((n, r) => n + (r.q.patient_pays ?? 0), 0);
+      const at = (i: number) => priced?.lines?.[i] ?? {};
+      const total = priced?.totals?.gross ?? 0;
+      const scheme = priced?.totals?.claim ?? 0;
+      const own = priced?.totals?.patient_pays ?? 0;
       // A fortnight. Long enough to think it over, short enough that the price
       // on the paper is still the price in the system. One number, read by
       // the label too, so the sticker and the sheet cannot promise different
@@ -7033,13 +7118,13 @@ export default function Dispense() {
           { key: "scheme", label: "Scheme pays", numeric: true, width: "28mm" },
           { key: "own", label: "You pay", numeric: true, width: "26mm" },
         ],
-        rows: priced.map(({ line, q }) => ({
+        rows: items.map((line, i) => ({
           item: `${line.product.name} ${line.product.strength ?? ""}`.trim(),
           directions: line.dosage_instructions || "none",
           qty: String(line.quantity),
-          price: money(lineTotal(q) ?? 0),
-          scheme: money(q.scheme_pays ?? 0),
-          own: money(q.patient_pays ?? 0),
+          price: money(at(i).gross ?? 0),
+          scheme: money(at(i).claim ?? 0),
+          own: money(at(i).levy ?? 0),
         })),
         totals: {
           directions: "Total",
@@ -7151,6 +7236,18 @@ export default function Dispense() {
           <button className="btn secondary" onClick={() => { newScript(); setQuoting(true); }}>
             <Receipt size={14} /> New quote
           </button>
+          {/* Only with something on the table: with an empty one it is New
+              quote, which is the button directly to its left. */}
+          {items.length > 0 && (
+            <button className="btn secondary" onClick={flipQuoting}
+                    title={quoting
+                      ? "Keep these medicines and capture them as a script"
+                      : "Keep these medicines and price them as a quote, "
+                        + "without dispensing anything"}>
+              <ArrowsClockwise size={14} />{" "}
+              {quoting ? "Make it a script" : "Make it a quote"}
+            </button>
+          )}
           <button className="btn secondary"
                   onClick={() => { setTyping(false); setAltering(true); }}
                   title={fromRx && !fromRx.draft
@@ -7292,7 +7389,12 @@ export default function Dispense() {
           <span>
             <b>Quote.</b> Nothing is dispensed, no stock moves, no claim.
           </span>
-          <button className="btn ghost small" onClick={() => setQuoting(false)}>
+          {/* The same act as the button in the page actions, through the
+              same function, so the script number is refreshed on this route
+              too. It stays here as well because this is where somebody is
+              looking when they decide: the banner is the thing that told
+              them they were quoting. */}
+          <button className="btn ghost small" onClick={flipQuoting}>
             Turn it into a script
           </button>
         </div>
@@ -9729,11 +9831,16 @@ ${d.action}`}
                 )}
                 {/* A quote commits nothing, so it is a different button rather
                     than the same one in a different mood. */}
+                {/* THE ROLL, NOT A PRINT WINDOW. A quote is handed over the
+                    counter on the label printer that is already there - "quotes
+                    are printed as quote labels, dont pop up any silly windows".
+                    The A4 sheet is still written and is under the print menu as
+                    Quotation (A4), for an email or a file. */}
                 {quoting ? (
                   <button type="button" className="btn primary disp-go"
-                          disabled={items.length === 0} onClick={printQuote}
-                          aria-label="Print the quote"
-                          title="Print the quote">
+                          disabled={items.length === 0} onClick={printPriceQuote}
+                          aria-label="Print the quote label"
+                          title="Print the quote on the label roll">
                     <Printer size={14} weight="bold" />
                   </button>
                 ) : fromRx?.draft ? (
@@ -10199,7 +10306,7 @@ ${d.action}`}
                                     and nowhere earlier, and a button for a
                                     thing the patient does not have is a
                                     button that fails at the till. */
-                                 ...(patientAccount
+                                 ...(patientAccount || anyAccounts
                                    ? [["account", "On account"]] : [])] as
                                  [string, string][]).map(([key, label]) => (
                                 <button key={key || "none"} type="button" role="radio"
@@ -10241,6 +10348,109 @@ ${d.action}`}
                               they are on one, the till can still put this
                               bill on it.
                             </p>
+                          )}
+                          {/* WHO IS BEING BILLED, named rather than assumed.
+                              The account follows the patient where they hold
+                              one, and is searched for where they do not -
+                              which is the hospital case, and the only case
+                              there actually is on today's data: 99 accounts
+                              at Care Xpress, none of them a person. Without
+                              this panel "On account" would be a button with
+                              nowhere to send the money. */}
+                          {/* No modifier class on the panel below:
+                              `.fin-aid` beside it already styles nothing, and
+                              a class that styles nothing is what
+                              qa/dead-classes.py reports. `.fin-panel.is-form`
+                              is the rule that does the work. */}
+                          {agreedPay === "account" && (
+                            <div className="fin-panel is-form"
+                                 id="finish-account">
+                              {billTo ? (
+                                <>
+                                  <div className="product-pick is-current">
+                                    <span>
+                                      <b>{billTo.name}</b>{" "}
+                                      <span className="muted small">
+                                        {billTo.account_number}
+                                      </span>
+                                    </span>
+                                    <span className="muted small">
+                                      {billTo.balance > 0.005
+                                        ? `${money(billTo.balance)} outstanding`
+                                        : "nothing outstanding"}
+                                    </span>
+                                  </div>
+                                  {/* A FACT, NOT A REFUSAL. The limit warns
+                                      and never stops a counter - see the
+                                      accounts screen, which says so where
+                                      the limit is typed. */}
+                                  {billTo.over_limit && (
+                                    <p data-said className="hint is-warn">
+                                      {billTo.name} is past its credit limit.
+                                      The bill will still go on, and somebody
+                                      should know.
+                                    </p>
+                                  )}
+                                  {patientAccount
+                                   && billTo.id !== patientAccount.id && (
+                                    <p data-said className="hint is-warn">
+                                      This is not {patient?.first_name
+                                        || "the patient"}'s own account.
+                                      Theirs is {patientAccount.name}.
+                                    </p>
+                                  )}
+                                  <button type="button" className="btn ghost small"
+                                          onClick={() => { setBillTo(null);
+                                                           acctSearch.clear(); }}>
+                                    Bill a different account
+                                  </button>
+                                </>
+                              ) : (
+                                <div className="field">
+                                  <label htmlFor="fin-acct">
+                                    Which account pays for this
+                                  </label>
+                                  <input id="fin-acct" value={acctSearch.q}
+                                         autoComplete="off"
+                                         placeholder="hospital, company or person"
+                                         onChange={(e) => acctSearch.setQ(e.target.value)} />
+                                  {/* A LOOKUP THAT COULD NOT RUN IS NOT AN
+                                      EMPTY ANSWER, and a counter who reads
+                                      the first when the second is true takes
+                                      cash from somebody who is billed. */}
+                                  {acctSearch.failed && (
+                                    <p data-said className="hint is-warn">
+                                      The accounts could not be searched just
+                                      now, so this is not an answer about
+                                      anybody. The till can still put this
+                                      bill on an account.
+                                    </p>
+                                  )}
+                                  {acctSearch.hits.filter((a) => a.usable).map((a) => (
+                                    <button type="button" key={a.id}
+                                            className="product-pick"
+                                            onClick={() => { setBillTo(a);
+                                                             acctSearch.clear(); }}>
+                                      <span>{a.name}</span>
+                                      <span className="muted small">
+                                        {a.account_number}
+                                        {a.balance > 0.005
+                                          ? ` · ${money(a.balance)} owing` : ""}
+                                      </span>
+                                    </button>
+                                  ))}
+                                  {acctSearch.q.trim().length >= 2
+                                   && !acctSearch.failed
+                                   && acctSearch.hits.filter((a) => a.usable).length === 0 && (
+                                    <p data-said className="hint">
+                                      No open account matches that. An account
+                                      is opened on the Credit accounts screen,
+                                      not here.
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           )}
                           {/* THE SCHEME PANEL BELONGS TO THE SCHEME ANSWER.
                               It appeared whenever the patient had a card, so

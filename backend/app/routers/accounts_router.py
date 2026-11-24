@@ -267,6 +267,19 @@ def edit_account(account_id: int, body: AccountIn,
     account = db.get(CreditAccount, account_id)
     if not account:
         raise HTTPException(404, "That account no longer exists.")
+    # THE SAME CHECK OPENING ONE MAKES. Opening validated the holder and
+    # editing did not, so an id that matched nobody reached the column and
+    # came back as a foreign-key error with a database's words on it. It
+    # matters more now than it did: until this release nothing on the accounts
+    # screen could set a holder at all, and 0 of 99 accounts on production
+    # carried one - which is why the dispensary's "On account" button had
+    # never once appeared.
+    if body.holder_patient_id:
+        holder = db.get(Patient, body.holder_patient_id)
+        if not holder:
+            raise HTTPException(
+                400, "That patient is not on file, so the account has nobody "
+                     "to hold it. Leave the holder empty for an institution.")
     if body.credit_limit is not None and body.credit_limit < 0:
         raise HTTPException(400, "A limit cannot be less than nothing. Leave "
                                  "it empty for an account with no limit.")

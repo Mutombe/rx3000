@@ -35,7 +35,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Buildings, Coins, DownloadSimple, Printer, Plus, Prohibit,
-  ArrowCounterClockwise } from "@phosphor-icons/react";
+  ArrowCounterClockwise, X } from "@phosphor-icons/react";
 import { api, currentCurrency, errorText, fmtDate, money } from "../api";
 import { letterhead } from "../letterhead";
 import { printAccountStatement } from "../accountPaper";
@@ -50,6 +50,7 @@ import { useConfirm } from "../components/Confirm";
 import { EmptyRow } from "../components/Empty";
 import Th from "../components/Th";
 import { CreditAccount } from "../hooks/useAccountSearch";
+import { usePatientSearch } from "../hooks/usePatientSearch";
 
 interface Answer {
   items: CreditAccount[];
@@ -125,6 +126,15 @@ function standing(a: CreditAccount): { tone: string; says: string } {
 
 const BLANK = {
   name: "",
+  /** WHICH PATIENT RECORD IS THIS ACCOUNT, where the account is a person.
+   *
+   *  Null for an institution - a hospital has a contact, not a patient
+   *  record - and that is the common case. But where it IS a person, this is
+   *  the only thing that tells the dispensary the patient in front of it is
+   *  billed rather than charged, and until now nothing on this screen could
+   *  set it. */
+  holder_patient_id: null as number | null,
+  holder: "",
   credit_limit: "",
   terms_days: "30",
   contact_name: "",
@@ -164,6 +174,9 @@ export default function CreditAccounts() {
                                          reference: "", notes: "" });
   const [split, setSplit] = useState<Slice[] | null>(null);
   const [leftOver, setLeftOver] = useState(0);
+  /** Who holds the account, while the form is open. Its own search so it
+   *  cannot be confused with the list's filter box. */
+  const holderSearch = usePatientSearch();
   const toast = useToast();
   const confirm = useConfirm();
 
@@ -311,6 +324,8 @@ export default function CreditAccounts() {
     setEditing(account);
     setForm(account ? {
       name: account.name,
+      holder_patient_id: account.holder_patient_id,
+      holder: account.holder || "",
       credit_limit: account.credit_limit == null ? "" : String(account.credit_limit),
       terms_days: String(account.terms_days ?? 30),
       contact_name: account.contact_name || "",
@@ -325,6 +340,8 @@ export default function CreditAccounts() {
   async function save() {
     const body = {
       name: form.name.trim(),
+      // Sent on every save, including as null, so clearing it clears it.
+      holder_patient_id: form.holder_patient_id,
       // EMPTY IS NO LIMIT, NOT A LIMIT OF NOTHING. A pharmacy that has not
       // decided a ceiling must not thereby be warned about every charge.
       credit_limit: form.credit_limit.trim() === ""
@@ -765,6 +782,52 @@ export default function CreditAccounts() {
               <input id="acct-name" value={form.name}
                      placeholder="Parirenyatwa Group of Hospitals"
                      onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </div>
+            {/* WHO THIS ACCOUNT IS, where it is a person.
+                The dispensary offers "On account" when the patient on its
+                screen holds one, and this is the only place that link can be
+                made. Without it the button cannot appear for anybody - which
+                is what it had been doing. */}
+            <div className="field">
+              <label htmlFor="acct-holder">The patient this account is for</label>
+              {form.holder_patient_id ? (
+                <div className="product-pick is-current">
+                  <span>{form.holder || "this patient"}</span>
+                  <button type="button" className="btn small ghost"
+                          onClick={() => setForm({ ...form, holder_patient_id: null,
+                                                   holder: "" })}>
+                    <X size={13} weight="bold" /> Not a person
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <input id="acct-holder" value={holderSearch.q}
+                         placeholder="search by name, or leave empty for a company"
+                         onChange={(e) => holderSearch.setQ(e.target.value)} />
+                  {holderSearch.failed && (
+                    <p data-said className="hint is-warn">
+                      The patient list could not be searched just now, so this
+                      is not an answer about anybody.
+                    </p>
+                  )}
+                  {holderSearch.hits.map((p) => (
+                    <button type="button" key={p.id} className="product-pick"
+                            onClick={() => {
+                              setForm({ ...form, holder_patient_id: p.id,
+                                        holder: `${p.first_name} ${p.last_name}`.trim() });
+                              holderSearch.clear();
+                            }}>
+                      <span>{p.first_name} {p.last_name}</span>
+                      <span className="muted small">{p.phone || "no phone"}</span>
+                    </button>
+                  ))}
+                </>
+              )}
+              <p data-said className="hint">
+                An institution has a contact below instead. A person named here
+                is offered <b>On account</b> at the dispensary the moment they
+                are selected, which is the only way that happens.
+              </p>
             </div>
             <div className="form-row">
               <div className="field">
