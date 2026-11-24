@@ -1158,6 +1158,14 @@ MESSAGES = {
     # See `biometric_mode.CHILD_UNDER`, which this answer corrected.
     "NX1230": ("I", "The claim was allowed without a fingerprint because the "
                     "beneficiary is under their age bar for one."),
+    # THE OTHER HALF OF THAT SAME REPLY, and the half that rejected it.
+    # Alliance Health sent both together for a child on 23 November 2026:
+    # the claim needed no biometrics AND the bypass we put on it was not
+    # allowed. Their own instruction is to send it without one, which is
+    # what this pharmacy now does - see `claim_switch.NO_OVERRIDES`.
+    "NX1225": ("R", "This funder does not accept a biometric bypass. The "
+                    "claim has to go without one, which is now recorded "
+                    "against them, so sending it again will not carry one."),
     # AND WHY THEIR CODE "R" IS DELIBERATELY NOT IN THIS TABLE.
     #
     # "R" is not a code. It is the verdict letter repeated in the code field,

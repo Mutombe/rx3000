@@ -34,7 +34,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -144,6 +144,11 @@ def _blank(state: str, said: str, **extra) -> dict:
         # only one of them is true here. See `biometric_mode`.
         "biometric_mode": {"mode": "none", "why": "", "enrolment": "UNKNOWN",
                            "bypass_reason": "", "linked_at": "",
+                           # FALSE AND NOT ABSENT, for the same reason the
+                           # rest of this block is written out: the screen
+                           # reads it, and a missing key and "not a child"
+                           # must not be two different shapes.
+                           "child": False,
                            "window_hours": 0},
         "beneficiaries_on_policy": 0,
         "dependant_code_corrected": "",
@@ -1239,6 +1244,45 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                 f"else. It now reads "
                 f"{patient.first_name} {patient.last_name}.").strip()
 
+    # AND THEIR DATE OF BIRTH, WHICH IS WHAT DECIDES THE AGE BAR.
+    #
+    # Their 6.3 lets a claim for a child under the bar travel with no
+    # biometric object at all, and their platform says so in as many words -
+    # NX1230, "Claim has been allowed without biometrics because the
+    # beneficiary is under 6 years old". Two places in this product read an
+    # age to decide that: `biometric_mode.decide` and
+    # `claim_switch.bypass_reason`. BOTH read it off the patient record, and a
+    # dependant captured at a counter routinely has no date of birth on file -
+    # "ID not on file" is printed on the screen beside the ones that failed.
+    #
+    # So the age was unknown, the claim fell through to the NOT_ENROLLED
+    # branch, the counter was offered "Enrol this member" for a baby who
+    # cannot give a fingerprint, and the claim went out carrying a bypass.
+    # Alliance answered NX1225, "Not authorised to submit biometric bypass",
+    # in the same reply as NX1230, and rejected it: USD 10.00 claimed,
+    # USD 0.00 paid, the whole of it left on a patient whose scheme covers it.
+    #
+    # Their answer has carried this date all along. Writing it here fixes both
+    # readers at once and the `dateOfBirth` the claim itself sends.
+    #
+    # ONLY WHERE OURS IS BLANK. A date somebody typed off a card is not
+    # overwritten by a lookup - that is the same rule the names follow two
+    # blocks above, and it keeps a rehearsal estate's generated person from
+    # stamping a birthday onto a real patient.
+    theirs = str((said_by_them.get("member") or {}).get("date_of_birth")
+                 or "").strip()[:10]
+    if theirs and not getattr(patient, "date_of_birth", None):
+        try:
+            patient.date_of_birth = date.fromisoformat(theirs)
+            db.commit()
+            says = (f"{says} {name} gave this beneficiary's date of birth as "
+                    f"{theirs}, which was not on file, so the record now has "
+                    f"it.").strip()
+        except (ValueError, TypeError):
+            # Unreadable is left alone rather than guessed at. The claim's own
+            # age bar then stays unknown, which is the honest answer.
+            pass
+
     # THEIR WORD ON THE PRINTS, KEPT, BECAUSE THE CLAIM CANNOT ASK FOR IT.
     #
     # Their 6.3 lets a claim travel with no biometric object for a beneficiary
@@ -1340,13 +1384,24 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
         #
         # Decided here because this is where their answer about the member
         # already is: the enrolment status came back with this lookup, the
-        # beneficiary's date of birth is on the patient, and the funder is in
-        # hand. Deciding it anywhere else would mean asking them twice, and
-        # the counter already waits once. See `biometric_mode`.
+        # beneficiary's date of birth came back with it too, and the funder
+        # is in hand. Deciding it anywhere else would mean asking them twice,
+        # and the counter already waits once.
+        #
+        # THAT COMMENT USED TO SAY "the beneficiary's date of birth is on the
+        # patient", and that was the bug: on a dependant it routinely is not.
+        # See `biometric_mode`.
+        # THEIR DATE OF BIRTH, NOT OURS, and said explicitly rather than
+        # left to the patient record. The block above writes it onto the
+        # record where ours was blank, but the age bar is THEIR rule about
+        # THEIR beneficiary and their answer is the authority on it - and
+        # passing it means this reply is right even on the run that wrote it.
         "biometric_mode": biometric_mode.decide(
             db, funder=way.funder, patient=patient,
             member_number=policy, dependent_code=answered_under,
             enrolment=said_by_them.get("biometric") or {},
+            date_of_birth=(said_by_them.get("member") or {})
+                          .get("date_of_birth") or None,
             scheme_name=name),
         "beneficiaries_on_policy": said_by_them.get("beneficiaries_on_policy") or 0,
         #: The dependant code their platform actually answered under, where it

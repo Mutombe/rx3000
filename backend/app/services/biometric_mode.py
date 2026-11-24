@@ -115,8 +115,27 @@ BYPASS_DECLINED = "PRINT NOT OBTAINED AT COUNTER"
 
 
 def _age_on(born, today: date | None = None) -> int | None:
+    """How old somebody is, from a date, a datetime, or THEIR ISO STRING.
+
+    THE STRING IS THE WHOLE REASON THIS TAKES THREE TYPES.
+
+    NH263's member lookup carries the beneficiary's own date of birth, and
+    `nexus_member._date` returns it as "yyyy-mm-dd" - deliberately, so an
+    unreadable value cannot become today. Fed to a version of this that
+    accepted only a `date`, their answer fell through `isinstance` and came
+    back as "age unknown", silently, which is indistinguishable from never
+    having asked. A claim for a seven-month-old then went out carrying a
+    biometric bypass and Alliance answered NX1225, "Not authorised to submit
+    biometric bypass", having said NX1230 in the same reply: "Claim has been
+    allowed without biometrics because the beneficiary is under 6 years old."
+    """
     if not born:
         return None
+    if isinstance(born, str):
+        try:
+            born = date.fromisoformat(born.strip()[:10])
+        except ValueError:
+            return None
     if isinstance(born, datetime):
         born = born.date()
     if not isinstance(born, date):
@@ -327,6 +346,17 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
     # figure, and the ones that return before then - a child, no readable
     # prints, no funder at all - are not linking under anybody's rule.
     out = {"mode": "sign", "why": "", "bypass_reason": "",
+           # WHETHER THIS IS A CHILD UNDER THEIR AGE BAR, as a fact rather
+           # than as a sentence to be read.
+           #
+           # The counter offers "Enrol this member" wherever the funder's
+           # vault holds no print for them, which is right for an adult and
+           # wrong for a baby: "enrolment is for patients with availbale
+           # medical aid but no fingerprint, and babies below 7 cant do
+           # fingerprints". A child is NOT_ENROLLED in their vault and always
+           # will be, so the enrolment flag alone can never tell the two
+           # apart. This is the fact that can.
+           "child": False,
            "enrolment": state, "linked_at": "", "window_hours": 0,
            # WHETHER A CLAIM WITH NO PRINT ON IT WOULD ACTUALLY BE TAKEN.
            #
@@ -367,10 +397,10 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
     years = _age_on(date_of_birth if date_of_birth is not None
                     else getattr(patient, "date_of_birth", None))
     if years is not None and years < CHILD_UNDER:
-        return {**out, "mode": "link",
+        return {**out, "mode": "link", "child": True,
                 "why": f"A child under {CHILD_UNDER} is not enrolled, and "
                        f"{name} allow the claim as it is. No print is asked "
-                       f"for."}
+                       f"for, and there is nothing to enrol."}
 
     # ---- the handset, where the finger is not available -------------------
     #

@@ -96,6 +96,12 @@ export type Standing = {
      *  for that fund. Only meaningful in "sign" - the other five modes do not
      *  ask for a print, so there is nothing to carry on without. */
     can_bypass: boolean;
+    /** Whether this beneficiary is a child under the funder's age bar.
+     *
+     *  A child is NOT_ENROLLED in the funder's vault and always will be, so
+     *  the enrolment state alone cannot tell "nobody has enrolled them yet"
+     *  from "there is nothing to enrol". Only this can. */
+    child?: boolean;
   };
   beneficiaries_on_policy: number;
   /** The dependant code the funder answered under, where it differed from the

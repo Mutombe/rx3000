@@ -1711,9 +1711,23 @@ def _attempt(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
 #: code is an AHFoZ-style number rather than one of their NX codes, and a
 #: different administrator may number the same refusal differently while
 #: saying the same thing.
-NO_OVERRIDES = ("143",)
+#: NX1225 IS THE SAME REFUSAL IN THEIR OTHER VOCABULARY.
+#:
+#: Alliance Health answered a claim for a child on 23 November 2026 with two
+#: points together: NX1230, "Claim has been allowed without biometrics because
+#: the beneficiary is under 6 years old", and NX1225, "Not authorised to
+#: submit biometric bypass" - and rejected it. USD 10.00 claimed, USD 0.00
+#: paid, the whole of it left on a patient whose scheme covers it.
+#:
+#: Neither the code nor the words were in this list, so the refusal taught
+#: nothing and the next child's claim repeated it. First Mutual's code 143 is
+#: the only one that had ever been written down, which is why this looked like
+#: a First Mutual rule rather than a thing funders do.
+NO_OVERRIDES = ("143", "NX1225")
 NO_OVERRIDES_SAID = ("overrides not allowed", "override not allowed",
-                     "without selecting an override")
+                     "without selecting an override",
+                     "not authorised to submit biometric bypass",
+                     "not authorized to submit biometric bypass")
 
 #: Their words for "this claim needed a diagnosis and had none".
 #:

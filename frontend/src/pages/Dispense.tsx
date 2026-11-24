@@ -10690,7 +10690,22 @@ ${d.action}`}
                                       arise from the same fact of theirs -
                                       this beneficiary is not in their
                                       vault - so the button follows the fact. */}
-                                  {signing.enrolment === "NOT_ENROLLED" && (
+                                  {/* EXCEPT FOR A CHILD, WHO HAS NOTHING TO
+                                      ENROL. "enrolment i for patients with
+                                      availbale medical aid but no
+                                      fingerprint, and babies below 7 cant do
+                                      fingerprints".
+
+                                      A beneficiary under the funder's age bar
+                                      is NOT_ENROLLED in their vault and always
+                                      will be, so the flag above is true of
+                                      them for ever and the button sat on the
+                                      dialog inviting a dispenser to take a
+                                      seven-month-old's fingerprint. The mode
+                                      already knows - see `biometric_mode`,
+                                      which returns `child` beside it. */}
+                                  {signing.enrolment === "NOT_ENROLLED"
+                                   && !signing.child && (
                                     <button type="button"
                                             className="btn small secondary"
                                             onClick={() => setEnrolling(true)}>
