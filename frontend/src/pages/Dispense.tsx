@@ -6051,8 +6051,32 @@ export default function Dispense() {
         // with. The three conditions that genuinely belong to it are the ones
         // left: a limit is set, there is something to collect, and it is not
         // already round.
+        // WHOLE UNITS, NOT TEN CENTS, AND THE DIFFERENCE IS MOST SHORTFALLS.
+        //
+        // This asked whether the figure was already a multiple of TEN CENTS,
+        // and skipped the dialog if it was. That is the wrong question where
+        // this runs, and it is the reason the dialog "only shows up
+        // sometimes": a shortfall of 7.40, 2.10 or 15.50 is a multiple of ten
+        // cents, so the dialog stayed shut on all of them, and only an odd
+        // figure like 7.43 ever opened it. Those are the common shortfalls.
+        //
+        // The setting's own note says what the question is: "there are no
+        // coins in circulation here, so somebody has to decide between 7.40
+        // and 7.00". 7.40 is not payable. Ten cents is not money here, so a
+        // figure being a round ten cents means nothing to a drawer.
+        //
+        // So: a whole unit is payable and is left alone; anything else is
+        // asked about. That is also what the limit is sized for - "a dollar
+        // covers rounding down to the whole dollar, which is the common one".
+        //
+        // The SERVER still decides what may be offered: `RoundToTill` asks
+        // /api/pos/rounding and renders what comes back, every figure inside
+        // this pharmacy's own limit. This test only decides whether there is
+        // a question worth asking at all, and it must not be a second,
+        // stricter copy of the server's rule - which is exactly what it had
+        // become.
         if (roundLimit > 0 && owed > 0.005
-            && Math.round(owed * 100) % 10 !== 0 && made?.id) {
+            && Math.round(owed * 100) % 100 !== 0 && made?.id) {
           // WHAT THAT FIGURE IS MADE OF, from the basket this request was
           // built from. The lines the dispenser took off the aid are the ones
           // priced here, on the same per-unit arithmetic the claim estimate

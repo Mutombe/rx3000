@@ -60,9 +60,20 @@ def faults() -> list[str]:
             bad.append("The dialog is raised without checking the pharmacy "
                        "has set a limit, so it appears where no rounding is "
                        "permitted at all.")
-        if "% 10 !== 0" not in window:
-            bad.append("The dialog is raised on a figure that may already be "
-                       "round, which is a keystroke a day for nothing.")
+        # WHOLE UNITS, NOT TEN CENTS. This asked for `% 10` when it was
+        # written, and that was the wrong unit: it skipped the dialog on 7.40,
+        # 2.10 and 15.50, which are most shortfalls, and the counter reported
+        # it as "only showing up sometimes". There are no coins in circulation
+        # where this runs - the setting's own note says somebody has to decide
+        # between 7.40 and 7.00 - so a round ten cents is not a figure a
+        # drawer can make. A whole unit is. See
+        # qa/the-rounding-dialog-opens-on-a-figure-no-drawer-can-make.py,
+        # which also holds this against the server's own `choices()`.
+        if "% 100 !== 0" not in window:
+            bad.append("The dialog is raised on a figure that is already a "
+                       "whole unit, which a drawer can make - a keystroke a "
+                       "day for nothing. Or it is back to asking about ten "
+                       "cents, which no drawer here can make anyway.")
 
     # AND THE ANSWER HAS TO REACH THE ROUTE THAT APPLIES IT.
     #
@@ -96,10 +107,23 @@ def plant() -> int:
     # IN BYTES. Read as text and written back, every CRLF in the page lands as
     # LF and the plant leaves a ten-thousand-line diff behind as its souvenir.
     was = PAGE.read_bytes()
+    ANCHOR = b"if (roundLimit > 0 && owed > 0.005"
+    if was.count(ANCHOR) != 1:
+        print(f"PLANT CANNOT BE SET - the anchor appears {was.count(ANCHOR)} "
+              f"times in {PAGE.name}, so nothing would be broken and a pass "
+              f"here would mean nothing")
+        return 1
     try:
         PAGE.write_bytes(
-            was.replace(b"if (roundLimit > 0 && Math.round(owed * 100) % 10 !== 0",
-                        b"if (Math.round(owed * 100) % 10 !== 0", 1))
+            # RE-ANCHORED, and the old anchor was a lesson. It read
+            # `if (roundLimit > 0 && Math.round(owed * 100) % 10 !== 0` - one
+            # string spanning what is now two lines with `owed > 0.005`
+            # between them. `.replace` of a string that is not there changes
+            # nothing and raises nothing, so the plant planted no fault, the
+            # guard failed for an unrelated reason, and this printed "plant
+            # caught". A plant that cannot find its anchor must be loud.
+            was.replace(b"if (roundLimit > 0 && owed > 0.005",
+                        b"if (owed > 0.005", 1))
         done = subprocess.run([sys.executable, "-E", str(__file__)],
                               capture_output=True, text=True)
         if done.returncode == 0:

@@ -87,6 +87,17 @@ answered.
 
 ## Fixed
 
+**The rounding dialog after a dispensing only appeared sometimes.** It asked
+whether the figure was already a round **ten cents** and stayed shut if it
+was — so a shortfall of 7.40, 2.10 or 15.50 never raised it, and only an odd
+figure like 7.43 did. Those are most shortfalls, and the counter was left
+asking for a figure no drawer can make.
+
+Ten cents is the wrong unit here. There are no coins in circulation, which is
+the whole reason this dialog exists: somebody has to decide between 7.40 and
+7.00. It now asks about **whole units** — 7.40 offers 7.50, 7.00 and 8.00 —
+and a figure that is already a whole dollar still does not interrupt anybody.
+
 **A cash script read as selling below cost.** The strip under the dispensary
 table showed a gross of nothing and warned "this script sells at … below cost"
 on any medicine, and a printed price quote offered the patient their medicine
