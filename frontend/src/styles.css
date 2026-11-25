@@ -2218,6 +2218,15 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
    an ordinary modal: everything in it fits above the fold on a till screen,
    which is what lets the dispenser answer it with one key. */
 .rtt { gap: var(--s3); }
+/* Wide enough for two actions side by side. The dialog carries the funder
+   panel now, which is a two-column grid, and 26rem put its buttons over the
+   edge. */
+.rtt.modal-narrow { max-width: 30rem; }
+/* AND A ROW OF ACTIONS WRAPS RATHER THAN LEAVING THE DIALOG. No width is
+   safe against a label built from a scheme name somebody else chose, so the
+   bar is allowed a second line and the buttons share it. */
+.modal-actions { flex-wrap: wrap; }
+.modal-actions > .btn { min-width: 0; }
 .rtt .modal-actions { margin-top: var(--s2); }
 
 /* The claim-form button in the Scripts shortfall cell. It shares the cell

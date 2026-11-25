@@ -149,8 +149,60 @@ def priced(client, headers, items, scheme_id):
     return got.json() or {}
 
 
+def quoted_fee(product_id: int, scheme_id: int) -> tuple[float, float, float]:
+    """What `pricing.price_line` quotes for 10 units of a 7.50 medicine.
+
+    Driven against the pricing service itself rather than a screen, because
+    this is the arithmetic every quote, estimate and coverage panel is
+    derived from, and the fee was being added here.
+    """
+    from app.models import MedicalAid, Product
+    from app.services import pricing
+    db = SessionLocal()
+    # STAMPED, because an unstamped session reads nothing and a probe that
+    # reaches past the tenant reads somebody else's shop. See
+    # a-probe-must-run-scoped.
+    tenancy.stamp(db)
+    branch_scope.stamp(db)
+    try:
+        # The same medicine the rest of this guard prices, fetched the way
+        # `prepare` fetches it - by its id, inside the same scope.
+        with tenancy.unscoped(), branch_scope.every_branch():
+            product = db.get(Product, int(product_id))
+            aid = db.get(MedicalAid, int(scheme_id))
+            if product is None or aid is None:
+                raise RuntimeError(
+                    "no priced product or scheme to quote against")
+            line = pricing.price_line(db, product, 10, aid)
+            shelf = round(product.per_unit() * 10, 2)
+        return round(line.gross, 2), round(line.dispensing_fee, 2), shelf
+    finally:
+        db.close()
+
+
 def main() -> int:
     client, headers, goods, scheme = prepare()
+
+    # ---- nothing quotes a fee nothing charges --------------------------
+    #
+    # "THIS CAN NEVER EXIST, THERE IS NO DISPENSARY FEE IN OUR SYSTEM" -
+    # said of a ZWG25.78 on the price-quote panel, and correct. A sale is
+    # billed at `billed_per_unit() * quantity` everywhere one is written,
+    # and a claim asks for the sale's own line total. The fee was added into
+    # `price_line`'s gross, which is upstream of the quote, the estimate,
+    # the coverage panel, the levy base and the claimable figure - so every
+    # one of them asked a patient for more than the till would take.
+    print("\nno quote carries a fee no sale charges")
+    gross, fee, shelf = quoted_fee(goods[0][0], scheme[0])
+    check(abs(fee) < 0.005,
+          f"a scheme line quotes no dispensing fee (quoted {fee:.2f})")
+    check(abs(gross - shelf) < 0.011,
+          f"and its gross is the shelf price the till will bill: "
+          f"{shelf:.2f} (quoted {gross:.2f})")
+    panel = (pathlib.Path(__file__).resolve().parents[1] / "frontend" / "src"
+             / "pages" / "Repeats.tsx").read_text(encoding="utf-8")
+    check("<dt>Dispensing fee</dt>" not in panel,
+          "and the price-quote panel has no row for one")
 
     print("\na cash script costs its price")
     for pid, name, price, cost, per_pack in goods:
@@ -231,6 +283,22 @@ def main() -> int:
 
 
 PLANTS = {
+    # THE FEE PUT BACK INTO THE ARITHMETIC. It was never charged by
+    # anything, so every figure derived from `gross` - the quote, the
+    # estimate, the coverage panel, the levy base, the claimable - asked a
+    # patient for more than the till would take. Seen as ZWG25.78 on the
+    # price-quote panel, which is `professional_fee` at 46% of 56.00.
+    "the professional fee added back into the quoted gross": (
+        "backend/app/services/pricing.py",
+        "    fee = 0.0",
+        "    fee = professional_fee(model, medicine)"),
+    # And the row that displayed it.
+    "the dispensing-fee row back on the price-quote panel": (
+        "frontend/src/pages/Repeats.tsx",
+        "                    <div><dt>The scheme pays</dt>",
+        "                    <div><dt>Dispensing fee</dt>"
+        "<dd>{money(quote.dispensing_fee)}</dd></div>\n"
+        "                    <div><dt>The scheme pays</dt>"),
     # THE ORIGINAL BUG, restored: the strip asked `no_claim` only, and so
     # priced every CASH script - a patient with no scheme at all - at a
     # claimable of nought. Gross came out nought and the printed quote
@@ -249,11 +317,19 @@ PLANTS = {
         'else priced.patient_portion, 2),'),
     # And the fault that followed it: pricing the line at anything that
     # carries the funder's professional fee, which no sale charges.
-    "a scheme line priced with the funder's fee in it again": (
+    # WAS: billed from `claimable + patient_portion` instead of
+    # `base_price`. That plant stopped biting the day the fee left
+    # `price_line`, because with no fee and no markup the two are the same
+    # number - the guard was right to say nothing. Its fault is now planted
+    # where it starts, in `pricing.py` above, which does bite.
+    #
+    # What is still worth planting here is the OTHER way the strip can
+    # inflate a scheme line: billing the scheme's gross rather than what the
+    # till charges. A markup is zero today and would make them differ again.
+    "a scheme line billed at the scheme's gross rather than the shelf": (
         "backend/app/routers/dispensing_extras_router.py",
         "        billed = round(priced.base_price, 2)",
-        "        billed = (round(priced.claimable + priced.patient_portion, 2)\n"
-        "                  if on_a_scheme else round(priced.gross, 2))"),
+        "        billed = round(priced.gross + 5.0, 2)"),
 }
 
 

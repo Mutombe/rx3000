@@ -178,6 +178,19 @@ read "Send $44.00 to the till" while 44 and 10 sat unsent above it, and
 pressing it discarded both and asked the patient for the whole bill. It is
 the button a person presses to mean *yes, that* — so now it means that.
 
+**No quote carries a dispensing fee any more, because nothing charges one.**
+A fee was being added into the pricing service's gross — and everything a
+patient is quoted is derived from that gross, so the quote, the estimate,
+the coverage panel, the levy and the claimable figure were all asking for
+more than the till would take. A dispensary line is billed at its override
+or its shelf price, everywhere, and a claim asks for the sale's own line
+total. The fee models themselves are untouched, for the day something
+actually bills one.
+
+**The rounding dialog is wider and its buttons fit.** The bottom one no
+longer carries the funder's name — the panel above already reads it back —
+and the row wraps rather than leaving the dialog.
+
 **And the dialog says less.** The standing explanations have moved behind
 the info icon, as everywhere else in the product. What stays on the screen
 is what prevents a mistake: the figures, who pays what, and any refusal.

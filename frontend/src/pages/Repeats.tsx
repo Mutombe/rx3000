@@ -945,7 +945,6 @@ export default function Repeats() {
                 {quote.scheme && (
                   <>
                     <div><dt>On {quote.scheme}</dt><dd>{money(quote.scheme_price)}</dd></div>
-                    <div><dt>Dispensing fee</dt><dd>{money(quote.dispensing_fee)}</dd></div>
                     <div><dt>The scheme pays</dt><dd>{money(quote.scheme_pays)}</dd></div>
                     <div><dt>Levy</dt><dd>{money(quote.levy)}</dd></div>
                   </>

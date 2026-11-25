@@ -120,7 +120,29 @@ def price_line(db: Session, product: Product, quantity: int,
             mmap_excess = round(base - mmap_cap, 2)
             medicine = mmap_cap
 
-    fee = professional_fee(model, medicine)
+    # NOTHING IN THIS PRODUCT CHARGES A DISPENSING FEE, SO NOTHING QUOTES ONE.
+    #
+    # Said plainly from the counter: "THIS CAN NEVER EXIST, THERE IS NO
+    # DISPENSARY FEE IN OUR SYSTEM". A ZWG25.78 fee was sitting on the
+    # price-quote panel.
+    #
+    # And it was true. A dispensary line is billed by `billed_per_unit()`
+    # times the quantity - the override or the shelf price - at every site
+    # that writes a sale, and a claim asks for the sale's own line total. No
+    # code path anywhere adds a professional fee to money anybody is
+    # charged. It was added HERE, into `gross`, from which the quote, the
+    # coverage panel, the levy base and the claimable figure are all derived,
+    # so every one of them quoted a patient more than the till would take.
+    #
+    # This is the same fault as the Fee cell on the totals strip, which
+    # showed a 28.00 script as 42.00. That one was removed where it was
+    # drawn; this is the arithmetic that fed it.
+    #
+    # `professional_fee` and the fee models are left standing: they are a
+    # real thing a regulator may require and a pharmacy may one day charge.
+    # The day something bills one, this is the line that changes back - and
+    # the billing has to change with it, not instead of it.
+    fee = 0.0
     markup = round(medicine * (scheme.extra_markup_percent or 0.0) / 100.0, 2) if scheme else 0.0
     gross = round(medicine + fee + markup, 2)
 

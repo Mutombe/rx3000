@@ -453,9 +453,14 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
             {unsent ? "Leave the claim alone" : "Ask for the exact figure"}
           </button>
           {unsent ? (
+            /* NO FUNDER NAME IN THIS ONE. The panel's own button names
+               them, which is where a person reads it back; down here the
+               name is somebody else's data in a fixed-width bar - "Fmh Usd
+               Manual" already pushed the pair off the edge of the dialog,
+               and a longer scheme would push any width off. */
             <button type="button" className="btn primary"
                     onClick={() => onFunderSaid?.(to2(heardNum), note.trim())}>
-              Record what {funder || "they"} said
+              Record what you were told
             </button>
           ) : (
             <button type="submit" className="btn primary" disabled={!valid}>
