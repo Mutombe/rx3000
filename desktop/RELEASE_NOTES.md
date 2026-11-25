@@ -160,7 +160,17 @@ and the counter asks for 10.
 
 **It can be put right.** Record it again and the new figures replace the old
 ones outright; the panel stays available for as long as the claim is still
-with the funder.
+with the funder, and the two figures always add up to the **whole bill**
+rather than to whatever is left on it.
+
+**The bottom button now says why it is off.** Typing a figure further from
+what is owed than this pharmacy rounds used to simply grey the button out
+with no explanation — and on an unanswered claim it now points you at the
+boxes above, which is where a funder's answer belongs.
+
+**And the dialog says less.** The standing explanations have moved behind
+the info icon, as everywhere else in the product. What stays on the screen
+is what prevents a mistake: the figures, who pays what, and any refusal.
 
 What it does **not** do matters as much:
 

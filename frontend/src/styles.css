@@ -2291,6 +2291,12 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
   background: var(--surface-2, var(--surface));
 }
 .rtt-heard > p { margin: 0 0 var(--s2); }
+/* The heading line of the panel: a statement and the icon that holds the
+   rest of it, on one row. */
+.rtt-heard-head {
+  display: flex; align-items: center; gap: 6px;
+  margin: 0 0 var(--s2); font-size: var(--t-sm);
+}
 /* THE TWO SIDES SIDE BY SIDE, which is the point of them: they are one fact
    and they add to the bill, and seeing them together is what stops the pair
    going in the wrong way round. */

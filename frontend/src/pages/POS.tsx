@@ -4469,6 +4469,13 @@ export default function POS() {
              at a counter may answer. */
           unanswered={roundingSale.claim?.status === "submitted"}
           funder={roundingSale.claim?.scheme_name || ""}
+          /* THE WHOLE BILL, NOT WHAT IS LEFT ON IT. The funder's two
+             figures add up to the sale, and `exact` is only the remainder -
+             the same number until an answer is recorded and different ever
+             after. Read off `exact`, correcting a 54.00 bill wrongly
+             recorded as 44.00 to the patient offered to put the funder on
+             34.00, so the mistake compounded every time somebody fixed it. */
+          billTotal={roundingSale.total}
           onFunderSaid={(shortfall, note) =>
             void recordFunderSaid(roundingSale, shortfall, note)}
           onDone={(to) => void roundToTill(roundingSale, to)}

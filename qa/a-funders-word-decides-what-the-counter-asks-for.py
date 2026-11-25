@@ -87,6 +87,18 @@ def sweep() -> None:
     report('status === "submitted"' in on,
            "the dialog offers the panel while the claim is `submitted`, "
            "which is what still-with-the-funder means")
+    # THE TWO SIDES ADD UP TO THE BILL, NOT TO WHAT IS LEFT OF IT.
+    #
+    # `exact` is the remainder - what the till is still owed - and it equals
+    # the bill only until somebody records an answer. Working the funder's
+    # side out from it meant that reopening a 54.00 sale which had been
+    # recorded wrongly as 44.00 to the patient offered to put the funder on
+    # 34.00: the mistake made itself worse every time somebody corrected it,
+    # and the server, which uses `sale.total`, would then have disagreed
+    # with what the screen said it was sending.
+    report("billTotal={roundingSale.total}" in page,
+           "the dialog is given the whole bill, so the funder's side is "
+           "worked out from the sale and not from whatever is left on it")
     report("amount_approved" not in on,
            "and not on whether a figure has been recorded - recording one "
            "sets that figure, so keying on it hides the panel from the "
@@ -253,6 +265,12 @@ PLANTS = [
      "the funder's word is put through the rounding instead, where it is a "
      "44 'rounding' in the ledger and leaves the claim saying the patient "
      "owes the whole bill"),
+    (ROOT / "frontend" / "src" / "pages" / "POS.tsx",
+     "billTotal={roundingSale.total}",
+     "billTotal={undefined}",
+     "the funder's side is worked out from what is LEFT on the bill, so a "
+     "figure recorded the wrong way round gets worse every time somebody "
+     "tries to correct it"),
     (ROOT / "frontend" / "src" / "pages" / "POS.tsx",
      'unanswered={roundingSale.claim?.status === "submitted"}',
      'unanswered={(roundingSale.claim?.amount_approved || 0) < 0.005}',

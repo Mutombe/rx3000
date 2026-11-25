@@ -35,6 +35,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Coins } from "@phosphor-icons/react";
 import { api, money } from "../api";
 import ModalClose from "./ModalClose";
+import InfoHint from "./InfoHint";
 
 interface Offer {
   figure: number;
@@ -101,6 +102,15 @@ interface Props {
   unanswered?: boolean;
   /** Who has not answered, so the dialog can name them. */
   funder?: string;
+  /** WHAT THE WHOLE SALE CAME TO, which is not what the till is owed.
+   *
+   *  The funder's two figures add up to the BILL, and  is only what
+   *  is left on it - the two are the same number until somebody records an
+   *  answer and different for ever after. Reading the funder's side off
+   *   meant that re-opening the dialog on a 54.00 bill that had been
+   *  recorded wrongly as 44.00 to the patient offered to put the funder on
+   *  34.00: the mistake compounding itself every time it was corrected. */
+  billTotal?: number;
   /** Record what the funder said the patient owes. */
   onFunderSaid?: (shortfall: number, note: string) => void;
   /** The figure to ask the till for, or null to ask for the exact one. */
@@ -114,7 +124,7 @@ const to2 = (n: number) => Math.round(n * 100) / 100;
 
 export default function RoundToTill({ exact, who = "", offAid = 0,
                                       answered = true, unanswered = false,
-                                      funder = "", onFunderSaid,
+                                      funder = "", billTotal, onFunderSaid,
                                       onDone, onCancel }: Props) {
   /** What the funder was said to have left with the patient.
    *
@@ -136,17 +146,18 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
   const canRecord = unanswered && !!onFunderSaid;
   const heardNum = Number(heard);
   const heardOk = Number.isFinite(heardNum) && heardNum >= 0
-    && heardNum <= to2(exact) + 0.005;
+    && heardNum <= to2(billTotal ?? exact) + 0.005;
   /** The other side of the same fact, as it is being typed. */
+  const whole = to2(billTotal ?? exact);
   const schemeSide = heardOk && heard.trim()
-    ? to2(to2(exact) - heardNum) : null;
+    ? to2(whole - heardNum) : null;
 
   /** Typing into the funder's side instead, which sets the patient's. */
   function schemeTyped(value: string) {
     if (!value.trim()) { setHeard(""); return; }
     const n = Number(value);
     if (!Number.isFinite(n)) return;
-    setHeard(to2(Math.max(0, to2(exact) - n)).toFixed(2));
+    setHeard(to2(Math.max(0, to2(billTotal ?? exact) - n)).toFixed(2));
   }
   /** Whether this figure is two things rather than one. */
   const mixed = offAid > 0.005 && exact - offAid > 0.005;
@@ -254,13 +265,20 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
             rounding a figure the patient was never going to pay. */}
         {canRecord && (
           <div className="rtt-heard">
-            <p className="muted small" data-said>
-              <b>{funder || "The funder"} has not answered this claim</b>, so
-              the counter is asked for the whole {money(exact)}. If you have
-              been told what they will pay, put the shortfall here and the
-              till will ask for that instead. It is recorded against the
-              claim as something you were told — the claim stays with them
-              until they pay.
+            {/* THE STANDING EXPLANATION GOES BEHIND THE ICON. What is left
+                is the fact a cashier needs every time - this claim has not
+                been answered - and the paragraph about what recording it
+                means is read once. See components/InfoHint. */}
+            <p className="rtt-heard-head" data-said>
+              <b>{funder || "The funder"} has not answered this claim</b>
+              <InfoHint label="What recording their answer does">
+                Until they answer, the whole {money(whole)} is the patient's
+                and the counter asks for all of it. Put in what you were
+                told and the till asks for that instead. It is recorded
+                against the claim as something a person was told, and the
+                claim stays with the funder until they pay — so when the
+                advice comes in it is matched against this.
+              </InfoHint>
             </p>
             {/* BOTH SIDES, EITHER ONE TYPED. They always add to the bill, so
                 whichever figure came off the telephone can go in the box it
@@ -270,7 +288,7 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
               <label className="rtt-field" htmlFor="rtt-heard-scheme">
                 <span>{funder || "The funder"} pays</span>
                 <input id="rtt-heard-scheme" type="number" step="0.01" min="0"
-                       max={to2(exact)} inputMode="decimal"
+                       max={whole} inputMode="decimal"
                        value={schemeSide === null ? "" : schemeSide.toFixed(2)}
                        placeholder="0.00"
                        onChange={(e) => schemeTyped(e.target.value)} />
@@ -278,7 +296,7 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
               <label className="rtt-field" htmlFor="rtt-heard">
                 <span>The patient owes</span>
                 <input id="rtt-heard" type="number" step="0.01" min="0"
-                       max={to2(exact)} inputMode="decimal" value={heard}
+                       max={whole} inputMode="decimal" value={heard}
                        placeholder="0.00"
                        onChange={(e) => setHeard(e.target.value)} />
               </label>
@@ -290,7 +308,7 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
               <p className="muted small" data-said>
                 So {funder || "the funder"} pays{" "}
                 <b>{money(schemeSide ?? 0)}</b> and the counter asks the
-                patient for <b>{money(heardNum)}</b> of the {money(exact)}.
+                patient for <b>{money(heardNum)}</b> of the {money(whole)}.
               </p>
             )}
             <label className="rtt-field" htmlFor="rtt-heard-note">
@@ -306,7 +324,7 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
             </button>
             {!!heard.trim() && !heardOk && (
               <p className="muted small" data-said>
-                That is more than the {money(exact)} this sale came to. A
+                That is more than the {money(whole)} this sale came to. A
                 funder cannot leave the patient owing more than the bill.
               </p>
             )}
@@ -342,11 +360,11 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
             one second before they press Enter. */}
         <p className="muted small rtt-move" data-said>
           {!moved
-            ? `The counter will ask for the exact ${money(exact)}.`
+            ? `Exactly ${money(exact)}.`
             : moved > 0
-              ? `${money(moved)} more than the claim left. The patient pays it.`
-              : `${money(Math.abs(moved))} less than the claim left. The `
-                + `pharmacy carries it, and it is recorded against your name.`}
+              ? `${money(moved)} more. The patient pays it.`
+              : `${money(Math.abs(moved))} less, carried by the pharmacy and `
+                + `recorded against your name.`}
         </p>
 
         {/* WHAT THE LIMIT IS THE ONLY THING STOPPING, said rather than
@@ -357,11 +375,34 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
             screen. It names the figure and it is not a button. */}
         {!!asked?.beyond_limit?.length && cap > 0 && (
           <p className="muted small" data-said>
-            {money(asked.beyond_limit[0].figure)} is further than this
-            pharmacy rounds{" "}
-            {asked.beyond_limit[0].way === "up"
-              ? `up (${money(capUp)})` : `down (${money(cap)})`}, so it is
-            not offered. Somebody with the settings screen can raise it.
+            {money(asked.beyond_limit[0].figure)} is past this pharmacy&rsquo;s{" "}
+            {asked.beyond_limit[0].way === "up" ? money(capUp) : money(cap)}{" "}
+            {asked.beyond_limit[0].way} limit, so it is not offered.
+          </p>
+        )}
+
+        {/* WHY THE BUTTON IS DEAD, SAID WITHOUT PRESSING IT.
+            The refusal below is written by `send`, and `send` can only run
+            when the figure is already allowed - so a figure outside the
+            bound disabled the button and explained nothing. Reported from
+            the counter: "when i try to round and put the amout to go to the
+            till as 10, the button at the bottom mutes and i cant execute".
+            A control that refuses in silence is a control that is broken as
+            far as anybody using it can tell. */}
+        {!said && !!typed.trim() && !valid && Number.isFinite(chosen)
+         && chosen >= 0 && (
+          <p className="alert warn" data-said>
+            {money(chosen)} is {money(Math.abs(to2(chosen) - to2(exact)))}{" "}
+            {to2(chosen) > to2(exact) ? "above" : "below"} the {money(exact)}{" "}
+            owed, past the {money(bound(chosen))}{" "}
+            {to2(chosen) > to2(exact) ? "up" : "down"} limit.
+            {canRecord && to2(chosen) < to2(exact) && (
+              <>
+                {" "}
+                <b>If the funder told you this, use the boxes above</b> —
+                that is an answer about the claim, and it is not bounded.
+              </>
+            )}
           </p>
         )}
 
@@ -369,9 +410,8 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
 
         {cap <= 0 && capUp <= 0 && (
           <p className="alert warn">
-            This pharmacy does not round what goes to the till, so the counter
-            will ask for the exact figure. Somebody with the settings screen
-            can allow a rounding.
+            This pharmacy does not round, so the counter asks for the exact
+            figure. The settings screen can allow one.
           </p>
         )}
 
