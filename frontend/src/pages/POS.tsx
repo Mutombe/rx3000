@@ -4456,10 +4456,18 @@ export default function POS() {
              nobody has answered. "approved" of nothing with the claim still
              open is exactly the state in the photograph - 54.00 claimed,
              0.00 approved, 54.00 at the counter. */
-          unanswered={!!roundingSale.claim
-            && !["rejected", "reversed", "deferred", "paid", "reconciled"]
-                 .includes(roundingSale.claim.status)
-            && (roundingSale.claim.amount_approved || 0) < 0.005}
+          /* STILL WITH THE FUNDER, which is the status and nothing else.
+             This first also required `amount_approved` to be nothing, which
+             locked somebody out of their own correction: recording the
+             answer SETS `amount_approved`, so the one person who most needed
+             this panel - the one who had just put the two figures the wrong
+             way round - could no longer see it. Reported on the first day
+             it shipped.
+             `submitted` is the only status that means sent and unanswered;
+             a funder who has actually replied moves it to partial, paid,
+             rejected or reversed, and then this is not a question anybody
+             at a counter may answer. */
+          unanswered={roundingSale.claim?.status === "submitted"}
           funder={roundingSale.claim?.scheme_name || ""}
           onFunderSaid={(shortfall, note) =>
             void recordFunderSaid(roundingSale, shortfall, note)}

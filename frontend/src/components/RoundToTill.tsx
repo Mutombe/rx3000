@@ -112,13 +112,38 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
                                       answered = true, unanswered = false,
                                       funder = "", onFunderSaid,
                                       onDone, onCancel }: Props) {
-  /** What the funder was said to have left with the patient. */
+  /** What the funder was said to have left with the patient.
+   *
+   *  TWO FIELDS THAT MIRROR EACH OTHER, because one was got the wrong way
+   *  round on the first day:
+   *
+   *      "i was supposed to click that the medical aid owes 44 and the
+   *       patient pays 10, but i did the opposite"
+   *
+   *  A single box labelled "the patient owes" is read at a counter as "the
+   *  figure off the telephone call", and the figure off the telephone call
+   *  is whichever one the funder happened to say. So both are on the screen,
+   *  either can be typed, and the other moves as you type - the two always
+   *  add to the bill, so a swap is visible before it is sent rather than
+   *  discovered afterwards.
+   */
   const [heard, setHeard] = useState("");
   const [note, setNote] = useState("");
   const canRecord = unanswered && !!onFunderSaid;
   const heardNum = Number(heard);
   const heardOk = Number.isFinite(heardNum) && heardNum >= 0
     && heardNum <= to2(exact) + 0.005;
+  /** The other side of the same fact, as it is being typed. */
+  const schemeSide = heardOk && heard.trim()
+    ? to2(to2(exact) - heardNum) : null;
+
+  /** Typing into the funder's side instead, which sets the patient's. */
+  function schemeTyped(value: string) {
+    if (!value.trim()) { setHeard(""); return; }
+    const n = Number(value);
+    if (!Number.isFinite(n)) return;
+    setHeard(to2(Math.max(0, to2(exact) - n)).toFixed(2));
+  }
   /** Whether this figure is two things rather than one. */
   const mixed = offAid > 0.005 && exact - offAid > 0.005;
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -226,13 +251,37 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
               claim as something you were told — the claim stays with them
               until they pay.
             </p>
-            <label className="rtt-field" htmlFor="rtt-heard">
-              <span>They said the patient owes</span>
-              <input id="rtt-heard" type="number" step="0.01" min="0"
-                     max={to2(exact)} inputMode="decimal" value={heard}
-                     placeholder="0.00"
-                     onChange={(e) => setHeard(e.target.value)} />
-            </label>
+            {/* BOTH SIDES, EITHER ONE TYPED. They always add to the bill, so
+                whichever figure came off the telephone can go in the box it
+                belongs in and the other is filled in - which is the whole
+                defence against putting them the wrong way round. */}
+            <div className="rtt-sides">
+              <label className="rtt-field" htmlFor="rtt-heard-scheme">
+                <span>{funder || "The funder"} pays</span>
+                <input id="rtt-heard-scheme" type="number" step="0.01" min="0"
+                       max={to2(exact)} inputMode="decimal"
+                       value={schemeSide === null ? "" : schemeSide.toFixed(2)}
+                       placeholder="0.00"
+                       onChange={(e) => schemeTyped(e.target.value)} />
+              </label>
+              <label className="rtt-field" htmlFor="rtt-heard">
+                <span>The patient owes</span>
+                <input id="rtt-heard" type="number" step="0.01" min="0"
+                       max={to2(exact)} inputMode="decimal" value={heard}
+                       placeholder="0.00"
+                       onChange={(e) => setHeard(e.target.value)} />
+              </label>
+            </div>
+            {/* SAID BACK IN A SENTENCE BEFORE IT IS SENT. Two boxes of
+                figures can still be filled in the wrong order; a sentence
+                naming who pays what is read, not scanned. */}
+            {heardOk && !!heard.trim() && (
+              <p className="muted small" data-said>
+                So {funder || "the funder"} pays{" "}
+                <b>{money(schemeSide ?? 0)}</b> and the counter asks the
+                patient for <b>{money(heardNum)}</b> of the {money(exact)}.
+              </p>
+            )}
             <label className="rtt-field" htmlFor="rtt-heard-note">
               <span>Who told you</span>
               <input id="rtt-heard-note" value={note} maxLength={120}

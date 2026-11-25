@@ -2291,6 +2291,14 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
   background: var(--surface-2, var(--surface));
 }
 .rtt-heard > p { margin: 0 0 var(--s2); }
+/* THE TWO SIDES SIDE BY SIDE, which is the point of them: they are one fact
+   and they add to the bill, and seeing them together is what stops the pair
+   going in the wrong way round. */
+.rtt-sides {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2);
+  align-items: start;
+}
+.rtt-sides > .rtt-field { margin: 0; }
 .rtt-heard .rtt-field > input {
   font-size: var(--t-base); padding: 6px 8px; height: var(--control-sm);
 }

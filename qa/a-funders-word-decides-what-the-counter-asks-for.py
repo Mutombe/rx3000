@@ -48,6 +48,7 @@ WHAT THIS HOLDS
     python -E qa/a-funders-word-decides-what-the-counter-asks-for.py --plant
 """
 import logging
+import re
 import os
 import shutil
 import subprocess
@@ -74,6 +75,22 @@ def sweep() -> None:
     print("A funder's word decides what the counter asks for")
     logging.disable(logging.WARNING)
     warnings.filterwarnings("ignore")
+
+    # ---- 0. the panel is offered on the STATUS, not on the figure -------
+    #
+    # Read off the till's source because it is a rendering decision, and it
+    # is the one that locked somebody out of their own correction.
+    page = (ROOT / "frontend" / "src" / "pages" / "POS.tsx").read_text(
+        encoding="utf-8", errors="replace")
+    gate = re.search(r"unanswered=\{([^}]*)\}", page)
+    on = gate.group(1) if gate else ""
+    report('status === "submitted"' in on,
+           "the dialog offers the panel while the claim is `submitted`, "
+           "which is what still-with-the-funder means")
+    report("amount_approved" not in on,
+           "and not on whether a figure has been recorded - recording one "
+           "sets that figure, so keying on it hides the panel from the "
+           "person correcting a mistake")
 
     SCRATCH.mkdir(parents=True, exist_ok=True)
     db_file = SCRATCH / "funder.db"
@@ -192,6 +209,32 @@ def sweep() -> None:
                "recorded as something a PERSON was told, not as the switch "
                "answering - which is the distinction a dispute turns on")
 
+        # ---- 6a. AND IT CAN BE PUT RIGHT ------------------------------
+        #
+        # The two figures were got the wrong way round on the first day this
+        # shipped - 44 typed as the patient's share and 10 as the funder's -
+        # and the correction has to be the same action again. It was not: the
+        # dialog only offered this while `amount_approved` was nothing, and
+        # recording an answer SETS `amount_approved`, so the one person who
+        # needed to correct it was the one person who could no longer see the
+        # panel. The claim's STATUS is what means "still with the funder",
+        # and it does not move when somebody records what they were told.
+        report(claim.status == "submitted",
+               "after an answer is recorded the claim is still `submitted`, "
+               "so the panel that records it is still offered and a figure "
+               "put in the wrong way round can be put right")
+        swapped = round(whole - shortfall, 2)
+        client.post(f"/api/pos/sales/{sale_id}/funder-said", headers=head,
+                    json={"shortfall": swapped, "note": "the wrong way round"})
+        client.post(f"/api/pos/sales/{sale_id}/funder-said", headers=head,
+                    json={"shortfall": shortfall, "note": "corrected"})
+        db.expire_all()
+        sale = db.get(models.Sale, sale_id)
+        fixed = till.owed_on(sale, 0.0)
+        report(abs(fixed - shortfall) < 0.011,
+               f"and recording it again replaces the wrong figure outright: "
+               f"the counter is asked for {fixed:.2f}, not {swapped:.2f}")
+
         # ---- 6. and a shortfall over the bill is refused ---------------
         refused = client.post(f"/api/pos/sales/{sale_id}/funder-said",
                               headers=head,
@@ -210,6 +253,11 @@ PLANTS = [
      "the funder's word is put through the rounding instead, where it is a "
      "44 'rounding' in the ledger and leaves the claim saying the patient "
      "owes the whole bill"),
+    (ROOT / "frontend" / "src" / "pages" / "POS.tsx",
+     'unanswered={roundingSale.claim?.status === "submitted"}',
+     'unanswered={(roundingSale.claim?.amount_approved || 0) < 0.005}',
+     "the panel hides itself the moment an answer is recorded, so the one "
+     "person who needs to correct a figure cannot reach it"),
     (POS,
      "    rest = round(max(0.0, whole - owed), 2)",
      "    rest = 0.0",
