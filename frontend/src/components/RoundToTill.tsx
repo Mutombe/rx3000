@@ -149,6 +149,10 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
     && heardNum <= to2(billTotal ?? exact) + 0.005;
   /** The other side of the same fact, as it is being typed. */
   const whole = to2(billTotal ?? exact);
+  /** Two figures a person has typed into the funder panel and not yet sent.
+   *  See the comment on the dialog's actions: the button underneath them
+   *  used to discard them. */
+  const unsent = canRecord && !!heard.trim() && heardOk;
   const schemeSide = heardOk && heard.trim()
     ? to2(whole - heardNum) : null;
 
@@ -196,7 +200,19 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
 
   const cap = asked?.limit ?? 0;
   const capUp = Math.max(cap, asked?.limit_up ?? cap);
-  const chosen = Number(typed);
+  // AN EMPTY BOX IS NOT A ZERO, IT IS THE FIGURE UNTOUCHED.
+  //
+  // Number("") is 0, so clearing the field asked to send nothing to the
+  // till - 44.00 below what the claim left, outside any rounding limit, so
+  // the button died. And the line that explains a refusal needs text in the
+  // field to have something to name, so it stayed silent too: a dead button
+  // and no reason, from the most ordinary thing a person can do to a box.
+  // Reported from the counter: "when i put nothing in that filde the send
+  // to till button is mute, how the f. is this thing working?"
+  //
+  // Blank means the counter is asked for exactly what is owed, which is
+  // also what the dialog opens on and what the other button does.
+  const chosen = typed.trim() === "" ? to2(exact) : Number(typed);
   /** The bound that applies is the one for the direction being moved. */
   const bound = (figure: number) =>
     to2(figure) > to2(exact) ? capUp : cap;
@@ -415,14 +431,37 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
           </p>
         )}
 
+        {/* FIGURES TYPED AND NOT YET SENT ARE NOT THROWN AWAY BY THE
+            BUTTON THAT LOOKS LIKE CONFIRM.
+
+            Asked at the counter, holding 44 and 10 in the two boxes: "what
+            should i put in the Ask the Counter for field". The honest
+            answer was nothing - but the big dark button underneath read
+            "Send $44.00 to the till", because 44 was still what the claim
+            left, and pressing it would have discarded both figures and
+            asked the patient for the whole bill. It is the button a person
+            presses to mean "yes, that", and it meant the opposite.
+
+            So while there are unsent figures it IS that button: it records
+            them. The dialog then reloads on the new amount and the same
+            button goes back to being the rounding. Nothing is disabled and
+            nothing is taken away - the press just means what it looked
+            like it meant. */}
         <div className="modal-actions">
           <button type="button" className="btn secondary"
                   onClick={() => send(null)}>
-            Ask for the exact figure
+            {unsent ? "Leave the claim alone" : "Ask for the exact figure"}
           </button>
-          <button type="submit" className="btn primary" disabled={!valid}>
-            Send {money(Number.isFinite(chosen) ? chosen : exact)} to the till
-          </button>
+          {unsent ? (
+            <button type="button" className="btn primary"
+                    onClick={() => onFunderSaid?.(to2(heardNum), note.trim())}>
+              Record what {funder || "they"} said
+            </button>
+          ) : (
+            <button type="submit" className="btn primary" disabled={!valid}>
+              Send {money(Number.isFinite(chosen) ? chosen : exact)} to the till
+            </button>
+          )}
         </div>
       </form>
     </div>

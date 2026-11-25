@@ -96,6 +96,20 @@ def sweep() -> None:
     # 34.00: the mistake made itself worse every time somebody corrected it,
     # and the server, which uses `sale.total`, would then have disagreed
     # with what the screen said it was sending.
+    # ---- the two dead controls -----------------------------------------
+    #
+    # Both were the same failure: a control refusing without saying so. A
+    # counter cannot tell a disabled button from a broken product.
+    dlg = (ROOT / "frontend" / "src" / "components"
+           / "RoundToTill.tsx").read_text(encoding="utf-8")
+    report('typed.trim() === ""' in dlg,
+           "an empty rounding box means the exact figure and not zero, so "
+           "clearing it does not kill the button it sits above")
+    report("const unsent = canRecord" in dlg
+           and "{unsent ? (" in dlg,
+           "figures typed into the funder panel and not yet sent are "
+           "recorded by the button underneath them, not discarded by it")
+
     report("billTotal={roundingSale.total}" in page,
            "the dialog is given the whole bill, so the funder's side is "
            "worked out from the sale and not from whatever is left on it")
@@ -265,6 +279,16 @@ PLANTS = [
      "the funder's word is put through the rounding instead, where it is a "
      "44 'rounding' in the ledger and leaves the claim saying the patient "
      "owes the whole bill"),
+    (ROOT / "frontend" / "src" / "components" / "RoundToTill.tsx",
+     'const chosen = typed.trim() === "" ? to2(exact) : Number(typed);',
+     "const chosen = Number(typed);",
+     "an empty rounding box reads as a zero, so clearing it asks to send "
+     "nothing to the till and silently disables the button"),
+    (ROOT / "frontend" / "src" / "components" / "RoundToTill.tsx",
+     "  const unsent = canRecord",
+     "  const unsent = false && canRecord",
+     "the button under the funder's two figures goes back to discarding "
+     "them and asking the patient for the whole bill"),
     (ROOT / "frontend" / "src" / "pages" / "POS.tsx",
      "billTotal={roundingSale.total}",
      "billTotal={undefined}",

@@ -168,6 +168,16 @@ what is owed than this pharmacy rounds used to simply grey the button out
 with no explanation — and on an unanswered claim it now points you at the
 boxes above, which is where a funder's answer belongs.
 
+**A blank box no longer kills the button.** Clearing *Ask the counter for*
+read as asking for nothing — 44.00 below what was owed, outside any rounding
+limit — so the button went dead with no explanation. An empty box now means
+the exact figure, which is what the dialog opened on anyway.
+
+**And the button under the funder's two figures records them.** It used to
+read "Send $44.00 to the till" while 44 and 10 sat unsent above it, and
+pressing it discarded both and asked the patient for the whole bill. It is
+the button a person presses to mean *yes, that* — so now it means that.
+
 **And the dialog says less.** The standing explanations have moved behind
 the info icon, as everywhere else in the product. What stays on the screen
 is what prevents a mistake: the figures, who pays what, and any refusal.
