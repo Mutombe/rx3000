@@ -413,28 +413,23 @@ const DEFAULT_DIAGNOSIS = "Z76.9";
  *  took - because a notice that appears on every dispensing is one nobody
  *  reads by the end of the first morning.
  */
-/** Did the money side of this fall through completely?
+/* `claimFellThrough` STOOD HERE AND HAS BEEN DELETED, with what it decided.
  *
- *  Not the same question as `claimTrouble`, which asks what to SAY. This one
- *  decides whether to commit a roll of stickers, so it is deliberately narrow:
+ * It asked whether the money side of a dispensing had collapsed - rejected,
+ * reversed, or adjudicated at nothing - and that was the ONE case in which
+ * the labels were held back instead of printing the instant Finish returned.
  *
- *    rejected / reversed     nothing is coming
- *    partial, nothing paid   the scheme covered none of it
+ * The counter's answer to that was "yes hold the labels until the pharmacist
+ * presses the button", and once every dispensing holds its labels there is
+ * nothing left for this to decide. A test that is read in one place and that
+ * place no longer asks the question is a test that will be wired back into
+ * something else by somebody who assumes it is still load-bearing.
  *
- *  `deferred` and `submitted` are NOT included. A funder holding a claim for a
- *  human to look at is still going to pay it, the bag still goes out, and a
- *  medicine handed over without a sticker is a worse outcome than a sticker
- *  printed twice.
- *
- *  A cash script returns false - there is no claim, so nothing fell through.
+ * What it got right is kept where it matters: a claim the funder is merely
+ * holding - `deferred`, `submitted` - was never treated as a failure, and
+ * the result screen still offers the labels on every one of those exactly as
+ * it does on an approved claim. See `heldLabelRx`.
  */
-function claimFellThrough(sale: Sale | null | undefined): boolean {
-  const claim: any = sale && (sale as any).claim;
-  if (!claim) return false;
-  if (claim.status === "rejected" || claim.status === "reversed") return true;
-  return claim.status === "partial"
-    && Number(claim.amount_approved ?? 0) <= 0.005;
-}
 
 function claimTrouble(sale: Sale): { tone: string; lead: string; said: string } | null {
   const claim: any = (sale as any).claim;
@@ -951,12 +946,23 @@ export default function Dispense() {
   const [doneAidSplit, setDoneAidSplit] = useState<
     { saleId: number;
       rows: { name: string; amount: number; onAid: boolean }[] } | null>(null);
-  /** The script whose labels were NOT printed because the claim fell through.
+  /** The script whose labels are waiting for somebody to press the button.
    *
-   *  Held, never cancelled. The dispenser decides what happens next - the
-   *  patient pays cash, the claim goes again with a corrected membership
-   *  number, or the whole thing is reversed - and only one of those three ends
-   *  with the box going out. Printing before that is what wasted the roll.
+   *  EVERY DISPENSING NOW, not only one whose claim fell through. Asked for
+   *  from the counter: "yes hold the labels until the pharmacist presses the
+   *  button" - because a claim that succeeds and is then reversed by hand
+   *  has already spent the roll, and no test run at Finish can see that
+   *  coming. The dispenser decides what happens next, and only some of those
+   *  endings have a box going out.
+   *
+   *  Held, never cancelled, and never silent: the result says the labels are
+   *  waiting and carries the button, `newScript` says it again if the
+   *  console is cleared with them still waiting, and `printRxLabels` clears
+   *  this the moment they actually reach a printer, however they were asked
+   *  for - the button, the print menu, or the keyboard.
+   *
+   *  Null where there is nothing waiting: labels switched off at Finish, a
+   *  dispensing whose labels have printed, or a reversed one.
    */
   const [heldLabelRx, setHeldLabelRx] = useState<number | null>(null);
   /** What the funder said about the claim this console just made.
@@ -1389,6 +1395,11 @@ export default function Dispense() {
    *  is the one offered. Where none may, the server's own sentence for the
    *  first line is what the button carries, rather than a guess made here.
    */
+  /** Whether the result on screen is for a script whose labels have not
+   *  printed. Both result rows ask this, and they must ask it of the same
+   *  script: a hold left over from the dispensing before would offer to
+   *  print the previous patient's stickers from this one's result. */
+  const labelsWaiting = !!doneRxId && heldLabelRx === doneRxId;
   const bagToWithdraw = (doneLines || []).find((l) => l.may_cancel) || null;
   const bagWhyNot = (doneLines || []).find((l) => l.why_not)?.why_not || "";
   // ?reprint=<rx id> opens the label preview straight away. Without it a reprint
@@ -1996,6 +2007,24 @@ export default function Dispense() {
     });
   }, [draftReady, session.me, patient, doctorId, quoting, items]);
 
+  /** THE ONE WAY A HELD ROLL COULD GO QUIET, said out loud.
+   *
+   *  Nothing prints at Finish any more, so the only thing standing between
+   *  a bag and its sticker is the result on screen - and three different
+   *  controls take that result away: New script, and the Clear on each of
+   *  the two result panels. All three ask this first.
+   *
+   *  THE HOLD ITSELF IS NOT CLEARED. The print menu's Re-print dispensing
+   *  label still produces them from `lastRxId`, and clearing it here would
+   *  be this screen deciding, on the dispenser's behalf, that the box went
+   *  out bare.
+   */
+  function sayIfLabelsWait() {
+    if (heldLabelRx === null) return;
+    toast.warn("The labels for the last script have not printed. "
+               + "Print menu, Re-print dispensing label.");
+  }
+
   /** Start again, cleanly. */
   function newScript() {
     // THE WORKING AREA GOES BACK TO THE SCRIPT.
@@ -2010,6 +2039,7 @@ export default function Dispense() {
     // Asking for a job releases the one before it. Nothing to decide and
     // nothing to close first.
     setTyping(false);
+    sayIfLabelsWait();
     clearScriptDraft();
     setItems([]); setPatient(null); setPatientQ(""); setDoneSale(null);
     setCapture(null);
@@ -3777,6 +3807,13 @@ export default function Dispense() {
       const rxId = said.prescription_id;
       setCapture(null); setCapturePaper(false);
       setDoneSale(null); setDoneRxId(null);
+      // THE LABELS ARE NOT WAITING FOR ANYTHING ANY MORE. The dispensing has
+      // been taken back and the lines are about to come up on the console
+      // again; a prompt still offering to print stickers for it would be
+      // offering stickers for a supply that no longer exists. This is the
+      // case the hold was built for and it ends here, quietly - nothing was
+      // spent, which is the point.
+      setHeldLabelRx(null);
       setWorklistNonce((n) => n + 1);
       if (rxId && capture.patient_id) {
         // Straight back to where the dispenser was before they pressed
@@ -4377,8 +4414,17 @@ export default function Dispense() {
       // failure, because nothing failed: nobody has said which printer.
       if (sent.how === "none") {
         if (sent.said) toast.warn(sent.said);
+        // AND THEY ARE STILL WAITING. Nothing came out, so clearing the hold
+        // here would take the one prompt that says so off the screen and
+        // leave a box going out with no sticker and nothing to read.
         return;
       }
+      // THEY HAVE GONE SOMEWHERE, SO THEY ARE NO LONGER WAITING. Cleared
+      // here rather than at each of the three controls that ask for them -
+      // the button on the result, the print menu, the keyboard - because a
+      // hold released in three places is a hold that stays on in one of
+      // them. See `heldLabelRx`.
+      setHeldLabelRx((held) => (held === rxId ? null : held));
       // The medicine is already in the bag. A roll that would not take the
       // job must not cost the label, so a complaint from the printer is said
       // out loud rather than swallowed.
@@ -6579,21 +6625,36 @@ export default function Dispense() {
                        price: before.printPick.price ?? printDefault("price"),
                        barcode: before.printPick.barcode ?? printDefault("barcode") };
       const rxNumber = (rx as any).rx_number as string | undefined;
-      // THE ROLL IS COMMITTED ONLY ONCE THE MONEY IS SETTLED.
+      // THE ROLL IS NEVER COMMITTED BY FINISH. IT IS COMMITTED BY A PERSON.
       //
-      // The dispensing succeeded, so this block ran and the stickers came out
-      // - and then a refused claim sent the dispenser back to correct a
-      // membership number or reverse the lot, and every sticker went in the
-      // bin. The medicine is the same medicine, so the labels are not wrong;
-      // they are early.
+      // This used to print the stickers here, the instant the dispensing
+      // came back, unless the claim had fallen through - and that exception
+      // was the whole of the hold. Asked for from the counter: "we dont want
+      // to waste label papers, sometimes the pharmacist has to reverse the
+      // succesful claim or dispensary and yet if we has already printed the
+      // labels", and then: "yes hold the labels until the pharmacist presses
+      // the button".
       //
-      // Held rather than skipped, and said out loud with the key that prints
-      // them, because the one outcome worse than a wasted sticker is a box
-      // handed over without one.
-      const fellThrough = claimFellThrough(finished);
-      setHeldLabelRx(prints.label && fellThrough ? rx.id : null);
+      // A claim that SUCCEEDS and is then reversed by hand - a membership
+      // number to correct, a patient who changes their mind at the counter,
+      // a line the funder paid for that is out of stock - had already spent
+      // the roll, and the fell-through test could not see it coming. The
+      // medicine is the same medicine, so the labels were never wrong; they
+      // were early. Every one of them is early until the box actually goes
+      // out, and the only person who knows that is the one holding it.
+      //
+      // HELD, NEVER CANCELLED, AND SAID OUT LOUD. The one outcome worse than
+      // a wasted sticker is a box handed over without one, so the result
+      // says the labels are waiting and carries the button that prints them,
+      // at the far end of its row; `newScript` says it again if the console
+      // is cleared with them still waiting; and the print menu's Re-print
+      // dispensing label has always been able to produce them.
+      //
+      // `prints.label` still decides whether there is anything to wait for:
+      // a dispenser who switched the labels off at Finish is not then
+      // nagged about labels they said they did not want.
+      setHeldLabelRx(prints.label ? rx.id : null);
       void (async () => {
-        if (prints.label && !fellThrough) await printRxLabels(rx.id);
         // The receipt for money taken here, off the sale the dispensing raised.
         if (prints.receipt && sale) {
           // The till's own receipt printer where one is set, by the same
@@ -8788,6 +8849,7 @@ export default function Dispense() {
                   lines={doneLines}
                   onAgain={doneRxId ? dispenseTheseAgain : undefined}
                   onClear={() => {
+                    sayIfLabelsWait();
                     setCapture(null); setCapturePaper(false);
                     setDonePaper(false); setDoneSale(null);
                   }} />
@@ -8795,6 +8857,7 @@ export default function Dispense() {
                 <ClaimCapture
                   capture={capture}
                   onClear={() => {
+                    sayIfLabelsWait();
                     setCapture(null); setCapturePaper(false); setDoneSale(null);
                   }}
                   /* The ticks are drawn on the table and acted on from the
@@ -9611,15 +9674,21 @@ ${d.action}`}
                         this is the same decision the dispenser is already
                         making about the claim, and a toast is gone before they
                         have finished reading the funder's sentence. */}
-                    {heldLabelRx === doneRxId && doneRxId && (
+                    {/* THE HOLD IS NOT RELEASED BY THE PRESS, but by the
+                        labels reaching a printer. This cleared it first and
+                        then printed, so on a till with no label printer set
+                        the stickers did not come out AND the notice saying
+                        so disappeared, leaving a bag going out bare with
+                        nothing on the screen about it. `printRxLabels`
+                        clears it, and only where something was actually
+                        sent. */}
+                    {labelsWaiting && doneRxId && (
                       <button type="button" className="linkish is-watch"
-                              onClick={() => { const rx = doneRxId;
-                                               setHeldLabelRx(null);
-                                               void printRxLabels(rx); }}>
+                              onClick={() => void printRxLabels(doneRxId)}>
                         <Printer size={13} /> Labels are waiting - print them
                       </button>
                     )}
-                    {heldLabelRx !== doneRxId && doneRxId && (
+                    {!labelsWaiting && doneRxId && (
                       <button type="button" className="linkish" onClick={() => setReprintRx(doneRxId)}
                   aria-label="Print these labels again" title="Print these labels again">
                         <Printer size={13} />
@@ -9866,16 +9935,25 @@ ${d.action}`}
                         the far end is the only position that does the work
                         asked of it. Reverse claim is passed first.
 
-                        Both buttons print the same labels through
-                        `setReprintRx`; the claim result and the cash result
-                        now offer it in the same place. */}
-                    {doneRxId && (
+                        The claim result and the cash result offer it in the
+                        same place and in the same two states: while the
+                        labels are waiting it prints them, and afterwards it
+                        is the reprint preview. */}
+                    {doneRxId && (labelsWaiting ? (
+                      <button type="button"
+                              className="btn secondary wants-roll"
+                              title={"These labels have not printed yet. This "
+                                     + "sends them to the roll."}
+                              onClick={() => void printRxLabels(doneRxId)}>
+                        <Printer size={14} weight="bold" /> Print labels
+                      </button>
+                    ) : (
                       <button type="button" className="btn secondary"
                               title="Print these labels again"
                               onClick={() => setReprintRx(doneRxId)}>
                         <Printer size={14} weight="bold" /> Labels
                       </button>
-                    )}
+                    ))}
                   </>
                 ) : !capture && doneSale && !doneSale.claim
                     && items.length === 0 ? (
@@ -9979,20 +10057,30 @@ ${d.action}`}
                         in front of the one act that makes it waste. Last, the
                         withdrawal is passed on the way to it.
 
-                        It does not stop the roll on its own, and must not be
-                        read as though it did: on a dispensing that went
-                        through, the labels this reprints have already come
-                        off the roll at Finish. `claimFellThrough` holds them
-                        back when the claim fails and says so; a claim that
-                        SUCCEEDS and is then reversed by hand has already
-                        printed. */}
-                    {doneRxId && (
+                        AND IT IS NOW THE BUTTON THE ROLL WAITS FOR. Finish
+                        no longer prints anything: "yes hold the labels until
+                        the pharmacist presses the button". So while they are
+                        waiting this prints them straight to the roll and
+                        says so; once they have printed it falls back to
+                        being the reprint it was, which opens the preview.
+                        Two different acts, and a button that did the second
+                        when the first was wanted would be one more press
+                        between a bag and its sticker. */}
+                    {doneRxId && (labelsWaiting ? (
+                      <button type="button"
+                              className="btn secondary wants-roll"
+                              title={"These labels have not printed yet. This "
+                                     + "sends them to the roll."}
+                              onClick={() => void printRxLabels(doneRxId)}>
+                        <Printer size={14} weight="bold" /> Print labels
+                      </button>
+                    ) : (
                       <button type="button" className="btn secondary"
                               title="Print these labels again"
                               onClick={() => setReprintRx(doneRxId)}>
                         <Printer size={14} weight="bold" /> Labels
                       </button>
-                    )}
+                    ))}
                   </>
                 ) : (
                 <>
@@ -11850,6 +11938,17 @@ ${d.action}`}
                                   : roll.goesStraightToPrinter(d.kind)
                                   ? (roll.printerFor(d.kind) || "Label printer")
                                   : d.paper === "page" ? "Opens as a PDF" : "Print dialog";
+                                // AND WHEN, FOR THE ONE THAT NO LONGER GOES
+                                // WITH THE REST. Five of these print the
+                                // moment the dispensing comes back; the
+                                // labels wait for Print labels on the
+                                // result. A tile that reads exactly like its
+                                // four neighbours while behaving differently
+                                // is the tile somebody is surprised by.
+                                const when = d.kind === "label"
+                                  ? (on ? "Waits on the result for Print labels"
+                                        : "No labels")
+                                  : (on ? "Prints" : "Does not print");
                                 // One word each. Five tiles across a dialog that
                                 // may not grow, and the icon and tooltip say the
                                 // rest.
@@ -11861,7 +11960,7 @@ ${d.action}`}
                                   <button key={d.kind} type="button" role="switch" aria-checked={on}
                                           disabled={!!absent}
                                           className={`fin-print is-${d.kind}${on ? " is-on" : ""}`}
-                                          title={absent || `${d.hint} ${on ? "Prints" : "Does not print"} · ${where}`}
+                                          title={absent || `${d.hint} ${when} · ${where}`}
                                           onClick={() => setPrintPick((p) => ({ ...p, [d.kind]: !on }))}>
                                     <span className="fin-print-icon"><Icon size={16} weight={on ? "fill" : "regular"} /></span>
                                     {/* The name only. Where it comes out is on
@@ -11880,7 +11979,18 @@ ${d.action}`}
                             {/* Why the defaults are what they are, in a line. */}
                             <p className="fin-note">
                               {[
-                                "Labels always, each carrying the script barcode",
+                                // NOT "Labels always", WHICH IS NO LONGER
+                                // TRUE OF THE MOMENT. The labels are still
+                                // always made, and they still carry the
+                                // script barcode; what changed is that
+                                // Finish stops short of the roll and the
+                                // result offers them. Said here because here
+                                // is where somebody is deciding what will
+                                // happen, and a line promising stickers that
+                                // do not then appear is how a bag goes out
+                                // bare.
+                                "Labels wait on the result for Print labels, "
+                                + "each carrying the script barcode",
                                 printPick.claim === undefined && printDefault("claim")
                                   ? (split?.will_reach_funder === false
                                       // It is still worth printing - it is the

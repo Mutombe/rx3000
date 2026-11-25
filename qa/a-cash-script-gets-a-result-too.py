@@ -94,7 +94,15 @@ def the_console_row(console: str) -> str:
     if not gate:
         return ""
     rest = console[at + gate.end():]
-    shut = re.search(r"\r?\n\s*\) : \(", rest)
+    # ON THE FRAGMENT'S CLOSING `</>`, NOT ON THE FIRST `) : (`.
+    #
+    # It was the latter, and that held only while nothing inside the row was
+    # itself a ternary. The labels button became one - it prints while they
+    # are waiting and opens the reprint preview afterwards - and its own
+    # `) : (` cut the slice short, two buttons from the end. The guard then
+    # reported that the cash result offers no labels at all, on the very
+    # change that gave it two ways to offer them.
+    shut = re.search(r"\r?\n\s*</>\r?\n\s*\) : \(", rest)
     return rest[:shut.start()] if shut else rest
 
 

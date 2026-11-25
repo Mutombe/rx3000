@@ -23950,3 +23950,24 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
  * nowrap, because "Brought forward" beside a sale number is the one that
  * needs to be allowed to break. */
 .ca-ev { white-space: normal; margin-right: var(--s1); }
+
+/* THE BUTTON A ROLL IS WAITING ON.
+ *
+ * Nothing prints at Finish any more - "yes hold the labels until the
+ * pharmacist presses the button" - so on a result whose stickers have not
+ * come out yet, one button in the row is the thing to do next.
+ *
+ * NOT A SECOND PRIMARY. The claim result's primary is Print claim, because
+ * printing the claim is what finishes it, and two green buttons in one row
+ * is a row that has stopped saying which one matters. This keeps the
+ * secondary's shape and borrows the warning colour, which is the one the
+ * same screen already uses for "somebody has to deal with this".
+ */
+.btn.secondary.wants-roll {
+  border-color: var(--warn);
+  color: var(--warn);
+  font-weight: 600;
+}
+.btn.secondary.wants-roll:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--warn) 10%, transparent);
+}

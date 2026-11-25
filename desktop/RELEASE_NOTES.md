@@ -1,3 +1,43 @@
+# The labels wait for the pharmacist now
+
+## Read this one first
+
+**Nothing prints at Finish any more.** The dispensing labels are made and
+held, and the result carries **Print labels** at the far end of its row.
+Press it and they go to the roll.
+
+**Why.** A claim that succeeds and is then reversed by hand — a membership
+number to correct, a patient who changes their mind, a line the funder paid
+for that turns out to be out of stock — had already spent the stickers.
+Nothing checked at Finish could see that coming: the system only held them
+back when the claim had *already* failed, and most wasted rolls are not that
+case. Every label is early until the box actually goes out, and the only
+person who knows when that is, is the one holding it.
+
+**Nothing goes out bare.** This is the one risk in holding them, so it is
+said in four places:
+
+- the result shows **Labels are waiting — print them**;
+- the button on both results reads **Print labels** and is marked while they
+  are waiting, then goes back to being the ordinary reprint afterwards;
+- **clearing the result warns** — New script, or Clear on either result panel
+  — and points at *Print menu → Re-print dispensing label*;
+- **a till with no label printer set keeps the notice.** The labels did not
+  come out, so they are still waiting, and the prompt stays up instead of
+  disappearing as if they had printed.
+
+Switch Labels off at Finish and nothing waits and nothing nags — the tile
+says *Waits on the result for Print labels* when it is on, and the dialog's
+summary line no longer promises labels print always, because they do not.
+
+**A reversal clears it silently**, which is the whole point: the script comes
+back on the console, the stickers were never spent, and there is nothing left
+to print.
+
+Everything else is unchanged — the labels themselves, which printer they go
+to, the barcode along the bottom, the receipt, the claim copy, the price and
+delivery labels. Those five still print the moment the dispensing comes back.
+
 # An account has its own page, with everything it has ever done on it
 
 ## Read this one first
@@ -99,11 +139,11 @@ front of *Not dispensed*, which is the act that makes it waste. It is now the
 in the result's sentence, nowhere near where a dispenser's hand has been for
 the whole script.
 
-One thing this does **not** do, and it matters: it does not stop the roll on
-its own. On a dispensing that went through, the labels have already printed at
-Finish. The system already **holds** them when a claim falls through and says
-*Labels are waiting — print them*; a claim that **succeeds** and is then
-reversed by hand has already printed. Say the word and that can be held too.
+**And it is now the button the roll waits for** — see the top of these notes.
+When this shipped it was only a move: the labels had already printed at
+Finish and the button was a reprint. They are held now, so the button at the
+far end of the row is the one that spends the stickers, and the withdrawal is
+passed on the way to it.
 
 ## Fixed
 
