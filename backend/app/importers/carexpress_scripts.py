@@ -47,6 +47,8 @@ from datetime import datetime
 
 import openpyxl
 
+from sqlalchemy import insert
+
 from ..database import SessionLocal
 from ..models import (Dispensing, Doctor, Patient, Pharmacy, Prescription,
                       PrescriptionItem, Product, User)
@@ -99,7 +101,31 @@ def _qty(value) -> int:
     return max(1, int(round(n)))
 
 
-def load(path: str, *, limit: int = 0) -> dict:
+def load(path: str, *, limit: int = 0, pharmacy_id: int | None = None,
+         prefix: str = "CX") -> dict:
+    """Load the dispensing history out of a Patient Item Detail export.
+
+    `pharmacy_id` names the tenant by id where it is given; see the same
+    note on `carexpress_patients.run`.
+
+    `prefix` IS WHAT KEEPS TWO BRANCHES' HISTORIES APART, and it is the
+    whole of this importer's idempotency. The numbers in these exports are
+    the incumbent's own counters and they restart per branch: Central Avenue
+    sent 1..26542 and Lobengula sends 1..102097, the same integers for
+    different scripts for different people. Loaded under one prefix the
+    second import would find every number already taken, report 102,097
+    scripts "skipped, existing" and write nothing - and that reads like a
+    successful re-run rather than like total failure.
+
+    So one prefix per export. CX is Central Avenue's and is the default
+    because that is what is already in the database; Lobengula is LB.
+    """
+    prefix = (prefix or "").strip().upper()
+    if not prefix.isalpha():
+        raise SystemExit("--prefix must be letters: it is what keeps one "
+                         "branch's script numbers from colliding with "
+                         "another's, and the numbers themselves collide "
+                         "completely.")
     db = SessionLocal()
     counts = {
         "rows": 0, "scripts": 0, "items": 0, "dispensings": 0,
@@ -108,10 +134,12 @@ def load(path: str, *, limit: int = 0) -> dict:
     }
     try:
         with unscoped():
-            pharmacy = db.query(Pharmacy).filter(Pharmacy.name == TENANT).first()
+            pharmacy = (db.query(Pharmacy).filter(Pharmacy.id == pharmacy_id).first()
+                        if pharmacy_id
+                        else db.query(Pharmacy).filter(Pharmacy.name == TENANT).first())
             if pharmacy is None:
-                raise SystemExit(f"No pharmacy called {TENANT!r}. Load the "
-                                 f"catalogue and the patients first.")
+                raise SystemExit(f"No pharmacy {pharmacy_id or TENANT!r}. Load "
+                                 f"the catalogue and the patients first.")
 
             # Everything this needs to resolve a row, read once. 53,206 rows
             # against a lookup per row would be a quarter of a million queries.
@@ -137,6 +165,21 @@ def load(path: str, *, limit: int = 0) -> dict:
             # than inventing 39 logins that nobody can sign in to.
             actor = (db.query(User).filter(User.pharmacy_id == pharmacy.id)
                      .order_by(User.id).first())
+            # AND IT IS NOT OPTIONAL, WHICH `or None` ABOVE IMPLIES IT IS.
+            #
+            # `dispensings.dispensed_by_id` is NOT NULL. With no user in the
+            # tenant the None went down the wire and Postgres refused the
+            # whole batch with an integrity error naming a column, hundreds of
+            # scripts into a run that had already said it was going well. Said
+            # here instead, before the workbook is even opened.
+            if actor is None:
+                raise SystemExit(
+                    f"{pharmacy.name} has no users, and every dispensing has "
+                    f"to record who dispensed it. Nothing has been written. "
+                    f"Add one person to this pharmacy and run it again - the "
+                    f"dispensers named in the export are kept in the "
+                    f"initials field either way, so this is only the account "
+                    f"the import itself acts under.")
             already = {
                 n for (n,) in db.query(Prescription.rx_number)
                 .filter(Prescription.pharmacy_id == pharmacy.id).all() if n
@@ -151,64 +194,139 @@ def load(path: str, *, limit: int = 0) -> dict:
         def flush() -> None:
             """Write the scripts gathered so far, three round trips a batch.
 
-            Not one flush per script and another per line. That is 133,000
-            inserts for this file, and against the hosted database — where a
-            round trip is about ninety milliseconds — flushing per row is the
-            difference between four minutes and the better part of three hours,
-            on a connection that drops. So each batch is added whole and
-            flushed once per layer, which is the fewest trips that still lets
-            the layer below read the ids the layer above just took.
+            AND NOW IT ACTUALLY IS THREE, WHICH IT WAS NOT.
+
+            The note below this one has been right about the arithmetic and
+            wrong about the remedy since it was written. `add_all` followed by
+            one `flush` looks like one write per layer and is not: the unit of
+            work needs each new row's id back, so it sends ONE INSERT PER ROW.
+            Counted on this very file, with a statement counter on the engine:
+            2,000 prescriptions through `add_all` produced 2,000 insert
+            statements. For the Lobengula export - 102,040 scripts and 201,330
+            lines - that is about 485,000 round trips, which at the hosted
+            database's ninety-five milliseconds is twelve and a half hours. It
+            finishes in fourteen minutes against a SQLite file on the same
+            disk, where a round trip costs nothing, which is exactly why the
+            fault survived two imports.
+
+            So the three layers go in through Core inserts, which batch. Same
+            rows, same values, same order; measured at 1,000 rows a statement.
+
+            AND THE IDS ARE NOT ZIPPED BY POSITION, BECAUSE THAT CANNOT BE
+            MADE BOTH SAFE AND FAST.
+
+            RETURNING hands ids back in whatever order the database likes
+            unless `sort_by_parameter_order=True` is passed, and zipping an
+            unordered return against the rows it came from would attach one
+            patient's medicines to another patient's prescription - silently,
+            with every count correct, across two hundred thousand lines.
+            There is no sentence on any screen that would say so.
+
+            But that flag buys its guarantee by sending one row per statement
+            whenever it cannot find a sentinel column to sort on, which is
+            what it did here: the dispensings layer, which asks for nothing
+            back, collapsed to a single statement while the two layers that
+            ask for ids stayed at one statement per row. Seven and a half
+            hours instead of twelve and a half.
+
+            So each layer is KEYED instead. Prescriptions come back with
+            their own `rx_number`, unique in this tenant and already this
+            importer's idempotency key. Items come back with their
+            `prescription_id`, and each script's lines are zipped against
+            that script's own ids sorted ascending - never against the
+            batch - which holds because both engines allocate an
+            autoincrement key in the order the VALUES were written. Nothing
+            depends on the order the rows come back in.
             """
             if not pending:
                 return
 
-            scripts = [
-                Prescription(
-                    rx_number=script["number"],
-                    patient_id=script["patient_id"],
-                    doctor_id=script["doctor_id"],
-                    date_prescribed=script["at"].date(),
-                    status="active",
-                    finalised_at=script["at"],
-                    created_at=script["at"],
+            got = db.execute(
+                insert(Prescription).returning(Prescription.id,
+                                               Prescription.rx_number),
+                [{
+                    "rx_number": script["number"],
+                    "patient_id": script["patient_id"],
+                    "doctor_id": script["doctor_id"],
+                    "date_prescribed": script["at"].date(),
+                    "status": "active",
+                    "finalised_at": script["at"],
+                    "created_at": script["at"],
                     # The diagnosis is a property of the line, not the script:
                     # `Prescription` has no icd10_code and `PrescriptionItem`
                     # does, which is the right way round — one script can treat
                     # two things.
-                    notes="Imported from CareXpress",
-                    pharmacy_id=pharmacy.id,
-                )
-                for script in pending
-            ]
-            db.add_all(scripts)
-            db.flush()
+                    "notes": "Imported from CareXpress",
+                    "pharmacy_id": pharmacy.id,
+                } for script in pending]).all()
+            by_number = {number: rx_id for rx_id, number in got}
+            # Not a length check for its own sake: every script below looks
+            # its id up by number, so a number that did not come back would
+            # raise a KeyError deep in the loop. Said here instead, once,
+            # before anything else is written.
+            missed = [s_["number"] for s_ in pending
+                      if s_["number"] not in by_number]
+            if missed:
+                raise SystemExit(
+                    f"{len(pending)} scripts were sent and {len(got)} came "
+                    f"back; {len(missed)} are missing, the first being "
+                    f"{missed[0]}. Nothing further has been written.")
 
-            items, owners = [], []
-            for script, rx in zip(pending, scripts):
+            rows, owners = [], []
+            for script in pending:
+                rx_id = by_number[script["number"]]
                 for line in script["lines"]:
-                    items.append(PrescriptionItem(
-                        prescription_id=rx.id,
-                        product_id=line["product_id"],
-                        quantity=line["quantity"],
+                    rows.append({
+                        "prescription_id": rx_id,
+                        "product_id": line["product_id"],
+                        "quantity": line["quantity"],
                         # The export carries no directions. Left empty rather
                         # than filled with the product's own description.
-                        dosage_instructions="",
-                        icd10_code=script["icd"],
+                        "dosage_instructions": "",
+                        "icd10_code": script["icd"],
                         # Nothing in the export says a script was repeatable.
-                        repeats_allowed=0,
-                        repeats_used=0,
-                        pharmacy_id=pharmacy.id,
-                    ))
+                        "repeats_allowed": 0,
+                        "repeats_used": 0,
+                        "pharmacy_id": pharmacy.id,
+                    })
                     owners.append((script, line))
-            db.add_all(items)
-            db.flush()
+            items: list = []
+            if rows:
+                back = db.execute(
+                    insert(PrescriptionItem).returning(
+                        PrescriptionItem.id,
+                        PrescriptionItem.prescription_id),
+                    rows).all()
+                if len(back) != len(rows):
+                    raise SystemExit(
+                        f"{len(rows)} lines were sent and {len(back)} came "
+                        f"back. Nothing further has been written.")
+                # Grouped by the script each line belongs to, and ascending
+                # inside each group, which is the order they were written in.
+                mine: dict[int, list[int]] = {}
+                for item_id, rx_id in back:
+                    mine.setdefault(rx_id, []).append(item_id)
+                for ids in mine.values():
+                    ids.sort()
+                # Walked in exactly the order `rows` was built, so each line
+                # takes the id that was written for it.
+                at: dict[int, int] = {}
+                for row in rows:
+                    rx_id = row["prescription_id"]
+                    n = at.get(rx_id, 0)
+                    items.append(mine[rx_id][n])
+                    at[rx_id] = n + 1
 
-            db.add_all([
-                Dispensing(
-                    prescription_item_id=item.id,
-                    quantity=item.quantity,
-                    dispensed_at=script["at"],
-                    dispensed_by_id=actor.id if actor else None,
+            # No RETURNING on this one: nothing below it needs an id, and
+            # asking for them back is a page of rows over the wire for
+            # nothing.
+            if items:
+                db.execute(insert(Dispensing), [
+                {
+                    "prescription_item_id": item_id,
+                    "quantity": row["quantity"],
+                    "dispensed_at": script["at"],
+                    "dispensed_by_id": actor.id if actor else None,
                     # The person who actually handed it over, as the incumbent
                     # recorded them. They are not users here.
                     #
@@ -219,24 +337,24 @@ def load(path: str, *, limit: int = 0) -> dict:
                     # Postgres with "value too long for type character
                     # varying(8)". The dialect that accepts more is always the
                     # one you develop against.
-                    pharmacist_initial=line["dispenser"][:8].upper(),
-                    is_repeat=False,
-                    script_sighted=True,
+                    "pharmacist_initial": line["dispenser"][:8].upper(),
+                    "is_repeat": False,
+                    "script_sighted": True,
                     # Handed over on the day, not waiting on a shelf.
                     #
                     # Left unset, every imported dispensing became a will-call
                     # bag: fifty-three thousand of them, so the shelf a
                     # dispenser works from listed a year and a half of history
                     # and none of today's actual bags could be found in it.
-                    collected_at=script["at"],
-                    compliance_notes="Imported from CareXpress",
-                    pharmacy_id=pharmacy.id,
-                )
-                for item, (script, line) in zip(items, owners)
-            ])
+                    "collected_at": script["at"],
+                    "compliance_notes": "Imported from CareXpress",
+                    "pharmacy_id": pharmacy.id,
+                }
+                for item_id, row, (script, line)
+                in zip(items, rows, owners)])
             db.commit()
 
-            counts["scripts"] += len(scripts)
+            counts["scripts"] += len(by_number)
             counts["items"] += len(items)
             counts["dispensings"] += len(items)
             print(f"  {counts['scripts']:,} scripts … {counts['items']:,} lines",
@@ -260,7 +378,7 @@ def load(path: str, *, limit: int = 0) -> dict:
             icd_raw = _clean(row[31]) if len(row) > 31 else ""
             icd = "" if icd_raw.upper() == PLACEHOLDER_ICD else icd_raw
 
-            key = f"CX{number}"
+            key = f"{prefix}{number}"
 
             # The script number changing is what ends one script and begins the
             # next; the file is grouped, not keyed. Everything that decides

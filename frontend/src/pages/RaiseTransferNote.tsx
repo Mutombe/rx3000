@@ -31,7 +31,7 @@ import Select from "../components/Select";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useToast } from "../components/Toast";
 import { api, errorText } from "../api";
-import { useCan } from "../session";
+import { useCan, useSession } from "../session";
 import InfoHint from "../components/InfoHint";
 
 type Branch = { id: number; name: string; active: boolean };
@@ -51,7 +51,10 @@ export default function RaiseTransferNote() {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Product[]>([]);
 
-  const [orderNo, setOrderNo] = useState("");
+  /* `orderNo` STOOD HERE AND HAS GONE. The server generates it - see
+     `transfer_notes._next_order_no` - and whatever a client sends is
+     ignored, so a box asking for one was asking the person loading a van to
+     invent a number that would then be overwritten. */
   const [stationNo, setStationNo] = useState("");
   const [driver, setDriver] = useState("");
   const [vehicle, setVehicle] = useState("");
@@ -61,6 +64,33 @@ export default function RaiseTransferNote() {
   useEffect(() => {
     api.get<Branch[]>("/api/branches").then(setBranches).catch(() => setBranches([]));
   }, []);
+
+  /* WHERE THE STOCK IS LEAVING FROM IS NOT A QUESTION, FOR ALMOST EVERYBODY.
+   *
+   * Asked for: "when creating IBT the person sending should not be able to
+   * fill the 'from' field, it should be autofilled, unless they are admin,
+   * the from field is just their branch".
+   *
+   * And it was never really a choice. `transfer_notes.refuse_unless_theirs`
+   * already turns down a despatch from a shop the caller is not placed at,
+   * so the dropdown was offering every branch in the group and all but one
+   * of them could only produce a refusal after the note had been filled in,
+   * the products found and the quantities typed. That is the same fault as
+   * drawing a button that can only 403.
+   *
+   * `all_branches` is the exception and it is the server's own word for it -
+   * true for the owner, head office, and anybody nobody has placed yet. They
+   * genuinely do send from shops they are not standing in: the picker at a
+   * distribution hub is one of them. They keep the dropdown.
+   */
+  const { me } = useSession();
+  const myBranch = me?.branch ?? null;
+  const mayChooseFrom = !!me?.all_branches || !myBranch;
+  useEffect(() => {
+    // Only ever FILLS it, never moves it: somebody who may choose and has
+    // chosen must not have the choice taken back on the next render.
+    if (!mayChooseFrom && myBranch && fromId === "") setFromId(myBranch.id);
+  }, [mayChooseFrom, myBranch, fromId]);
 
   useEffect(() => {
     const q = query.trim();
@@ -143,7 +173,6 @@ export default function RaiseTransferNote() {
             lines: lines.map((l) => ({
               product_id: l.product.id, quantity: Number(l.quantity),
             })),
-            order_no: orderNo,
             station_no: stationNo,
             driver_name: driver,
             vehicle_registration: vehicle,
@@ -190,12 +219,26 @@ export default function RaiseTransferNote() {
         <div className="form-row">
           <div className="field">
             <label>From</label>
-            <Select
-              value={String(fromId ?? "")}
-              onChange={(v) => setFromId(v === "" ? "" : Number(v))}
-              options={[{ value: "", label: branches === null ? "Loading…" : "Choose…" },
-                        ...live.map((b) => ({ value: String(b.id), label: b.name }))]}
-            />
+            {mayChooseFrom ? (
+              <Select
+                value={String(fromId ?? "")}
+                onChange={(v) => setFromId(v === "" ? "" : Number(v))}
+                options={[{ value: "", label: branches === null ? "Loading…" : "Choose…" },
+                          ...live.map((b) => ({ value: String(b.id), label: b.name }))]}
+              />
+            ) : (
+              /* A FACT, NOT A DISABLED CONTROL. A greyed-out dropdown invites
+                 somebody to look for the permission that opens it; there is
+                 none, because this is simply where they work. `tn-is` is the
+                 one place a settled value is stated on this form. */
+              <p className="tn-is">
+                {myBranch?.name}
+                <span className="muted small">
+                  {" "}&mdash; where you work, so it is where the stock leaves
+                  from
+                </span>
+              </p>
+            )}
           </div>
           <div className="field">
             <label>To</label>
@@ -285,10 +328,6 @@ export default function RaiseTransferNote() {
           </InfoHint>
         </h2>
         <div className="form-row">
-          <div className="field">
-            <label>Order no</label>
-            <input value={orderNo} onChange={(e) => setOrderNo(e.target.value)} />
-          </div>
           <div className="field">
             <label>Station no</label>
             <input value={stationNo} onChange={(e) => setStationNo(e.target.value)} />

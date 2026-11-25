@@ -32,6 +32,8 @@ import re
 import sys
 from datetime import datetime
 
+from sqlalchemy import insert
+
 from ..database import SessionLocal
 from ..models import Doctor, MedicalAid, Patient, Pharmacy
 from ..tenancy import unscoped
@@ -73,16 +75,28 @@ def _currency_of(name: str) -> str:
     return "ZWG" if code in ("ZWL", "ZIG") else code
 
 
-def run(path: str) -> dict:
+def run(path: str, pharmacy_id: int | None = None) -> dict:
+    """Load the people out of a Patient Item Detail export.
+
+    `pharmacy_id` NAMES THE TENANT BY ID WHERE IT IS GIVEN, because the name
+    was not safe to rely on: this looked for a pharmacy called "CareXpress
+    Pharmacy" and the row on the estate is called "Care Xpress Pharmacies",
+    so a second branch's import would have exited saying there was no such
+    tenant - with the file in hand and nothing wrong with it. The name
+    lookup is kept as the fallback so the original invocation still works.
+    """
     import openpyxl
 
     db = SessionLocal()
     counts = {"patients": 0, "updated": 0, "aids": 0, "doctors": 0, "rows": 0}
 
     with unscoped():
-        pharmacy = db.query(Pharmacy).filter(Pharmacy.name == TENANT).first()
+        pharmacy = (db.query(Pharmacy).filter(Pharmacy.id == pharmacy_id).first()
+                    if pharmacy_id
+                    else db.query(Pharmacy).filter(Pharmacy.name == TENANT).first())
         if pharmacy is None:
-            raise SystemExit(f"No tenant named {TENANT!r}. Nothing was written.")
+            raise SystemExit(f"No tenant {pharmacy_id or TENANT!r}. "
+                             f"Nothing was written.")
 
         # Read what is already there once, rather than a lookup per row: 53,206
         # rows against a database round trip each is the difference between a
@@ -110,6 +124,25 @@ def run(path: str) -> dict:
             return row[i] if i is not None and i < len(row) else None
 
         seen: set[str] = set()
+        #: The new people, as rows rather than as objects. See the module
+        #: note on `_flush_people`.
+        fresh: list[dict] = []
+
+        def _flush_people() -> None:
+            """Write the gathered people, one statement per thousand.
+
+            Committed rather than merely flushed, for the reason the old
+            per-batch commit gave and which still holds: one transaction
+            spanning sixty thousand rows against a hosted database is a
+            transaction that loses everything when the connection drops, and
+            this importer's idempotency exists so an interrupted run can
+            simply be run again.
+            """
+            if fresh:
+                db.execute(insert(Patient), fresh)
+                fresh.clear()
+            db.commit()
+
         for row in rows:
             if not row:
                 continue
@@ -173,49 +206,64 @@ def run(path: str) -> dict:
                     _clean(cell(row, "Addr Line3")), _clean(cell(row, "Addr Line4")),
                 ) if part and part != "0")
 
+            phone = (_phone(cell(row, "Cell No"))
+                     or _phone(cell(row, "Home Nr"))
+                     or _phone(cell(row, "Work Nr")))
+            email = _clean(cell(row, "Email"))
+            email = email[:120] if email and "@" in email else ""
+            member_no = _clean(cell(row, "Member No"))[:40]
+
             patient = existing.get(key)
             if patient is None:
-                patient = Patient(
-                    first_name=first or "Unknown",
-                    last_name=last or "Unknown",
+                # A ROW, NOT AN OBJECT, so the batch below can go in one
+                # statement instead of one per person. Nothing in this import
+                # needs the id back: the next pass finds these people by name.
+                #
+                # And nothing is merged into it, because `if key in seen:
+                # continue` above means this person is reached exactly once.
+                # The `or` in the old version of these four lines was for the
+                # other branch, and only the other branch.
+                fresh.append({
+                    "first_name": first or "Unknown",
+                    "last_name": last or "Unknown",
                     # Thirty, because that is what the column is. Sliced at
                     # forty it would have been accepted by SQLite and refused
                     # by Postgres — only 151 of these 53,206 lines carry an ID
                     # at all, so it happened never to fire.
-                    id_number=id_number[:30],
-                    pharmacy_id=pharmacy.id,
-                )
-                db.add(patient)
-                existing[key] = patient
+                    "id_number": id_number[:30],
+                    "address": address[:200],
+                    "phone": phone,
+                    "email": email,
+                    "medical_aid_id": aid.id if aid is not None else None,
+                    "medical_aid_number": member_no if aid is not None else "",
+                    "pharmacy_id": pharmacy.id,
+                })
+                # Marked as seen without an object behind it: what `existing`
+                # is asked, from here on, is only whether this person is
+                # already known.
+                existing[key] = None
                 counts["patients"] += 1
             else:
                 counts["updated"] += 1
-
-            # Filled rather than overwritten: a later row with a blank telephone
-            # number must not erase one an earlier row supplied.
-            patient.address = patient.address or address[:200]
-            patient.phone = patient.phone or _phone(cell(row, "Cell No")) \
-                or _phone(cell(row, "Home Nr")) or _phone(cell(row, "Work Nr"))
-            email = _clean(cell(row, "Email"))
-            if email and "@" in email and not patient.email:
-                patient.email = email[:120]
-            if aid is not None and not patient.medical_aid_id:
-                patient.medical_aid_id = aid.id
-                patient.medical_aid_number = _clean(cell(row, "Member No"))[:40]
+                # FILLED RATHER THAN OVERWRITTEN, which is why somebody
+                # already in the database stays an ORM object: a later row
+                # with a blank telephone number must not erase one that is
+                # already recorded, and that rule needs the standing value.
+                patient.address = patient.address or address[:200]
+                patient.phone = patient.phone or phone
+                if email and not patient.email:
+                    patient.email = email
+                if aid is not None and not patient.medical_aid_id:
+                    patient.medical_aid_id = aid.id
+                    patient.medical_aid_number = member_no
 
             if counts["rows"] % 4000 == 0:
-                # Committed, not merely flushed. Against the hosted database
-                # one transaction spanning 53,206 rows is a transaction that
-                # loses everything when the connection drops, and seed_remote
-                # says plainly that it does. Committing in batches makes an
-                # interrupted run resumable, which is what the idempotency is
-                # for.
-                db.commit()
+                _flush_people()
                 print(f"  {counts['rows']:,} rows … {counts['patients']:,} people",
                       flush=True)
 
         book.close()
-        db.commit()
+        _flush_people()
 
     db.close()
     return counts

@@ -75,3 +75,10 @@ qa/.spread/
 # child process is handed an environment without %SystemDrive%. A guard plant
 # did it once and the files were committed; this is the second line of defence.
 %SystemDrive%/
+
+# The import leaves its working papers here, which are not the product.
+# `--record` writes what a run did (and is what `--undo` reads); the price
+# list is what a run DECLINED to change, for somebody to read and decide on.
+# Both are per-run, both are regenerable, and neither belongs in history.
+backend/scripts/record-lobengula-*.json
+backend/scripts/lobengula-prices-*.csv

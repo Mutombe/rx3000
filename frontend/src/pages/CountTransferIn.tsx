@@ -27,7 +27,7 @@
  * usually the one who would be blamed.
  */
 import {
-  ArrowLeft, Check, ClipboardText, Paperclip, Printer, Warning,
+  ArrowLeft, Check, ClipboardText, Paperclip, Printer, Prohibit, Warning,
 } from "@phosphor-icons/react";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -35,7 +35,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { api, errorText, currentCurrency } from "../api";
 import DateField from "../components/DateField";
 import { letterhead } from "../letterhead";
-import { useSession } from "../session";
+import { useToast } from "../components/Toast";
+import { useCan, useSession } from "../session";
 import { printReceiptNote, printTransferNote } from "../transferPaper";
 
 type Line = {
@@ -106,6 +107,43 @@ export default function CountTransferIn() {
     })();
     return () => { alive = false; };
   }, [id]);
+
+  /* AGREEING AND TURNING DOWN LIVE HERE AS WELL AS ON THE FEED.
+   *
+   * The notice that asks for this decision - `transfer.awaiting_approval`,
+   * addressed to the shop holding the stock - is routed by the bell to this
+   * page. It used to land on a screen with no way to agree, under a sentence
+   * that says agreeing is what draws the stock. See the module note.
+   *
+   * `stock.transfer` is the capability that may send; the server checks it
+   * again, and also checks that this person is placed at the sending branch.
+   * This only decides whether the two buttons are drawn.
+   */
+  const maySend = useCan("stock.transfer");
+  const toast = useToast();
+  const [deciding, setDeciding] = useState(false);
+  const waiting = note?.status === "requested";
+
+  async function decide(how: "agree" | "turn-down") {
+    if (!note || deciding) return;
+    setDeciding(true);
+    try {
+      const got = await api.post<{ said: string; status: string }>(
+        `/api/transfers/notes/${note.id}/${how}`, {});
+      toast.ok(got.said);
+      // Re-read rather than patch the status in place: agreeing draws the
+      // stock, which the server re-checks against the shelf, so what the
+      // note now says is the server's answer and not this screen's guess.
+      const fresh = await api.get<Note>(`/api/transfers/notes/${note.id}`);
+      setNote(fresh);
+    } catch (e: any) {
+      toast.error(errorText(e, how === "agree"
+        ? "That could not be agreed."
+        : "That could not be turned down."));
+    } finally {
+      setDeciding(false);
+    }
+  }
 
   const lines = note?.lines ?? [];
 
@@ -281,16 +319,41 @@ export default function CountTransferIn() {
         <div>
           <h1>
             <ClipboardText size={22} />{" "}
-            {note ? `Count in ${note.reference}` : "Count in"}
+            {/* "Count in" is wrong for a note nobody has sent yet. */}
+            {note === null
+              ? "Count in"
+              : waiting
+                ? `${note.reference}, asked for`
+                : `Count in ${note.reference}`}
           </h1>
           <p className="muted">
-            {note
-              ? `Sent from ${note.from_branch} to ${note.to_branch}. `
-                + "What you count is what goes on the shelf."
-              : "Opening the note…"}
+            {/* A REQUEST IS NOT A DELIVERY, so it must not be described
+                as one. Nothing has left anybody's shelf yet, and telling
+                the holding shop that what they count goes on the shelf
+                reads as though the boxes are already there. */}
+            {note === null
+              ? "Opening the note…"
+              : waiting
+                ? `${note.to_branch} is asking ${note.from_branch} for these.`
+                  + " Nothing has left the shelf until it is agreed."
+                : `Sent from ${note.from_branch} to ${note.to_branch}. `
+                  + "What you count is what goes on the shelf."}
           </p>
         </div>
         <div className="btn-row">
+          {waiting && maySend && (
+            <>
+              <button className="btn" disabled={deciding}
+                      onClick={() => void decide("agree")}>
+                <Check size={15} weight="bold" />{" "}
+                {deciding ? "Drawing the stock…" : "Agree and send"}
+              </button>
+              <button className="btn ghost" disabled={deciding}
+                      onClick={() => void decide("turn-down")}>
+                <Prohibit size={15} /> Turn down
+              </button>
+            </>
+          )}
           {note && (
             <button className="btn ghost" onClick={() => paper("sent")}>
               <Printer size={15} /> Transfer note

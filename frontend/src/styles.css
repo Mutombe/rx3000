@@ -22828,6 +22828,27 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
            display: flex; flex-direction: column; gap: var(--s3); }
 .tn-form h2 { margin: 0; font-size: var(--t-md); }
 .tn-form > p { margin: 0; }
+/* A SETTLED FACT WHERE A CONTROL WOULD OTHERWISE STAND.
+
+   The From field on a transfer note is the branch the person works in, so
+   for everybody except the owner, head office and the unplaced there is
+   nothing to choose. It is stated rather than offered - and deliberately not
+   drawn as a disabled dropdown, because a greyed-out control sends somebody
+   looking for the permission that opens it, and there is none.
+
+   ON `--control`, WHICH IS WHY THIS RULE EXISTS AT ALL. The To field beside
+   it is a `.sel-trigger` at `height: var(--control)`, and a bare paragraph is
+   about two thirds of that: the row's baseline moved and the two labels
+   stopped lining up. One control, one height, and a fact standing in for a
+   control is held to it. No border and no background, because there is no box
+   here - the border round one thing is a claim that it can be edited. */
+.tn-is {
+  display: flex; align-items: center; gap: var(--s2);
+  min-height: var(--control); margin: 0; padding: 0;
+  font-size: var(--t-base); font-weight: 600; color: var(--ink);
+}
+.tn-is .muted { font-weight: 400; }
+
 
 /* A plain horizontal group of buttons.
  *
