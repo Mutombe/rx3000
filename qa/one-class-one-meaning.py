@@ -111,6 +111,34 @@ def blocks(css: str):
     return out
 
 
+def selectors_in(selector: str):
+    """The comma-separated selectors, split at depth zero only.
+
+    A NAIVE `split(",")` READS INSIDE `:is()` AND INVENTS RULES.
+
+    `.filter-bar :is(input, .sel-trigger, .df, .scan-bar)` is ONE selector
+    naming one list. Split on every comma, and `.df` falls out as a fragment
+    that is a bare class on its own - so this guard recorded a `.df` rule in
+    three rail selectors it had never read that way before, and reported that
+    `.df` means two things. It does not; the list simply gained a fourth item
+    and `.df` stopped being the one with the closing bracket stuck to it.
+
+    Which is the tell: the false positive appears and disappears depending on
+    where in a list a name happens to sit, and that is never a property of
+    the stylesheet.
+    """
+    depth, start = 0, 0
+    for i, ch in enumerate(selector):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            yield selector[start:i]
+            start = i + 1
+    yield selector[start:]
+
+
 def shape_of(body: str) -> set[str]:
     found = set()
     for declaration in body.split(";"):
@@ -127,7 +155,7 @@ def main() -> int:
     seen: dict[str, list] = defaultdict(list)
     for sheet in SHEETS:
         for selector, body, line in blocks(sheet.read_text(encoding="utf-8")):
-            for one in selector.split(","):
+            for one in selectors_in(selector):
                 match = BARE.match(one.strip())
                 if match:
                     seen[match.group(1)].append(

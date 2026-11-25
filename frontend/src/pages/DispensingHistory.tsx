@@ -62,8 +62,14 @@ import NotDispensed from "../components/NotDispensed";
  */
 const CAPTURED = ["13ch", "14ch", "16ch", "28ch", "14ch", "15ch", "11ch"];
 const REFUSED = ["13ch", "11ch", "16ch", "40ch", "8ch"];
+/* NINE, NOT TEN. "Collected" has gone - "i dont think the [Collected] column
+   is neccesary, its actually better to make sure the 3 buttons at the right
+   end are visible". The two were one problem: the table was over-subscribed,
+   and the column that lost its last pixels was the one holding the controls.
+   The last figure is a FLOOR the stylesheet overrides through `--actions-w`,
+   not a guess - see `buttonColumns` in Proportions. */
 const DISPENSED = ["4rem", "13ch", "14ch", "16ch", "18ch", "4ch", "12ch",
-                   "9ch", "11ch", "7ch"];
+                   "9ch", "8rem"];
 
 interface Row {
   id: number;
@@ -940,20 +946,23 @@ export default function DispensingHistory() {
             <Refreshable
               loading={loading}
               hasData={!!data?.items?.length}
-              // TEN COLUMNS, BECAUSE THE TABLE HAS TEN. It claimed seven,
-              // then nine, and the row of ticks down the left-hand side was
-              // never counted either time — so the ghost was a column short
-              // of the thing it stood in for and every cell in it sat one
-              // column to the left of where its data was about to arrive.
+              // NINE COLUMNS, BECAUSE THE TABLE HAS NINE. It claimed
+              // seven, then nine when there were ten, and the row of ticks
+              // down the left-hand side was never counted either time - so
+              // the ghost was a column short of the thing it stood in for
+              // and every cell in it sat one column to the left of where its
+              // data was about to arrive. Taken from `DISPENSED.length`
+              // rather than typed, so losing Collected could not reopen it.
               skeleton={<TableSkeleton cols={DISPENSED.length} rowHeight={72}
                 className="dt-widest"
                 headers={["", "When", "Script", "Patient", "Medicine", "Qty",
-                          "Checked by", "Money", "Collected", ""]}
+                          "Checked by", "Money", ""]}
                 widths={DISPENSED}
-                // Script, Patient, Money and Collected each carry a second
-                // line on a real row. One further along than they were, for
-                // the same reason.
-                secondLine={[2, 3, 7, 8]} />}
+                // Script, Patient and Money each carry a second line on a
+                // real row. Collected carried a fourth and has gone, so its
+                // index goes with it - a ghost line standing where no
+                // content will arrive is the same fault as a ghost column.
+                secondLine={[2, 3, 7]} />}
             >
             {/* Nine columns do not fit a laptop card. Each was given 103px,
                 which cut the timestamp, the patient, the medicine, the
@@ -969,7 +978,7 @@ export default function DispensingHistory() {
                   {pick.head}
                   <Th>When</Th><Th>Script</Th><Th>Patient</Th><Th>Medicine</Th>
                   <Th className="num">Qty</Th><Th>Checked by</Th>
-                  <Th>Money</Th><Th>Collected</Th><th className="actions" />
+                  <Th>Money</Th><th className="actions" />
                 </tr>
               </thead>
               <tbody>
@@ -1061,26 +1070,22 @@ export default function DispensingHistory() {
                         </span>
                       )}
                     </td>
-                    <td>
-                      {r.collected_at
-                        ? <>{fmtDate(r.collected_at)}
-                            {/* No tenth column: the four facts belong with
-                                the collection they describe, and this table
-                                already scrolls sideways at nine. */}
-                            <div className="muted small">
-                              {[r.supply_said, r.collected_name,
-                                r.signed ? "Signed for" : ""]
-                                .filter(Boolean).join(" · ")}
-                            </div>
-                            {r.rating > 0 && (
-                              <div className={`dh-rating${r.rating <= 3 ? " is-poor" : ""}`}
-                                   title={r.review_note || undefined}>
-                                {"★".repeat(r.rating)}
-                                {"☆".repeat(5 - r.rating)}
-                              </div>
-                            )}</>
-                        : <span className="badge warn">On the shelf</span>}
-                    </td>
+                    {/* THE COLLECTION COLUMN STOOD HERE AND HAS BEEN TAKEN
+                        OUT, with the collection date, the taker, the signature
+                        and the star rating that were in it.
+                        "i dont think the [Collected] column is neccesary, its
+                        actually better to make sure the 3 buttons at the right
+                        end are visible and not sunk".
+                        Where those facts are now: all five are on the
+                        dispensing's own page, which is one click down the row
+                        - see DispensingDetail's Collected highlight and its
+                        definition list. And the question this screen is
+                        worked for is still answerable from the screen: the
+                        "Collected later" view and the "Not collected" tick
+                        both filter on exactly this, and the CSV export still
+                        carries Collected and Collected by.
+                        What is genuinely gone is reading it down a column on
+                        rows nobody has asked about. */}
                     {/* THREE SLOTS, ALWAYS, WHETHER OR NOT ALL THREE ARE
                         USED. "the dispensary history buttons should be
                         horicontally aligned from top to bottom, nomatter how

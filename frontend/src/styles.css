@@ -7658,6 +7658,40 @@ table:has(td.actions .icon-btn + .icon-btn):not(:has(td.actions button:not(.icon
 table:has(td.actions .icon-btn + .icon-btn + .icon-btn):not(:has(td.actions button:not(.icon-btn))) {
   --actions-w: 9.5rem;
 }
+/* AND A ROW MENU IS THE THIRD ICON, even though it is not an `.icon-btn`.
+ *
+ * Reported from the counter: "make sure that the 3 buttons at the right end
+ * are visible and not sunk, like how the link button is sunk in its left".
+ *
+ * The two rules above count ADJACENT icon buttons, and `RowMenu` renders its
+ * trigger inside a `div.rowmenu` - so a cell holding two buttons and a row
+ * menu holds three controls and was measured as two. That is not one screen:
+ * it is the shape of every action cell in the product that ends in a menu.
+ *
+ * What it cost on the dispensing history, which is the cell that reported
+ * it. `td.actions.dh-actions` is a grid of three FIXED tracks - 2.9rem for
+ * the counted paperclip, then two `--control-sm` squares, with 2px gaps -
+ * coming to 114px, and the column was handing it 112. Two pixels is enough:
+ * the grid ends `justify-content: end`, so the overflow leaves by the right
+ * edge of the last column and the dots were clipped against the table's own
+ * border, while the link glyph at the start of a squeezed first track read as
+ * sunk into the cell's left. Earlier, before the Collected column came out,
+ * the same cell was being given 4.5rem and the overflow was 42px.
+ *
+ * NOT A `calc()`, however much the arithmetic above wants to be one.
+ * `Proportions` reads this property with `getComputedStyle().getPropertyValue`
+ * and parses the string itself; a custom property is substituted but never
+ * computed, so a `calc()` would arrive as the literal word "calc" and
+ * measure as nothing.
+ *
+ * (0,6,4) against the (0,5,4) of the two-icon rule it has to beat - four
+ * classes inside the `:has()` rather than three. Written as weight rather
+ * than left to source order, because a tie broken by position is a fault
+ * this sheet has already been bitten by twice. */
+table:has(td.actions .icon-btn + .icon-btn + .rowmenu):not(
+    :has(td.actions button:not(.icon-btn))) {
+  --actions-w: 9.5rem;
+}
 
 /* ---------- what needs doing, in the rail ----------
    A count sits at the end of its own nav row, not floating over the icon: the
@@ -10909,9 +10943,9 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* Controls inside the rail are part of the rail. They keep their size and
    their behaviour and give up their own box, which is the whole difference
    between a rail and a row of boxes. */
-.filter-bar :is(input, .sel-trigger, .df),
-.dt-filters :is(input, .sel-trigger, .df),
-.toolbar :is(input, .sel-trigger, .df) {
+.filter-bar :is(input, .sel-trigger, .df, .scan-bar),
+.dt-filters :is(input, .sel-trigger, .df, .scan-bar),
+.toolbar :is(input, .sel-trigger, .df, .scan-bar) {
   border: none; background: transparent; border-radius: 0;
   box-shadow: none;
 }
@@ -10920,11 +10954,19 @@ table.dt.sub th { font-size: var(--t-xs); }
 .filter-bar .df:focus-within,
 .dt-filters .df:focus-within,
 .toolbar .df:focus-within { box-shadow: none; }
-.filter-bar :is(input, .sel-trigger, .df):focus-within,
-.dt-filters :is(input, .sel-trigger, .df):focus-within,
-.toolbar :is(input, .sel-trigger, .df):focus-within {
+.filter-bar :is(input, .sel-trigger, .df, .scan-bar):focus-within,
+.dt-filters :is(input, .sel-trigger, .df, .scan-bar):focus-within,
+.toolbar :is(input, .sel-trigger, .df, .scan-bar):focus-within {
   outline: 2px solid var(--accent-ring); outline-offset: -2px;
 }
+/* ONE RING, ON THE BAR, NOT TWO. The rule above reaches every `input` in the
+   rail by descent, and a scan bar HAS an input inside it - so ringing the bar
+   ringed the box and the box's own text field, one inside the other, a few
+   pixels apart. The bar is the control a person sees; the field inside it has
+   never drawn a border of its own. (0,3,1) against the (0,2,1) above. */
+.filter-bar .scan-bar .scan-input:focus,
+.dt-filters .scan-bar .scan-input:focus,
+.toolbar .scan-bar .scan-input:focus { outline: none; }
 /* A FOCUS RING FOLLOWS THE SHAPE THE READER CAN SEE.
  *
  * A cell on the end of a band strip sits in the strip's own rounded corner.
@@ -10970,15 +11012,36 @@ table.dt.sub th { font-size: var(--t-xs); }
   flex: 1 1 18rem; min-width: 12rem; max-width: 46rem;
   height: var(--control);
 }
-/* Unless the search is the only thing in the rail.
+/* A SEARCH IN A RAIL HAS NO CAP, BECAUSE THE RAIL IS THE FIELD.
  *
- * The 46rem cap only earns its keep when there is something else in the row
- * for the leftover width to belong to: on the order and lay-by rails the
- * count sits in it, at the far right, and the rail reads as two things placed
- * at its two ends. On authorisations there is nothing else, so the cap left a
- * 1,148px bordered bar with the field stopping at 737px and 411px of empty
- * bar after it. One control alone in a rail takes the rail. */
-:is(.filter-bar, .dt-filters, .toolbar) > .filter-search:only-child {
+ * Reported from the counter: "when i put my focus on the search field the
+ * search field focus is not as wide as the search field itself ... i think
+ * its happening in many many areas in the app".
+ *
+ * It is, and this cap was the cause. Inside a rail the input gives up its
+ * border and its background - see the rule above - so the box a reader sees
+ * is the RAIL, end to end. The cap stopped the input at 46rem, and the focus
+ * ring is drawn on the input, so focusing the search on Dispensing history
+ * put a 736px ring inside a 1,200px bordered box with 198px of bar left
+ * empty at its right end. Nothing in the rail was wrong to look at until
+ * somebody focused it; then the box and the thing inside it disagreed.
+ *
+ * It read like a bug because it was one. A capped field in an uncapped box
+ * is a box that lies about what it is.
+ *
+ * The earlier rule here lifted the cap for a search that was ALONE in a
+ * rail, and the reasoning it gave - "the cap only earns its keep when there
+ * is something else in the row for the leftover width to belong to" - was
+ * right and did not go far enough. The leftover belongs to the siblings only
+ * if the siblings take it, and a Period dropdown and a count take what they
+ * need and leave the rest. So: every search in a rail takes the room, and
+ * the ring ends exactly where the next control starts.
+ *
+ * THE CAP IS STILL THERE FOR A SEARCH OUTSIDE A RAIL, which is what it was
+ * written for: a bare box on a 2,000px monitor drawing its own border has no
+ * bar to be short of, and running it the full width is its own kind of
+ * wrong. */
+:is(.filter-bar, .dt-filters, .toolbar) > .filter-search {
   max-width: none;
 }
 /* A SEARCH IN A RAIL TAKES THE ROOM WHETHER OR NOT SOMEBODY NAMED IT.
@@ -10999,6 +11062,34 @@ table.dt.sub th { font-size: var(--t-xs); }
  * 2,000px monitor, and it only earns that when there is something else in the
  * rail for the leftover width to belong to. */
 :is(.filter-bar, .dt-filters, .toolbar) > input[type="search"] {
+  flex: 1 1 18rem; min-width: 12rem;
+}
+/* AND SO DOES A SCAN BAR, WHICH IS A SEARCH BOX WITH A BARCODE IN IT.
+ *
+ * Reported from the counter, naming this screen: "in the dispensary history
+ * and products page when i put my focus on the search field the search field
+ * focus is not as wide as the search field itself".
+ *
+ * The products rail was the worst case in the product, and for three reasons
+ * at once - all of them because `.scan-bar` is a DIV and every rail rule
+ * above named `input`:
+ *
+ *   it kept its own border inside the rail, three sides of it, the rail's
+ *   hairline rule having taken the fourth: a half-box drawn inside a box;
+ *   its `:focus-within` shadow was cleared by the rail without the rail's
+ *   own ring replacing it, so the one search on the screen lit up as
+ *   NOTHING, while the text field inside it ringed at 180px; and
+ *   it did not grow - 211px of control at the left end of a 1,200px
+ *   bordered bar.
+ *
+ * `.scan-bar` is in those lists with `input` now, so it gives up its box and
+ * takes the rail's ring like everything else in there, and this gives it the
+ * width. Measured by `a-rail-is-the-field-the-reader-sees`.
+ *
+ * ITS OWN BORDER AND RING ARE UNTOUCHED OUTSIDE A RAIL. The bar stands alone
+ * on the receiving screen and in the till's basket, where it is the only
+ * control on its row and the box IS the field. */
+:is(.filter-bar, .dt-filters, .toolbar) > .scan-bar {
   flex: 1 1 18rem; min-width: 12rem;
 }
 /* A RAIL WITH NOTHING TO GROW IS THE SIZE OF WHAT IS IN IT.
@@ -11178,13 +11269,13 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* THE HALF THAT CANNOT BE FORGOTTEN: the control draws its own box again,
    with the same geometry it has everywhere else in the product. */
 :is(.filter-bar, .dt-filters, .toolbar):is(:not(:has(> :nth-child(3))), :has(> .fd))
-  :is(input, .sel-trigger, .df) {
+  :is(input, .sel-trigger, .df, .scan-bar) {
   border: 1px solid var(--line-strong);
   background: var(--surface);
   border-radius: var(--r-md);
 }
 :is(.filter-bar, .dt-filters, .toolbar):is(:not(:has(> :nth-child(3))), :has(> .fd))
-  :is(input, .sel-trigger, .df):focus-within {
+  :is(input, .sel-trigger, .df, .scan-bar):focus-within {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-ring);
@@ -20091,13 +20182,13 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   margin-bottom: var(--s2);
 }
 
-/* What the patient thought of a dispensing, on the history row beside how it
-   reached them. Three or fewer out of five reads in the warning colour,
-   because those are the ones worth a telephone call. */
-.dh-rating {
-  margin-top: 2px; color: #b8860b; font-size: var(--t-xs); letter-spacing: 0.08em;
-}
-.dh-rating.is-poor { color: var(--danger); }
+/* `.dh-rating` STOOD HERE AND HAS BEEN DELETED WITH THE COLUMN IT DRESSED.
+   It coloured the stars the patient gave a dispensing, in the Collected cell
+   of the history row, and that cell has gone - "i dont think the [Collected]
+   column is neccesary". The rating itself is not gone: it is on the
+   dispensing's own page. Taken out rather than left behind, because an
+   unreferenced class is what `dead-classes` exists to find and a baseline
+   that creeps is a baseline nobody reads. */
 
 /* WHAT THE FUNDER DID, DOWN THE LEFT OF THE ROW.
 

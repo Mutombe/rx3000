@@ -1,3 +1,65 @@
+# A search box is as wide as the bar it sits in
+
+## Read this one first
+
+**Focus a search and the highlight now covers the whole box.** Reported from
+the counter: *"when i put my focus on the search field the search field focus
+is not as wide as the search field itself ... i think its happening in many
+many areas in the app, fix them all"*. It was happening everywhere, and it was
+one cause in three shapes.
+
+Inside those bordered filter bars a control gives up its own border, because
+the bar is drawing one — so the box you see is the **bar**, end to end. The
+field inside it was capped at 46rem. The ring is drawn on the field. On
+Dispensing history that put a 736px highlight inside a 1,200px box and left
+198px of bar lighting up as nothing.
+
+- **Every search in a filter bar now runs to the next control in the bar.** No
+  cap. A search standing on its own, with its own border, keeps the cap — there
+  it is the box, and running the full width of a wide monitor is its own kind
+  of wrong.
+- **The products search was the worst of them**, and for three reasons at
+  once. Its scan box is built differently from a plain search field, and every
+  rule for these bars named the plain one — so it kept its own border *inside*
+  the bar's border (three sides of it), it got **no focus ring at all** while
+  the field nested inside it ringed at 180px, and it never grew: 211px of
+  control at the left end of a 1,200px bar. It is now 691px, borderless like
+  everything else in the bar, with one ring, on the box.
+- Also fixed: a search in a bar holding **one other thing** — a count, a
+  period picker — used to stop short of it. It reaches it now.
+
+Nothing changed about what any search searches.
+
+# The dispensing history has room for its buttons
+
+**The Collected column has gone.** *"i dont think the [Collected] column is
+neccesary, its actually better to make sure the 3 buttons at the right end are
+visible and not sunk, like how the link button is sunk in its left."*
+
+Both halves of that were one problem. The table was over-subscribed at ten
+columns, and the column that lost its last pixels was the one holding the
+controls. Worse, the width rules for a column of buttons **count the buttons**
+— and they count side-by-side icons only, so the three-dots menu, which is
+wrapped differently, was not counted. A cell holding three controls was given
+the width of two: 112px for 114px of buttons. Because that cell packs its
+contents to the right, the overflow left by the **left** edge — the dots
+clipped against the table's border and the link glyph pushed flush against the
+cell wall, which is the "sunk" that was reported. Nothing was scrollable and
+nothing was cut off at the right, which is why it was invisible to every
+earlier check.
+
+**A row menu counts as a control now, everywhere in the product** — not just
+on this screen. The dispensing history's action column went from 72px to
+152px, and the three buttons sit as a group at the right end with air around
+them.
+
+**What went with the Collected column:** the collection date, who took it,
+whether they signed, and the patient's star rating, as a column you could read
+down. All five are still on the dispensing's own page, one click along the
+row. The **Collected later** view and the **Not collected** tick still filter
+on exactly this, and the CSV export still carries *Collected* and *Collected
+by*. What is genuinely gone is seeing it without asking.
+
 # The labels wait for the pharmacist now
 
 ## Read this one first
