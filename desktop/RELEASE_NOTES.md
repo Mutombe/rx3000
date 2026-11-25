@@ -178,6 +178,24 @@ read "Send $44.00 to the till" while 44 and 10 sat unsent above it, and
 pressing it discarded both and asked the patient for the whole bill. It is
 the button a person presses to mean *yes, that* — so now it means that.
 
+**Somebody else can collect, and sign for it with their own fingerprint.**
+Beside **Enrol this member** in Pay & Dispense there is now **Someone else is
+collecting**. Put in their dependant code, and the funder is asked who that
+code is before any finger touches the reader — their **name** comes back,
+with whether the funder holds a print for them. Then their print is matched
+under *their* suffix.
+
+The card, the claim, the fund and the patient record do not move. The claim
+is still the patient's, on the patient's dependant code, and who actually
+collected is written to the claim's trail — which is what a "we never
+received it" is answered from.
+
+Their specification does not describe this. Its three claim modes are a
+signed claim, a bypass it says must not be a default, and a linking rule no
+fund here has. It also nowhere says the suffix on a verification must be the
+suffix on the claim. So the funder is asked, and whatever they answer is
+shown in their own words rather than guessed at.
+
 **No quote carries a dispensing fee any more, because nothing charges one.**
 A fee was being added into the pricing service's gross — and everything a
 patient is quoted is derived from that gross, so the quote, the estimate,

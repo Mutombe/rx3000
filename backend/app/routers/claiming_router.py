@@ -314,6 +314,34 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
                  dependent_code: str = Body(default=""),
                  patient_id: int | None = Body(default=None),
                  currency: str = Body(default=""),
+                 # WHOSE FINGER IS ON THE READER, when it is not the patient's.
+                 #
+                 # Asked for from the counter: "any member on a medical aid
+                 # should be able to take medicine for the other member...
+                 # when John is sick, Peter should be able to go to the
+                 # pharmacy, use John's medical aid card, and, using
+                 # fingerprint, should be able to use his own fingerprint to
+                 # bring John medicine."
+                 #
+                 # Their vault is keyed on the membership number AND the
+                 # dependant code, so matching Peter's print means asking
+                 # about Peter's suffix. The CARD is still John's, the claim
+                 # is still John's, and the fund is still the card's - only
+                 # the beneficiary whose print is matched changes.
+                 #
+                 # Their v1.4 does not describe this. Its section 6.3 has
+                 # three claim modes and none of them is "somebody else
+                 # collected"; the only person it lets collect for another is
+                 # a legal guardian of a child under six, in 4.1. It also
+                 # nowhere says the suffix on a VERIFY must be the suffix on
+                 # the claim - and their running platform has beaten their
+                 # document four times. So this asks them, and whatever they
+                 # answer is reported in their own words rather than guessed
+                 # at here. See `qa/who-else-is-on-this-card.py`.
+                 #
+                 # Blank means the patient presented their own print, which
+                 # is every script that worked before this existed.
+                 presenting_code: str = Body(default=""),
                  db: Session = Depends(get_db),
                  user: User = Depends(get_current_user)):
     """Ask the funder whether this print is this member's, while they are here.
@@ -432,12 +460,23 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
         return {**unreachable, "said": chosen.said, "where": "routing"}
 
     funder = chosen.funder
+    # THE PRINT IS MATCHED AGAINST WHOEVER PUT THEIR FINGER DOWN.
+    #
+    # `asking` keeps the PATIENT's suffix and is what routed this call and
+    # what settled the fund, because the fund belongs to the card and not to
+    # the person holding it. Only the beneficiary the vault is asked about
+    # moves. A national id is dropped with it: it is the patient's, and
+    # sending one person's suffix beside another person's id would be asking
+    # their vault a question about nobody.
+    presenting = str(presenting_code or "").strip()
+    standing_in = bool(presenting and presenting != (suffix or "00"))
     payload = {
         "provider": claim_switch.provider_at(
             db, branch_id=branches.branch_of(db, user.id)),
         "member": {"policy_number": member,
-                   "national_id": asking.national_id,
-                   "dependent_code": suffix or "00"},
+                   "national_id": ("" if standing_in else asking.national_id),
+                   "dependent_code": (presenting if standing_in
+                                      else (suffix or "00"))},
         "biometric": biometric.model_dump(),
     }
     try:
@@ -530,7 +569,15 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
         return out
 
     out = {**said, "state": "matched" if said.get("matched") else "not_matched",
-           "where": "vault"}
+           "where": "vault",
+           # SAID BACK, so the counter is never left guessing whose print the
+           # funder just accepted. A match on somebody standing in is a
+           # different fact from a match on the patient, and the screen must
+           # be able to say which one it has.
+           "presented_by": presenting if standing_in else ""}
+    if standing_in and said.get("matched"):
+        out["said"] = (f"{scheme.name} matched the print of {presenting} on "
+                       f"this membership, who is collecting for {suffix or '00'}.")
     # THE ONE PLACE A VERIFICATION IS WRITTEN DOWN. Their 6.3 lets a claim
     # travel with no biometric object where it can be linked to a verification
     # from the last 12/24/36 hours, and without this row there is nothing to
@@ -539,8 +586,15 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
     # models.BiometricVerification.
     if said.get("matched"):
         from ..services import biometric_mode
+        # RECORDED AGAINST WHOEVER WAS ACTUALLY MATCHED. This row is what a
+        # linking claim resolves against and what a dispute is read from, so
+        # filing a sibling's verification under the patient's suffix would
+        # put on record that a person was verified who never touched the
+        # reader. The patient then has no verification of their own, which is
+        # the truth and is what the claim has to live with.
         biometric_mode.remember(
-            db, member_number=member, suffix=suffix or "00",
+            db, member_number=member,
+            suffix=(presenting if standing_in else (suffix or "00")),
             funder_id=funder.funder_id, fund_code=(funder.switch_fund_code or ""),
             patient_id=held.id if held else None, transaction_id=txn,
             match_score=said.get("match_score"),
@@ -551,6 +605,97 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
                    http_status=200, request=payload,
                    response={k: v for k, v in out.items()}, started=started)
     return out
+
+
+@router.post("/who-is-on-this-card")
+def who_is_on_this_card(medical_aid_id: int = Body(...),
+                        member_number: str = Body(default=""),
+                        dependent_code: str = Body(default=""),
+                        patient_id: int | None = Body(default=None),
+                        db: Session = Depends(get_db),
+                        user: User = Depends(get_current_user)):
+    """Who the funder says a given dependant code on this card is.
+
+    FOR THE COUNTER CHOOSING WHO IS COLLECTING. A sibling's print is matched
+    under the sibling's suffix, and a suffix typed into a box is a number
+    with nobody attached to it: "a wrong suffix answers as someone else" is
+    not a theory here, it is how two patients were confused. So the code is
+    put to the funder first and their answer - a NAME, and whether they hold
+    that person's fingerprint - comes back before any finger touches a
+    reader.
+
+    IT IS A READ AND NOTHING ELSE. One lookup, the same one the dispensary
+    makes before every script, against the patient's own card. Nothing is
+    stored and nothing is claimed.
+
+    THEIR ROSTER IS RETURNED WHERE THEY GIVE ONE, AND OFTEN THEY DO NOT.
+    Asked on production for membership 118705931, NH263 answered suffix by
+    suffix with one person each - 01 CUTHBERT, 02 SHINGAIRAI - and nothing
+    at all for 00. So the screen cannot list a family and then let somebody
+    pick from it; it has to ask about a code and say who that turned out to
+    be. Where a funder does name the policy, `policy` carries it and the
+    screen can offer those instead of a typed code.
+    """
+    from types import SimpleNamespace
+
+    from ..models import Patient
+    from ..services import claim_switch, member_standing
+
+    scheme = db.get(MedicalAid, medical_aid_id) if medical_aid_id else None
+    if not scheme:
+        raise HTTPException(status_code=404, detail="Medical aid not found")
+
+    held = db.get(Patient, patient_id) if patient_id else None
+    member = str(member_number
+                 or (held.medical_aid_number if held else "") or "").strip()
+    # The same splitting as the verify: a quarter of this pharmacy's patients
+    # are held with the dependant code glued onto the number, and a vault
+    # keyed on both finds nobody under the glued form. See
+    # `nexus_member.split_membership`.
+    _bare, _glued = nexus_member.split_membership(member)
+    suffix = str(dependent_code or "").strip()
+    if _glued and _bare != member:
+        member = _bare
+        if not suffix:
+            suffix = _glued
+    if not member or not suffix:
+        raise HTTPException(
+            status_code=400,
+            detail="A membership number and a dependant code are both needed "
+                   "to ask who somebody is.")
+
+    asking = SimpleNamespace(
+        pharmacy_id=getattr(held, "pharmacy_id", None),
+        medical_aid_id=scheme.id, medical_aid=scheme,
+        medical_aid_number=member, dependent_code=suffix,
+        # NOT THE PATIENT'S. This is a question about somebody else, and a
+        # national id belonging to the person who is ill would make it a
+        # question about nobody.
+        national_id="", id_number="",
+        first_name="", last_name="",
+        funder_fund_code=getattr(held, "funder_fund_code", "") or "")
+
+    answer = member_standing.look_up(
+        db, asking, claim_switch.provider_at(db), fresh=True)
+
+    their = answer.get("member") or {}
+    name = " ".join(str(their.get(k) or "").strip()
+                    for k in ("firstName", "surname")).strip()
+    mode = answer.get("biometric_mode") or {}
+    return {
+        "suffix": suffix,
+        "name": name,
+        "standing": answer.get("standing") or "",
+        "state": answer.get("state") or "",
+        "said": answer.get("said") or "",
+        # Y / N / A in their 1.4 - enrolled, not enrolled, no readable
+        # prints. The last one matters here: their 6.3 mode 3 lets a claim
+        # travel with no biometric object at all for such a beneficiary, so
+        # somebody standing in for them is solving a problem they do not
+        # have.
+        "enrolment": mode.get("enrolment") or "UNKNOWN",
+        "policy": answer.get("policy") or [],
+    }
 
 
 @router.post("/biometric/enrol")

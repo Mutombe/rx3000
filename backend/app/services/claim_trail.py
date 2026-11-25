@@ -40,6 +40,11 @@ log = logging.getLogger("rx5000.claims")
 #: closed so that two screens cannot invent two words for one event.
 EVENTS = {
     "created": "The claim was raised",
+    # NOT THE PATIENT WHO TOOK IT AWAY. A claim signed by a sibling's print
+    # is still the patient's claim, so nothing on the claim itself says who
+    # was actually at the counter - and that is the one fact a "we never
+    # received it" turns on. See schemas.DispenseClaim.collected_by.
+    "collected_by": "Somebody other than the patient collected this medicine",
     "submitted": "The claim was sent to the funder",
     # AND SENT AGAIN AS AN AMENDMENT, WHICH IS NOT THE SAME EVENT.
     #

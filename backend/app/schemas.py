@@ -709,6 +709,24 @@ class DispenseClaim(BaseModel):
     medical_aid_id: int
     member_number: str
     dependent_code: str = "00"
+    #: The dependant code of whoever actually collected, where that was not
+    #: the patient.
+    #:
+    #: "any member on a medical aid should be able to take medicine for the
+    #: other member... when John is sick, Peter should be able to go to the
+    #: pharmacy, use John's medical aid card, and, using fingerprint, should
+    #: be able to use his own fingerprint to bring John medicine."
+    #:
+    #: THE CLAIM DOES NOT MOVE. `dependent_code` above is still the patient's
+    #: and is what the claim carries; this is only the record of who stood at
+    #: the counter and whose print signed it. It is written to the claim's
+    #: trail rather than onto the claim, because it is a fact about the
+    #: collection and the thing a dispute turns on - "a pharmacy that cannot
+    #: say who collected has no defence" - and not a figure the funder
+    #: adjudicates.
+    #:
+    #: Blank on every script where the patient came themselves.
+    collected_by: str = ""
     hold: bool = False
     hold_reason: str = ""
     #: The member's fingerprint, taken on the reader at this counter a moment

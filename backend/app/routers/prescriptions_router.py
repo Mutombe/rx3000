@@ -39,7 +39,8 @@ from ..models import (
 # import satisfies the function it sits in and quietly leaves the rest of the
 # module referring to a name that does not exist.
 from ..services import stock_at_the_till  # noqa: E402  (the shelf, at billing)
-from ..services import (branches, claims_engine, counselling, currency, fefo,
+from ..services import (branches, claim_trail, claims_engine, counselling,
+                        currency, fefo,
                         holds, messages, paging,
                         permissions, prescription_capture, proppharm, rounding,
                         sale_reading, sig, supply_facts, to_follows)
@@ -1467,8 +1468,31 @@ def _dispense(
             try:
                 send_anyway = bool(getattr(body.claim, "claim_anyway",
                                            False))
-                claims_engine.submit_claim(db, sale, patient, biometric=taken,
-                                           anyway=send_anyway)
+                raised = claims_engine.submit_claim(
+                    db, sale, patient, biometric=taken, anyway=send_anyway)
+                # WHO ACTUALLY STOOD AT THE COUNTER, WRITTEN DOWN.
+                #
+                # On a claim signed by somebody else's print the medicine
+                # left with a person who is not the patient, and the only
+                # defence against "we never got it" is a record of who took
+                # it. The claim itself does not move - it is the patient's,
+                # on the patient's dependant code - so this goes on the
+                # trail, where a dispute is read from, with source="person"
+                # because somebody at a counter asserted it.
+                collected = (getattr(body.claim, "collected_by", "") or "").strip()
+                mine = (body.claim.dependent_code or "00").strip() or "00"
+                if raised is not None and collected and collected != mine:
+                    try:
+                        claim_trail.record(
+                            db, raised.id, "collected_by", source="person",
+                            by=(user.username or "")[:50],
+                            said=(f"Collected by {collected} on this "
+                                  f"membership, not by the patient on "
+                                  f"{mine}, and signed with their print."))
+                    except Exception as exc:           # noqa: BLE001
+                        # A trail write must never break what it records.
+                        log.warning("could not record who collected %s: %s",
+                                    rx.rx_number, exc)
             except Exception as exc:                   # noqa: BLE001
                 log.warning("claim for %s could not be raised: %s", rx.rx_number, exc)
                 claims_engine.defer_claim(

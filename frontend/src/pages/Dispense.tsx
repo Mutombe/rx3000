@@ -52,6 +52,7 @@ import { closeThenSave } from "../hooks/useOptimisticList";
 import AttachBarcode from "../components/AttachBarcode";
 import FingerprintCheck from "../components/FingerprintCheck";
 import FingerprintEnrol from "../components/FingerprintEnrol";
+import CollectingFor from "../components/CollectingFor";
 import type { Fingerprint as Print } from "../deviceAgent";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useAsk, useConfirm } from "../components/Confirm";
@@ -6418,6 +6419,11 @@ export default function Dispense() {
           claim: {
             medical_aid_id: aidScheme, member_number: aidMember.trim(),
             dependent_code: aidDep.trim() || "00",
+            // WHO ACTUALLY TOOK IT, where that was not the patient. The
+            // claim is unchanged - it is still the patient's, on the
+            // patient's code - and this goes on its trail, which is where a
+            // "we never received it" is answered from.
+            collected_by: collector.trim(),
             hold: aidWhen === "hold",
             hold_reason: aidWhen === "hold" ? aidHoldReason.trim() : "",
             // The print, where one was taken a moment ago on this counter's
@@ -6723,7 +6729,21 @@ export default function Dispense() {
    *  Nothing here stops a dispensing. A funder that cannot be reached has
    *  said nothing about this patient, and a print that the funder disowns is
    *  still the pharmacist's call to make with the person in front of them. */
-  async function matchPrint(taken: Print) {
+  /** WHO PUT THEIR FINGER ON THE READER, when it was not the patient.
+   *
+   *  "any member on a medical aid should be able to take medicine for the
+   *  other member... when John is sick, Peter should be able to go to the
+   *  pharmacy, use John's medical aid card, and, using fingerprint, should
+   *  be able to use his own fingerprint to bring John medicine."
+   *
+   *  Their vault is keyed on the membership number AND the dependant code,
+   *  so matching Peter means asking about Peter's suffix. The card, the
+   *  claim and the fund stay the patient's. Empty is the ordinary case. */
+  const [collector, setCollector] = useState("");
+  /** The chooser, which is only ever opened from the button beside Enrol. */
+  const [collecting, setCollecting] = useState(false);
+
+  async function matchPrint(taken: Print, presenting = collector) {
     const scheme = Number(aidScheme) || claimingAgainst;
     if (!scheme || !taken.template) return;
     setPrintCheck({ state: "asking", said: "" });
@@ -6737,6 +6757,7 @@ export default function Dispense() {
         member_number: aidMember.trim(),
         dependent_code: aidDep.trim(),
         patient_id: patient?.id ?? null,
+        presenting_code: (presenting || "").trim(),
         biometric: {
           template: taken.template, format: taken.format || "",
           quality: taken.quality ?? null, finger: taken.finger || "right_index",
@@ -10945,6 +10966,40 @@ ${d.action}`}
                                       Enrol this member
                                     </button>
                                   )}
+                                  {/* AND THE OTHER WAY OUT OF THE SAME FACT.
+                                      Enrolling takes six prints and a patient
+                                      well enough to give them. The person at
+                                      the counter is often not the patient:
+                                      "usually in most cases, one member would
+                                      have enrolled their fingerprints, but the
+                                      other would not have had their
+                                      fingerprints enrolled. Sometimes an
+                                      enrolled member can go and take medicine
+                                      for the member who is not enrolled."
+
+                                      So beside Enrol, a way to say who IS
+                                      here. Their vault is keyed on the
+                                      membership number and the dependant
+                                      code, so a sibling's print is matched
+                                      under the sibling's suffix while the
+                                      card, the claim and the fund stay the
+                                      patient's.
+
+                                      NOT GATED ON THE ENROLMENT STATE. A
+                                      patient whose print NH263 do hold can
+                                      still be too ill to come, so a button
+                                      that appeared only when the funder had
+                                      nothing on file would be missing on
+                                      exactly the scripts where somebody
+                                      healthy came instead. */}
+                                  <button type="button"
+                                          className={`btn small secondary${
+                                            collector ? " is-on" : ""}`}
+                                          onClick={() => setCollecting(true)}>
+                                    {collector
+                                      ? `Collecting: ${collector}`
+                                      : "Someone else is collecting"}
+                                  </button>
                                 </div>
                               )}
                               {needsPrint && (
@@ -12091,6 +12146,36 @@ ${d.action}`}
                   setTakingPrint(true);
                 }}
                 onClose={() => setEnrolling(false)}
+              />
+            )}
+
+            {/* WHO IS COLLECTING, when it is not the patient.
+                A suffix typed into a box is a number with nobody attached to
+                it, and a wrong one answers as somebody else - which is how
+                two patients were confused before. So the code goes to the
+                funder first and their NAME comes back before any finger
+                touches a reader. */}
+            {collecting && (
+              <CollectingFor
+                scheme={schemeName}
+                schemeId={Number(aidScheme) || claimingAgainst || 0}
+                member={aidMember.trim()}
+                patientCode={aidDep.trim() || "00"}
+                patientName={patient
+                  ? `${patient.first_name} ${patient.last_name}`.trim()
+                  : "this patient"}
+                patientId={patient?.id ?? null}
+                chosen={collector}
+                onClose={() => setCollecting(false)}
+                onChosen={(suffix) => {
+                  setCollector(suffix);
+                  setCollecting(false);
+                  // THE PRINT IS NOW SOMEBODY ELSE'S, so a match already on
+                  // the screen is about the wrong person and must not sit
+                  // there looking settled.
+                  setPrintCheck(null);
+                  if (suffix) setTakingPrint(true);
+                }}
               />
             )}
 
