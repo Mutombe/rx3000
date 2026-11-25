@@ -157,7 +157,12 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
            role="group" aria-label="Script totals">
         {data?.warning && (
           <span className="st-foot-warn" title={data.warning}>
-            <Warning size={13} weight="fill" /> {data.warning}
+            <Warning size={13} weight="fill" />
+            {/* The sentence is its own element so it can ellipsise. As a bare
+                text node beside the icon it was clipped by the flex box with
+                no ellipsis at all, and a message cut mid-word reads as
+                something broken rather than as something shortened. */}
+            <span className="st-warn-text">{data.warning}</span>
           </span>
         )}
         {/* GROSS IS THE ONE FIGURE HERE THAT IS AN INSTRUCTION AS WELL AS A
@@ -206,35 +211,20 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
             <b><Figure ready={ready} w="8ch">{t && money(t.gross)}</Figure></b>
           )}
         </span>
-        {/* THE FEE, AND WHY IT IS WORTH A CELL OF ITS OWN.
-            The rows above this strip each show the medicine times the
-            quantity. Gross is what the script will be BILLED at, and on a
-            scheme that is the medicine plus this. So with the fee hidden the
-            footer read higher than the rows it totals - 3,468.00 of rows
-            under a Gross of 5,202.00 on First Mutual Health - and the only
-            safe reading of a total that disagrees with its own rows is that
-            the total is broken.
-
-            Both figures were always right. This is the one that explains
-            them, and it is the difference between the strip being wrong and
-            the strip being complete.
-
-            Hidden on a cash patient, where it is nought and a row of zeroes
-            teaches people to stop reading the strip. */}
-        {/* `st-foot-fee` IS LOAD-BEARING, and was once dropped for looking
-            decorative. In the dispensary console this strip is not a flex row:
-            it is a GRID whose ten columns are the table's own, and Gross, Cost
-            and Margin are each placed in theirs by name. A cell with no name
-            has no column, so the grid auto-placed this one onto a row of its
-            own and the strip became a list down the page - "Gross / Fee /
-            30.51 / Cost / 562.90 / Margin / -471.37" under a table.
-            See `qa/a-cell-on-the-totals-strip-has-a-column-of-its-own.py`. */}
-        {t && t.fee > 0.005 && (
-          <span className="st-foot-cell st-foot-fee">
-            <span>Fee</span>
-            <b><Figure ready={ready} w="8ch">{money(t.fee)}</Figure></b>
-          </span>
-        )}
+        {/* THERE IS NO FEE CELL, AND THE REASON IS WORTH KEEPING.
+            One stood here. It was added because the footer read higher than
+            the rows it totals - 3,468.00 of rows under a Gross of 5,202.00 -
+            and printing the difference made the two reconcile. The difference
+            was a PROFESSIONAL FEE that `pricing.price_line` estimates from
+            the scheme's fee model, and the mistake was taking it for part of
+            the price. It is not. No sale this product has ever written
+            charges a fee: `prescriptions_router` bills
+            `billed_per_unit() * quantity` and nothing else. A dispensing fee
+            is the FUNDER'S figure, and it arrives in their adjudication.
+            So the rows were right and the footer was wrong, and the fix was
+            to take the fee out of Gross rather than to print it. Gross is now
+            what the sale will charge, the footer equals its own rows, and
+            there is nothing left for a cell here to explain. */}
         <span className={`st-foot-cell st-foot-cost`}>
           <span>Cost</span>
           <b><Figure ready={ready} w="8ch">{t && money(t.cost)}</Figure></b>
@@ -289,9 +279,8 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
         {t && t.surcharge > 0.005 && (
           <div><span>{TERMS.aboveRate}</span><b>{money(t.surcharge)}</b></div>
         )}
-        {t && t.fee > 0.005 && (
-          <div><span>Fee</span><b>{money(t.fee)}</b></div>
-        )}
+        {/* No fee here either — see the footer variant above for why there
+            is no such thing to show. The server now returns nought for it. */}
         <div><span>VAT</span><b><Figure ready={ready} w="7ch">{t && money(t.vat)}</Figure></b></div>
         <div><span>Cost</span><b><Figure ready={ready} w="8ch">{t && money(t.cost)}</Figure></b></div>
         <div className={t && t.profit < 0 ? "is-bad" : ""}>

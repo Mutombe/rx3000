@@ -2069,20 +2069,60 @@ def script_totals(items: list[dict] = Body(...),
         # A line priced with no scheme has no claimable and no portion, and
         # its gross IS the figure - see `on_a_scheme` above for the two ways
         # that happens.
-        billed = (round(priced.claimable + priced.patient_portion, 2)
-                  if on_a_scheme else round(priced.gross, 2))
+        # GROSS IS WHAT THE SALE WILL CHARGE. NOTHING ELSE IS AN HONEST GROSS.
+        #
+        # This read `claimable + patient_portion`, and before that
+        # `priced.gross`. Both of them carry a PROFESSIONAL FEE, and the sale
+        # does not. `prescriptions_router` builds every line as
+        # `billed_per_unit() * quantity` and sets `sale.total` to the sum of
+        # those and the VAT on them. No fee is added anywhere, to any sale,
+        # ever.
+        #
+        # Measured on two ordinary lines on Discovery Health: the sale charges
+        # 28.00 and this strip said Gross 42.00, Fee 14.00, Margin 25.10
+        # against a real margin of 11.10. Reported from the counter as exactly
+        # what it was - "its doing bad calculations... there is no such thing
+        # as 'fee', where did you get it".
+        #
+        # WHERE IT CAME FROM, because the answer matters for not doing it
+        # again: a dispensing fee is real, but it is the FUNDER'S, not ours.
+        # It arrives in their adjudication response - `nexus_claim` maps
+        # `dispensingFeeAmount` onto `claim.dispensing_fee` - and it is their
+        # arithmetic about what they will pay. `pricing.price_line` estimates
+        # one from the scheme's fee model so a claim can be anticipated, and
+        # that estimate leaked out of the claim and into the price of the
+        # medicine. The footer then disagreed with the rows above it, and the
+        # fix applied at the time was to PRINT the fee so the two could be
+        # reconciled. That was the wrong half: the rows were right.
+        #
+        # `base_price` is `billed_per_unit() * quantity` - the hand-set price
+        # if somebody authorised one, the shelf price per unit otherwise -
+        # which is the sale's own line formula. So Gross now equals the sale,
+        # equals the sum of the rows, and the strip cannot disagree with
+        # either.
+        billed = round(priced.base_price, 2)
         vat = round(billed - billed / (1 + (product.vat_rate or 0.0)), 2)
+
+        # AND THE TWO SHARES ADD UP TO IT. The patient's share is what the
+        # scheme's terms leave them - the levy, plus any MMAP excess, which
+        # is their money too - capped at the line, because nobody can be left
+        # owing more than the medicine costs. The scheme is asked for the
+        # rest. Estimated from the terms, as it always was; what changed is
+        # that the two now sum to what is actually charged instead of to a
+        # figure with a fee in it.
+        patient_share = (min(round(priced.patient_portion, 2), billed)
+                         if on_a_scheme else billed)
+        claim_share = round(billed - patient_share, 2) if on_a_scheme else 0.0
 
         totals["rx_gross"] += priced.base_price
         totals["gross"] += billed
-        totals["fee"] += priced.dispensing_fee
         totals["cost"] += cost
         totals["vat"] += vat
         if no_claim:
-            totals["no_claim"] += priced.gross
+            totals["no_claim"] += billed
         else:
-            totals["claim"] += priced.claimable
-            totals["levy"] += priced.levy
+            totals["claim"] += claim_share
+            totals["levy"] += patient_share
         totals["surcharge"] += priced.mmap_excess
 
         lines.append({
@@ -2090,14 +2130,16 @@ def script_totals(items: list[dict] = Body(...),
             "description": priced.description,
             "quantity": quantity,
             "gross": billed,
-            # What the rows on the console show, which is the medicine without
-            # the fee. Carried so the line's own margin tag can say which part
-            # of the difference is the fee rather than appearing to disagree
-            # with the amount printed beside it.
-            "medicine": round(priced.gross - priced.dispensing_fee, 2),
-            "fee": round(priced.dispensing_fee, 2),
+            # The medicine IS the line now. There is no fee in the price, so
+            # there is nothing for a second figure to explain: these were two
+            # keys only so the strip could account for a difference that
+            # should never have existed. Both kept, equal, because the shape
+            # of this reply is read in several places and a key that vanishes
+            # is a crash somewhere that a wrong figure is not.
+            "medicine": billed,
+            "fee": 0.0,
             "cost": cost,
-            "claim": round(priced.claimable, 2) if on_a_scheme else 0.0,
+            "claim": claim_share,
             # What the patient is left with on this line. On screen beside the
             # claim, because the two move together the moment somebody sets one
             # by hand, and a claim shown without its shortfall invites the
@@ -2105,8 +2147,7 @@ def script_totals(items: list[dict] = Body(...),
             # The whole of it where nobody else is paying - a cash patient is
             # not short of anything, they are buying the medicine - and the
             # portion where a scheme carries the rest.
-            "levy": round(priced.patient_portion if on_a_scheme
-                          else priced.gross, 2),
+            "levy": patient_share,
             "claim_set": (None if no_claim or set_claim in (None, "")
                           else round(float(set_claim), 2)),
             "no_claim": no_claim,

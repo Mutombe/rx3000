@@ -1,4 +1,30 @@
-# Part on the aid, part at the till — and a much faster counter
+# The dispensary totals were overstating every scheme script
+
+## Read this one first
+
+**The strip under the dispensary table was adding a professional fee to the
+price of the medicine, and no sale has ever charged one.** Measured on two
+lines on a scheme: the sale charges **$28.00**, the strip said **Gross
+$42.00**, **Fee $14.00**, **Margin $25.10** against a real **$11.10**.
+
+A dispensing fee is the **funder's** figure — it comes back in their
+adjudication. The estimate the system makes so a claim can be anticipated had
+leaked out of the claim and into the price of the medicine.
+
+**No money was affected.** Every sale, invoice and claim charged the line
+price, as always. What was wrong was the figure on the dispenser's screen.
+
+- **Gross is now what the sale will charge**, and **Margin** is that less cost;
+- **scheme share + patient share = the script**, exactly;
+- **the Fee cell is gone**;
+- **the below-cost message sits beside Gross**, so the strip stays one row
+  high whether or not anything is wrong.
+
+A guard now prices a real basket through the real endpoint and checks each of
+those. The one that stood here before checked only that the code had the
+expected shape, and it passed throughout.
+
+## Part on the aid, part at the till — and a much faster counter
 
 ## A script no longer has to be all-or-nothing
 
@@ -106,12 +132,12 @@ right again, and a guard now holds the cash case and the medical-aid case
 together so a fix to one cannot break the other.
 
 **The totals strip under the dispensary table had broken into a list.** Gross,
-Fee, Cost and Margin are side by side under the columns they belong to again.
-The strip is a grid of the table's own columns, and the Fee cell — added in
-this release — had been given no column of its own, so it opened a second row
-and took the rest of the strip with it. Four figures down the page, with the
-Gross label apparently unpaired, read exactly like a total that had lost its
-value. Nothing was wrong with the money.
+Cost and Margin are side by side under the columns they belong to again. The
+strip is a grid of the table's own columns, and the Fee cell — since removed
+altogether, see the top of these notes — had been given no column of its own,
+so it opened a second row and took the rest of the strip with it. The figures
+down the page, with the Gross label apparently unpaired, read exactly like a
+total that had lost its value. Nothing was wrong with the money.
 
 **And "sells below cost" now names the medicine.** It used to report the
 script: "this script sells at 471.37 below cost", which tells a dispenser

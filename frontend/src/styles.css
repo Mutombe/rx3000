@@ -13147,10 +13147,38 @@ table.dt.sub th { font-size: var(--t-xs); }
 @media (prefers-reduced-motion: reduce) {
   .disp-dense .disp-grid .st-foot { transition: none; }
 }
-/* The warning is about the script, not about a column, so it takes a row of
-   its own above the figures rather than squeezing one of them. */
+/* THE WARNING SITS BESIDE GROSS, ON THE ONE ROW. It used to take a row of
+   its own above the figures - `grid-column: 1 / -1` - on the reasoning that
+   it is about the script rather than about a column. True, and it cost a
+   whole row of a sticky strip under a table that a dispenser works in all
+   day. Asked for directly: "if there is margin problem that message should
+   be to the right of 'Gross', not on top, we are trying as much as possible
+   to reduce the height of that row".
+   So Gross keeps the left, the message takes the middle, and Cost and Margin
+   stay over the two columns they have always been under. The strip is one
+   row high whether or not there is anything wrong. */
+/* EVERY CELL NAMES ITS ROW AS WELL AS ITS COLUMN, and leaving the row out is
+   the same fault as leaving the column out - it just hides better. A column
+   alone does not pin a cell to a row: the grid still AUTO-PLACES it, and the
+   cursor only moves forward. The warning comes first in the markup and takes
+   columns 4-8, so the cursor is past column 4 by the time Gross arrives, and
+   Gross - which wants 1-4 - cannot fit on that row and opens a second one.
+   Measured exactly that way before `grid-row` was added: warning at y=27,
+   all three figures at y=44, strip 59px instead of 41px. */
 .disp-dense .disp-grid .st-foot > .st-foot-warn {
-  grid-column: 1 / -1; border-left: 0;
+  grid-row: 1; grid-column: 4 / 8; border-left: 0;
+  align-self: center; white-space: nowrap;
+  /* CLIPPED TO ITS OWN COLUMNS. A grid item's `min-width` is `auto`, which
+     means "as wide as my content" - so a long medicine name ran straight
+     out of the warning's area and under the Cost divider, over a figure.
+     The figures are the data and are never covered; the prose gives way,
+     and its whole sentence is in `title` either way. */
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  /* LEFT, so the ellipsis falls at the END. Right-aligned it clipped the
+     front of the sentence - "illin 500mg is 93.60 below cost." - which
+     throws away the medicine name, the only part naming the line somebody
+     has to go and fix. Clipped at the end it still says which one. */
+  justify-content: flex-start; margin-right: 0;
 }
 .disp-dense .disp-grid .st-foot > .st-foot-cell {
   display: flex; flex-direction: column; align-items: flex-start;
@@ -13177,17 +13205,18 @@ table.dt.sub th { font-size: var(--t-xs); }
  * Guarded by qa/a-cell-on-the-totals-strip-has-a-column-of-its-own.py, which
  * reads the cells out of the component and fails on one this file does not
  * place - so the next cell added here cannot repeat it. */
-.disp-dense .disp-grid .st-foot > .st-foot-gross { grid-column: 1 / 8; }
-.disp-dense .disp-grid .st-foot:not(:has(> .st-foot-fee))
-  > .st-foot-gross { grid-column: 1 / 9; }
-.disp-dense .disp-grid .st-foot > .st-foot-fee { grid-column: 8; }
-.disp-dense .disp-grid .st-foot > .st-foot-cost { grid-column: 9; }
-.disp-dense .disp-grid .st-foot > .st-foot-margin { grid-column: 10; }
+/* Gross takes the left three columns, leaving 4-8 for the warning beside it.
+   With nothing wrong there is no warning element at all, so Gross spreads
+   into the space rather than leaving a gap where a message is not. */
+.disp-dense .disp-grid .st-foot > .st-foot-gross { grid-row: 1; grid-column: 1 / 4; }
+.disp-dense .disp-grid .st-foot:not(:has(> .st-foot-warn))
+  > .st-foot-gross { grid-row: 1; grid-column: 1 / 9; }
+.disp-dense .disp-grid .st-foot > .st-foot-cost { grid-row: 1; grid-column: 8 / 10; }
+.disp-dense .disp-grid .st-foot > .st-foot-margin { grid-row: 1; grid-column: 10; }
 /* Under the two numeric columns, read down the column as the rows above are.
    Gross stays left because its cell is the wide one: a figure pinned to the
    far right of eight columns reads as the total of whichever column it is
    sitting over, and it is the total of all of them. */
-.disp-dense .disp-grid .st-foot > .st-foot-fee,
 .disp-dense .disp-grid .st-foot > .st-foot-cost,
 .disp-dense .disp-grid .st-foot > .st-foot-margin { align-items: flex-end; }
 .disp-dense .disp-grid .st-foot > .st-foot-cell > span {
@@ -13564,6 +13593,12 @@ table.dt.sub th { font-size: var(--t-xs); }
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .st-foot-warn > svg { flex: 0 0 auto; }
+/* The sentence, which is the part allowed to be shortened. The icon never
+   is: it is what makes the colour mean something to somebody who cannot
+   see it. */
+.st-warn-text {
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
 
 /* ========================================================================
    THE BAR — what is next on the left, what to do on the right, one row.

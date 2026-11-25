@@ -195,19 +195,29 @@ def main() -> int:
         check(abs((claim + pays) - gross) < 0.011,
               f"what the scheme is asked for plus what the member pays is the "
               f"gross: {claim:.2f} + {pays:.2f} = {gross:.2f}")
-        check(float(totals.get("fee") or 0) > 0,
-              f"the professional fee is carried, so the footer can be made to "
-              f"agree with its own rows (got {totals.get('fee')})")
-        # A scheme gross is medicine plus the fee, so it is ABOVE the cash
-        # gross for the same basket. If a change ever makes them equal, the
-        # fee has gone missing again.
+        # BOTH OF THESE USED TO ASSERT THE OPPOSITE, and they were wrong.
+        #
+        # They required a professional fee to be carried, and required a
+        # scheme script to gross MORE than the same basket for cash "by the
+        # fee". That is the fault, not the rule: no sale this product writes
+        # charges a dispensing fee. `prescriptions_router` bills
+        # `billed_per_unit() * quantity` and nothing else, whoever is paying.
+        # A fee is the FUNDER'S figure and arrives in their adjudication.
+        #
+        # So the medicine costs what the medicine costs. Putting a patient's
+        # scheme card on the counter does not make their script dearer, and a
+        # strip that said it did overstated a 28.00 script as 42.00.
+        check(float(totals.get("fee") or 0) < 0.005,
+              f"no professional fee is added to the price (got "
+              f"{totals.get('fee')}) - it is the funder's figure, not ours")
         cash = float((priced(client, headers,
                              [{"product_id": g[0], "quantity": 2}
                               for g in goods], None).get("totals")
                       or {}).get("gross") or 0)
-        check(gross > cash,
-              f"and a scheme script grosses more than the same basket for "
-              f"cash, by the fee ({gross:.2f} against {cash:.2f})")
+        check(abs(gross - cash) < 0.011,
+              f"and the same basket grosses the same on a scheme as for cash "
+              f"({gross:.2f} against {cash:.2f}) - a scheme card changes who "
+              f"pays, not what it costs")
 
     print()
     if failures:
@@ -221,30 +231,29 @@ def main() -> int:
 
 
 PLANTS = {
-    # THE ACTUAL BUG, restored exactly as it was shipped.
+    # THE ORIGINAL BUG, restored: the strip asked `no_claim` only, and so
+    # priced every CASH script - a patient with no scheme at all - at a
+    # claimable of nought. Gross came out nought and the printed quote
+    # offered the medicine for 0.00.
     "the strip asking `no_claim` instead of whether a scheme priced it": (
         "backend/app/routers/dispensing_extras_router.py",
-        "        billed = (round(priced.claimable + priced.patient_portion, 2)\n"
-        "                  if on_a_scheme else round(priced.gross, 2))",
+        "        billed = round(priced.base_price, 2)",
         "        billed = (round(priced.gross, 2) if no_claim\n"
         "                  else round(priced.claimable + priced.patient_portion, 2))"),
     # The same mistake in the patient's own figure, which is the one the
     # printed quote and the Finish dialog read.
     "the patient's share taken from a portion no scheme set": (
         "backend/app/routers/dispensing_extras_router.py",
-        '            "levy": round(priced.patient_portion if on_a_scheme\n'
-        '                          else priced.gross, 2),',
+        '            "levy": patient_share,',
         '            "levy": round(priced.gross if no_claim '
         'else priced.patient_portion, 2),'),
-    # And the other direction: pricing a scheme line at its gross drops the
-    # MMAP excess and keeps the scheme's discount, which is the fault the
-    # `billed` figure was introduced to fix. It must not be un-fixed.
-    "a scheme line priced at its gross again": (
+    # And the fault that followed it: pricing the line at anything that
+    # carries the funder's professional fee, which no sale charges.
+    "a scheme line priced with the funder's fee in it again": (
         "backend/app/routers/dispensing_extras_router.py",
+        "        billed = round(priced.base_price, 2)",
         "        billed = (round(priced.claimable + priced.patient_portion, 2)\n"
-        "                  if on_a_scheme else round(priced.gross, 2))",
-        "        billed = round(priced.gross, 2)\n"
-        "        priced.dispensing_fee = 0.0"),
+        "                  if on_a_scheme else round(priced.gross, 2))"),
 }
 
 
