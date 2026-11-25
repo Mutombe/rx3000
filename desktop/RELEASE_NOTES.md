@@ -116,6 +116,28 @@ There is no step where a card network is chosen in the ordinary course of
 taking a card payment, so *which cards do you take* has nowhere else to be
 answered.
 
+## Buying and paying off a debt are one visit at the till
+
+**A customer on an account can now pay some of what they owe without leaving
+the till.** Link the account, and where there is a balance the panel offers
+**Take a payment**: amount, how it came, a reference. It clears the oldest
+bills first, and anything over the balance stays on the account as credit.
+
+It is **its own receipt**, not a tender on the basket. Money against an old
+debt is not what today's goods sold for — rung through the sale it would
+overstate that sale, and somebody would have to pull the two apart again. So
+one visit is one sale and one receipt, which is what actually happened.
+
+It still balances: the receipt lands in the drawer that took it and is
+counted in that cashier's cash-up, beside everything else they took.
+
+**And charging a sale to an account no longer says "Complete sale."** It
+says **Put on account**, because nothing is collected — the goods go out and
+the balance goes up. In the register the sale reads *On account*, and in the
+cash office it sits under *Owed (schemes, accounts)* rather than in the
+drawer, where it belongs. The button follows the tender, not the customer:
+linking an account says who they are, charging it is what they chose.
+
 ## Fixed
 
 **The rounding dialog after a dispensing only appeared sometimes.** It asked

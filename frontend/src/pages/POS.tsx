@@ -184,6 +184,61 @@ export default function POS() {
   const { hits: accountHits, setQ: setAccountQ, failed: accountsFailed,
           clear: clearAccounts } = useAccountSearch();
   const [account, setAccount] = useState<CreditAccount | null>(null);
+  /** TAKING MONEY OFF AN ACCOUNT, AT THE TILL.
+   *
+   *  A customer settling some of what they owe is standing at a counter, and
+   *  until now the only place to take it was the Credit accounts screen -
+   *  so a visit where somebody buys something AND pays off part of their
+   *  balance meant leaving the till mid-queue, or telling them to come back.
+   *
+   *  IT IS NOT A TENDER ON THE SALE, deliberately. Money against an old debt
+   *  is not what today's goods sold for: put on the sale it would overstate
+   *  that sale, and the two would have to be pulled apart again by whoever
+   *  reconciles the day. It is its own receipt against the account - the
+   *  same `AccountPayment` the accounts screen writes, with its own RCT
+   *  number - and because the endpoint already demands an open drawer it
+   *  lands in this cashier's cash-up beside everything else they took.
+   *
+   *  So one visit is one sale and one receipt, which is what actually
+   *  happened, rather than one record that is neither.
+   */
+  const [collectingOn, setCollectingOn] = useState(false);
+  const [owedTaking, setOwedTaking] = useState(
+    { amount: "", method: "cash", reference: "" });
+  const [takingOwed, setTakingOwed] = useState(false);
+
+  /** Take it, and show the balance that resulted rather than guessing it.
+   *
+   *  The balance is re-read from the server instead of subtracted here,
+   *  because what a payment clears is the server's arithmetic - allocation
+   *  oldest-first, anything over the balance left as credit - and a till
+   *  that did its own subtraction would disagree with the statement the
+   *  moment either of those applied.
+   */
+  async function takeOwed() {
+    if (!account || takingOwed) return;
+    const amount = Number(owedTaking.amount) || 0;
+    if (amount <= 0) return;
+    setTakingOwed(true);
+    try {
+      const said = await api.post<{ message: string }>(
+        `/api/accounts/${account.id}/payments`, {
+          amount,
+          currency_code: "",
+          method: owedTaking.method,
+          reference: owedTaking.reference.trim(),
+          notes: "Taken at the till.",
+        });
+      toast.ok(said.message);
+      setCollectingOn(false);
+      const fresh = await api.get<CreditAccount>(`/api/accounts/${account.id}`);
+      setAccount(fresh);
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setTakingOwed(false);
+    }
+  }
   const [payMethod, setPayMethod] = useState("cash");
   const [tendered, setTendered] = useState("");
   const [redeem, setRedeem] = useState("0");
@@ -2593,6 +2648,72 @@ export default function POS() {
           </button>
         </div>
       )}
+      {collectingOn && account && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true"
+             aria-label={`Take a payment against ${account.name}`}
+             onClick={(e) => {
+               if (e.target === e.currentTarget) setCollectingOn(false);
+             }}>
+          <div className="modal">
+            <ModalClose onClose={() => setCollectingOn(false)} />
+            <h2>Take a payment</h2>
+            <p className="muted">
+              Against {account.name}, who owes {money(account.balance)}. This
+              is its own receipt and does not go on the sale in the basket.
+              It clears the oldest bills first.
+            </p>
+            <div className="field">
+              <label htmlFor="owed-amount">Amount</label>
+              <input id="owed-amount" type="number" step="0.01" autoFocus
+                     value={owedTaking.amount}
+                     onChange={(e) => setOwedTaking(
+                       { ...owedTaking, amount: e.target.value })}
+                     onKeyDown={(e) => { if (e.key === "Enter") takeOwed(); }} />
+              {/* MORE THAN IS OWED IS ALLOWED, and said rather than stopped:
+                  the server keeps the difference on the account as credit,
+                  and a customer handing over a round note is the ordinary
+                  way that happens. */}
+              {Number(owedTaking.amount) > account.balance + 0.005 && (
+                <div className="muted small">
+                  That is more than the {money(account.balance)} owed. The
+                  difference stays on the account as credit.
+                </div>
+              )}
+            </div>
+            <div className="field">
+              <label htmlFor="owed-method">How</label>
+              <Select
+                id="owed-method" ariaLabel="How the payment was made"
+                value={owedTaking.method}
+                onChange={(v) => setOwedTaking({ ...owedTaking, method: v })}
+                options={[
+                  { value: "cash", label: "Cash" },
+                  { value: "card", label: "Card" },
+                  { value: "mobile_money", label: "Mobile money" },
+                  { value: "bank_transfer", label: "Bank transfer" },
+                ]} />
+            </div>
+            <div className="field">
+              <label htmlFor="owed-ref">Reference</label>
+              <input id="owed-ref" value={owedTaking.reference}
+                     placeholder="A confirmation or slip number, if there is one"
+                     onChange={(e) => setOwedTaking(
+                       { ...owedTaking, reference: e.target.value })}
+                     onKeyDown={(e) => { if (e.key === "Enter") takeOwed(); }} />
+            </div>
+            <div className="modal-actions">
+              <button className="btn" onClick={() => setCollectingOn(false)}>
+                Cancel
+              </button>
+              <button className="btn primary"
+                      disabled={takingOwed || !(Number(owedTaking.amount) > 0)}
+                      onClick={takeOwed}>
+                {takingOwed ? "Taking…" : "Take the payment"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {openingDrawer && (
         <div className="modal-backdrop" role="dialog" aria-modal="true"
              aria-label="Open the drawer"
@@ -3742,6 +3863,20 @@ export default function POS() {
                     </div>
                   )}
                 </div>
+                {/* ONLY WHERE THERE IS SOMETHING TO PAY. On an account that
+                    owes nothing this is a button that can only be refused,
+                    and a closed account is still collectable - that is the
+                    whole reason it stayed open to collections. */}
+                {account.balance > 0.005 && (
+                  <button type="button" className="btn ghost"
+                          onClick={() => {
+                            setOwedTaking({ amount: "", method: "cash",
+                                            reference: "" });
+                            setCollectingOn(true);
+                          }}>
+                    Take a payment
+                  </button>
+                )}
                 <IconButton action="remove" onClick={() => setAccount(null)} />
               </div>
             )}
@@ -4182,7 +4317,18 @@ export default function POS() {
                   // about to take a figure is entitled to see whose bill it
                   // is going onto.
                   ? `Complete · ${addingTo.rx_number || addingTo.sale_number}`
-                  : payMethod === "medical_aid" ? "Submit claim & complete" : "Complete sale"}
+                  : payMethod === "medical_aid" ? "Submit claim & complete"
+                  // NOTHING IS COLLECTED, SO IT DOES NOT SAY COMPLETE.
+                  // "Complete sale" is a cashier's word for money taken: a
+                  // figure tendered, change counted, the drawer shut. On
+                  // account none of that happens - the goods go out and the
+                  // balance goes up - and a button that says the money is
+                  // done is the one way a till can quietly stop collecting.
+                  // The customer being on an account does not change this
+                  // button; choosing to charge it to them does, which is why
+                  // it follows the tender and not the name in the panel.
+                  : payMethod === "account" ? "Put on account"
+                  : "Complete sale"}
               <span className="till-take-key">F12</span>
             </button>
           </div>
