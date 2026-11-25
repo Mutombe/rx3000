@@ -138,6 +138,50 @@ cash office it sits under *Owed (schemes, accounts)* rather than in the
 drawer, where it belongs. The button follows the tender, not the customer:
 linking an account says who they are, charging it is what they chose.
 
+## When the funder tells you on the telephone
+
+A claim goes to the funder and the funder does not answer. Nobody has
+promised anything, so **the patient is liable for the whole bill and the
+counter is asked for all of it** — which is right, because a patient who
+walks out having paid nothing against a claim that is later refused is a
+debt nobody can collect.
+
+Then you ring them, and are told: we are paying 44 of the 54, the shortfall
+is 10. **There was nowhere to put that.** The only lever on the counter's
+figure was the rounding, which is capped at this pharmacy's rounding limit
+and refuses a 44 move — correctly, because a 44 rounding is not a rounding.
+
+**The rounding dialog now also takes the funder's word.** Open it on a sale
+whose claim is still unanswered and it says so, names the funder, and asks
+what they said the patient owes. Put in 10 and the counter asks for 10.
+
+What it does **not** do matters as much:
+
+- **the sale is still worth what it is worth** and the funder is still asked
+  for what they were asked for — this is an answer about the claim, not a
+  discount on the medicine;
+- **the claim stays with the funder.** A telephone call is not a remittance.
+  When the advice arrives it is matched against what they said, so a funder
+  who says 44 and pays 30 shows up as a short payment rather than a surprise;
+- **it is recorded as something a person was told**, with who recorded it and
+  when, against the claim — not as the switch answering. That distinction is
+  what a dispute turns on.
+
+## The rounding offers a five
+
+** is now one of the steps**, for the shelf price that has moved and left
+2.30 at a counter where the customer is holding a five. Every figure already
+on the dialog is unchanged — 7.37 still offers 7.40, 7.30, 7.50, 7.00 and
+8.00.
+
+A five-step only appears where this pharmacy's **rounding limit** reaches it:
+on the default limit of one unit that is 4.10, not 2.30. Where the limit is
+the only thing in the way the dialog now **says so and names the figure**,
+instead of quietly offering nothing.
+
+And nothing ever rounds **down to zero**. Asking a patient for nothing is
+writing the bill off, which is a different decision on a different screen.
+
 ## Fixed
 
 **The rounding dialog after a dispensing only appeared sometimes.** It asked

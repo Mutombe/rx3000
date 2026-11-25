@@ -123,6 +123,21 @@ EVENTS = {
     # collects it - the batch list leaves out real-time schemes exactly
     # because they are supposed to have gone already.
     "deferred": "The claim is being held, and has not been sent",
+    # WHAT A FUNDER SAID ON THE TELEPHONE, WHICH IS NOT WHAT THEY HAVE PAID.
+    #
+    # A claim sits with the funder, nothing is answered, and so the patient
+    # is liable for the whole bill and the counter is asked for all of it -
+    # which is the right default, because nobody has promised anything. Then
+    # somebody rings the funder and is told: we are paying 44 of the 54, the
+    # shortfall is 10. That is a real answer, it decides what the patient
+    # hands over, and there was nowhere to put it.
+    #
+    # It is recorded with `source="person"` and never as a settlement. The
+    # claim stays with the funder, because a telephone call is not a
+    # remittance and the money has not arrived: when it does, the usual
+    # matching compares what was paid against this and a difference is a
+    # difference somebody can see.
+    "funder_said": "The funder told this pharmacy what they would pay",
 }
 
 

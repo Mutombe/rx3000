@@ -71,7 +71,22 @@ DEFAULT_LIMIT = 1.00
 #: The steps worth offering, largest first. Not settings: these are what money
 #: comes in. A pharmacy that deals in fifty-cent pieces is offered fifty cents
 #: because it is on the list, not because somebody configured it.
-STEPS = (1.00, 0.50, 0.10)
+#:
+#: FIVE IS ON THE LIST BECAUSE THE FIVE IS THE NOTE PEOPLE CARRY. Asked for:
+#: "our rounding modal should allow for $5 rounding up as well, so that
+#: sometimes when the product prices has changed they can be able to rounded
+#: 2.3 - 4 or five". A shelf price that has moved leaves 2.30 at the counter
+#: and the customer is holding a five.
+#:
+#: It only ever APPEARS where the pharmacy's own `till.rounding_limit` allows
+#: it - every figure here is still filtered through that cap, which is what
+#: keeps a rounding from being a discount. On the default limit of one unit a
+#: five-step is reachable from 4.10 and not from 2.30, so a pharmacy that
+#: wants the second must raise the limit. The dialog says when the limit is
+#: the only reason a figure is not being offered, rather than quietly
+#: dropping it, because a step on the list that never shows up reads as a
+#: broken feature.
+STEPS = (5.00, 1.00, 0.50, 0.10)
 
 
 def limit(db: Session) -> float:
@@ -128,6 +143,13 @@ def choices(amount: float, cap: float) -> list[dict]:
     for step in STEPS:
         for figure, way in ((_down(amount, step), "down"), (_up(amount, step), "up")):
             if figure < 0 or abs(figure - amount) < 0.005:
+                continue
+            # NEVER DOWN TO NOTHING. Rounding 2.30 down by a five-unit step
+            # gives 0.00, and a counter asking a patient for nothing is not a
+            # rounding of what they owe - it is writing the bill off, which
+            # is somebody else's decision and a different screen. Only a bill
+            # that is already nought may be nought.
+            if figure < 0.005 <= amount:
                 continue
             if abs(figure - amount) > cap + 0.005:
                 continue

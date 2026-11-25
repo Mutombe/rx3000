@@ -109,8 +109,15 @@ def sweep() -> None:
     report(7.00 in offered,
            f"7.40 can be rounded to 7.00, the case the setting is written "
            f"about (offers {', '.join(f'{f:.2f}' for f in offered)})")
-    report(STEPS[0] == 1.00,
-           "a whole unit is the largest step, which is why it is the unit "
+    # A WHOLE UNIT IS ON THE LIST, which is the thing this ever meant. It
+    # used to assert that a whole unit was the LARGEST step, and that was a
+    # proxy that stopped being true the day a five-unit step was added for
+    # the note people actually carry. What the caller's `% 100` gate needs is
+    # that the unit it asks about is a step the server can offer - a coarser
+    # step above it offers more, never less, and check 3 above is the real
+    # join: it proves the dialog never opens with nothing to put in it.
+    report(1.00 in STEPS,
+           "a whole unit is among the steps, which is why it is the unit "
            "the caller asks about")
 
 
@@ -124,7 +131,7 @@ PLANTS = [
      "if (roundLimit > 0 && owed > 99999.005",
      "the dialog is switched off for every figure a counter ever sees"),
     (ROOT / "backend" / "app" / "services" / "rounding.py",
-     "STEPS = (1.00, 0.50, 0.10)",
+     "STEPS = (5.00, 1.00, 0.50, 0.10)",
      "STEPS = (0.10,)",
      "the server stops offering whole units, so the dialog opens on figures "
      "it has nothing to say about"),

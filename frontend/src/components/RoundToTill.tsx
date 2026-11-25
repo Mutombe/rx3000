@@ -49,6 +49,11 @@ interface Asked {
   nearest: number | null;
   already_round: boolean;
   choices: Offer[];
+  /** Figures a larger `till.rounding_limit` would allow, and this one does
+   *  not. Reported so a step on the list that never appears does not read as
+   *  a broken feature - the five-unit step is reachable from 4.10 and not
+   *  from 2.30 on a one-unit limit. Never selectable. */
+  beyond_limit?: Offer[];
 }
 
 interface Props {
@@ -73,6 +78,27 @@ interface Props {
   answered?: boolean;
   /** Who is paying it, for the one line of context the dispenser needs. */
   who?: string;
+  /** The claim is still WITH THE FUNDER, and so nothing has been promised.
+   *
+   *  `claims_engine` leaves the whole bill with the patient until a funder
+   *  answers, which is the right default and is why the counter is asked for
+   *  all of it. But a pharmacy rings the funder, and is told: we are paying
+   *  44 of the 54. That decides what the patient hands over, it is known at
+   *  the counter with the patient standing there, and there was nowhere to
+   *  put it - the only lever was this dialog, which is bounded at the
+   *  pharmacy's rounding limit and refuses 44, correctly.
+   *
+   *  So when the claim is unanswered this dialog offers the other thing as
+   *  well: record what the funder said. That is an answer about the CLAIM
+   *  and goes to its own endpoint; the till's figure then follows from it,
+   *  and this dialog reopens on the shortfall to round THAT if it needs it.
+   *  Absent or false on an answered claim, where it would be a control for a
+   *  decision the funder has already made. */
+  unanswered?: boolean;
+  /** Who has not answered, so the dialog can name them. */
+  funder?: string;
+  /** Record what the funder said the patient owes. */
+  onFunderSaid?: (shortfall: number, note: string) => void;
   /** The figure to ask the till for, or null to ask for the exact one. */
   onDone: (to: number | null) => void;
   /** Backed out of the dispensing altogether. */
@@ -83,8 +109,16 @@ interface Props {
 const to2 = (n: number) => Math.round(n * 100) / 100;
 
 export default function RoundToTill({ exact, who = "", offAid = 0,
-                                      answered = true,
+                                      answered = true, unanswered = false,
+                                      funder = "", onFunderSaid,
                                       onDone, onCancel }: Props) {
+  /** What the funder was said to have left with the patient. */
+  const [heard, setHeard] = useState("");
+  const [note, setNote] = useState("");
+  const canRecord = unanswered && !!onFunderSaid;
+  const heardNum = Number(heard);
+  const heardOk = Number.isFinite(heardNum) && heardNum >= 0
+    && heardNum <= to2(exact) + 0.005;
   /** Whether this figure is two things rather than one. */
   const mixed = offAid > 0.005 && exact - offAid > 0.005;
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -178,6 +212,47 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
           </ul>
         )}
 
+        {/* WHAT THE FUNDER SAID, WHICH IS A DIFFERENT QUESTION FROM ROUNDING.
+            Above the rounding field deliberately: on an unanswered claim it
+            is the question that actually applies, and rounding 54.00 is
+            rounding a figure the patient was never going to pay. */}
+        {canRecord && (
+          <div className="rtt-heard">
+            <p className="muted small" data-said>
+              <b>{funder || "The funder"} has not answered this claim</b>, so
+              the counter is asked for the whole {money(exact)}. If you have
+              been told what they will pay, put the shortfall here and the
+              till will ask for that instead. It is recorded against the
+              claim as something you were told — the claim stays with them
+              until they pay.
+            </p>
+            <label className="rtt-field" htmlFor="rtt-heard">
+              <span>They said the patient owes</span>
+              <input id="rtt-heard" type="number" step="0.01" min="0"
+                     max={to2(exact)} inputMode="decimal" value={heard}
+                     placeholder="0.00"
+                     onChange={(e) => setHeard(e.target.value)} />
+            </label>
+            <label className="rtt-field" htmlFor="rtt-heard-note">
+              <span>Who told you</span>
+              <input id="rtt-heard-note" value={note} maxLength={120}
+                     placeholder="A name, a reference, or how you were told"
+                     onChange={(e) => setNote(e.target.value)} />
+            </label>
+            <button type="button" className="btn secondary"
+                    disabled={!heard.trim() || !heardOk}
+                    onClick={() => onFunderSaid?.(to2(heardNum), note.trim())}>
+              Record what {funder || "they"} said
+            </button>
+            {!!heard.trim() && !heardOk && (
+              <p className="muted small" data-said>
+                That is more than the {money(exact)} this sale came to. A
+                funder cannot leave the patient owing more than the bill.
+              </p>
+            )}
+          </div>
+        )}
+
         <label className="rtt-field" htmlFor="rtt-figure">
           <span>Ask the counter for</span>
           <input id="rtt-figure" ref={box} type="number" step="0.01" min="0"
@@ -213,6 +288,20 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
               : `${money(Math.abs(moved))} less than the claim left. The `
                 + `pharmacy carries it, and it is recorded against your name.`}
         </p>
+
+        {/* WHAT THE LIMIT IS THE ONLY THING STOPPING, said rather than
+            silently dropped. A pharmacy that put the five on the list and
+            never saw it offered would reasonably conclude it did not work;
+            what is actually true is that this figure is further from the
+            bill than this pharmacy allows, and that is a setting with a
+            screen. It names the figure and it is not a button. */}
+        {!!asked?.beyond_limit?.length && cap > 0 && (
+          <p className="muted small" data-said>
+            {money(asked.beyond_limit[0].figure)} is further than this
+            pharmacy's {money(cap)} rounding limit, so it is not offered.
+            Somebody with the settings screen can raise the limit.
+          </p>
+        )}
 
         {said && <p className="alert error">{said}</p>}
 

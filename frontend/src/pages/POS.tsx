@@ -2314,6 +2314,31 @@ export default function POS() {
     );
   }
 
+  /** Record what the funder said on the telephone about an open claim.
+   *
+   *  It does NOT close the dialog, unlike the rounding beside it. The two
+   *  are a sequence rather than alternatives: the funder's word decides what
+   *  the counter is owed, and the counter may then still want that figure
+   *  rounded. Closing here would put the cashier back on the list to reopen
+   *  the same dialog on the new figure, which is the one thing they were
+   *  about to do anyway.
+   */
+  async function recordFunderSaid(sale: Sale, shortfall: number,
+                                  note: string) {
+    try {
+      const fresh = await api.post<Sale>(
+        `/api/pos/sales/${sale.id}/funder-said`, { shortfall, note });
+      toast.ok(`${sale.sale_number}: the counter now asks for `
+               + `${money(shortfall)}, and the claim stays with the funder.`);
+      // The dialog reopens on the new figure, which is what it is for: the
+      // shortfall is a figure like any other and may want rounding.
+      setRoundingSale(fresh);
+      loadPending();
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  }
+
   async function takePart(sale: Sale, choice: PartPaymentChoice) {
     try {
       const res = await guarded(
@@ -4424,6 +4449,20 @@ export default function POS() {
             ? `${roundingSale.patient.first_name} `
               + `${roundingSale.patient.last_name}`
             : "this customer"}
+          /* WITH THE FUNDER AND UNANSWERED, which is a different question
+             from rounding and is asked in the same dialog because it is the
+             same moment: the counter is looking at a figure it is about to
+             read out, and the reason that figure is the whole bill is that
+             nobody has answered. "approved" of nothing with the claim still
+             open is exactly the state in the photograph - 54.00 claimed,
+             0.00 approved, 54.00 at the counter. */
+          unanswered={!!roundingSale.claim
+            && !["rejected", "reversed", "deferred", "paid", "reconciled"]
+                 .includes(roundingSale.claim.status)
+            && (roundingSale.claim.amount_approved || 0) < 0.005}
+          funder={roundingSale.claim?.scheme_name || ""}
+          onFunderSaid={(shortfall, note) =>
+            void recordFunderSaid(roundingSale, shortfall, note)}
           onDone={(to) => void roundToTill(roundingSale, to)}
           onCancel={() => setRoundingSale(null)}
         />

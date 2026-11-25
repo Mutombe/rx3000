@@ -2279,6 +2279,22 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 .rtt-made-of > li > b {
   color: var(--ink); font-variant-numeric: tabular-nums;
 }
+/* WHAT THE FUNDER SAID, on a claim nobody has answered. Set off from the
+   rounding below it because it is a different question - what the patient
+   owes at all, rather than what to round it to - and the two share a dialog
+   only because they share a moment. Its own field sizing: the figure here is
+   read off a telephone call and typed, not compared against an offer, so it
+   does not want the big tabular box the rounding figure has. */
+.rtt-heard {
+  margin: 0 0 var(--s3); padding: var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r2);
+  background: var(--surface-2, var(--surface));
+}
+.rtt-heard > p { margin: 0 0 var(--s2); }
+.rtt-heard .rtt-field > input {
+  font-size: var(--t-base); padding: 6px 8px; height: var(--control-sm);
+}
+.rtt-heard > .btn { width: 100%; }
 .rtt-field { display: grid; gap: 6px; margin: 0 0 var(--s2); }
 .rtt-field > span { font-size: var(--t-sm); color: var(--muted); }
 .rtt-field > input {

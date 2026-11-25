@@ -17,7 +17,8 @@ from ..models import (AuditLog, BatchAllocation, CreditAccount, Patient,
                       PrescriptionItem, Product, Sale, SaleItem,
                       SaleTender, User, PriceOverride,
 )
-from ..services import (account_collect, claim_switch, claims_engine, currency, fefo,
+from ..services import (account_collect, claim_switch, claim_trail, claims_engine,
+                        currency, fefo,
                         pack_dates, paging, permissions, posting,
                         reconciliation, rounding, stepup,
                         stock_at_the_till, till)
@@ -1306,6 +1307,19 @@ def rounding_for(amount: float = 0.0, db: Session = Depends(get_db),
         "nearest": rounding.nearest(amount, cap),
         "already_round": rounding.is_round(amount),
         "choices": rounding.choices(amount, cap),
+        # WHAT THE LIMIT IS THE ONLY THING STOPPING.
+        #
+        # A step on the list that never appears reads as a broken feature,
+        # and the five-unit step is reachable from 4.10 and not from 2.30 on
+        # a one-unit limit. So the figures that a bigger limit would allow
+        # are named, with the limit stated as the reason - the dialog can
+        # then say "5.00 is available if this pharmacy raised its limit"
+        # rather than silently offering nothing.
+        #
+        # It is NOT a way round the limit: these are reported, never
+        # selectable, and `rounding.apply` refuses them exactly as before.
+        "beyond_limit": [row for row in rounding.choices(amount, max(cap, 10.0))
+                         if abs(row["move"]) > cap + 0.005][:2],
     }
 
 
@@ -1354,6 +1368,109 @@ def round_a_sale(sale_id: int, to: float | None = Body(default=None, embed=True)
     db.refresh(sale)
     log.info("%s rounded to %.2f by user %s (%s)", sale.sale_number,
              said["owed"], acting.id, said["said"])
+    return sale
+
+
+@router.post("/sales/{sale_id}/funder-said", response_model=schemas.SaleOut)
+def funder_said(sale_id: int,
+                shortfall: float = Body(..., embed=True),
+                note: str = Body(default="", embed=True),
+                db: Session = Depends(get_db),
+                user: User = Depends(get_current_user),
+                acting: User = Depends(auth.acting_user)):
+    """Record what the funder said on the telephone about an unanswered claim.
+
+    THE CASE THIS EXISTS FOR, which had no answer at all.
+
+    A script goes out, the claim goes to the funder, and the funder does not
+    answer. `claims_engine` sets `patient_liable` to the whole bill, so the
+    counter is asked for all of it - and that is the RIGHT default, because
+    nobody has promised anything and a patient who walks out having paid
+    nothing against a claim that is later refused is a debt nobody can
+    collect. CLM261100... on RX261100295 is the example: 54.00 claimed, 0.00
+    approved, 54.00 at the counter.
+
+    Then somebody rings First Mutual and is told: we are paying 44, the
+    shortfall is 10. That decides what the patient hands over, it is known at
+    the counter with the patient standing there, and there was nowhere to put
+    it. The only lever on the till's figure was `sale.rounding`, which is
+    capped at the pharmacy's rounding limit - a dollar - and refuses 44 in
+    words, correctly, because a 44 "rounding" is not a rounding.
+
+    SO IT IS RECORDED AS WHAT IT IS: an answer about the claim, not an
+    adjustment to the till. `patient_liable` is what the funder said the
+    patient owes, `amount_approved` is the rest, and `till.owed_on` - the one
+    subtraction the awaiting-payment list, the till call and the settlement
+    all read - produces 10 by itself. Nothing here touches the sale's total,
+    its lines, or what the funder was asked for.
+
+    AND THE CLAIM STAYS WITH THE FUNDER. A telephone call is not a
+    remittance. The money has not arrived, the status does not move, and when
+    the advice does come in the usual matching compares what was actually
+    paid against what they said - so a funder who says 44 and pays 30 shows
+    up as a short payment rather than as a surprise. The trail carries it
+    with `source="person"`, which is the distinction a dispute turns on.
+    """
+    sale = db.get(Sale, sale_id)
+    if not sale:
+        raise HTTPException(status_code=404, detail="Sale not found")
+    if sale.status not in till.STILL_OWED:
+        raise HTTPException(
+            status_code=400,
+            detail=(f"{sale.sale_number} has already been settled, so what "
+                    "the funder pays on it is no longer what the counter "
+                    "collects. A payment taken at the wrong figure is "
+                    "corrected on the sale itself."))
+    claim = getattr(sale, "claim", None)
+    if claim is None:
+        raise HTTPException(
+            status_code=400,
+            detail=(f"There is no claim on {sale.sale_number}, so there is no "
+                    "funder to have said anything. The whole bill is the "
+                    "patient's."))
+
+    whole = round(float(sale.total or 0.0), 2)
+    owed = round(float(shortfall or 0.0), 2)
+    if owed < 0:
+        raise HTTPException(status_code=400,
+                            detail="A shortfall cannot be less than nothing.")
+    if owed > whole + 0.005:
+        raise HTTPException(
+            status_code=400,
+            detail=(f"{owed:.2f} is more than the {whole:.2f} this sale came "
+                    f"to. A funder cannot leave the patient owing more than "
+                    f"the bill; if the bill is wrong it is the bill that is "
+                    f"corrected."))
+
+    was = round(float(claim.patient_liable or 0.0), 2)
+    claim.patient_liable = owed
+    # THE FUNDER'S SIDE, IN THE FUNDER'S MONEY. `amount_approved` is held in
+    # the fund's currency and `patient_liable` in the base one - the columns
+    # mean two different things and the claim is deliberately in two
+    # currencies - so the rest of the bill is converted on the claim's own
+    # rate rather than written across raw.
+    code, rate = currency.as_claimed(db, claim)
+    rest = round(max(0.0, whole - owed), 2)
+    claim.amount_approved = (rest if rate == 1.0
+                             else currency.from_base(rest, code, rate))
+
+    told = (note or "").strip()
+    claim_trail.record(
+        db, claim.id, "funder_said", source="person",
+        amount=owed, currency=currency.base_code(),
+        by=(acting.username or "")[:50],
+        said=(f"Told by {claim.medical_aid.name if claim.medical_aid else 'the funder'}"
+              f" that the patient owes {owed:.2f} of {whole:.2f}."
+              + (f" {told}" if told else "")))
+    audit.note(db, user,
+               f"Funder's answer taken by hand on {sale.sale_number}: the "
+               f"patient owes {owed:.2f} of {whole:.2f} (was {was:.2f})."
+               + (f" {told}" if told else ""),
+               path=f"/api/pos/sales/{sale.id}/funder-said", acting=acting)
+    db.commit()
+    db.refresh(sale)
+    log.info("%s: funder's answer taken by hand, patient owes %.2f of %.2f "
+             "(user %s)", sale.sale_number, owed, whole, acting.id)
     return sale
 
 
