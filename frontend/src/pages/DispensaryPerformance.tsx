@@ -29,7 +29,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowClockwise, Target } from "@phosphor-icons/react";
-import { api, errorText, money } from "../api";
+import { api, errorText, fmtDate, money } from "../api";
+import DateField from "../components/DateField";
 import ExportButton from "../components/ExportButton";
 import PageHead from "../components/PageHead";
 import TheDaysWork from "../components/TheDaysWork";
@@ -102,6 +103,27 @@ type Performance = {
   findings: string[];
 };
 
+/** The dispenser panel's own answer: the range it covers, who worked it, and
+ *  their rows.
+ *
+ *  `who` is every dispenser over the range and not everybody on the staff
+ *  list, so a name missing from the picker is itself the answer to "did she
+ *  dispense anything last week". */
+type Team = {
+  since: string; until: string; days: number; user_id: number | null;
+  who: { id: number | null; name: string }[];
+  rows: Dispenser[]; shown: number; of: number;
+};
+
+/** The last day of a `YYYY-MM`, so the panel has an end to ask for before
+ *  the month's own figures have arrived. Day nought of the next month,
+ *  which is how you get a month's length without a table of them. */
+function lastDayOf(month: string): string {
+  const [year, mon] = month.split("-").map(Number);
+  if (!year || !mon) return "";
+  return new Date(Date.UTC(year, mon, 0)).toISOString().slice(0, 10);
+}
+
 /** A percentage, or the reason there is not one.
  *
  *  Never a dash: a margin that was not measured and a margin of nought are
@@ -161,11 +183,32 @@ export default function DispensaryPerformance() {
   const series = useSeries();
   const toast = useToast();
 
+  /* WHO DISPENSED IT, OVER WHICH DAYS, AND WHETHER IT IS ONE PERSON.
+     Asked for from the counter: "we need a time filter and user[pharmacist
+     filter], in the dispensary perfomance page."
+
+     Only the one panel takes them, deliberately. Everything else on this
+     screen is a calendar month compared with the three months before it and
+     divided by its own calendar days, and a range of eleven days has no
+     month to compare against and no per-day division that means anything.
+     Every figure in the dispenser table is already per-person, so the range
+     belongs there. */
+  const [team, setTeam] = useState<Team | null>(null);
+  const [teamFailed, setTeamFailed] = useState("");
+  /** Null means the range is still following the month above it. It stops
+   *  following the moment somebody moves either end, and starts again when
+   *  the month is changed - a range left pointing at October while the
+   *  screen says November is the kind of disagreement nobody notices. */
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const [who, setWho] = useState("");
+
   const month = params.get("month") || "";
   const setMonth = (value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set("month", value); else next.delete("month");
     setParams(next, { replace: true });
+    setRange(null);
+    setWho("");
   };
 
   const load = useCallback(() => {
@@ -179,6 +222,34 @@ export default function DispensaryPerformance() {
   }, [month]);
 
   useEffect(() => { load(); }, [load]);
+
+  /* The days the dispenser panel is asking about. The month's first day to
+     the last day it has figures for, until somebody says otherwise. */
+  const monthFrom = data ? `${data.month}-01` : "";
+  const monthTo = data
+    ? (data.latest_day || lastDayOf(data.month)) : "";
+  const from = range?.from ?? monthFrom;
+  const to = range?.to ?? monthTo;
+
+  useEffect(() => {
+    if (!from || !to) return;
+    let stale = false;
+    setTeamFailed("");
+    const query = `since=${encodeURIComponent(from)}`
+      + `&until=${encodeURIComponent(to)}`
+      + (who ? `&user_id=${encodeURIComponent(who)}` : "");
+    api.get<Team>(`/api/reports/dispensary-performance/dispensers?${query}`)
+      .then((a) => { if (!stale) setTeam(a); })
+      .catch((e) => {
+        if (stale) return;
+        // NOT AN EMPTY TABLE. A panel that draws no rows after a failed
+        // request says nobody dispensed anything that fortnight, which is
+        // a thing somebody would act on.
+        setTeam(null);
+        setTeamFailed(errorText(e, "Those days could not be worked out."));
+      });
+    return () => { stale = true; };
+  }, [from, to, who]);
 
   const dispensary = series[0];
   const front = series[1];
@@ -269,9 +340,17 @@ export default function DispensaryPerformance() {
             <ExportButton dataset="dispensary-day" label="The month"
                           params={{ month: month || undefined }}
                           title="Every day of this month as a file" />
+            {/* THE FILE IS THE MONTH, AND SAYS SO. The dispenser panel below
+                takes its own days and its own person; this does not, and a
+                button that silently handed back the whole month after
+                somebody had narrowed the table to a fortnight would be a
+                spreadsheet nobody could tell was wrong. */}
             <ExportButton dataset="script-by-dispenser" label="By dispenser"
                           params={{ month: month || undefined }}
-                          title="Who dispensed what this month, as a file" />
+                          title={"Who dispensed what, as a file. The whole of "
+                                 + (data?.month_label || "the month")
+                                 + " and everybody - not the days or the "
+                                 + "person picked on the panel below."} />
             <button type="button" className="btn secondary" onClick={openTargets}
                     disabled={!data}>
               <Target size={15} weight="bold" /> Targets
@@ -641,11 +720,67 @@ export default function DispensaryPerformance() {
       <div className="card">
         <div className="card-head">
           <h2>Who dispensed it
-            <InfoHint>Month to date, from the dispensings themselves. Value is
-              the share of each sale the dispensed lines account for, so it
-              agrees with the till.</InfoHint>
+            <InfoHint>
+              <p>
+                From the dispensings themselves. Value is the share of each
+                sale the dispensed lines account for, so it agrees with the
+                till.
+              </p>
+              <p>
+                This panel takes its own days, and only this one. Everything
+                else on the screen is a calendar month set against the three
+                before it; eleven days have no month to be compared with.
+              </p>
+              <p>
+                <b>Share stays the share of everybody.</b> Narrowing to one
+                dispenser says what portion of the dispensary&apos;s work over
+                these days was theirs — not 100%, which is what a filter
+                pushed into the sums would have said.
+              </p>
+            </InfoHint>
           </h2>
+          {/* THE RANGE AND THE PERSON, OVER THE TABLE THEY NARROW. In the
+              card head rather than the page head, because a filter beside
+              the screen's title reads as something that changes every panel
+              under it, and this one changes one. */}
+          <div className="dt-filters">
+            <span className="filter-range">
+              <DateField value={from} title="From"
+                         ariaLabel="Dispensers from"
+                         onChange={(e) => setRange({ from: e.target.value,
+                                                     to })} />
+              <span className="muted">to</span>
+              <DateField value={to} title="To" ariaLabel="Dispensers to"
+                         onChange={(e) => setRange({ from,
+                                                     to: e.target.value })} />
+            </span>
+            <span className="filter-dim">
+              <Select value={who} onChange={setWho}
+                      ariaLabel="Dispenser"
+                      placeholder="Dispenser: everyone"
+                      options={[
+                        { value: "", label: "Dispenser: everyone" },
+                        ...(team?.who ?? data?.dispensers ?? [])
+                          .filter((d) => d.id != null)
+                          .map((d) => ({ value: String(d.id),
+                                         label: d.name })),
+                      ]} />
+            </span>
+            {(range || who) && (
+              <button className="ghost small filter-clear"
+                      onClick={() => { setRange(null); setWho(""); }}>
+                Back to {data?.month_label || "the month"}
+              </button>
+            )}
+            <span className="muted dt-count">
+              {team
+                ? `${team.days} day${team.days === 1 ? "" : "s"}`
+                  + (who ? ` · 1 of ${team.of}` : "")
+                : "Working it out…"}
+            </span>
+          </div>
         </div>
+        {teamFailed && <div className="alert error">{teamFailed}</div>}
         <table className="dt">
           <thead>
             <tr><th>Dispenser</th><th className="num">Days</th>
@@ -656,7 +791,7 @@ export default function DispensaryPerformance() {
                 <th className="num">Margin</th><th className="num">Share</th></tr>
           </thead>
           <tbody>
-            {(data?.dispensers ?? []).map((d) => (
+            {(team?.rows ?? data?.dispensers ?? []).map((d) => (
               <tr key={`${d.id}-${d.name}`}>
                 <td>{d.name}</td>
                 <td className="num">{d.days}</td>
@@ -670,12 +805,26 @@ export default function DispensaryPerformance() {
                 <td className="num">{pct(d.share)}</td>
               </tr>
             ))}
-            {data && !data.dispensers.length && (
+            {/* WHAT AN EMPTY TABLE MEANS DEPENDS ON WHAT WAS ASKED, and the
+                three cases are different answers. A failed read says
+                nothing here at all - the alert above has said it. */}
+            {!teamFailed && team && !team.rows.length && (
+              <tr><td colSpan={10} className="muted">
+                {team.of > 0 && who
+                  ? <>That dispenser handled nothing between{" "}
+                      {fmtDate(team.since)} and {fmtDate(team.until)}, though{" "}
+                      {team.of} other{team.of === 1 ? "" : "s"} did.</>
+                  : <>Nothing was dispensed between {fmtDate(team.since)} and{" "}
+                      {fmtDate(team.until)}.</>}
+              </td></tr>
+            )}
+            {!teamFailed && !team && data && !data.dispensers.length && (
               <tr><td colSpan={10} className="muted">
                 Nothing was dispensed in {data.month_label}.
               </td></tr>
             )}
-            {!data && <tr><td colSpan={10} className="muted">Working it out…</td></tr>}
+            {!teamFailed && !team && !data
+             && <tr><td colSpan={10} className="muted">Working it out…</td></tr>}
           </tbody>
         </table>
       </div>

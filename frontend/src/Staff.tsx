@@ -85,6 +85,7 @@ const Profile = lazy(() => import("./pages/Profile"));
 const PhoneScanner = lazy(() => import("./pages/PhoneScanner"));
 const Accounts = lazy(() => import("./pages/Accounts"));
 const CreditAccounts = lazy(() => import("./pages/CreditAccounts"));
+const CreditAccountDetail = lazy(() => import("./pages/CreditAccountDetail"));
 const Admin = lazy(() => import("./pages/Admin"));
 const Assistant = lazy(() => import("./pages/Assistant"));
 const CardReconciliation = lazy(() => import("./pages/CardReconciliation"));
@@ -401,10 +402,13 @@ export default function Staff() {
                 <Route path="/profile" element={<Profile />} />
                 <Route path="/accounts" element={<Accounts />} />
                 <Route path="/credit-accounts" element={<CreditAccounts />} />
-                {/* The same screen with one account open. A credit
-                    account had no address of its own, so nothing
-                    anywhere in the product could link to one. */}
-                <Route path="/credit-accounts/:id" element={<CreditAccounts />} />
+                {/* THE ACCOUNT'S OWN PAGE. It used to be the list screen
+                    with a statement dialog over it, which could not hold
+                    the credit history asked for next: a timeline of two
+                    years of bills is not a thing to read in a box over a
+                    table. Every `credit_account` EntityLink in the product
+                    already pointed here, so nothing had to be rewired. */}
+                <Route path="/credit-accounts/:id" element={<CreditAccountDetail />} />
                 <Route path="/accounts/:id" element={<AccountDetail />} />
                 <Route path="/contacts/:id" element={<ContactDetail />} />
                 <Route path="/marketing" element={<Marketing />} />

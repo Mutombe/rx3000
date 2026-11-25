@@ -9854,6 +9854,28 @@ ${d.action}`}
                             onClick={() => printCaptureSheet(capture.claim_id)}>
                       <Printer size={14} weight="bold" /> Print claim
                     </button>
+                    {/* AND THE LABELS, AFTER THE PRIMARY, FOR THE SAME
+                        REASON. This row had no label button at all - only a
+                        bare printer icon up in the result's own sentence,
+                        which is nowhere near where a dispenser's hand has
+                        been for the whole of this script.
+
+                        A secondary after the primary breaks the order
+                        everything else on this screen keeps, and it is
+                        deliberate: the counter asked for the far end, and
+                        the far end is the only position that does the work
+                        asked of it. Reverse claim is passed first.
+
+                        Both buttons print the same labels through
+                        `setReprintRx`; the claim result and the cash result
+                        now offer it in the same place. */}
+                    {doneRxId && (
+                      <button type="button" className="btn secondary"
+                              title="Print these labels again"
+                              onClick={() => setReprintRx(doneRxId)}>
+                        <Printer size={14} weight="bold" /> Labels
+                      </button>
+                    )}
                   </>
                 ) : !capture && doneSale && !doneSale.claim
                     && items.length === 0 ? (
@@ -9881,13 +9903,6 @@ ${d.action}`}
                      result because that is a different screen. A green
                      button would be inventing a next step. */
                   <>
-                    {doneRxId && (
-                      <button type="button" className="btn secondary"
-                              title="Print these labels again"
-                              onClick={() => setReprintRx(doneRxId)}>
-                        <Printer size={14} weight="bold" /> Labels
-                      </button>
-                    )}
                     {/* THE PAPER, WHERE IT IS STILL IN HAND. The button says
                         how much is already on the script, so a dispenser can
                         tell "not done yet" from "done" without opening it. */}
@@ -9951,6 +9966,33 @@ ${d.action}`}
                               && setCancelBag(bagToWithdraw.dispensing_id)}>
                       <Prohibit size={14} weight="bold" /> Not dispensed
                     </button>
+                    {/* THE LABELS LAST, AND THAT IS THE WHOLE POINT OF WHERE
+                        IT IS. Asked for from the counter: "put the Print
+                        label button at the far end of the bottom buttons in
+                        the claim/dispense result page, because we dont want
+                        to waste label papers, sometimes the pharmacist has to
+                        reverse the succesful claim or dispensary and yet if
+                        we has already printed the labels".
+
+                        It was the FIRST button in this row, which is where a
+                        hand goes - so the one act that spends stationery sat
+                        in front of the one act that makes it waste. Last, the
+                        withdrawal is passed on the way to it.
+
+                        It does not stop the roll on its own, and must not be
+                        read as though it did: on a dispensing that went
+                        through, the labels this reprints have already come
+                        off the roll at Finish. `claimFellThrough` holds them
+                        back when the claim fails and says so; a claim that
+                        SUCCEEDS and is then reversed by hand has already
+                        printed. */}
+                    {doneRxId && (
+                      <button type="button" className="btn secondary"
+                              title="Print these labels again"
+                              onClick={() => setReprintRx(doneRxId)}>
+                        <Printer size={14} weight="bold" /> Labels
+                      </button>
+                    )}
                   </>
                 ) : (
                 <>

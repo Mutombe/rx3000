@@ -32,18 +32,16 @@
  *  A CLOSED ACCOUNT IS NOT A DELETED ONE. What is owed on it is usually the
  *  reason it is being closed, so it stays readable and stays collectable.
  */
-import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { Buildings, Coins, DownloadSimple, Printer, Plus, Prohibit,
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Buildings, Plus, Prohibit,
   ArrowCounterClockwise, X } from "@phosphor-icons/react";
-import { api, currentCurrency, errorText, fmtDate, money } from "../api";
-import { letterhead } from "../letterhead";
-import { printAccountStatement } from "../accountPaper";
-import { EntityLink } from "../components/Filters";
+import { api, errorText, money } from "../api";
+import { applyFilters, emptyFilters, EntityLink, FilterBar, FilterState,
+  FilterToggle } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
-import Select from "../components/Select";
 import { Figure, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
@@ -51,77 +49,13 @@ import { EmptyRow } from "../components/Empty";
 import Th from "../components/Th";
 import { CreditAccount } from "../hooks/useAccountSearch";
 import { usePatientSearch } from "../hooks/usePatientSearch";
+import { standing } from "../creditStanding";
+import { useSession } from "../session";
 
 interface Answer {
   items: CreditAccount[];
   total_owed: number;
   over_limit: number;
-}
-
-/** One unpaid bill on an account. */
-interface Bill {
-  sale_id: number;
-  sale_number: string;
-  created_at: string;
-  total: number;
-  owed: number;
-  days: number;
-  overdue?: boolean;
-  patient: string;
-}
-
-/** A slice of a payment, as the server proposes splitting it. */
-interface Slice {
-  sale_id: number;
-  sale_number: string;
-  owed: number;
-  amount: number;
-  clears: boolean;
-}
-
-interface Statement {
-  account: CreditAccount;
-  items: Bill[];
-  owed: number;
-  credit: number;
-  net: number;
-  buckets: Record<string, number>;
-  overdue: number;
-  payments: {
-    reference_no: string; taken_at: string; amount: number;
-    currency_code: string; amount_in_base: number; instrument: string;
-    reference: string; unallocated: number; cleared: number;
-  }[];
-}
-
-/** What the money on an account is, said in one word and one colour.
- *
- *  ASKED FOR AS "what is due, what has taken too long, what is too much",
- *  which is three different questions a column of figures cannot answer. A
- *  reader scanning forty accounts for the ones to chase today was reading
- *  forty amounts and doing the arithmetic against forty different terms.
- *
- *  The order matters and it is the order of the trouble:
- *
- *    - over the limit comes first, because it is the one that should stop
- *      somebody charging more to it this morning;
- *    - then past terms, with how far past, because that is the sentence
- *      somebody has to say on the telephone and be right about;
- *    - then owing within terms, which is normal and must not look like a
- *      problem - a screen where everything is amber is a screen nobody
- *      reads;
- *    - then nothing owed, which is a state and not an absence.
- */
-function standing(a: CreditAccount): { tone: string; says: string } {
-  if (a.balance <= 0.005) return { tone: "idle", says: "nothing owed" };
-  if (a.over_limit) return { tone: "danger", says: "over the limit" };
-  const days = a.oldest_days ?? null;
-  if (a.past_terms && days !== null) {
-    // Ninety days is the point at which this stops being late and starts
-    // being a debt somebody has to decide what to do about.
-    return { tone: days >= 90 ? "danger" : "warn", says: `${days} days old` };
-  }
-  return { tone: "ok", says: "within terms" };
 }
 
 const BLANK = {
@@ -145,38 +79,37 @@ const BLANK = {
 };
 
 export default function CreditAccounts() {
-  /* ONE ACCOUNT, BY ADDRESS. `/credit-accounts/:id` is the same screen with
-     that account's statement open, which is what makes a credit account
-     linkable from anywhere else in the product. Closing the statement goes
-     back to the list rather than leaving a URL pointing at something that
-     is no longer on screen. */
-  const { id: wanted } = useParams();
-  const goTo = useNavigate();
+  /* ONE ACCOUNT HAS ITS OWN PAGE NOW, at `/credit-accounts/:id`, which is
+     `CreditAccountDetail`. This screen is the list and nothing more.
+
+     It used to be both: the same component drew the table and, keyed on an
+     id in the address, opened that account's statement as a dialog over it.
+     That suited a glance at a balance and suited nothing else, and it could
+     not hold what was asked for next - the account's whole credit history,
+     which is a timeline of two years of bills and is not a thing to read in
+     a box over a table. */
   const [answer, setAnswer] = useState<Answer | null>(null);
   /** The read failed, which is not the same as there being no accounts.
    *  A page that draws an empty table after a failed request tells a
    *  manager this pharmacy bills nobody, and somebody acts on that. */
   const [failed, setFailed] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
+  const [filters, setFilters] = useState<FilterState>(emptyFilters);
   const [opening, setOpening] = useState(false);
   const [editing, setEditing] = useState<CreditAccount | null>(null);
   const [form, setForm] = useState(BLANK);
-  /** The account whose statement is open, and what it says. */
-  const [viewing, setViewing] = useState<CreditAccount | null>(null);
-  const [statement, setStatement] = useState<Statement | null>(null);
-  const [statementFailed, setStatementFailed] = useState(false);
-  /** The PDF is built on the server and takes a moment, so the
-   *  button says so rather than looking like it did nothing. */
-  const [making, setMaking] = useState(false);
-  /** Collecting: what is being handed over, and how it would be split. */
-  const [collecting, setCollecting] = useState(false);
-  const [taking, setTaking] = useState({ amount: "", method: "cash",
-                                         reference: "", notes: "" });
-  const [split, setSplit] = useState<Slice[] | null>(null);
-  const [leftOver, setLeftOver] = useState(0);
   /** Who holds the account, while the form is open. Its own search so it
    *  cannot be confused with the list's filter box. */
   const holderSearch = usePatientSearch();
+  const session = useSession();
+  /** WHO MAY DECIDE THE PHARMACY CARRIES SOMEBODY'S DEBT. The server has
+   *  always refused anybody else - `account.open` guards open, edit, close
+   *  and reopen - but until this screen was opened to till operators nobody
+   *  without it could see the buttons, so nothing had to hide them. Now a
+   *  cashier reaches this page, and a button that exists only to produce a
+   *  403 is worse than no button. */
+  const mayOpen = session.can("account.open");
+  const [params, setParams] = useSearchParams();
   const toast = useToast();
   const confirm = useConfirm();
 
@@ -188,137 +121,20 @@ export default function CreditAccounts() {
 
   useEffect(() => { load(); }, [load]);
 
-  /* THE ADDRESS DECIDES WHAT IS OPEN, not a click.
-     Keyed on the id in the URL and on the rows having arrived, so landing
-     on `/credit-accounts/41` from a link elsewhere opens 41 as soon as the
-     list can say which one that is. An id that is not in the list is left
-     alone rather than guessed at: the account may be closed, and the list
-     will say so once "include closed" is on. */
+  /* THE FORM, OPENED BY ADDRESS. `/credit-accounts?edit=41` is how the
+     account's own page sends somebody back here to correct it: the long
+     form lives on this screen and duplicating thirty fields on the detail
+     page would be two forms to keep in step. The parameter is dropped as
+     soon as it is acted on, so a reload does not reopen it. */
   useEffect(() => {
-    if (!wanted) return;
-    const asked = (answer?.items ?? []).find((a) => String(a.id) === wanted);
-    if (asked && asked.id !== viewing?.id) setViewing(asked);
-  }, [wanted, answer, viewing]);
-
-  /** Shut the statement AND the address it was opened by. */
-  const shut = useCallback(() => {
-    setViewing(null);
-    if (wanted) goTo("/credit-accounts", { replace: true });
-  }, [wanted, goTo]);
-
-  /** Read the statement whenever an account is opened. */
-  useEffect(() => {
-    setStatement(null);
-    setStatementFailed(false);
-    if (!viewing) return;
-    let stale = false;
-    api.get<Statement>(`/api/accounts/${viewing.id}/statement`)
-      .then((s) => { if (!stale) setStatement(s); })
-      .catch(() => { if (!stale) setStatementFailed(true); });
-    return () => { stale = true; };
-  }, [viewing?.id]);
-
-  /** HOW THIS MONEY WOULD BE SPLIT, SHOWN BEFORE IT IS TAKEN.
-   *
-   *  A split nobody saw is a split nobody can dispute, and the first time a
-   *  payer disagrees about which month was settled the pharmacy has no way
-   *  to answer them. Asked of the server rather than worked out here, so
-   *  what is shown is what will happen. */
-  useEffect(() => {
-    const amount = Number(taking.amount) || 0;
-    if (!viewing || !collecting || amount <= 0) {
-      setSplit(null); setLeftOver(0); return;
-    }
-    let stale = false;
-    api.get<{ proposed: Slice[]; unallocated: number }>(
-      `/api/accounts/${viewing.id}/owing?amount=${amount}`)
-      .then((r) => {
-        if (stale) return;
-        setSplit(r.proposed || []);
-        setLeftOver(r.unallocated || 0);
-      })
-      .catch(() => { if (!stale) { setSplit(null); setLeftOver(0); } });
-    return () => { stale = true; };
-  }, [viewing?.id, collecting, taking.amount]);
-
-  /** Print the statement that is open. */
-  /** The statement as a file, to attach to an email.
-   *
-   *  A DOWNLOAD AND NOT A NEW TAB. The cash-up sheet opens in a tab, which
-   *  is right for something somebody reads and closes. This one exists to be
-   *  attached to an email to a hospital's accounts office, so it goes to the
-   *  downloads folder with a name that will still mean something there in an
-   *  hour: the account and the day, not "statement.pdf".
-   *
-   *  Fetched rather than linked, because the API needs the session's own
-   *  header and a bare href carries none - a link would open a tab asking
-   *  for a login.
-   */
-  async function pdf() {
-    if (!viewing) return;
-    setMaking(true);
-    try {
-      const file = await api.blob(
-        `/api/accounts/${viewing.id}/statement.pdf`);
-      const url = URL.createObjectURL(file.body);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.filename || `statement-${viewing.account_number}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      toast.ok(`${link.download} saved.`);
-    } catch (e) {
-      toast.error(errorText(e, "That statement could not be produced."));
-    } finally {
-      setMaking(false);
-    }
-  }
-
-  async function paper() {
-    if (!viewing || !statement) return;
-    const head = await letterhead();
-    const { symbol, decimals } = currentCurrency();
-    const money = (v: number) => `${symbol}${v.toFixed(decimals ?? 2)}`;
-    await printAccountStatement(head, {
-      name: viewing.name,
-      account_number: viewing.account_number,
-      contact_name: viewing.contact_name,
-      address: viewing.address,
-      terms_days: viewing.terms_days,
-      items: statement.items,
-      owed: statement.owed,
-      credit: statement.credit,
-      net: statement.net,
-      overdue: statement.overdue,
-      buckets: statement.buckets,
-      payments: statement.payments,
-    }, money);
-  }
-
-  async function collect() {
-    if (!viewing) return;
-    try {
-      const said = await api.post<{ message: string }>(
-        `/api/accounts/${viewing.id}/payments`, {
-          amount: Number(taking.amount) || 0,
-          currency_code: "",
-          method: taking.method,
-          reference: taking.reference.trim(),
-          notes: taking.notes.trim(),
-        });
-      toast.ok(said.message);
-      setCollecting(false);
-      setTaking({ amount: "", method: "cash", reference: "", notes: "" });
-      // Both move: the statement behind it and the balance on the list.
-      api.get<Statement>(`/api/accounts/${viewing.id}/statement`)
-        .then(setStatement).catch(() => setStatementFailed(true));
-      load();
-    } catch (e) {
-      toast.error(errorText(e));
-    }
-  }
+    const asked = params.get("edit");
+    if (!asked) return;
+    const row = (answer?.items ?? []).find((a) => String(a.id) === asked);
+    if (!row) return;
+    openForm(row);
+    setParams((next) => { next.delete("edit"); return next; },
+              { replace: true });
+  }, [params, answer]);
 
   function openForm(account: CreditAccount | null) {
     setEditing(account);
@@ -398,7 +214,32 @@ export default function CreditAccounts() {
     } catch (e) { toast.error(errorText(e)); }
   }
 
-  const rows = answer?.items ?? [];
+  const all = answer?.items ?? [];
+
+  /* SEARCH AND FILTER, ASKED FOR FROM THE COUNTER: "the creditor accounts
+     page should have filters and seach functionality". Ninety-nine accounts
+     were one unordered table with a single tick box over it, and the
+     question somebody actually arrives with is never "show me all of them" -
+     it is "what does Parirenyatwa owe" or "who is past their terms".
+
+     NARROWED HERE RATHER THAN AT THE SERVER. The whole list is already in
+     hand, with every balance on it, so a round trip per keystroke would buy
+     nothing and cost the typing. The server's own `q` stays for the till's
+     account picker, which has a different job.
+
+     The standing is computed by `standing()`, the same function that colours
+     the column, so a row can never be filtered as late and drawn as within
+     terms. */
+  const rows = useMemo(() => applyFilters(all, filters, {
+    search: (a) => [a.name, a.account_number, a.holder, a.contact_name,
+                    a.contact_phone, a.contact_email, a.address],
+    dims: {
+      standing: (a) => standing(a).tone === "idle" ? "clear"
+        : a.over_limit ? "over"
+        : a.past_terms ? "late" : "owing",
+      open: (a) => a.usable ? "open" : "closed",
+    },
+  }), [all, filters]);
 
   return (
     <div className="page">
@@ -409,11 +250,11 @@ export default function CreditAccounts() {
           {answer && (answer.total_owed > 0
             ? money(answer.total_owed) : "Nothing")}
         </Figure>{" "}owed in all</>}
-        take={
+        take={mayOpen ? (
           <button className="btn" onClick={() => openForm(null)}>
             <Plus size={14} weight="bold" /> Open an account
           </button>
-        }
+        ) : undefined}
       />
 
       {failed && (
@@ -424,11 +265,36 @@ export default function CreditAccounts() {
       )}
 
       <div className="card">
-        <label className="check set-below">
-          <input type="checkbox" checked={showClosed}
-                 onChange={(e) => setShowClosed(e.target.checked)} />
-          <span>Show closed accounts</span>
-        </label>
+        {/* THE CLOSED ONES COME FROM THE SERVER AND THE REST DO NOT, which
+            is why "Show closed" is a toggle beside the filters rather than
+            one of them: a closed account is not in the answer at all until
+            it is asked for, so filtering for it client-side would quietly
+            find none. It is handed to the bar as an `extras` so that Clear
+            tells the truth about it. */}
+        <div className="dt-filters">
+          <FilterBar
+            value={filters} onChange={setFilters}
+            placeholder="Search by name, number, contact…"
+            extras={{ active: showClosed, clear: () => setShowClosed(false) }}
+            dimensions={[
+              { key: "standing", label: "Standing",
+                options: [["over", "Over the limit"],
+                          ["late", "Past their terms"],
+                          ["owing", "Owing, within terms"],
+                          ["clear", "Nothing owed"]] },
+            ]}
+          >
+            <FilterToggle checked={showClosed} onChange={setShowClosed}
+                          hint="Accounts nothing further can be charged to. What is owed on them is still owed.">
+              Closed ones too
+            </FilterToggle>
+          </FilterBar>
+          <span className="muted dt-count">
+            {rows.length === all.length
+              ? `${all.length} account${all.length === 1 ? "" : "s"}`
+              : `${rows.length} of ${all.length}`}
+          </span>
+        </div>
 
         {!answer && !failed ? <TableSkeleton rows={4} cols={5} /> : (
           <table className="dt">
@@ -443,7 +309,16 @@ export default function CreditAccounts() {
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 && !failed && (
+              {/* TWO DIFFERENT ANSWERS, SAID DIFFERENTLY. "No accounts yet"
+                  under a filter that has excluded all ninety-nine of them is
+                  a lie about the pharmacy, and the reader acts on it. */}
+              {rows.length === 0 && !failed && all.length > 0 && (
+                <EmptyRow cols={6} title="None match this">
+                  {all.length} account{all.length === 1 ? " is" : "s are"} on
+                  file. Clear the search or the standing to see them.
+                </EmptyRow>
+              )}
+              {rows.length === 0 && !failed && all.length === 0 && (
                 <EmptyRow cols={6} title="No accounts yet">
                   Open one for a hospital or a customer who settles monthly,
                   and their bills can go to it instead of being collected at
@@ -465,14 +340,27 @@ export default function CreditAccounts() {
                     )}
                     {!a.usable && <span className="badge muted">Closed</span>}
                   </td>
+                  {/* THE AMOUNT AND ITS AGE, WITH AIR BETWEEN THEM.
+                      Asked for from the counter: "in the creditors table
+                      there should be a space between the amount and the age
+                      [$35.50 - 120 days old]". They were a figure and a
+                      block directly under it with no gap at all, so a
+                      right-aligned cell read as one run of characters -
+                      $35.50120 days old - and the dot that is meant to carry
+                      the colour for the one man in twelve who cannot see it
+                      sat jammed against the digits above.
+                      One row now, with a gap, wrapping to two on a narrow
+                      column rather than overflowing. */}
                   <td className="num">
-                    {a.balance > 0 ? <b>{money(a.balance)}</b> : "nothing"}
-                    {/* The figure says how much; this says what KIND of
-                        money it is, which is what somebody scanning the
-                        column is actually looking for. */}
-                    <div className={`state ${standing(a).tone}`}>
-                      {standing(a).says}
-                    </div>
+                    <span className="ca-owed">
+                      {a.balance > 0 ? <b>{money(a.balance)}</b> : "nothing"}
+                      {/* The figure says how much; this says what KIND of
+                          money it is, which is what somebody scanning the
+                          column is actually looking for. */}
+                      <span className={`state ${standing(a).tone}`}>
+                        {standing(a).says}
+                      </span>
+                    </span>
                   </td>
                   <td className="num">
                     {/* NO LIMIT IS A FACT, NOT A BLANK. A dash here would be
@@ -499,11 +387,17 @@ export default function CreditAccounts() {
                     )}
                   </td>
                   <td className="actions">
-                    <button className="btn small secondary"
-                            onClick={() => setViewing(a)}>Statement</button>
-                    <button className="btn small secondary"
-                            onClick={() => openForm(a)}>Edit</button>
-                    {a.usable ? (
+                    {/* IT GOES TO THE ACCOUNT'S OWN PAGE, which is where the
+                        statement, the ageing and the credit history now are.
+                        A link rather than a button, so it can be opened in
+                        another tab while this list is kept. */}
+                    <Link className="btn small secondary"
+                          to={`/credit-accounts/${a.id}`}>Open</Link>
+                    {mayOpen && (
+                      <button className="btn small secondary"
+                              onClick={() => openForm(a)}>Edit</button>
+                    )}
+                    {mayOpen && (a.usable ? (
                       <button className="btn small ghost" onClick={() => close(a)}>
                         <Prohibit size={13} /> Close
                       </button>
@@ -511,7 +405,7 @@ export default function CreditAccounts() {
                       <button className="btn small ghost" onClick={() => reopen(a)}>
                         <ArrowCounterClockwise size={13} /> Reopen
                       </button>
-                    )}
+                    ))}
                   </td>
                 </tr>
               ))}
@@ -519,255 +413,6 @@ export default function CreditAccounts() {
           </table>
         )}
       </div>
-
-      {viewing && (
-        <div className="modal-backdrop" onClick={shut}>
-          <div className="modal wide" onClick={(e) => e.stopPropagation()}>
-            <ModalClose onClose={shut} />
-            <h3>{viewing.name}</h3>
-            <div className="muted small mono set-below">
-              {viewing.account_number}
-            </div>
-
-            {statementFailed && (
-              <div className="alert error">
-                That statement could not be read, so nothing here is a
-                statement about what they owe. Try again before telling
-                anybody their account is clear.
-              </div>
-            )}
-
-            {!statement && !statementFailed ? <TableSkeleton rows={3} cols={4} /> : null}
-
-            {statement && (
-              <>
-                <div className="strip set-below">
-                  <div>
-                    <span className="strip-label">Owed</span>
-                    <span className="strip-figure">
-                      {statement.owed > 0 ? money(statement.owed) : "nothing"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="strip-label">Overdue</span>
-                    <span className="strip-figure">
-                      {statement.overdue > 0
-                        ? money(statement.overdue) : "none"}
-                    </span>
-                  </div>
-                  {/* HELD, NOT NETTED AWAY. A payer is entitled to see that
-                      the pharmacy is sitting on money of theirs. */}
-                  {statement.credit > 0.005 && (
-                    <div>
-                      <span className="strip-label">Paid in advance</span>
-                      <span className="strip-figure">
-                        {money(statement.credit)}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* HOW OLD THE DEBT IS, which is the thing somebody chasing
-                    it has to be able to say and be right about. */}
-                <div className="strip set-below">
-                  {([["current", "Under 30 days"], ["30", "30-59 days"],
-                     ["60", "60-89 days"], ["90", "90-119 days"],
-                     ["older", "120 days and over"]] as [string, string][])
-                    .map(([key, label]) => (
-                    <div key={key}>
-                      <span className="strip-label">{label}</span>
-                      {/* NOTHING IS SAID IN WORDS, NOT AS A DASH. A bucket
-                          with no money in it is a real answer and a good one;
-                          a dash leaves the reader to decide whether it means
-                          nought or means nobody looked. */}
-                      <span className="strip-figure">
-                        {statement.buckets[key] > 0
-                          ? money(statement.buckets[key]) : "nothing"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* SET BELOW, like the two strips above it. It sat flush
-                    against the ageing strip while they were spaced from each
-                    other, so the last of the three read as part of the
-                    second rather than as its own thing. */}
-                <table className="dt set-below">
-                  <thead>
-                    <tr>
-                      <Th>Bill</Th>
-                      <Th>For</Th>
-                      <Th align="right">Owed</Th>
-                      <Th align="right">Age</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {statement.items.length === 0 && (
-                      <EmptyRow cols={4} title="Nothing outstanding">
-                        Every bill on this account has been paid.
-                      </EmptyRow>
-                    )}
-                    {statement.items.map((b) => (
-                      <tr key={b.sale_id}>
-                        <td>
-                          <b>{b.sale_number}</b>
-                          <div className="muted small">
-                            {fmtDate(b.created_at)}
-                          </div>
-                        </td>
-                        <td>{b.patient}</td>
-                        <td className="num"><b>{money(b.owed)}</b></td>
-                        <td className="num">
-                          {b.days} days
-                          {b.overdue && (
-                            <div className="muted small">past terms</div>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-
-                {statement.payments.length > 0 && (
-                  <>
-                    <h4>Payments</h4>
-                    <table className="dt">
-                      <tbody>
-                        {statement.payments.slice(0, 8).map((p) => (
-                          <tr key={p.reference_no}>
-                            <td>
-                              <b>{p.reference_no}</b>
-                              <div className="muted small">
-                                {fmtDate(p.taken_at)}
-                                {p.reference ? ` \u00b7 ${p.reference}` : ""}
-                              </div>
-                            </td>
-                            <td className="num">
-                              {money(p.amount)}
-                              {p.currency_code !== "USD" ? ` ${p.currency_code}` : ""}
-                            </td>
-                            <td className="muted small">
-                              cleared {p.cleared}{" "}
-                              bill{p.cleared === 1 ? "" : "s"}
-                              {p.unallocated > 0.005
-                                ? `, ${money(p.unallocated)} held` : ""}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </>
-                )}
-
-                <div className="modal-actions">
-                  <button className="btn secondary"
-                          onClick={shut}>Close</button>
-                  {/* THE ONE ARTEFACT THAT LEAVES THE BUILDING. A hospital
-                      pays against a statement, read by somebody who has
-                      never seen these screens. See `accountPaper.ts`. */}
-                  <button className="btn secondary" onClick={paper}>
-                    <Printer size={14} weight="bold" /> Print statement
-                  </button>
-                  {/* THE ONE THAT IS ACTUALLY SENT. Printing is right at the
-                      counter; a statement is read three weeks later in
-                      another building, and what the pharmacy needs is a file
-                      to attach to an email. */}
-                  <button className="btn secondary" onClick={pdf}
-                          disabled={making}>
-                    <DownloadSimple size={14} weight="bold" />{" "}
-                    {making ? "Making the PDF…" : "Download PDF"}
-                  </button>
-                  <button className="btn" onClick={() => setCollecting(true)}>
-                    <Coins size={14} weight="bold" /> Take a payment
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      {collecting && viewing && (
-        <div className="modal-backdrop" onClick={() => setCollecting(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <ModalClose onClose={() => setCollecting(false)} />
-            <h3>Take a payment \u2014 {viewing.name}</h3>
-            <div className="form-row">
-              <div className="field">
-                <label htmlFor="pay-amount">Amount handed over</label>
-                <input id="pay-amount" type="number" inputMode="decimal"
-                       autoFocus value={taking.amount}
-                       onChange={(e) => setTaking({ ...taking, amount: e.target.value })} />
-              </div>
-              <div className="field">
-                <label htmlFor="pay-method">How</label>
-                <Select id="pay-method" value={taking.method}
-                        onChange={(v) => setTaking({ ...taking, method: v })}
-                        options={[
-                          { value: "cash", label: "Cash" },
-                          { value: "card", label: "Card" },
-                          { value: "mobile_money", label: "Mobile money" },
-                          { value: "direct", label: "Direct deposit" },
-                        ]} />
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="pay-ref">Reference</label>
-              <input id="pay-ref" value={taking.reference}
-                     placeholder="cheque number, transfer reference\u2026"
-                     onChange={(e) => setTaking({ ...taking, reference: e.target.value })} />
-            </div>
-
-            {/* WHAT THIS MONEY WILL CLEAR, BEFORE IT IS TAKEN. Oldest first,
-                which is what a pharmacy means by paying off an account - and
-                shown, because a payer who disagrees about which month was
-                settled has to be answerable. */}
-            {split && split.length > 0 && (
-              <>
-                <p data-said className="hint">
-                  Oldest bills first. This is what the payment will clear.
-                </p>
-                <table className="dt">
-                  <tbody>
-                    {split.map((s) => (
-                      <tr key={s.sale_id}>
-                        <td>{s.sale_number}</td>
-                        <td className="num muted">owes {money(s.owed)}</td>
-                        <td className="num"><b>{money(s.amount)}</b></td>
-                        <td className="muted small">
-                          {s.clears ? "clears it" : "part of it"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </>
-            )}
-            {leftOver > 0.005 && (
-              <p data-said className="hint is-warn">
-                {money(leftOver)} is more than this account owes. It will be
-                taken and held as credit against their next bill, and it is
-                counted in today's drawer either way.
-              </p>
-            )}
-            {Number(taking.amount) > 0 && split && split.length === 0
-              && leftOver <= 0.005 && (
-              <p data-said className="hint">
-                This account has nothing outstanding.
-              </p>
-            )}
-
-            <div className="modal-actions">
-              <button className="btn secondary"
-                      onClick={() => setCollecting(false)}>Cancel</button>
-              <BusyButton onClick={collect}
-                          disabled={!(Number(taking.amount) > 0)}>
-                Take it
-              </BusyButton>
-            </div>
-          </div>
-        </div>
-      )}
 
       {opening && (
         <div className="modal-backdrop" onClick={() => setOpening(false)}>

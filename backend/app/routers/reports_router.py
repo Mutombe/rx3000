@@ -424,6 +424,78 @@ def dispensary_day(
     return perf.the_day(db, start, end, branch_id=branch_id or None)
 
 
+@router.get("/dispensary-performance/dispensers")
+def dispensary_dispensers(
+    since: str = "", until: str = "", branch_id: int = 0, user_id: int = 0,
+    db: Session = Depends(get_db),
+):
+    """Who dispensed what, over any stretch of days, for anybody or for one.
+
+    ASKED FOR FROM THE COUNTER: "we need a time filter and user[pharmacist
+    filter], in the dispensary perfomance page." The panel it serves could
+    only ever answer for the whole calendar month the rest of the screen is
+    on, which is the wrong question twice over: a locum worked a fortnight,
+    and the month is not where a manager wants to look when somebody asks
+    about last week.
+
+    THE REST OF THE SCREEN STAYS A MONTH, deliberately. Its charts compare
+    this month with the three before it and divide each by its calendar days;
+    a range of eleven days has no month to be compared against and no per-day
+    division that means anything. So the range lives on this panel, where
+    every figure is already per-dispenser, and the month above it is
+    untouched.
+
+    SHARE IS STILL THE SHARE OF EVERYBODY. The user filter is applied after
+    the shares are worked out, so asking about one dispenser says what
+    portion of the dispensary's work was theirs - not 100%, which is what a
+    filter pushed down into the query would have said.
+    """
+    from ..services import dispensary_performance as perf
+
+    def read(value: str, fallback: date) -> date:
+        if not value:
+            return fallback
+        try:
+            return datetime.strptime(value, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(
+                status_code=422,
+                detail="A date is written as YYYY-MM-DD, for example "
+                       f"{fallback.isoformat()}.")
+
+    today = date.today()
+    first = today.replace(day=1)
+    start = read(since, first)
+    end = read(until, today)
+    if end < start:
+        start, end = end, start
+    # A YEAR OF DISPENSINGS IS A DIFFERENT QUESTION and a slow one. Said with
+    # the bound in it, so somebody who wants more knows what to ask for.
+    if (end - start).days > 400:
+        raise HTTPException(
+            status_code=422,
+            detail="That is more than about thirteen months. Ask for a "
+                   "shorter stretch.")
+    everybody = perf.dispensers_between(db, start, end,
+                                        branch_id=branch_id or None)
+    rows = ([r for r in everybody if r["id"] == int(user_id)]
+            if user_id else everybody)
+    return {
+        "since": start.isoformat(),
+        "until": end.isoformat(),
+        "days": (end - start).days + 1,
+        "user_id": int(user_id) or None,
+        # EVERY DISPENSER OVER THE RANGE, so the picker offers the people who
+        # actually worked it rather than every account the pharmacy has ever
+        # opened - and so a name vanishing from the list is itself the answer
+        # to "did she dispense anything last week".
+        "who": [{"id": r["id"], "name": r["name"]} for r in everybody],
+        "rows": rows,
+        "shown": len(rows),
+        "of": len(everybody),
+    }
+
+
 @router.get("/dispensary-performance/targets")
 def dispensary_targets(db: Session = Depends(get_db)):
     """What this pharmacy is grading itself against."""

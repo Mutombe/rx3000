@@ -908,6 +908,23 @@ def _dispensers(db: Session, start: date, end: date, branch_id=None) -> list[dic
     return rows
 
 
+
+
+def dispensers_between(db: Session, start: date, end: date,
+                       branch_id=None) -> list[dict]:
+    """The same table, over any stretch of days rather than a month.
+
+    `_dispensers` was private and only ever called with a month's bounds,
+    which is what the screen's own panel could ask for and nothing else. The
+    counter asked for a time filter on that panel, and the work was already
+    range-shaped - every query in there takes a start and an end - so this
+    is the name it is asked for by, not a second implementation.
+
+    The shares it returns are shares of EVERYBODY over the range. Narrowing
+    to one dispenser is the caller's to do, after, for that reason.
+    """
+    return _dispensers(db, start, end, branch_id)
+
 # ------------------------------------------------------------ the whole thing
 
 def _this_month() -> str:

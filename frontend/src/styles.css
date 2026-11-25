@@ -23926,3 +23926,27 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   display: inline-flex; align-items: center;
   font-size: var(--t-sm); color: var(--ink-soft); white-space: nowrap;
 }
+
+/* THE AMOUNT AND ITS AGE, WITH AIR BETWEEN THEM.
+ *
+ * Asked for from the counter: "in the creditors table there should be a space
+ * between the amount and the age [$35.50 - 120 days old]". The owed column
+ * held a figure and a `.state` block directly beneath it with no gap, and
+ * `.state` carries a 7px dot before its words - so a right-aligned cell read
+ * as $35.50 with 120 days old welded to the underside of it, the dot pressed
+ * into the digits.
+ *
+ * One line, with a real gap, and `wrap` so a narrow column breaks it into two
+ * lines that still have the gap rather than pushing the figure out of the
+ * cell. `baseline` rather than `center` because the figure is bold and larger
+ * than the words beside it, and centring two different type sizes lines up
+ * neither. */
+.ca-owed {
+  display: inline-flex; flex-wrap: wrap; justify-content: flex-end;
+  align-items: baseline; gap: var(--s2) var(--s3);
+}
+/* The event's own word in the credit history, which is a label on the row
+ * and not a verdict about the account: it keeps the dot and gives up the
+ * nowrap, because "Brought forward" beside a sale number is the one that
+ * needs to be allowed to break. */
+.ca-ev { white-space: normal; margin-right: var(--s1); }

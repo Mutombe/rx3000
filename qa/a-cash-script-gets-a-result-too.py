@@ -98,6 +98,25 @@ def the_console_row(console: str) -> str:
     return rest[:shut.start()] if shut else rest
 
 
+def the_claim_row(console: str) -> str:
+    """The bottom row the console draws WHILE THE CLAIM RESULT IS UP.
+
+    The sibling of `the_console_row`, and sliced for the same reason: the
+    two result rows sit a few lines apart in one `disp-commit-row`, so a
+    check about where a button is in one of them cannot search the file.
+    """
+    at = console.find("disp-commit-row")
+    if at < 0:
+        return ""
+    gate = re.search(r"\{typing \? null : capture && items\.length === 0 \? \(",
+                     console[at:])
+    if not gate:
+        return ""
+    rest = console[at + gate.end():]
+    shut = re.search(r"\r?\n\s*\) : !capture && doneSale", rest)
+    return rest[:shut.start()] if shut else rest
+
+
 def faults() -> list[str]:
     bad: list[str] = []
     if not PANEL.exists():
@@ -190,6 +209,50 @@ def faults() -> list[str]:
             "which now includes every one that ends on `HandedOver`. That is "
             "the result and then the same facts again underneath it, with the "
             "second copy squeezed into a line that ellipsises.")
+
+    # 6 -- THE LABELS LAST, ON BOTH ROWS, AND THIS IS ABOUT STATIONERY.
+    #
+    # Asked for from the counter: "put the Print label button at the far end
+    # of the bottom buttons in the claim/dispense result page, because we
+    # dont want to waste label papers, sometimes the pharmacist has to
+    # reverse the succesful claim or dispensary and yet if we has already
+    # printed the labels".
+    #
+    # It was the FIRST button in the cash row and absent from the claim row
+    # altogether, so the one act that spends a roll sat in front of the one
+    # act that makes it waste. Last on both, and a check rather than a
+    # comment because button order is the first thing a later edit changes
+    # without noticing what it was for.
+    claim_row = the_claim_row(console)
+    if not claim_row:
+        bad.append(
+            "The claim result's own bottom row can no longer be found, so "
+            "nothing here can tell whether the labels are offered on it or "
+            "where. That is worse than a failure, because the check reads "
+            "as a pass.")
+    for name, region, after in (
+        ("cash", row, "setCancelBag"),
+        ("claim", claim_row, "printCaptureSheet"),
+    ):
+        if not region:
+            continue
+        if "setReprintRx" not in region:
+            bad.append(
+                f"The {name} result's row does not offer the labels at all, "
+                f"so a dispenser who needs another sticker has to leave the "
+                f"result to find one.")
+        # THE FIRST LABEL CONTROL, NOT THE LAST. `rindex` on both sides
+        # passes a row that offers the labels twice - once at the front,
+        # where the hand goes, and once politely at the end - which is the
+        # same wasted roll with a second button beside it.
+        elif region.index("setReprintRx") < region.rindex(after):
+            bad.append(
+                f"On the {name} result the labels are not the last button in "
+                f"the row. They were asked to be at the far end precisely "
+                f"because a reversal has to be passed on the way to them - "
+                f"a roll spent on a dispensing that is about to be taken "
+                f"back is a roll in the bin.")
+
     return bad
 
 
@@ -203,39 +266,77 @@ def report(bad: list[str]) -> int:
     return 1
 
 
-def plant() -> int:
-    """Draw the result without checking for a claim.
+def the_plants(nl: str) -> list[tuple[str, str, str, str]]:
+    """What to break, what to put there, and the words that must come back.
 
-    The quiet one: every cash script still looks right. Only a claim whose
-    capture would not load lands on a screen telling the dispenser that no
-    scheme was billed for a dispensing that billed one.
+    Built against the file's own line ending rather than against "\\n",
+    because these anchors span lines and the checkout is CRLF.
     """
+    return [
+        (
+            # The quiet one: every cash script still looks right. Only a
+            # claim whose capture would not load lands on a screen telling
+            # the dispenser that no scheme was billed for one that billed.
+            "a claim can land on the cash result",
+            "              ) : !capture && doneSale && !doneSale.claim" + nl
+            + "                  && items.length === 0 ? (",
+            "              ) : !capture && doneSale" + nl
+            + "                  && items.length === 0 ? (",
+            "no claim",
+        ),
+        (
+            # THE LABELS BACK AT THE FRONT OF THE CASH ROW, which is where
+            # they were and why the counter asked for them to be moved. The
+            # screen looks perfectly ordinary; what changes is that a hand
+            # lands on the roll before it reaches the withdrawal.
+            "the labels are back in front of the withdrawal",
+            "                    <button type=\"button\"" + nl
+            + "                            className=\"btn secondary is-danger\"" + nl
+            + "                            disabled={!bagToWithdraw}",
+            "                    {doneRxId && (" + nl
+            + "                      <button type=\"button\" className=\"btn secondary\"" + nl
+            + "                              onClick={() => setReprintRx(doneRxId)}>" + nl
+            + "                        Labels" + nl
+            + "                      </button>" + nl
+            + "                    )}" + nl
+            + "                    <button type=\"button\"" + nl
+            + "                            className=\"btn secondary is-danger\"" + nl
+            + "                            disabled={!bagToWithdraw}",
+            "not the last button",
+        ),
+    ]
+
+
+def plant() -> int:
     was = CONSOLE.read_text(encoding="utf-8", newline="")
     nl = "\r\n" if "\r\n" in was else "\n"
-    good = ("              ) : !capture && doneSale && !doneSale.claim" + nl
-            + "                  && items.length === 0 ? (")
-    if good not in was:
-        print("PLANT could not find the gate to break.")
-        return 1
-    broken = was.replace(
-        good,
-        "              ) : !capture && doneSale" + nl
-        + "                  && items.length === 0 ? (", 1)
-    try:
-        CONSOLE.write_text(broken, encoding="utf-8", newline="")
-        done = subprocess.run([sys.executable, "-E", str(__file__)],
-                              capture_output=True, text=True, cwd=str(ROOT))
+    worst = 0
+    for called, good, broken_with, expect in the_plants(nl):
+        if was.count(good) != 1:
+            print(f"PLANT could not place {called}: the code it replaces "
+                  f"appears {was.count(good)} times, not once.")
+            worst = 1
+            continue
+        try:
+            CONSOLE.write_text(was.replace(good, broken_with, 1),
+                               encoding="utf-8", newline="")
+            done = subprocess.run([sys.executable, "-E", str(__file__)],
+                                  capture_output=True, text=True,
+                                  cwd=str(ROOT))
+        finally:
+            CONSOLE.write_text(was, encoding="utf-8", newline="")
         if done.returncode == 0:
-            print("PLANT NOT CAUGHT - a claim can land on the cash result")
-            return 1
-        print("plant caught:")
-        for line in done.stdout.splitlines():
-            if "no claim" in line:
-                print("   " + line.strip()[:140])
-                break
-        return 0
-    finally:
-        CONSOLE.write_text(was, encoding="utf-8", newline="")
+            print(f"PLANT NOT CAUGHT - {called}")
+            worst = 1
+            continue
+        told = next((line.strip() for line in done.stdout.splitlines()
+                     if expect in line), "")
+        print(f"plant caught - {called}:")
+        print("   " + (told[:140] if told else "reported, but not in the "
+                       "words this plant was written for"))
+        if not told:
+            worst = 1
+    return worst
 
 
 if __name__ == "__main__":

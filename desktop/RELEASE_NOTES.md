@@ -1,288 +1,115 @@
-# The dispensary totals were overstating every scheme script
+# An account has its own page, with everything it has ever done on it
 
 ## Read this one first
 
-**The strip under the dispensary table was adding a professional fee to the
-price of the medicine, and no sale has ever charged one.** Measured on two
-lines on a scheme: the sale charges **$28.00**, the strip said **Gross
-$42.00**, **Fee $14.00**, **Margin $25.10** against a real **$11.10**.
+**Every credit account now opens as a page of its own**, at *Credit accounts →
+Open*, instead of a statement dialog over the list. The dialog could show what
+was owed and nothing else.
 
-A dispensing fee is the **funder's** figure — it comes back in their
-adjudication. The estimate the system makes so a claim can be anticipated had
-leaked out of the claim and into the price of the medicine.
+On it:
 
-**No money was affected.** Every sale, invoice and claim charged the line
-price, as always. What was wrong was the figure on the dispenser's screen.
+- **what is owed now**, what is **past their terms**, and anything **paid in
+  advance** the pharmacy is holding;
+- **how old the debt is**, in the five ageing bands;
+- **what is still outstanding**, bill by bill;
+- and the new one — **the credit history**: every bill ever charged to the
+  account and every payment ever taken against it, newest first.
 
-- **Gross is now what the sale will charge**, and **Margin** is that less cost;
-- **scheme share + patient share = the script**, exactly;
-- **the Fee cell is gone**;
-- **the below-cost message sits beside Gross**, so the strip stays one row
-  high whether or not anything is wrong.
+**The history is the part a statement cannot give you.** A statement is what
+is *outstanding*, so every bill drops off it the moment it is settled — which
+is right for a document you post to a hospital, and useless for deciding
+whether to let them run another month. A payer who has settled everything for
+two years had a statement of nothing at all. The history shows those bills,
+marked **settled**, beside the ones still owed.
 
-A guard now prices a real basket through the real endpoint and checks each of
-those. The one that stood here before checked only that the code had the
-expected shape, and it passed throughout.
+**There is no running balance down the column, deliberately.** A bill charged
+to an account can be settled at the till rather than against the account, so a
+figure carried down the history would disagree with the balance at the top of
+the page — and nobody would know which one to believe. Each line says only
+what is true of it: a charge says what it was and how much of it is still
+owed; a payment says what it cleared and whether any of it is being held.
 
-## Part on the aid, part at the till — and a much faster counter
+Print statement, Download PDF and Take a payment are all on the page.
 
-## A script no longer has to be all-or-nothing
+## Till operators can see the accounts
 
-A scheme does not cover one of four medicines. Or the patient would rather pay
-cash for one than spend their benefit on it. Until now that meant writing the
-script twice.
+**The accounts screen was open to administrators, managers and accountants
+only.** The person who is actually handed a cheque against a hospital's
+account — at a till — could not see the accounts at all.
 
-**Every line on the claim list now carries a tick, to the left of its code.**
-In Pay & dispense, under *What <scheme> will be billed*, each medicine has a
-checkbox beside the code the scheme is billed on. **They all start ticked** —
-the ordinary script is entirely on the aid and nobody should have to tick
-anything. Untick the ones that are not going to the scheme; an unticked line
-dims and says *at the till*. Then dispense once.
+It now opens for **anyone who may put a sale on an account**, which is every
+till operator. They can read the list, open an account, see its history and
+**take a payment** against it, because taking the money is what they are
+standing there to do.
 
-The bill's **On the aid** figure still summarises it, and still opens the
-same list, for a script where the scheme has not been chosen yet.
+**Opening, editing and closing an account is unchanged.** That commits the
+pharmacy to credit it may never get back, and it stays with administrators and
+managers. Those buttons are simply not drawn for anybody else now — before,
+the server refused and the screen offered them anyway, which reads as a broken
+system rather than as a no.
 
-What follows is automatic:
+## The accounts list can be searched and filtered
 
-- the **claim carries only the ticked medicines**, and is raised *for* their
-  amount rather than the whole script's;
-- the **unticked ones go to the till in full**, together with whatever the
-  scheme leaves on the ones that stayed on it. One payment, one sale;
-- the **patient's figure in Pay & dispense says what it is made of** —
-  "$28.00 not on the aid + $2.10 shortfall" — because that is the next question
-  anybody asks at a counter;
-- the **rounding dialog says it too**. On a mixed script it no longer says "the
-  claim leaves": it says what the till is owed and shows the two parts, so
-  nobody reads the wrong word out loud to a patient;
-- the **result bar names which medicines went where**, with each group's total,
-  so the question "which of these is the aid paying for?" is answered by
-  looking.
+Ninety-nine accounts were one table with a single tick box over it.
 
-Untick everything and it is simply a cash script: **no claim is raised at
-all.** A claim with no lines on it is not a smaller claim, it is a request to a
-medical aid to pay for nothing.
+- **Search** by name, account number, holder, contact, phone, email or address;
+- **Standing**: over the limit · past their terms · owing within terms ·
+  nothing owed;
+- **Closed ones too**, as a toggle beside them, and **Clear** clears all of it.
 
-## The counter is a great deal quicker
+The count beside the filters says *12 of 99* so it is never a mystery why a
+hospital is missing, and an empty table under a filter says **None match
+this** rather than "No accounts yet", which was a lie about the pharmacy.
 
-Nothing about what is dispensed, charged, claimed or posted has changed. What
-changed is how much waiting was built into it.
+**And the owed column has air in it.** The amount and its age were welded
+together — `$35.50` with `120 days old` directly beneath, the coloured dot
+pressed into the digits. They now read on one line: **$35.50 · 120 days old**.
 
-| | before | now |
-|---|---|---|
-| A dispensing on a medical aid | 131 journeys to the database | 74 |
-| A dispensing for cash | 58 | 41 |
-| A till sale | 44 | 24 |
-| A till settling a script | ~42 | 23 |
+## The dispensary performance screen takes days and a dispenser
 
-On the hosted database each of those journeys is about a tenth of a second, so
-a medical-aid dispensing is roughly **five seconds shorter** and a till sale
-**nearly two**.
+**Who dispensed it** could only ever answer for the whole calendar month. It
+now takes **its own dates** and **one dispenser**:
 
-Most of it was the same work being asked for twice: the same setting read once
-per question instead of once per script, the same medicine looked up again
-after it had just been written, a reply assembled one journey per column. The
-largest single piece was **the bookkeeping**. Posting a sale to the ledger is
-about twenty journeys — the chart of accounts, the trading period, the
-reference, the entry, its lines, a balance check — and every one of them
-happened while somebody stood at a counter waiting for it, after the money was
-already in the drawer.
+- any stretch of days, which opens on the month and follows it until you move
+  it;
+- a **Dispenser** picker listing everybody who worked those days — a name
+  missing from it is itself the answer to "did she dispense anything last
+  week";
+- **Back to <month>** puts both back.
 
-**It now happens the moment after the receipt, not the moment before.** The
-books are kept by the same code and balance exactly as before; if the posting
-ever fails, the sale appears on the unposted list and is posted from there, as
-it always did.
+**Share stays the share of everybody.** Asking about one dispenser says what
+portion of the dispensary's work over those days was theirs — not 100%, which
+is what the obvious way of building this would have said, and it would have
+looked perfectly reasonable.
 
-## A payment logo sits on the thing it names
+The rest of the screen is still the month, on purpose: its charts set this
+month against the three before it and divide each by its own calendar days,
+and eleven days have no month to be compared with. The **By dispenser** export
+is still the whole month and everybody, and its tooltip now says so.
 
-In the till's **Collect payment** dialog the EcoCash, Omari and InnBucks marks
-were all drawn together on the **Mobile money** key — the category — so the
-InnBucks logo sat at the top of the dialog, as far from the InnBucks button as
-the dialog is tall, and the InnBucks button itself was a bare word.
+## The label button moved to the far end of the result
 
-A logo is there to answer one question: *is this the thing in the customer's
-hand?* It can only answer it where that thing is being chosen.
+**Asked for because of wasted stationery.** On the dispensing result, *Labels*
+was the **first** button in the row — so the one act that spends a roll sat in
+front of *Not dispensed*, which is the act that makes it waste. It is now the
+**last** button, with the withdrawal passed on the way to it.
 
-- **Each wallet now carries its own mark on its own key.** The marks are the
-  wallets' wordmarks, so they stand in for the name rather than sitting beside
-  it — the keys read EcoCash, O'mari, InnBucks.
-- **The Mobile money key keeps its phone glyph.** The wallet is the next
-  question, and that is where the wallets are.
-- **A card network carries its mark where it is named**, in the card slip
-  details, and keeps it on the field once chosen.
-- Nothing grew: a wallet key is still one control height.
+**The claim result now offers it too**, in the same place, at the far end past
+*Reverse claim*. It had no label button at all — only a bare printer icon up
+in the result's sentence, nowhere near where a dispenser's hand has been for
+the whole script.
 
-**Card keeps Visa, Mastercard and ZimSwitch on its own key**, deliberately.
-There is no step where a card network is chosen in the ordinary course of
-taking a card payment, so *which cards do you take* has nowhere else to be
-answered.
-
-## Buying and paying off a debt are one visit at the till
-
-**A customer on an account can now pay some of what they owe without leaving
-the till.** Link the account, and where there is a balance the panel offers
-**Take a payment**: amount, how it came, a reference. It clears the oldest
-bills first, and anything over the balance stays on the account as credit.
-
-It is **its own receipt**, not a tender on the basket. Money against an old
-debt is not what today's goods sold for — rung through the sale it would
-overstate that sale, and somebody would have to pull the two apart again. So
-one visit is one sale and one receipt, which is what actually happened.
-
-It still balances: the receipt lands in the drawer that took it and is
-counted in that cashier's cash-up, beside everything else they took.
-
-**And charging a sale to an account no longer says "Complete sale."** It
-says **Put on account**, because nothing is collected — the goods go out and
-the balance goes up. In the register the sale reads *On account*, and in the
-cash office it sits under *Owed (schemes, accounts)* rather than in the
-drawer, where it belongs. The button follows the tender, not the customer:
-linking an account says who they are, charging it is what they chose.
-
-## When the funder tells you on the telephone
-
-A claim goes to the funder and the funder does not answer. Nobody has
-promised anything, so **the patient is liable for the whole bill and the
-counter is asked for all of it** — which is right, because a patient who
-walks out having paid nothing against a claim that is later refused is a
-debt nobody can collect.
-
-Then you ring them, and are told: we are paying 44 of the 54, the shortfall
-is 10. **There was nowhere to put that.** The only lever on the counter's
-figure was the rounding, which is capped at this pharmacy's rounding limit
-and refuses a 44 move — correctly, because a 44 rounding is not a rounding.
-
-**The rounding dialog now also takes the funder's word.** Open it on a sale
-whose claim is still unanswered and it says so, names the funder, and shows
-**both sides**: what the funder pays and what the patient owes. Type either
-one and the other fills in — they always add up to the bill — and a sentence
-underneath names who pays what before it is sent. Put the shortfall at 10
-and the counter asks for 10.
-
-**It can be put right.** Record it again and the new figures replace the old
-ones outright; the panel stays available for as long as the claim is still
-with the funder, and the two figures always add up to the **whole bill**
-rather than to whatever is left on it.
-
-**The bottom button now says why it is off.** Typing a figure further from
-what is owed than this pharmacy rounds used to simply grey the button out
-with no explanation — and on an unanswered claim it now points you at the
-boxes above, which is where a funder's answer belongs.
-
-**A blank box no longer kills the button.** Clearing *Ask the counter for*
-read as asking for nothing — 44.00 below what was owed, outside any rounding
-limit — so the button went dead with no explanation. An empty box now means
-the exact figure, which is what the dialog opened on anyway.
-
-**And the button under the funder's two figures records them.** It used to
-read "Send $44.00 to the till" while 44 and 10 sat unsent above it, and
-pressing it discarded both and asked the patient for the whole bill. It is
-the button a person presses to mean *yes, that* — so now it means that.
-
-**Somebody else can collect, and sign for it with their own fingerprint.**
-Beside **Enrol this member** in Pay & Dispense there is now **Someone else is
-collecting**. Put in their dependant code, and the funder is asked who that
-code is before any finger touches the reader — their **name** comes back,
-with whether the funder holds a print for them. Then their print is matched
-under *their* suffix.
-
-The card, the claim, the fund and the patient record do not move. The claim
-is still the patient's, on the patient's dependant code, and who actually
-collected is written to the claim's trail — which is what a "we never
-received it" is answered from.
-
-Their specification does not describe this. Its three claim modes are a
-signed claim, a bypass it says must not be a default, and a linking rule no
-fund here has. It also nowhere says the suffix on a verification must be the
-suffix on the claim. So the funder is asked, and whatever they answer is
-shown in their own words rather than guessed at.
-
-**No quote carries a dispensing fee any more, because nothing charges one.**
-A fee was being added into the pricing service's gross — and everything a
-patient is quoted is derived from that gross, so the quote, the estimate,
-the coverage panel, the levy and the claimable figure were all asking for
-more than the till would take. A dispensary line is billed at its override
-or its shelf price, everywhere, and a claim asks for the sale's own line
-total. The fee models themselves are untouched, for the day something
-actually bills one.
-
-**The rounding dialog is wider and its buttons fit.** The bottom one no
-longer carries the funder's name — the panel above already reads it back —
-and the row wraps rather than leaving the dialog.
-
-**And the dialog says less.** The standing explanations have moved behind
-the info icon, as everywhere else in the product. What stays on the screen
-is what prevents a mistake: the figures, who pays what, and any refusal.
-
-What it does **not** do matters as much:
-
-- **the sale is still worth what it is worth** and the funder is still asked
-  for what they were asked for — this is an answer about the claim, not a
-  discount on the medicine;
-- **the claim stays with the funder.** A telephone call is not a remittance.
-  When the advice arrives it is matched against what they said, so a funder
-  who says 44 and pays 30 shows up as a short payment rather than a surprise;
-- **it is recorded as something a person was told**, with who recorded it and
-  when, against the claim — not as the switch answering. That distinction is
-  what a dispute turns on.
-
-## The rounding offers a five
-
-** is now one of the steps**, for the shelf price that has moved and left
-2.30 at a counter where the customer is holding a five. Every figure already
-on the dialog is unchanged — 7.37 still offers 7.40, 7.30, 7.50, 7.00 and
-8.00.
-
-**And there is now room to round up.** Up and down are bounded separately,
-because they are not the same risk. Rounding **down** is the pharmacy giving
-money away quietly — nobody objects and nothing on the screen looks wrong
-afterwards — so that stays at **one unit**. Rounding **up** asks the patient
-for more, in front of the patient, who can say no, and the counter needs
-room for it when a shelf price has moved: that is now **ten units**.
-
-So 25.00 can be taken to 31.00, and 2.30 to 5.00, while nothing can be let
-go by more than a dollar. Both are settings. Where a limit is the only thing
-in the way, the dialog **says so, names the figure, and names the
-direction** instead of quietly offering nothing.
-
-And nothing ever rounds **down to zero**. Asking a patient for nothing is
-writing the bill off, which is a different decision on a different screen.
+One thing this does **not** do, and it matters: it does not stop the roll on
+its own. On a dispensing that went through, the labels have already printed at
+Finish. The system already **holds** them when a claim falls through and says
+*Labels are waiting — print them*; a claim that **succeeds** and is then
+reversed by hand has already printed. Say the word and that can be held too.
 
 ## Fixed
 
-**The rounding dialog after a dispensing only appeared sometimes.** It asked
-whether the figure was already a round **ten cents** and stayed shut if it
-was — so a shortfall of 7.40, 2.10 or 15.50 never raised it, and only an odd
-figure like 7.43 did. Those are most shortfalls, and the counter was left
-asking for a figure no drawer can make.
-
-Ten cents is the wrong unit here. There are no coins in circulation, which is
-the whole reason this dialog exists: somebody has to decide between 7.40 and
-7.00. It now asks about **whole units** — 7.40 offers 7.50, 7.00 and 8.00 —
-and a figure that is already a whole dollar still does not interrupt anybody.
-
-**A cash script read as selling below cost.** The strip under the dispensary
-table showed a gross of nothing and warned "this script sells at … below cost"
-on any medicine, and a printed price quote offered the patient their medicine
-for 0.00. Introduced the same day and found the same day. Both figures are
-right again, and a guard now holds the cash case and the medical-aid case
-together so a fix to one cannot break the other.
-
-**The totals strip under the dispensary table had broken into a list.** Gross,
-Cost and Margin are side by side under the columns they belong to again. The
-strip is a grid of the table's own columns, and the Fee cell — since removed
-altogether, see the top of these notes — had been given no column of its own,
-so it opened a second row and took the rest of the strip with it. The figures
-down the page, with the Gross label apparently unpaired, read exactly like a
-total that had lost its value. Nothing was wrong with the money.
-
-**And "sells below cost" now names the medicine.** It used to report the
-script: "this script sells at 471.37 below cost", which tells a dispenser
-nothing they can act on with four lines in front of them. It now says
-*"Amoxicillin 500mg is 93.60 below cost"*, and where more than one line is
-short it names the worst and counts the rest. In practice the answer is almost
-always in Products — a cost entered per pack against a price entered per unit,
-or a cost that has moved since the price was set — and named, that is a
-one-minute fix instead of a mystery.
-
-**The shelf count on a dispensary line** no longer promises stock with no
-expiry date recorded, which the dispensing itself refuses.
+**An account with a balance brought over from the old system would have
+broken its own history page.** The bills carry a timestamp and the carried
+balance carries the date the old system aged it from, and the two cannot be
+sorted against each other — which on this estate is most accounts. Found by
+the guard before it shipped; the history is ordered on the dates themselves
+now, with the carried balance as the oldest thing on the page.

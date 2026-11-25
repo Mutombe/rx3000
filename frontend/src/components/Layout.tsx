@@ -304,8 +304,19 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       //
       // NOT "/accounts" - that is the CRM's Key Accounts, which is
       // companies and contacts and a different screen entirely.
+      //
+      // A TILL OPERATOR NEEDS THIS, which `reports.money` denied them:
+      // that capability is admin, manager and accountant only, so the one
+      // person who is handed a cheque against a hospital's account could
+      // not see the accounts at all. Asked for from the counter: "till
+      // operators should hhave access to the creditor accounts page".
+      //
+      // `account.charge` instead - whoever may put a bill on an account may
+      // see the accounts. Opening, editing and closing one is still
+      // `account.open`, held by the server and now also hidden on the
+      // screen, so a cashier reads the list and cannot change it.
       { to: "/credit-accounts", label: "Credit accounts", icon: Buildings,
-        needs: "reports.money" },
+        needs: "account.charge" },
     ],
   },
   {

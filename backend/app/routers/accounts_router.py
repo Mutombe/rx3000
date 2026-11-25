@@ -616,3 +616,124 @@ def statement(account_id: int, db: Session = Depends(get_db),
             "cleared": len(p.allocations),
         } for p in payments],
     }
+
+
+@router.get("/{account_id}/history")
+def account_history(account_id: int, limit: int = 300,
+                    db: Session = Depends(get_db),
+                    _: User = Depends(get_current_user)):
+    """Everything that has ever happened on this account, newest first.
+
+    ASKED FOR AS "credit history". The statement answers what is owed right
+    now; it says nothing about the bills that were paid, which is most of a
+    relationship with a hospital and the only thing that tells somebody
+    whether this payer is reliable or merely currently quiet.
+
+    NO RUNNING BALANCE, DELIBERATELY. A balance carried down a column here
+    would be a second arithmetic for the same money, and it would disagree
+    with the figure at the top of the screen the first time a bill was
+    settled at the till rather than against the account - the till's
+    collections are not all `AccountPayment` rows. So each event states only
+    what can be stated about it on its own: a charge says what it was and how
+    much of it is still owed, a payment says what it cleared. The balance is
+    asked of `_balance_of`, in one place, as everywhere else.
+    """
+    account = db.get(CreditAccount, account_id)
+    if not account:
+        raise HTTPException(404, "That account no longer exists.")
+
+    sales = (db.query(Sale)
+             .filter(Sale.account_id == account_id, Sale.status != "void")
+             .order_by(Sale.created_at.desc())
+             .limit(max(1, min(limit, 1000))).all())
+    collected = till.collected_on(db, [s.id for s in sales])
+    events: list[dict] = []
+    for sale in sales:
+        paid = collected.get(sale.id, 0.0)
+        owed = round(till.owed_on(sale, paid), 2)
+        events.append({
+            "kind": "charged",
+            "at": sale.created_at,
+            "ref": sale.sale_number,
+            "sale_id": sale.id,
+            "amount": round(sale.total or 0.0, 2),
+            "paid": round(paid, 2),
+            "owed": owed,
+            "settled": owed <= 0.005,
+            "status": sale.status,
+            "who": (f"{sale.patient.first_name} {sale.patient.last_name}".strip()
+                    if sale.patient else "Walk-in"),
+        })
+
+    paid_rows = (db.query(AccountPayment)
+                 .filter(AccountPayment.account_id == account_id)
+                 .order_by(AccountPayment.taken_at.desc())
+                 .limit(max(1, min(limit, 1000))).all())
+    for pay in paid_rows:
+        events.append({
+            "kind": "paid",
+            "at": pay.taken_at,
+            "ref": pay.reference_no,
+            "sale_id": None,
+            "amount": round(pay.amount_in_base or pay.amount or 0.0, 2),
+            "given": round(pay.amount or 0.0, 2),
+            "currency_code": pay.currency_code or "",
+            "instrument": pay.instrument or "",
+            "reference": pay.reference or "",
+            "held": round(pay.unallocated or 0.0, 2),
+            "cleared": len(pay.allocations),
+            "who": "",
+        })
+
+    # WHAT CAME ACROSS FROM THE OLD SYSTEM IS THE FIRST THING THAT HAPPENED.
+    # Dated by its own as-at rather than by the day of the import, because
+    # that is the day the money is owed from and the day its ageing was
+    # measured on. See `statement`, which refuses to re-age it for the same
+    # reason.
+    brought = (db.query(AccountOpeningBalance)
+                 .filter(AccountOpeningBalance.account_id == account_id)
+                 .one_or_none())
+    if brought is not None and (brought.total or 0.0) > 0.005:
+        events.append({
+            "kind": "brought",
+            "at": brought.as_at,
+            "ref": "Brought forward",
+            "sale_id": None,
+            "amount": round(brought.total or 0.0, 2),
+            "source": brought.source or "",
+            "note": brought.note or "",
+            "who": "",
+        })
+
+    # NEWEST FIRST, AND AN EVENT WITH NO DATE IS NOT NEWEST. A null `at`
+    # sorted to the top would put an unstamped import above this morning's
+    # bill; it goes to the bottom, where an undated thing belongs.
+    #
+    # SORTED ON THE ISO TEXT, NOT ON THE OBJECTS. A bill and a payment carry
+    # a `datetime`; an opening balance carries its own as-at `date`, because
+    # that is the day the old system aged it from. Python refuses to compare
+    # the two - `'<' not supported between datetime and date` - so the whole
+    # panel raised a 500 for every account that had anything brought
+    # forward, which on this estate is most of them. ISO-8601 is fixed-width
+    # to the day, so the text orders exactly as the instants do, and a
+    # date-only event sorts to the start of its day, which is where an
+    # opening balance belongs.
+    events.sort(key=lambda e: (e["at"] is not None,
+                               e["at"].isoformat() if e["at"] else ""),
+                reverse=True)
+    charged = sum(e["amount"] for e in events if e["kind"] == "charged")
+    settled = sum(1 for e in events if e["kind"] == "charged" and e["settled"])
+    return {
+        "account": _as_row(account,
+                           _balance_of(db, [account.id]).get(account.id, 0.0)),
+        "events": events,
+        # THE RELATIONSHIP IN THREE FIGURES, which is what the history is
+        # being read for. Over the bills this answer carries, said so, rather
+        # than over all time: a capped list that claims to total everything
+        # is the shape of mistake nobody catches.
+        "over": len([e for e in events if e["kind"] == "charged"]),
+        "charged": round(charged, 2),
+        "bills_settled": settled,
+        "payments": len(paid_rows),
+        "capped": len(sales) >= max(1, min(limit, 1000)),
+    }
