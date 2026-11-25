@@ -10963,7 +10963,7 @@ ${d.action}`}
                                     <button type="button"
                                             className="btn small secondary"
                                             onClick={() => setEnrolling(true)}>
-                                      Enrol this member
+                                      Enrol Member
                                     </button>
                                   )}
                                   {/* AND THE OTHER WAY OUT OF THE SAME FACT.
@@ -10996,10 +10996,22 @@ ${d.action}`}
                                           className={`btn small secondary${
                                             collector ? " is-on" : ""}`}
                                           onClick={() => setCollecting(true)}>
-                                    {collector
-                                      ? `Collecting: ${collector}`
-                                      : "Someone else is collecting"}
+                                    Scan Collecting Member
                                   </button>
+                                  {/* THE LABEL IS FIXED, SO THE STATE IS SAID
+                                      BESIDE IT. The button used to read
+                                      "Collecting: 01" once somebody was
+                                      chosen, which carried the fact but moved
+                                      the words under the pointer. A button
+                                      whose text changes is also a button a
+                                      person has to re-read before pressing.
+                                      The pair is named, so the standing fact
+                                      stands on its own. */}
+                                  {!!collector && (
+                                    <span className="fin-collecting" data-said>
+                                      {collector} is collecting
+                                    </span>
+                                  )}
                                 </div>
                               )}
                               {needsPrint && (

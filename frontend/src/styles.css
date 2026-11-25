@@ -23919,5 +23919,10 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 .cfor-who.is-ok { border-color: var(--good, var(--line)); }
 .cfor-who > svg { flex: none; margin-top: 2px; }
 /* A chosen collector is a standing state, so the button that opened the
-   dialog says so rather than looking like it did nothing. */
+   dialog says so rather than looking like it did nothing - and the fact
+   itself stands beside the pair rather than inside a label. */
 .btn.small.secondary.is-on { border-color: var(--ink); font-weight: 600; }
+.fin-collecting {
+  display: inline-flex; align-items: center;
+  font-size: var(--t-sm); color: var(--ink-soft); white-space: nowrap;
+}
