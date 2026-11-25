@@ -68,6 +68,27 @@ from . import config, till
 LIMIT_KEY = "till.rounding_limit"
 DEFAULT_LIMIT = 1.00
 
+#: And how far it may be moved UP, which is a different question and was the
+#: same number for no reason other than that one number is simpler.
+#:
+#: THE TWO DIRECTIONS ARE NOT THE SAME RISK. Rounding DOWN is the pharmacy
+#: giving money away: nobody in the transaction objects, nothing on the
+#: screen is wrong afterwards, and a cent a script taken by the same person
+#: is only ever found by reading a list of who did it. That is why the limit
+#: exists and why it stays tight.
+#:
+#: Rounding UP asks the patient for more, in front of the patient, who can
+#: and does say no. It cannot be done quietly. Asked for from the counter -
+#: "the guys are supposed to round her $25 to 31... we need a good rounding
+#: up gap please" - where the shelf price had moved and the figure on the
+#: bag no longer matched what the medicine now costs.
+#:
+#: It is still bounded, and still says so in words beyond the bound, because
+#: a box with no ceiling is a price list nobody agreed. A pharmacy that
+#: wants it tighter sets it tighter.
+LIMIT_UP_KEY = "till.rounding_limit_up"
+DEFAULT_UP = 10.00
+
 #: The steps worth offering, largest first. Not settings: these are what money
 #: comes in. A pharmacy that deals in fifty-cent pieces is offered fifty cents
 #: because it is on the list, not because somebody configured it.
@@ -90,8 +111,20 @@ STEPS = (5.00, 1.00, 0.50, 0.10)
 
 
 def limit(db: Session) -> float:
-    """How far this pharmacy allows the counter's figure to move."""
+    """How far this pharmacy allows the counter's figure to move DOWN."""
     return round(max(0.0, config.number(db, LIMIT_KEY, DEFAULT_LIMIT)), 2)
+
+
+def limit_up(db: Session) -> float:
+    """And up, which the pharmacy may allow more of. See `DEFAULT_UP`.
+
+    Never less than the downward limit: a pharmacy that has deliberately
+    widened the one it loses money by has not asked for a tighter bound on
+    the one it does not, and a setting that silently undercut the other
+    would be a surprise in the direction nobody is watching.
+    """
+    return round(max(limit(db),
+                     max(0.0, config.number(db, LIMIT_UP_KEY, DEFAULT_UP))), 2)
 
 
 def _cents(amount: float) -> int:
@@ -129,7 +162,7 @@ def is_round(amount: float, step: float = 0.10) -> bool:
     return _cents(amount) % _cents(step) == 0
 
 
-def choices(amount: float, cap: float) -> list[dict]:
+def choices(amount: float, cap: float, up: float | None = None) -> list[dict]:
     """The figures this one could honestly be asked for as, nearest first.
 
     Offered rather than chosen, because which way to round is a judgement
@@ -138,6 +171,9 @@ def choices(amount: float, cap: float) -> list[dict]:
     judgement is not ours to make. Every figure here is within the pharmacy's
     own limit of the real one, so none of them can be a discount in disguise.
     """
+    # The upward bound defaults to the downward one, so every caller that
+    # knew about a single limit still means what it meant.
+    up = cap if up is None else up
     amount = round(max(0.0, amount), 2)
     seen: dict[float, dict] = {}
     for step in STEPS:
@@ -151,7 +187,7 @@ def choices(amount: float, cap: float) -> list[dict]:
             # that is already nought may be nought.
             if figure < 0.005 <= amount:
                 continue
-            if abs(figure - amount) > cap + 0.005:
+            if abs(figure - amount) > (up if way == "up" else cap) + 0.005:
                 continue
             if figure in seen:
                 continue
@@ -164,7 +200,7 @@ def choices(amount: float, cap: float) -> list[dict]:
     return sorted(seen.values(), key=lambda row: abs(row["move"]))
 
 
-def nearest(amount: float, cap: float) -> float | None:
+def nearest(amount: float, cap: float, up: float | None = None) -> float | None:
     """The figure a dispenser would pick if they picked the obvious one.
 
     What the dialog opens on, so the ordinary case is one key. The nearest of
@@ -172,7 +208,7 @@ def nearest(amount: float, cap: float) -> float | None:
     — because the coarser figure is the one that is actually easier to hand
     over.
     """
-    offered = choices(amount, cap)
+    offered = choices(amount, cap, up)
     if not offered:
         return None
     best = min(abs(row["move"]) for row in offered)
@@ -196,7 +232,7 @@ def owed_before(db: Session, sale: Sale) -> float:
 
 
 def apply(db: Session, sale: Sale, to: float | None, actor: User | None = None,
-          *, cap: float | None = None) -> dict:
+          *, cap: float | None = None, up: float | None = None) -> dict:
     """Ask the till for `to` instead of what the arithmetic produced.
 
     `to` of None clears any rounding and puts the exact figure back, which is
@@ -208,6 +244,7 @@ def apply(db: Session, sale: Sale, to: float | None, actor: User | None = None,
     because the medicine has already left the shelf.
     """
     cap = limit(db) if cap is None else cap
+    up = limit_up(db) if up is None else max(cap, up)
     exact = owed_before(db, sale)
 
     if to is None:
@@ -223,15 +260,21 @@ def apply(db: Session, sale: Sale, to: float | None, actor: User | None = None,
     move = round(to - exact, 2)
     if abs(move) < 0.005:
         return apply(db, sale, None, actor, cap=cap)
-    if cap <= 0:
+    # THE BOUND THAT APPLIES IS THE ONE FOR THE DIRECTION BEING MOVED.
+    # Asking for more is bounded by `up`; asking for less by `cap`, which is
+    # the money the pharmacy is giving away and stays tight. See `DEFAULT_UP`.
+    bound = up if move > 0 else cap
+    if bound <= 0:
         raise TooFar(
-            "This pharmacy does not round what goes to the till. The counter "
-            f"asks for {exact:.2f}, which is what the claim left. Somebody "
-            "with the settings screen can allow a rounding.")
-    if abs(move) > cap + 0.005:
+            "This pharmacy does not round what goes to the till "
+            f"{'up' if move > 0 else 'down'}. The counter asks for "
+            f"{exact:.2f}, which is what the claim left. Somebody with the "
+            "settings screen can allow a rounding.")
+    if abs(move) > bound + 0.005:
         raise TooFar(
-            f"{to:.2f} is {abs(move):.2f} away from the {exact:.2f} this "
-            f"claim left, and this pharmacy rounds by at most {cap:.2f}. "
+            f"{to:.2f} is {abs(move):.2f} {'above' if move > 0 else 'below'} "
+            f"the {exact:.2f} this claim left, and this pharmacy rounds "
+            f"{'up' if move > 0 else 'down'} by at most {bound:.2f}. "
             "Anything further is a price change rather than a rounding, and "
             "it is not this dialog's to make.")
 

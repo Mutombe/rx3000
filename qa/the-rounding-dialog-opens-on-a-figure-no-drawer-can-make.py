@@ -116,6 +116,36 @@ def sweep() -> None:
     # that the unit it asks about is a step the server can offer - a coarser
     # step above it offers more, never less, and check 3 above is the real
     # join: it proves the dialog never opens with nothing to put in it.
+    # ---- 5. up and down are bounded separately -------------------------
+    #
+    # THEY ARE NOT THE SAME RISK. Rounding DOWN is the pharmacy giving money
+    # away: nobody in the transaction objects and nothing on the screen is
+    # wrong afterwards, which is exactly why a tight bound is the only thing
+    # that finds it. Rounding UP asks the patient for more, in front of the
+    # patient, who can say no - and the counter needs room for it when a
+    # shelf price has moved. Asked for: "the guys are supposed to round her
+    # $25 to 31... we need a good rounding up gap please".
+    from app.services.rounding import DEFAULT_UP
+    report(DEFAULT_UP > DEFAULT_LIMIT,
+           f"the counter may round up further ({DEFAULT_UP:.2f}) than down "
+           f"({DEFAULT_LIMIT:.2f}), because only one of those directions can "
+           f"be done without the patient noticing")
+    # 25.00 to 31.00 is the case from the counter: a six-unit move up.
+    far_up = choices(25.00, DEFAULT_LIMIT, DEFAULT_UP)
+    report(all(row["move"] >= -DEFAULT_LIMIT - 0.005 for row in far_up),
+           "and nothing offered on a 25.00 bill goes further down than the "
+           "downward limit, whatever the upward one is")
+    report(abs(31.00 - 25.00) <= DEFAULT_UP + 0.005,
+           f"31.00 is reachable from 25.00 by hand, which it was not when "
+           f"one limit governed both directions")
+    # The money-giveaway direction must not have widened with it.
+    wide = [row for row in choices(7.37, DEFAULT_LIMIT, DEFAULT_UP)
+            if row["move"] < -DEFAULT_LIMIT - 0.005]
+    report(not wide,
+           "a wider upward gap did not widen the downward one: nothing "
+           "below the limit is offered on 7.37"
+           + (f" ({wide[0]['figure']:.2f} is)" if wide else ""))
+
     report(1.00 in STEPS,
            "a whole unit is among the steps, which is why it is the unit "
            "the caller asks about")
@@ -130,6 +160,16 @@ PLANTS = [
      "if (roundLimit > 0 && owed > 0.005",
      "if (roundLimit > 0 && owed > 99999.005",
      "the dialog is switched off for every figure a counter ever sees"),
+    (ROOT / "backend" / "app" / "services" / "rounding.py",
+     "DEFAULT_UP = 10.00",
+     "DEFAULT_UP = 1.00",
+     "the upward gap collapses back onto the downward one, so a counter "
+     "cannot round 25.00 up to 31.00 when a shelf price has moved"),
+    (ROOT / "backend" / "app" / "services" / "rounding.py",
+     "            if abs(figure - amount) > (up if way == \"up\" else cap) + 0.005:",
+     "            if abs(figure - amount) > max(up, cap) + 0.005:",
+     "the wider upward gap is applied DOWNWARDS too, so the till offers to "
+     "give away ten units where the pharmacy allows one"),
     (ROOT / "backend" / "app" / "services" / "rounding.py",
      "STEPS = (5.00, 1.00, 0.50, 0.10)",
      "STEPS = (0.10,)",

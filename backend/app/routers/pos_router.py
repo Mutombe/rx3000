@@ -1300,13 +1300,18 @@ def rounding_for(amount: float = 0.0, db: Session = Depends(get_db),
     Dispense is looking at a shortfall that has not been written down yet.
     """
     cap = rounding.limit(db)
+    # UP IS ITS OWN BOUND. Asking for more happens in front of the patient,
+    # who can refuse; asking for less is the pharmacy giving money away
+    # quietly. See rounding.DEFAULT_UP.
+    up = rounding.limit_up(db)
     amount = round(max(0.0, float(amount or 0.0)), 2)
     return {
         "exact": amount,
         "limit": cap,
-        "nearest": rounding.nearest(amount, cap),
+        "limit_up": up,
+        "nearest": rounding.nearest(amount, cap, up),
         "already_round": rounding.is_round(amount),
-        "choices": rounding.choices(amount, cap),
+        "choices": rounding.choices(amount, cap, up),
         # WHAT THE LIMIT IS THE ONLY THING STOPPING.
         #
         # A step on the list that never appears reads as a broken feature,
@@ -1318,8 +1323,9 @@ def rounding_for(amount: float = 0.0, db: Session = Depends(get_db),
         #
         # It is NOT a way round the limit: these are reported, never
         # selectable, and `rounding.apply` refuses them exactly as before.
-        "beyond_limit": [row for row in rounding.choices(amount, max(cap, 10.0))
-                         if abs(row["move"]) > cap + 0.005][:2],
+        "beyond_limit": [row for row in rounding.choices(amount, max(cap, up, 20.0))
+                         if abs(row["move"])
+                         > (up if row["way"] == "up" else cap) + 0.005][:2],
     }
 
 

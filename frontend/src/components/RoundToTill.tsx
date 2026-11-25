@@ -45,7 +45,11 @@ interface Offer {
 
 interface Asked {
   exact: number;
+  /** How far DOWN the figure may go: the pharmacy giving money away. */
   limit: number;
+  /** And how far UP, which is a different risk and may be a good deal
+   *  wider - asking for more happens in front of the patient. */
+  limit_up?: number;
   nearest: number | null;
   already_round: boolean;
   choices: Offer[];
@@ -180,17 +184,24 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
   }, [asked]);
 
   const cap = asked?.limit ?? 0;
+  const capUp = Math.max(cap, asked?.limit_up ?? cap);
   const chosen = Number(typed);
+  /** The bound that applies is the one for the direction being moved. */
+  const bound = (figure: number) =>
+    to2(figure) > to2(exact) ? capUp : cap;
   const valid = Number.isFinite(chosen) && chosen >= 0
-    && Math.abs(to2(chosen) - to2(exact)) <= cap + 0.005;
+    && Math.abs(to2(chosen) - to2(exact)) <= bound(chosen) + 0.005;
   const moved = to2((Number.isFinite(chosen) ? chosen : exact) - exact);
 
   function send(figure: number | null) {
-    if (figure !== null && Math.abs(to2(figure) - to2(exact)) > cap + 0.005) {
+    if (figure !== null
+        && Math.abs(to2(figure) - to2(exact)) > bound(figure) + 0.005) {
+      const up = to2(figure) > to2(exact);
       setSaid(`${money(figure)} is ${money(Math.abs(to2(figure) - to2(exact)))} `
-              + `away from the ${money(exact)} this claim left, and this `
-              + `pharmacy rounds by at most ${money(cap)}. Anything further is `
-              + `a price change rather than a rounding.`);
+              + `${up ? "above" : "below"} the ${money(exact)} this claim `
+              + `left, and this pharmacy rounds ${up ? "up" : "down"} by at `
+              + `most ${money(bound(figure))}. Anything further is a price `
+              + `change rather than a rounding.`);
       return;
     }
     onDone(figure === null || Math.abs(to2(figure) - to2(exact)) < 0.005
@@ -347,14 +358,16 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
         {!!asked?.beyond_limit?.length && cap > 0 && (
           <p className="muted small" data-said>
             {money(asked.beyond_limit[0].figure)} is further than this
-            pharmacy's {money(cap)} rounding limit, so it is not offered.
-            Somebody with the settings screen can raise the limit.
+            pharmacy rounds{" "}
+            {asked.beyond_limit[0].way === "up"
+              ? `up (${money(capUp)})` : `down (${money(cap)})`}, so it is
+            not offered. Somebody with the settings screen can raise it.
           </p>
         )}
 
         {said && <p className="alert error">{said}</p>}
 
-        {cap <= 0 && (
+        {cap <= 0 && capUp <= 0 && (
           <p className="alert warn">
             This pharmacy does not round what goes to the till, so the counter
             will ask for the exact figure. Somebody with the settings screen

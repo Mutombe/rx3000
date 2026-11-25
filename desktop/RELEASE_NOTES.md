@@ -152,8 +152,15 @@ figure was the rounding, which is capped at this pharmacy's rounding limit
 and refuses a 44 move — correctly, because a 44 rounding is not a rounding.
 
 **The rounding dialog now also takes the funder's word.** Open it on a sale
-whose claim is still unanswered and it says so, names the funder, and asks
-what they said the patient owes. Put in 10 and the counter asks for 10.
+whose claim is still unanswered and it says so, names the funder, and shows
+**both sides**: what the funder pays and what the patient owes. Type either
+one and the other fills in — they always add up to the bill — and a sentence
+underneath names who pays what before it is sent. Put the shortfall at 10
+and the counter asks for 10.
+
+**It can be put right.** Record it again and the new figures replace the old
+ones outright; the panel stays available for as long as the claim is still
+with the funder.
 
 What it does **not** do matters as much:
 
@@ -174,10 +181,17 @@ What it does **not** do matters as much:
 on the dialog is unchanged — 7.37 still offers 7.40, 7.30, 7.50, 7.00 and
 8.00.
 
-A five-step only appears where this pharmacy's **rounding limit** reaches it:
-on the default limit of one unit that is 4.10, not 2.30. Where the limit is
-the only thing in the way the dialog now **says so and names the figure**,
-instead of quietly offering nothing.
+**And there is now room to round up.** Up and down are bounded separately,
+because they are not the same risk. Rounding **down** is the pharmacy giving
+money away quietly — nobody objects and nothing on the screen looks wrong
+afterwards — so that stays at **one unit**. Rounding **up** asks the patient
+for more, in front of the patient, who can say no, and the counter needs
+room for it when a shelf price has moved: that is now **ten units**.
+
+So 25.00 can be taken to 31.00, and 2.30 to 5.00, while nothing can be let
+go by more than a dollar. Both are settings. Where a limit is the only thing
+in the way, the dialog **says so, names the figure, and names the
+direction** instead of quietly offering nothing.
 
 And nothing ever rounds **down to zero**. Asking a patient for nothing is
 writing the bill off, which is a different decision on a different screen.
