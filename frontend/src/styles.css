@@ -23407,6 +23407,58 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   border: 1px solid rgba(0, 0, 0, 0.10);
 }
 
+/* ==========================================================================
+   A MARK SITS WHERE THE THING IT NAMES IS CHOSEN
+   ==========================================================================
+   The three wallet logos were drawn together on the "Mobile money" key at the
+   top of the till's payment panel. Reported from a counter: the logos are not
+   in their respective places - InnBucks was at the top of the panel, nowhere
+   near the InnBucks button, and the InnBucks button itself was a bare word.
+   A logo answers "is this the thing in the customer's hand?", and it can only
+   answer that where the thing is actually being picked.
+
+   So a mark now rides on the option: a key in `Choice`, a row in `Select`,
+   and the closed field once one is chosen. Two rules govern both:
+
+     - BESIDE the label, never above it. A key row is one control height
+       (32px) and the whole product holds to it; stacking a logo over a word
+       needs nearly twice that.
+     - A WHITE CHIP behind it, like `.pay-logo`. These marks are supplied as
+       artwork for white paper and several have no transparency, so on a dark
+       panel an unbacked logo is a grey rectangle. */
+.choice-mark,
+.sel-option-mark,
+.sel-value-mark {
+  display: flex; align-items: center; flex: 0 0 auto;
+  padding: 2px 5px; border-radius: 3px;
+  background: #fff;
+}
+/* 24px ON A KEY, AND THE REASON IS ALREADY WRITTEN ABOVE `.mm-wallet-logo`:
+   Omari's file is nearly square, so at 16px its wordmark is a few pixels tall
+   and the key reads as a coloured dot. 16px was tried here and looked exactly
+   as that comment predicted. A 24px mark in a 2px chip is 28px, which still
+   sits inside the 32px control height, so nothing grows. */
+.choice-mark img {
+  display: block; height: 24px; width: auto; object-fit: contain;
+}
+/* 16px in a list, where the mark supports a label that is still printed
+   beside it rather than standing in for it. */
+.sel-option-mark img,
+.sel-value-mark img {
+  display: block; height: 16px; width: auto; object-fit: contain;
+}
+/* A key carrying a mark centres it, and keeps the height every other
+   segmented control in the product holds to. Nothing else in the sheet is
+   touched: a key with no mark is the plain key it always was. */
+.seg.choice button:has(.choice-mark) {
+  display: inline-flex; align-items: center; justify-content: center;
+}
+/* Its own class so the label can be shortened under pressure while the mark
+   keeps its size - a half-drawn logo is not a logo. */
+.choice-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sel-option:has(.sel-option-mark) { display: flex; align-items: center; gap: var(--s2); }
+.sel-trigger:has(.sel-value-mark) { display: flex; align-items: center; gap: var(--s2); }
+
 .pay-logo img {
   display: block;
   height: 16px;

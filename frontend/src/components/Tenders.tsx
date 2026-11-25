@@ -24,7 +24,7 @@ import { money } from "../api";
 import Select from "./Select";
 import Choice from "./Choice";
 import { WALLETS, walletForNumber } from "./MobileMoney";
-import { logosFor } from "../paymentLogos";
+import { WALLET_LOGO, cardLogo, logosFor } from "../paymentLogos";
 
 export interface TenderLine {
   /** cash | card | mobile_money | medical_aid */
@@ -266,7 +266,15 @@ export default function Tenders({
                   ? w.currencies[0] : line.currency_code,
               });
             }}
-            options={WALLETS.map((w) => ({ value: w.id, label: w.name }))}
+            /* EACH WALLET'S OWN MARK, ON ITS OWN KEY. These three used to be
+               drawn together on the "Mobile money" category key at the top of
+               the panel, which put the InnBucks logo as far from the InnBucks
+               button as the panel allows and left the InnBucks button a bare
+               word. A mark answers "is this the thing in the customer's
+               hand?" and can only answer it where that thing is chosen. */
+            options={WALLETS.map((w) => ({
+              value: w.id, label: w.name, mark: WALLET_LOGO[w.id],
+            }))}
             ariaLabel="Which wallet"
           />
           <details
@@ -320,8 +328,13 @@ export default function Tenders({
             <Select
               value={line.scheme ?? ""}
               onChange={(v) => set(i, { scheme: v })}
+              /* The three card networks carry their marks here, where they
+                 are named. The banks below them have none on file, and an
+                 invented mark would be the only made-up one on the screen. */
               options={[{ value: "", label: "Which card or bank?" },
-                        ...CARD_SCHEMES.map((c) => ({ value: c, label: c }))]}
+                        ...CARD_SCHEMES.map((c) => ({
+                          value: c, label: c, mark: cardLogo(c),
+                        }))]}
               ariaLabel="Card scheme"
             />
             <input

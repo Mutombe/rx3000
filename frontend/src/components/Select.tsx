@@ -28,6 +28,14 @@ export interface Option {
   disabled?: boolean;
   /** Optional grouping header this option sits under. */
   group?: string;
+  /** The mark this option's own thing carries — a wallet's logo, a card
+   *  network's. Drawn beside the label, and beside the chosen value once the
+   *  list is closed, so the mark is wherever the thing it names is.
+   *
+   *  Deliberately a plain `{src, name}` and not the payment type: a generic
+   *  control that imports a payment module is a generic control no longer.
+   */
+  mark?: { src: string; name: string };
 }
 
 const SEARCH_THRESHOLD = 8;
@@ -280,6 +288,16 @@ export default function Select({
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onKeyDown}
       >
+        {/* The chosen option's mark stays on the closed field. A mark that is
+            only visible while the list is open has answered the question at
+            the moment it was being asked and then left the answer looking
+            like every other field on the panel. `alt=""` throughout: the
+            label is read out beside it, and "Visa Visa" is worse than Visa. */}
+        {selected?.mark && (
+          <span className="sel-value-mark">
+            <img src={selected.mark.src} alt="" />
+          </span>
+        )}
         <span className="sel-value">
           {selected ? selected.label : pending || placeholder}
         </span>
@@ -381,6 +399,11 @@ export default function Select({
                     onMouseEnter={() => setActive(i)}
                     onClick={() => pick(o)}
                   >
+                    {o.mark && (
+                      <span className="sel-option-mark">
+                        <img src={o.mark.src} alt="" />
+                      </span>
+                    )}
                     <span className="sel-option-main">
                       <span className="sel-option-label">{o.label}</span>
                       {o.hint && <span className="sel-option-hint">{o.hint}</span>}

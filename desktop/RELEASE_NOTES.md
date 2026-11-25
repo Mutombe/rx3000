@@ -61,6 +61,30 @@ books are kept by the same code and balance exactly as before; if the posting
 ever fails, the sale appears on the unposted list and is posted from there, as
 it always did.
 
+## A payment logo sits on the thing it names
+
+In the till's **Collect payment** dialog the EcoCash, Omari and InnBucks marks
+were all drawn together on the **Mobile money** key — the category — so the
+InnBucks logo sat at the top of the dialog, as far from the InnBucks button as
+the dialog is tall, and the InnBucks button itself was a bare word.
+
+A logo is there to answer one question: *is this the thing in the customer's
+hand?* It can only answer it where that thing is being chosen.
+
+- **Each wallet now carries its own mark on its own key.** The marks are the
+  wallets' wordmarks, so they stand in for the name rather than sitting beside
+  it — the keys read EcoCash, O'mari, InnBucks.
+- **The Mobile money key keeps its phone glyph.** The wallet is the next
+  question, and that is where the wallets are.
+- **A card network carries its mark where it is named**, in the card slip
+  details, and keeps it on the field once chosen.
+- Nothing grew: a wallet key is still one control height.
+
+**Card keeps Visa, Mastercard and ZimSwitch on its own key**, deliberately.
+There is no step where a card network is chosen in the ordinary course of
+taking a card payment, so *which cards do you take* has nowhere else to be
+answered.
+
 ## Fixed
 
 **A cash script read as selling below cost.** The strip under the dispensary

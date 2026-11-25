@@ -29,6 +29,14 @@ export interface ChoiceOption {
    *  leans on hints. */
   hint?: string;
   disabled?: boolean;
+  /** The mark this option's own thing carries — a wallet's logo. Drawn on the
+   *  key, above the label, which is the whole point: a mark belongs where the
+   *  thing it names is chosen, not on the category above it.
+   *
+   *  Passed straight through to `Select` when the list is too long to lay
+   *  out, where it is drawn beside the label instead.
+   */
+  mark?: { src: string; name: string };
 }
 
 /** More than this and a row of keys is a wall, so the dropdown is better.
@@ -87,7 +95,29 @@ export default function Choice({
           disabled={disabled || o.disabled}
           onClick={() => onChange(o.value)}
         >
-          {o.label}
+          {/* THE MARK IS THE KEY'S FACE, NOT AN ORNAMENT BESIDE IT.
+              Drawn beside the word first, and that was wrong on sight: these
+              marks are WORDMARKS. "EcoCash EcoCash", "InnBucks InnBucks" -
+              every key said its own name twice, which reads as a mistake
+              rather than as a logo.
+              So where there is a mark it stands in for the label, and the
+              label becomes the mark's `alt`. That is what alt is for: it is
+              the accessible name, it is what a screen reader announces, and
+              it is what is drawn if the image does not load - so a key can
+              never come up blank. A key with no mark is unchanged.
+              A single mark also fits the one control height (32px) that every
+              segmented control in this product holds to, which a logo stacked
+              over a word does not.
+              This is the house pattern rather than a new idea: the wallet
+              picker in `MobileMoney.tsx` already draws its wordmarks this
+              way, down to the fallback for a wallet with no logo on file. */}
+          {o.mark ? (
+            <span className="choice-mark">
+              <img src={o.mark.src} alt={o.mark.name || o.label} />
+            </span>
+          ) : (
+            <span className="choice-label">{o.label}</span>
+          )}
         </button>
       ))}
     </div>

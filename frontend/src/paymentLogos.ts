@@ -45,20 +45,53 @@ export const WALLET_LOGO: Record<string, PaymentLogo> = {
   innbucks: { src: innbucks, name: "InnBucks" },
 };
 
-/** The marks a payment method carries, in the order they are drawn.
+/** Each card network's own mark, by the name in `Tenders.CARD_NETWORKS`.
+ *
+ *  Visa and Mastercard share a file because they are printed together on the
+ *  one sticker a Zimbabwean terminal carries, and splitting them would mean
+ *  inventing two marks nobody has seen.
+ */
+export const CARD_LOGO: Record<string, PaymentLogo> = {
+  visa: { src: visaMastercard, name: "Visa" },
+  mastercard: { src: visaMastercard, name: "Mastercard" },
+  zimswitch: { src: zimswitch, name: "ZimSwitch" },
+};
+
+/** The mark for a named card network, or none — banks have no mark on file. */
+export function cardLogo(scheme: string): PaymentLogo | undefined {
+  return CARD_LOGO[(scheme || "").trim().toLowerCase()];
+}
+
+/** The marks a payment METHOD carries — the four keys at the top of the till's
+ *  payment panel.
  *
  *  A method with no entry here keeps its glyph. That is the honest default: an
  *  empty row would read as "this method accepts nothing".
+ *
+ *  MOBILE MONEY USED TO BE IN HERE AND IS NOT ANY MORE, and the reason is the
+ *  rule this file is for. A logo answers "is this the thing in the customer's
+ *  hand?", and it can only answer it where that thing is actually being
+ *  chosen. EcoCash, Omari and InnBucks are not chosen at this step - the step
+ *  is "mobile money", and the wallet is the very next question - so three
+ *  wallet marks on the category key put InnBucks at the top of the panel,
+ *  nowhere near the InnBucks button, and left the InnBucks button itself as a
+ *  bare word. Reported from a counter in exactly those terms: the logos are
+ *  not in their respective places.
+ *
+ *  So each wallet's mark now rides on its own key in the wallet picker
+ *  (`WALLET_LOGO`, drawn by `Choice`), and the category keeps its phone glyph.
+ *
+ *  CARD STAYS, and the difference is worth stating because it looks like an
+ *  inconsistency. There is no card-network step on the critical path: the
+ *  network is part of the slip details, which are deliberately folded away and
+ *  optional, so "which cards do you take" has nowhere else to be answered.
+ *  Where a network IS named - inside those details - it now carries its own
+ *  mark too, via `cardLogo`.
  */
 export const METHOD_LOGOS: Record<string, PaymentLogo[]> = {
   card: [
     { src: visaMastercard, name: "Visa and Mastercard" },
     { src: zimswitch, name: "ZimSwitch" },
-  ],
-  mobile_money: [
-    { src: ecocash, name: "EcoCash" },
-    { src: omari, name: "Omari" },
-    { src: innbucks, name: "InnBucks" },
   ],
 };
 
