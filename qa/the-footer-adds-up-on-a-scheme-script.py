@@ -45,6 +45,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 ROOT = Path(__file__).resolve().parents[1]
 ROUTER = ROOT / "backend" / "app" / "routers" / "dispensing_extras_router.py"
 STRIP = ROOT / "frontend" / "src" / "components" / "ScriptTotals.tsx"
+SHEET = ROOT / "frontend" / "src" / "styles.css"
 
 findings: list[str] = []
 
@@ -77,13 +78,28 @@ def sweep() -> None:
     # file and so was satisfied by the bar variant's copy of the same test:
     # hiding the footer's fee left the guard green, which a plant caught and
     # reading would not have.
-    # Anchored on the Fee LABEL rather than a modifier class. The first
-    # version watched for `st-foot-cell st-foot-fee`, and `st-foot-fee` had
-    # no rule anywhere - a class that styles nothing, which qa/dead-classes.py
-    # then reported. Dropping it would have failed this guard; watching the
-    # thing a person actually reads does not depend on it existing.
+    # ANCHORED ON THE LABEL, AND THE CLASS IS BACK - it was dropped from here
+    # on a wrong reading that cost a week.
+    #
+    # The first version of this check watched for `st-foot-cell st-foot-fee`.
+    # `st-foot-fee` had no rule anywhere, qa/dead-classes.py reported it as a
+    # class that styles nothing, and so the class was removed from the
+    # component and this check re-anchored on the word "Fee" instead - on the
+    # reasoning that watching what a person reads should not depend on a class
+    # existing.
+    #
+    # The class was not decoration. In the dispensary console the strip is a
+    # grid of the table's own columns and `st-foot-fee` is what PLACES the
+    # cell; without it the grid auto-placed the fee onto a second row and the
+    # whole strip became a list down the page. dead-classes was right that
+    # nothing styled it, and the fix was to style it, not to delete it.
+    #
+    # So the label is still what is watched for - it is what a person reads -
+    # and the name is watched for beside it. That the name has a column is
+    # qa/a-cell-on-the-totals-strip-has-a-column-of-its-own.py, which reads
+    # every cell out of the component so the next one cannot repeat it.
     cell = re.search(r"\{\s*t\s*&&\s*t\.fee\s*>\s*0\.005\s*&&\s*\("
-                     r"\s*<span className=\"st-foot-cell\">"
+                     r"\s*<span className=\"st-foot-cell st-foot-fee\">"
                      r"\s*<span>Fee</span>",
                      front)
     report(cell is not None,
@@ -117,6 +133,68 @@ def sweep() -> None:
     report(re.search(r"100 \* \(billed - cost\) / billed", body) is not None,
            "a line's margin is against what that line is billed at")
 
+    # ---- 6. the strip is one row, and the figures are what keeps it ----
+    #
+    # READ OFF THE STYLESHEET, NOT OFF A RENDERED PAGE, and that is the limit
+    # of what it proves: the rules are declared. It cannot see a parent that
+    # constrains the strip, or a figure so wide that nothing could fit.
+    #
+    # Asked for after it wrapped in front of somebody: "PLEASE MAKE SURE THAT
+    # EVEN IF IT WERE TRUE ALL THINGS SHOULD BE DISPLAYED IN ONE ROW, THEY CAN
+    # FIT". With a below-cost warning on the left and four figures on the
+    # right, a tight window put each nowrap cell on a line of its own, and a
+    # sticky total read as a list down the page rather than as a total.
+    sheet = SHEET.read_text(encoding="utf-8", errors="replace")
+
+    def rule(selector: str) -> str:
+        """The declarations of the BASE rule for a class, by exact selector.
+
+        Anchored to the start of a line, which is the whole point: every one
+        of these classes is also written inside a longer, more specific
+        selector - `.disp-dense .disp-grid .st-foot > .st-foot-cell` - and an
+        unanchored search finds that one first. The first version of this did,
+        and reported the console's grid rules as though they were these.
+        """
+        found = re.search(r"^" + re.escape(selector) + r"\s*\{([^}]*)\}",
+                          sheet, re.M)
+        return found.group(1) if found else ""
+
+    strip_rule = rule(".st-foot ")
+    report("flex-wrap: nowrap" in strip_rule,
+           "the strip does not wrap, so the figures stay on one row")
+    report("flex-wrap: wrap" not in strip_rule,
+           "and the wrap it used to carry is gone, not merely overridden")
+    report("flex: 0 0 auto" in rule(".st-foot-cell "),
+           "a figure never shrinks - half a number is worse than no number")
+    warn_rule = rule(".st-foot-warn ")
+    report("min-width: 0" in warn_rule and "text-overflow: ellipsis" in warn_rule,
+           "the warning is what gives way, clipped rather than wrapping")
+    report("title={data.warning}" in front,
+           "and its whole sentence is still readable, on hover")
+
+    # ---- 7. below cost NAMES the medicine ------------------------------
+    #
+    # "This script sells at 471.37 below cost" is a fact nobody can act on: a
+    # dispenser has four lines in front of them and no way to tell which is the
+    # problem, or whether to believe the arithmetic at all. The question it
+    # actually raises is nearly always about the catalogue - a cost entered per
+    # pack against a price entered per unit, or a cost that moved after the
+    # price was set - and named, that is answerable at a glance and fixable in
+    # Products.
+    report("_below_cost(lines, profit)" in body,
+           "the warning is worked out per line, not from the total alone")
+    found = re.search(r"def _below_cost\(.*?\n\n\n", back, re.S)
+    named = found.group(0) if found else ""
+    report('row["description"]' in named,
+           "and it names the medicine responsible")
+    report("below cost." in named and "across the script." in named,
+           "one offender is named alone; several are named with the rest "
+           "counted")
+    report("This script sells at" in named,
+           "and the unnamed sentence is kept for the script that comes out "
+           "below cost while every line of it is above - which a scheme "
+           "discount does, and where naming a medicine would be wrong")
+
 
 PLANTS = [
     (ROUTER,
@@ -132,9 +210,26 @@ PLANTS = [
      '        totals["fee"] += 0.0',
      "the fee stops being totalled, so the strip cannot be reconciled"),
     (STRIP,
-     '        {t && t.fee > 0.005 && (\n          <span className="st-foot-cell">\n            <span>Fee</span>',
-     '        {t && false && (\n          <span className="st-foot-cell">\n            <span>Fee</span>',
+     '        {t && t.fee > 0.005 && (\n          <span className="st-foot-cell st-foot-fee">\n            <span>Fee</span>',
+     '        {t && false && (\n          <span className="st-foot-cell st-foot-fee">\n            <span>Fee</span>',
      "the fee is hidden again and the footer stops explaining itself"),
+    (SHEET,
+     "  display: flex; flex-wrap: nowrap; align-items: stretch; "
+     "justify-content: flex-end;",
+     "  display: flex; flex-wrap: wrap; align-items: stretch; "
+     "justify-content: flex-end;",
+     "the strip wraps again and a total reads as a list down the page"),
+    (SHEET,
+     "  /* `0 0 auto`: a figure is never squeezed and never truncated. */\n"
+     "  flex: 0 0 auto;",
+     "  /* `0 0 auto`: a figure is never squeezed and never truncated. */\n"
+     "  flex: 1 1 auto;",
+     "a figure is allowed to shrink, so a total can be shown half"),
+    (ROUTER,
+     '        "warning": _below_cost(lines, profit),',
+     '        "warning": ("" if profit >= 0 else\n'
+     '                    f"This script sells at {abs(profit):.2f} below cost."),',
+     "the warning stops naming the medicine, so nobody can find it"),
 ]
 
 

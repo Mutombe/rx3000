@@ -13157,13 +13157,37 @@ table.dt.sub th { font-size: var(--t-xs); }
   justify-content: center; gap: 0;
   padding: 4px var(--s2); min-width: 0; overflow: hidden;
 }
-.disp-dense .disp-grid .st-foot > .st-foot-gross { grid-column: 1 / 9; }
+/* EVERY CELL IN HERE IS PLACED BY NAME, AND A CELL WITH NO NAME IS A BUG.
+ *
+ * This is a grid, not a row of boxes: ten columns, the table's own. A cell
+ * given no `grid-column` is not simply put at the end - the grid auto-places
+ * it, and with columns 1-8, 9 and 10 already claimed there is nowhere on this
+ * row for it to go, so it opens a SECOND row and takes the rest of the strip
+ * with it. That is what a Fee cell added without a column did: four figures
+ * became a list down the page under the table, which is how it was reported -
+ * "Gross / Fee / 30.51 / Cost / 562.90 / Margin / -471.37".
+ *
+ * So: Gross keeps the wide left span, the fee takes the AMOUNT column it is
+ * part of, and Cost and Margin stay over the two they have always been under.
+ * A fee is only billed on a scheme, and on a cash script there is no Fee cell
+ * at all - so Gross takes that column back rather than leaving a hole where a
+ * figure used to be. `:has()` is how the strip knows, the same way the rest of
+ * this sheet asks about its own children.
+ *
+ * Guarded by qa/a-cell-on-the-totals-strip-has-a-column-of-its-own.py, which
+ * reads the cells out of the component and fails on one this file does not
+ * place - so the next cell added here cannot repeat it. */
+.disp-dense .disp-grid .st-foot > .st-foot-gross { grid-column: 1 / 8; }
+.disp-dense .disp-grid .st-foot:not(:has(> .st-foot-fee))
+  > .st-foot-gross { grid-column: 1 / 9; }
+.disp-dense .disp-grid .st-foot > .st-foot-fee { grid-column: 8; }
 .disp-dense .disp-grid .st-foot > .st-foot-cost { grid-column: 9; }
 .disp-dense .disp-grid .st-foot > .st-foot-margin { grid-column: 10; }
 /* Under the two numeric columns, read down the column as the rows above are.
    Gross stays left because its cell is the wide one: a figure pinned to the
    far right of eight columns reads as the total of whichever column it is
    sitting over, and it is the total of all of them. */
+.disp-dense .disp-grid .st-foot > .st-foot-fee,
 .disp-dense .disp-grid .st-foot > .st-foot-cost,
 .disp-dense .disp-grid .st-foot > .st-foot-margin { align-items: flex-end; }
 .disp-dense .disp-grid .st-foot > .st-foot-cell > span {
@@ -13470,14 +13494,29 @@ table.dt.sub th { font-size: var(--t-xs); }
 .disp-dense .rx-icon.chk-loading { cursor: progress; }
 
 /* ---- the totals, as the table's last row -------------------------------- */
+/* ONE ROW, ALWAYS, AND THE FIGURES ARE WHAT KEEPS IT.
+ *
+ * This wrapped. With a below-cost warning on the left and four figures on the
+ * right, the moment the two together were wider than the table the figures
+ * went to a second line - and because each cell is `nowrap`, a tight window
+ * put every one of them on a line of its own. A sticky strip under a table
+ * then took four rows of the screen and read as a list rather than a total:
+ * "Gross / Fee / 30.51 / Cost / 562.90 / Margin / -471.37" down the page.
+ *
+ * So the strip does not wrap, the FIGURES never shrink - they are the data,
+ * and half a number is worse than no number - and the warning gives way
+ * instead, ellipsising with its whole sentence on hover and in its `title`.
+ * Prose can be clipped; a total cannot. */
 .st-foot {
   position: sticky; bottom: 0; z-index: 2; flex: 0 0 auto;
-  display: flex; flex-wrap: wrap; align-items: stretch; justify-content: flex-end;
+  display: flex; flex-wrap: nowrap; align-items: stretch; justify-content: flex-end;
   background: var(--surface-sunk);
   border-top: 2px solid var(--rule, var(--line-strong));
 }
 .st-foot.st-loss { border-top-color: var(--danger); }
 .st-foot-cell {
+  /* `0 0 auto`: a figure is never squeezed and never truncated. */
+  flex: 0 0 auto;
   display: inline-flex; align-items: baseline; gap: 6px;
   padding: 6px var(--s3);
   border-left: 1px solid var(--rule, var(--line-strong));
@@ -13515,11 +13554,16 @@ table.dt.sub th { font-size: var(--t-xs); }
 }
 .st-foot-gross.is-busy > b { color: var(--ink-soft); }
 .st-foot-warn {
+  /* The one thing in the strip that may give way, down to nothing if the
+     window demands it. Its full sentence is in `title`, and the icon stays
+     whichever way it is clipped. */
+  flex: 0 1 auto; min-width: 0;
   margin-right: auto; display: inline-flex; align-items: center; gap: 4px;
-  padding: 0 var(--s3); min-width: 0;
+  padding: 0 var(--s3);
   color: var(--danger); font-size: var(--t-sm); font-weight: 600;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
+.st-foot-warn > svg { flex: 0 0 auto; }
 
 /* ========================================================================
    THE BAR — what is next on the left, what to do on the right, one row.

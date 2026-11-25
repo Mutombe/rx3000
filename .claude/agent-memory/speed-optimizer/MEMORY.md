@@ -1,0 +1,4 @@
+- [Round trips are the unit](round-trips-are-the-unit.md) — ~283ms a trip to Neon; count statements and COMMITs, never local milliseconds. Has the measured table.
+- [SQLite hides the advisory locks](sqlite-hides-the-advisory-locks.md) — concurrency.serialise is free locally and a round trip on Postgres, so every local count is a floor.
+- [The claim holds the sale-number lock](the-claim-holds-the-sale-number-lock.md) — NH263 is called inside the transaction, so one slow funder queues every sale in the shop.
+- [Where the dispense path wastes trips](dispense-path-waste.md) — route() computed twice, three single-key settings reads, probes that can only be empty, and ten lazy loads on the way out.

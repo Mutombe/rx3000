@@ -221,8 +221,16 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
 
             Hidden on a cash patient, where it is nought and a row of zeroes
             teaches people to stop reading the strip. */}
+        {/* `st-foot-fee` IS LOAD-BEARING, and was once dropped for looking
+            decorative. In the dispensary console this strip is not a flex row:
+            it is a GRID whose ten columns are the table's own, and Gross, Cost
+            and Margin are each placed in theirs by name. A cell with no name
+            has no column, so the grid auto-placed this one onto a row of its
+            own and the strip became a list down the page - "Gross / Fee /
+            30.51 / Cost / 562.90 / Margin / -471.37" under a table.
+            See `qa/a-cell-on-the-totals-strip-has-a-column-of-its-own.py`. */}
         {t && t.fee > 0.005 && (
-          <span className="st-foot-cell">
+          <span className="st-foot-cell st-foot-fee">
             <span>Fee</span>
             <b><Figure ready={ready} w="8ch">{money(t.fee)}</Figure></b>
           </span>

@@ -1938,6 +1938,32 @@ def export(
 # The totals bar
 # ---------------------------------------------------------------------------
 
+def _below_cost(lines: list[dict], profit: float) -> str:
+    """What to say when a script does not cover what it cost to buy.
+
+    Named, short, and only when it is true. The strip this lands in is one row
+    under the table and this is the one thing in it that may be clipped, so the
+    medicine comes first - clipped at the end it still says which line.
+    """
+    if profit >= -0.005:
+        return ""
+    short = sorted(((round(row["cost"] - row["gross"], 2), row["description"])
+                    for row in lines
+                    if row["cost"] - row["gross"] > 0.005), reverse=True)
+    if not short:
+        # Each line covers its own cost and the script still does not. A
+        # scheme discount does this, and naming a medicine would be wrong.
+        return f"This script sells at {abs(profit):.2f} below cost."
+    worst, name = short[0]
+    if len(short) == 1:
+        return f"{name} is {worst:.2f} below cost."
+    others = len(short) - 1
+    return (f"{name} is {worst:.2f} below cost, and "
+            f"{others} other medicine{'' if others == 1 else 's'} "
+            f"{'is' if others == 1 else 'are'} too - "
+            f"{abs(profit):.2f} across the script.")
+
+
 @router.post("/script-totals")
 def script_totals(items: list[dict] = Body(...),
                   medical_aid_id: int | None = Body(default=None),
@@ -2116,8 +2142,20 @@ def script_totals(items: list[dict] = Body(...),
         "scheme": aid.name if aid else "",
         # Selling below cost is not a rounding question and should not be left
         # for the pharmacist to spot in a column of ten numbers.
-        "warning": ("" if profit >= 0 else
-                    f"This script sells at {abs(profit):.2f} below cost."),
+        #
+        # AND IT NAMES THE MEDICINE, because "this script sells at 471.37 below
+        # cost" is a fact nobody can act on. A dispenser reading it has four
+        # lines in front of them and no way to tell which one is the problem,
+        # or whether the arithmetic is wrong - and the question it actually
+        # raises is almost always about the CATALOGUE: a cost entered per pack
+        # against a price entered per unit, or a cost that has moved since the
+        # price was set. Named, it is answerable at a glance and fixable in
+        # Products.
+        #
+        # The unnamed sentence is kept for the case it is true of: a script
+        # whose lines are each above cost but which comes out below it in
+        # total, which a scheme's discount can do.
+        "warning": _below_cost(lines, profit),
     }
 
 
