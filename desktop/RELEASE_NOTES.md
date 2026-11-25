@@ -32,10 +32,15 @@ A scheme does not cover one of four medicines. Or the patient would rather pay
 cash for one than spend their benefit on it. Until now that meant writing the
 script twice.
 
-**Pay & dispense has a new line in the bill: "On the aid."** Open it and every
-medicine is listed with a tick. Untick the ones that are not going to the
-scheme — the amount beside each one says where it is going as you do it — and
-dispense once.
+**Every line on the claim list now carries a tick, to the left of its code.**
+In Pay & dispense, under *What <scheme> will be billed*, each medicine has a
+checkbox beside the code the scheme is billed on. **They all start ticked** —
+the ordinary script is entirely on the aid and nobody should have to tick
+anything. Untick the ones that are not going to the scheme; an unticked line
+dims and says *at the till*. Then dispense once.
+
+The bill's **On the aid** figure still summarises it, and still opens the
+same list, for a script where the scheme has not been chosen yet.
 
 What follows is automatic:
 

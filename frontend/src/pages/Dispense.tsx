@@ -10747,8 +10747,14 @@ ${d.action}`}
                                   <h4>
                                     What {schemeName} will be billed
                                     {(() => {
+                                      // ONLY THE LINES ACTUALLY GOING. A line
+                                      // the dispenser has taken off the aid is
+                                      // paid at the till, so the scheme never
+                                      // sees it and a missing code on it is
+                                      // not a problem to warn anybody about.
                                       const short = items.filter(
-                                        (i) => unclaimable(schemeCodes[i.product.id])).length;
+                                        (i) => !i.no_claim
+                                               && unclaimable(schemeCodes[i.product.id])).length;
                                       return short ? (
                                         <span className="badge warn">
                                           {short} line{short === 1 ? "" : "s"} it cannot identify
@@ -10758,7 +10764,24 @@ ${d.action}`}
                                   </h4>
                                   <ul className="fin-code-list">
                                     {items.map((i, at) => (
-                                      <li key={i.product.id}>
+                                      <li key={i.product.id}
+                                          className={i.no_claim ? "is-off" : undefined}>
+                                        {/* ON THE AID OR NOT, DECIDED HERE.
+                                            This list is already every line of
+                                            the script with what the scheme is
+                                            being told about it, so it is where
+                                            somebody deciding a line should not
+                                            go to the scheme is looking. It was
+                                            behind a disclosure on the bill's
+                                            "On the aid" figure, which is a tap
+                                            and a guess for a list of two. */}
+                                        <label className="fin-code-pick">
+                                          <input
+                                            type="checkbox" checked={!i.no_claim}
+                                            aria-label={`Bill ${i.product.name} to ${schemeName}`}
+                                            onChange={(e) =>
+                                              setLineOnAid(at, e.target.checked)} />
+                                        </label>
                                         <SchemeCodeField
                                           compact
                                           // The cursor starts on the first
@@ -10769,8 +10792,9 @@ ${d.action}`}
                                           // dialog's job is then to be read
                                           // and confirmed, not typed into.
                                           autoFocus={at === items.findIndex(
-                                            (x) => !(schemeCodes[x.product.id]?.code
-                                                     || "").trim())}
+                                            (x) => !x.no_claim
+                                                   && !(schemeCodes[x.product.id]?.code
+                                                        || "").trim())}
                                           medicalAidId={Number(aidScheme)}
                                           scheme={schemeName}
                                           productId={i.product.id}
@@ -10780,6 +10804,16 @@ ${d.action}`}
                                         />
                                         <span className="fin-code-name">
                                           {i.product.name} {i.product.strength}
+                                          {/* WHERE IT IS GOING INSTEAD. An
+                                              unticked line dimmed on a list
+                                              headed "what the scheme will be
+                                              billed" says only that it is not
+                                              on the claim, and the next
+                                              question at a counter is always
+                                              who pays for it. */}
+                                          {i.no_claim && (
+                                            <small> · at the till</small>
+                                          )}
                                         </span>
                                         <span className="fin-code-qty">×{i.quantity}</span>
                                         <span className="fin-code-money">

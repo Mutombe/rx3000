@@ -14952,10 +14952,26 @@ button.fin-ack { cursor: pointer; }
 /* The dialog's left column is narrow, so the money column is the one that goes
    first: the amounts are already totalled on the right of the dialog, and what
    this list is for is the code. */
+/* FOUR COLUMNS, not three. The tick that decides whether the line goes to
+   the scheme is a cell of this grid like any other; added without a column
+   of its own it would have taken the code field's 7.5rem and pushed the
+   quantity onto an implicit fourth column of its own. */
 .fin-code-list li {
-  display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto;
+  display: grid; grid-template-columns: auto 7.5rem minmax(0, 1fr) auto;
   align-items: center; gap: var(--s2); font-size: var(--t-base); min-width: 0;
 }
+.fin-code-pick {
+  display: inline-flex; align-items: center; margin: 0; cursor: pointer;
+}
+.fin-code-pick > input { margin: 0; cursor: pointer; }
+/* A line taken off the aid stays legible - it is still being dispensed, and
+   its name is how somebody finds it again to put it back. Only its claim
+   details recede, because they are the part that no longer applies. */
+.fin-code-list li.is-off .fin-code-name,
+.fin-code-list li.is-off .fin-code-qty { color: var(--ink-soft); }
+.fin-code-list li.is-off .sc-compact,
+.fin-code-list li.is-off .sc-missing { opacity: 0.45; }
+.fin-code-name > small { color: var(--ink-soft); font-size: var(--t-sm); }
 .fin-code-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fin-code-qty { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
 .fin-code-money { display: none; }
