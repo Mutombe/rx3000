@@ -475,8 +475,12 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // Creditors sit beside the ledger rather than under Stock:
       // procurement is about getting the goods, this is about what is owed
       // for them, and the person who reads it is doing the books.
+      // `supplier.view`, not `supplier.pay`: a pharmacist signing for
+      // a delivery and a cashier on the telephone to a wholesaler are
+      // both asked what is outstanding. Paying one is still
+      // `supplier.pay`, on the server and on the buttons inside.
       { to: "/payables", label: "Creditors", icon: Receipt,
-        needs: "supplier.pay" },
+        needs: "supplier.view" },
       // DEBTORS, WHICH WERE NOT HERE AT ALL. Creditors had a screen and the
       // money owed TO the pharmacy did not, and a pharmacy's largest debtor
       // is always the medical aids.

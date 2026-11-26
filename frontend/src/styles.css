@@ -2926,6 +2926,36 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
   display: flex; align-items: baseline; justify-content: space-between;
   gap: 16px; flex-wrap: wrap; margin-bottom: 12px;
 }
+/* A COUNT AND A TOTAL IN A CARD HEAD, opposite the heading.
+   `.card-head` is already a flex row with space-between, so this is simply
+   its right-hand item. Baseline, like the head it sits in: a figure and a
+   heading that do not share a baseline read as a mistake at every width.
+   The label and value borrow the stat card's own type, so a figure in a head
+   and a figure in a tile are the same figure read the same way. */
+.head-figures {
+  display: flex; align-items: baseline; gap: var(--s5);
+  text-align: right;
+}
+.head-figures .label {
+  font-size: var(--t-xs); color: var(--ink-soft); text-transform: uppercase;
+  letter-spacing: 0.07em; font-weight: 600;
+}
+.head-figures .value {
+  font-size: var(--t-lg); font-weight: 650; color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* WHAT IS NOT BEING SHOWN, under a paged table. The sentence comes before
+   the button on purpose: the count is the information and the button is how
+   to act on it, and somebody scanning down a table meets the count on the
+   way to the button. */
+.dt-more {
+  display: flex; align-items: center; justify-content: center;
+  gap: var(--s3); padding: var(--s3) 0 0;
+  border-top: 1px solid var(--line);
+  margin-top: var(--s2);
+}
+
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: var(--t-sm); color: var(--ink-soft); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 12px; height: 10px; border-radius: var(--r-xs); display: inline-block; }

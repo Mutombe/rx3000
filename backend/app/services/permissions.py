@@ -177,8 +177,11 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # is a cashier standing at a till with notes in their hand, and it
     # belongs with the other things a cashier does - not with deciding
     # who may run a balance.
+    # The pharmacist too: they may put a sale ON an account and could
+    # not take a payment against one, which is a line nobody drew on
+    # purpose. Same counter, same notes, same act.
     ("account.collect", "Take a payment against an account",
-     ("admin", "manager", "supervisor", "cashier")),
+     ("admin", "manager", "supervisor", "pharmacist", "cashier")),
     # COUNTING A VAN IN IS NOT THE SAME ACT AS SENDING ONE OUT, and until now
     # both were `stock.transfer`. That made "may receive deliveries from our
     # other shops" and "may decide what leaves this shop" one question, so a
@@ -326,7 +329,32 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin", "manager", "pharmacist", "accountant")),
     ("claims.write_off", "Write off a claim shortfall",
      ("admin", "manager", "accountant")),
-    ("supplier.pay", "Record a payment to a supplier", ("admin", "manager", "accountant")),
+    # SEEING WHAT IS OWED IS NOT PAYING IT, and until now one capability
+    # was both. A pharmacist signing for a delivery and a cashier taking
+    # a call from a wholesaler are both asked what is outstanding, and
+    # the only answer either could give was to go and find a manager.
+    #
+    # The payables router already gates reading on nothing more than
+    # being signed in and every write inside it carries its own role
+    # check, so the server never needed this. The door did.
+    # Reversing a posted expense. Granted to exactly the two roles the
+    # old `require_role("admin", "manager")` named, so nobody gains or
+    # loses anything by it becoming a capability - and now the screen
+    # can ask whether to draw the button, which is why there was no
+    # button and no way to correct an expense but a second one for a
+    # negative amount.
+    #
+    # Not the accountant, on purpose: voiding reverses a journal entry,
+    # and the person who keeps the books should be the one who notices
+    # it was wrong rather than the one who quietly removes it. A
+    # pharmacy that disagrees now has one tick to make.
+    ("expenses.void", "Reverse an expense recorded in error",
+     ("admin", "manager")),
+    ("supplier.view", "See what the pharmacy owes its suppliers",
+     ("admin", "manager", "supervisor", "pharmacist", "cashier",
+      "assistant", "accountant")),
+    ("supplier.pay", "Record a payment to a supplier",
+     ("admin", "manager", "accountant")),
     ("staff.manage", "Add staff, change roles, stop a login", ("admin",)),
     ("branch.freeze", "Stop or restart a branch's trading", ("admin",)),
     ("hq.impersonate", "Sign in as another user to see what they see",

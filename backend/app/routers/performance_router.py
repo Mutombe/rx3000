@@ -27,7 +27,7 @@ from ..auth import get_current_user, require_role
 from ..database import get_db
 from ..models import Expense, User
 from ..services import (branch_targets, expenses, history_load,
-                        patient_requests)
+                        patient_requests, permissions)
 from ..services.history_load import LoadError
 from ..services.expenses import ExpenseError
 
@@ -107,11 +107,17 @@ def requests(days: int = Query(30, ge=1, le=365),
 # -------------------------------------------------------- expenses v sales
 
 @router.get("/expenses")
-def expenses_against_sales(days: int = Query(30, ge=1, le=365),
+def expenses_against_sales(days: int = Query(30, ge=0, le=36500),
                            branch_id: int | None = None,
                            db: Session = Depends(get_db),
                            _: User = Depends(MANAGEMENT)):
-    """What was spent, against what was taken, off the journal."""
+    """What was spent, against what was taken, off the journal.
+
+    `days=0` means everything, and the ceiling is a hundred years rather
+    than one: a pharmacy's books are older than 365 days, and "all" was not
+    expressible at all before. `against_sales` works out the real floor from
+    the oldest journal line, so the window it names is a window that exists.
+    """
     return expenses.against_sales(db, days=days, branch_id=branch_id)
 
 
@@ -193,8 +199,42 @@ def kinds(db: Session = Depends(get_db)):
 
 @money.get("")
 def recent(limit: int = Query(100, ge=1, le=500),
-           branch_id: int | None = None, db: Session = Depends(get_db)):
-    return {"expenses": expenses.recent(db, limit=limit, branch_id=branch_id)}
+           offset: int = Query(0, ge=0),
+           branch_id: int | None = None,
+           since: str = "", until: str = "", q: str = "",
+           paid_how: str = "", account_code: str = "", status: str = "",
+           recorded_by_id: int | None = None,
+           db: Session = Depends(get_db)):
+    """The recorded expenses, narrowed, with the total they came to.
+
+    The total is of everything that matched rather than of the page returned.
+    Somebody who narrows to one account for the quarter is asking what that
+    came to, and a sum of the rows that happen to be on screen answers
+    nothing while looking as though it answers something.
+    """
+    def when(text: str, field: str):
+        """A date, or a refusal that says the format.
+
+        Never silently ignored. Dropping a filter nobody can see dropped
+        shows a reader the year when they asked for the month, and tells
+        them it is the month.
+        """
+        if not text:
+            return None
+        try:
+            return date.fromisoformat(text)
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{field} could not be read as a date. "
+                       f"Use YYYY-MM-DD.")
+
+    return expenses.listing(
+        db, limit=limit, offset=offset, branch_id=branch_id,
+        since=when(since, "The date to start from"),
+        until=when(until, "The date to stop at"),
+        q=q, paid_how=paid_how, account_code=account_code, status=status,
+        recorded_by_id=recorded_by_id)
 
 
 @money.post("")
@@ -241,8 +281,17 @@ def record(payload: dict = Body(...), db: Session = Depends(get_db),
 @money.post("/{expense_id}/void")
 def void(expense_id: int, payload: dict = Body(default={}),
          db: Session = Depends(get_db),
-         user: User = Depends(require_role("admin", "manager"))):
-    """An expense recorded in error. Reversed in the ledger, never deleted."""
+         user: User = Depends(get_current_user)):
+    """An expense recorded in error. Reversed in the ledger, never deleted.
+
+    `expenses.void` rather than `require_role("admin", "manager")`, which is
+    the same two roles said in a way a pharmacy can change and a screen can
+    read. The refusal is the permission service's own sentence, so the page
+    can relay a reason rather than inventing one.
+    """
+    decision = permissions.check(db, user, "expenses.void")
+    if not decision["allowed"]:
+        raise HTTPException(status_code=403, detail=decision["why"])
     row = db.query(Expense).filter(Expense.id == expense_id).first()
     if row is None:
         raise HTTPException(status_code=404, detail="No such expense.")

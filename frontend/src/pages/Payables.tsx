@@ -31,6 +31,7 @@ import ExportButton from "../components/ExportButton";
 import RecordTheBill, { AwaitingBill } from "../components/RecordTheBill";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import { useCan } from "../session";
 import Proportions from "../components/Proportions";
 
 /** How much each column of this screen's lists holds.
@@ -98,6 +99,14 @@ const DEPTH_SAYS: Record<string, string> = {
 
 export default function Payables() {
   const navigate = useNavigate();
+  /* WHO MAY ACT, as against who may read. The page now asks only for
+     `supplier.view`, so a pharmacist signing for a delivery and a cashier on
+     the telephone to a wholesaler can see what is outstanding. Paying,
+     billing, approving and querying are still `supplier.pay`, and their
+     controls are hidden rather than left to fail at the server: a button
+     that throws looks like a fault in the software, and a button that is not
+     there looks like a decision somebody made. */
+  const mayPay = useCan("supplier.pay");
   const [ageing, setAgeing] = useState<Ageing | null>(null);
   /* OPEN INVOICES, FLATTENED SO THE SEARCH CAN REACH THEM.
      The table is grouped by supplier, so an invoice number lives one level
@@ -521,10 +530,12 @@ export default function Payables() {
                             title="Print this supplier's statement">
                       <Printer size={14} />
                     </button>
+                    {mayPay && (
                     <button className="btn secondary small"
                             onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPaying(s); }}><CurrencyDollar size={14} weight="bold" /> 
                       Pay
                     </button>
+                    )}
                   </td>
                 </RowLink>
               ))}
@@ -777,9 +788,11 @@ export default function Payables() {
                       figure that was expected is beside the box where the
                       billed one is typed. */}
                   <RowActions>
+                    {mayPay && (
                     <button className="btn secondary sm" onClick={() => setBilling(w)}><Check size={14} weight="bold" /> 
                       Record the bill
                     </button>
+                    )}
                   </RowActions>
                 </tr>
               ))}
@@ -932,6 +945,7 @@ export default function Payables() {
               Posted as <span className="mono">{open.posted_reference}</span>.
             </p>
           ) : (
+            mayPay && (
             <div className="row-actions set-below">
               <BusyButton onClick={approve}>Approve for payment</BusyButton>
               {open.status !== "paid" && (
@@ -943,6 +957,7 @@ export default function Payables() {
                 </button>
               )}
             </div>
+            )
           )}
         </div>
       )}

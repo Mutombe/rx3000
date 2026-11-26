@@ -83,3 +83,4 @@ qa/.spread/
 backend/scripts/record-lobengula-*.json
 backend/scripts/lobengula-prices-*.csv
 backend/scripts/lobengula-missing-codes-*.csv
+backend/scripts/central-prices-*.csv

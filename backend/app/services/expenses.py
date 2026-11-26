@@ -49,7 +49,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..models import Account, Expense, JournalLine, Sale, User
@@ -236,9 +236,23 @@ def against_sales(db: Session, *, days: int = 30,
     counted the rows typed into its own screen would quietly under-report
     every pharmacy that already does its books properly.
     """
-    days = max(1, min(365, int(days or 30)))
-    end = date.today()
-    start = end - timedelta(days=days - 1)
+    # DAYS=0 MEANS EVERYTHING, which was not expressible before: the ceiling
+    # was 365 and a pharmacy's history is longer than a year. The floor for
+    # "all" is the oldest thing in the books rather than an invented date, so
+    # the window the figures name is a window that exists.
+    if not days:
+        from ..models import JournalEntry
+        # The DATE is on the entry, not the line - the line carries
+        # the account and the figure, and the entry carries when it
+        # happened. Same join `lines_between` makes below.
+        oldest = db.query(func.min(JournalEntry.entry_date)).scalar()
+        end = date.today()
+        start = oldest or end
+        days = max(1, (end - start).days + 1)
+    else:
+        days = max(1, int(days))
+        end = date.today()
+        start = end - timedelta(days=days - 1)
 
     codes = {a.code: a for a in db.query(Account)
              .filter(Account.type == "expense").all()}
@@ -368,17 +382,97 @@ def export_rows(db: Session, *, days: int = 30,
     return rows
 
 
-def recent(db: Session, *, limit: int = 100,
-           branch_id: int | None = None) -> list[dict]:
-    """What has been recorded lately, newest first."""
-    query = (db.query(Expense).order_by(Expense.spent_on.desc(),
-                                        Expense.id.desc()))
+def listing(db: Session, *, limit: int = 100, offset: int = 0,
+            branch_id: int | None = None, since: date | None = None,
+            until: date | None = None, q: str = "", paid_how: str = "",
+            account_code: str = "", status: str = "",
+            recorded_by_id: int | None = None) -> dict:
+    """What was recorded, narrowed, newest first - with the total it came to.
+
+    THE TOTAL IS OF EVERYTHING THAT MATCHED, not of the page being returned.
+    Somebody who narrows to Electricity and water for the quarter wants to
+    know what that came to, and a sum of the fifty rows they happen to be
+    looking at is a figure that answers nothing and looks like it answers
+    something.
+
+    `status` left empty excludes voids, because a voided expense is a
+    correction rather than a spend and including it by default would double
+    what the pharmacy appears to have spent. "all" asks for them, and they
+    arrive marked.
+    """
+    query = db.query(Expense)
     if branch_id:
         query = query.filter(Expense.branch_id == int(branch_id))
-    rows = query.limit(max(1, min(500, limit))).all()
+    if since is not None:
+        query = query.filter(Expense.spent_on >= since)
+    if until is not None:
+        query = query.filter(Expense.spent_on <= until)
+    if paid_how:
+        query = query.filter(Expense.paid_how == paid_how)
+    if account_code:
+        query = query.filter(Expense.account_code == account_code)
+    if recorded_by_id:
+        query = query.filter(Expense.created_by_id == int(recorded_by_id))
+    if status and status != "all":
+        query = query.filter(Expense.status == status)
+    elif not status:
+        query = query.filter(Expense.status != "void")
+
+    #: EVERY FIELD SOMEBODY WOULD TYPE. A search box that reads the
+    #: description only sends people to the ledger to look up a reference
+    #: they are holding in their hand, which is the opposite of the point.
+    #: `ilike` rather than `like`: nobody types a reference in capitals.
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        query = query.filter(or_(
+            Expense.reference.ilike(like),
+            Expense.description.ilike(like),
+            Expense.reference_number.ilike(like),
+            Expense.journal_reference.ilike(like),
+            Expense.account_code.ilike(like),
+            Expense.notes.ilike(like),
+        ))
+
+    #: Counted and summed before the page is cut, which is the whole reason
+    #: these two are computed here rather than in the browser.
+    totals = query.with_entities(func.count(Expense.id),
+                                 func.coalesce(func.sum(Expense.amount),
+                                               0.0)).one()
+    rows = (query.order_by(Expense.spent_on.desc(), Expense.id.desc())
+            .offset(max(0, int(offset or 0)))
+            .limit(max(1, min(500, limit))).all())
+
     names = {a.code: a.name for a in db.query(Account).all()}
     who = {u.id: (u.full_name or u.username) for u in db.query(User).all()}
-    return [{
+    return {
+        "expenses": [_as_row(r, names, who) for r in rows],
+        "matched": int(totals[0] or 0),
+        "total": round(float(totals[1] or 0.0), 2),
+        "offset": max(0, int(offset or 0)),
+    }
+
+
+def recent(db: Session, *, limit: int = 100,
+           branch_id: int | None = None) -> list[dict]:
+    """What has been recorded lately, newest first.
+
+    Kept because it is the plain answer to the plain question and other
+    callers may want it. `listing` is this with somewhere to narrow from.
+    """
+    rows = (db.query(Expense)
+            .order_by(Expense.spent_on.desc(), Expense.id.desc())
+            .limit(max(1, min(500, limit))))
+    if branch_id:
+        rows = rows.filter(Expense.branch_id == int(branch_id))
+    names = {a.code: a.name for a in db.query(Account).all()}
+    who = {u.id: (u.full_name or u.username) for u in db.query(User).all()}
+    return [_as_row(r, names, who) for r in rows.all()]
+
+
+def _as_row(r, names: dict, who: dict) -> dict:
+    """One expense as the screen wants it. One place, so the list and the
+    narrowed list can never drift into describing a row differently."""
+    return {
         "id": r.id, "reference": r.reference,
         "spent_on": r.spent_on.isoformat() if r.spent_on else None,
         "what": names.get(r.account_code, r.account_code),
@@ -390,5 +484,7 @@ def recent(db: Session, *, limit: int = 100,
         "status": r.status,
         "journal_reference": r.journal_reference,
         "recorded_by": who.get(r.created_by_id),
+        "recorded_by_id": r.created_by_id,
         "reference_number": r.reference_number,
-    } for r in rows]
+        "notes": r.notes or "",
+    }
