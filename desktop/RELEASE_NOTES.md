@@ -1,85 +1,102 @@
-# Quotations, and your own logo on everything
+# Staff, names in capitals, and a quotation that looks like one
 
 ## Read this one first
 
-**Every document this system prints now carries your logo, not ours.**
+**Names are now stored in capitals — everywhere, and from every direction.**
 
-You could already upload your mark on the company profile, and that screen
-told you it would appear on everything the pharmacy prints. It appeared on
-nothing. Statements, payment advices, cash-up slips and claim copies were all
-going out under the RX5000 wordmark.
+Product names, patient names, prescriber names, medical aid and funder names,
+your companies and your suppliers. Type one in and the field shows capitals as
+you type. Import a spreadsheet and it arrives in capitals too, which is the
+part that matters: a rule that only lived in the forms would be undone by the
+first file anybody loaded.
 
-They carry yours now. If you have never uploaded one, nothing changes — ours
-is still there as the fallback. If your logo sits in the middle of a large
-white image, as most logo files do, the blank around it is trimmed so the mark
-prints at a readable size rather than as a smudge in the corner.
+**What is deliberately left alone**, because getting these wrong is worse than
+mixed case:
 
-**Worth a look at the next statement you send**, because it is a change to
-paper that is already going to customers.
+- **Email addresses.** The part before the @ is case-sensitive by the
+  standard, and uppercasing one can stop mail arriving.
+- **Codes and numbers** — NAPPI, barcodes, stock codes, AHFoZ and practice
+  numbers, membership numbers. Those are somebody else's identifier and we
+  echo them back exactly as given.
+- **Strengths and pack sizes.** "500mg" is not "500MG". The m in mg, ml and
+  mcg carries meaning, and a milli- that becomes a mega- is precisely the
+  mistake this system exists to prevent. A product's *name* still goes into
+  capitals whole, so you will see AMOXICILLIN 500MG CAPSULES — it is the
+  separate strength field that is left as written.
 
----
-
-## Quotations
-
-A new **Quotations** tab, under Front Shop beside Debtor accounts. For prices
-offered to a company or a clinic — not to be confused with the Quotes tab in
-Stock, which is for asking wholesalers *their* price.
-
-- **Add the products and the quantities, and that is the job.** The number,
-  today's date, a validity date a month out, your bank details and your
-  standard terms are already filled in when it opens. Nothing has to be typed
-  before the first line — not even the customer.
-- **Type over any price.** The quotation says, underneath, what the shelf price
-  was, so a negotiated figure reads as a decision rather than as a mistake.
-- **Headings** — "IV SOLUTIONS", "INJECTABLES" — are a line type, so a long
-  quotation stays readable. They span the page and carry no price.
-- **Two currencies on the same page.** Quote in USD and show the ZWG the clinic
-  will actually transfer, at a rate kept on the quotation, so a reprint a
-  fortnight later shows the same money.
-- **Preview, then download as PDF or Word.** The preview is the real document,
-  not an impression of it.
-
-**The prices on a quotation do not move.** Once it is written, repricing the
-shelf does not touch it. A clinic that takes it to its board and comes back in
-a fortnight gets the figures it was given — which is what a quotation is. It
-holds until the date printed on it, and that date is on the paper.
-
-A quotation that has been sent stays on file. A draft can be thrown away.
+Names already on file are **not** changed by installing this. That is a
+separate run against your data, and it is deliberately not automatic.
 
 ---
 
-## The dispensary performance screen
+## A Staff screen
 
-**"Taken at the till" now says what it means.** Behind the icon beside it:
-money that actually came in over the window — cash, card, mobile money — every
-till in the shop, or one branch if you have picked one. It is **not** one
-operator's drawer; for that, cash up the till. *Invoiced* is everything billed
-over the same window including what a medical aid will pay, and the difference
-between the two is what is still to collect.
+Under **Administration → Staff**. Until now there was no way to add a member
+of staff from inside the product at all — it needed somebody with a terminal.
+Two things that fixes, and the second matters more:
 
-**Profit and what was spent**, over exactly the same from and to. Gross is
-sales less the cost of the goods; net takes the running costs off as well.
-Both are read off the ledger, so an expense posted as an ordinary journal entry
-counts. Where nothing has been posted it says so in words rather than showing
-zero — a shop that spent nothing and a shop that has not recorded what it spent
-look identical as a 0.00 and mean opposite things.
+- A pharmacist who starts on Monday can sign in on Monday.
+- **Somebody who leaves can be switched off.** Their login used to stay live
+  until somebody remembered to ask for it to be dealt with.
 
-**Who dispensed** — a row for each dispenser with their scripts, lines and
-patients. This is a breakdown rather than a filter on purpose: most of the
-figures on that screen have no pharmacist attached to them and never will, so
-narrowing some of them and leaving the rest shop-wide would give you a page
-where no two numbers were about the same thing.
+You never type their password. The system issues a strong one and shows it
+once, for you to send on. It is shown in a panel you dismiss yourself rather
+than a message that vanishes, because it genuinely cannot be looked up
+afterwards — only replaced.
 
-There is no money column against a dispenser. The price of a dispensed line is
-worked out in one place in this system, and rebuilding that sum inside a report
-would make a second place for it to be worked out differently.
+You can also **issue a new password** for somebody who has forgotten theirs.
+Before this, the only way back in was a till PIN, so anybody who never set one
+had no route at all and ended up with a second account — which is how two
+logins come to belong to one pharmacist and the controlled register stops
+being able to say which of them checked an item.
+
+Changing somebody's name, their role, or which branch they work at is all on
+the same screen. Each role now says what it is for and how many things it
+permits, taken from the system itself rather than a list typed into the
+screen.
 
 ---
 
-## Also in this release
+## The quotation, properly laid out
 
-- **Receive stock** handles a delivery that arrived with no purchase order
-  behind it — a rep with six lines and an invoice. Key the invoice total first
-  and the arithmetic is checked while the rep is still standing there.
-- **Central Avenue's debtors** are loaded: 416 accounts, 205 with balances.
-- Two tabs renamed to what they hold: **Debtor accounts** and **Funder claims**.
+Built against a real quotation one of you produced elsewhere and held up as
+the standard. The old one was a title, a list and a total — correct, and
+nothing a procurement office would respect.
+
+- **Your letterhead and your logo** at the top, with the quotation number set
+  large where it can be read off and quoted back on the telephone.
+- **Sections with their own subtotals.** Put a heading in — "IV SOLUTIONS",
+  "THEATRE CONSUMABLES" — and everything under it is totalled separately. A
+  clinic budgeting per department can now answer "what are the IV fluids
+  costing me", which is unanswerable from a flat list of forty lines.
+- **Tax, where it applies.** Leave it empty and no tax line is printed at all.
+  That is different from entering 0, which claims tax was considered and came
+  to nothing.
+- **What it is for**, in a few words, at the top. A procurement office files
+  by subject, and a quotation with none is one of forty called Quotation.
+
+The screen you build it on now shows the same sections and the same subtotals
+in the same places, so what you are building looks like what you are sending.
+The Word file and the PDF are checked against each other — before this, a
+quotation with tax on it would have printed one total on the PDF and a
+different one in Word.
+
+---
+
+## The top bar
+
+Five different heights were in use along it, and not one had been chosen —
+each control had simply ended up whatever its own contents came to. They are
+all the same height now, and the chips share one corner. It is the kind of
+thing you notice without being able to name it.
+
+---
+
+## Also
+
+- **Care Xpress Southerton is now Care Xpress Lobengula**, which is what its
+  code said and what your own system calls it.
+- A subtotal label on a long quotation section no longer stacks three words
+  deep in a narrow column.
+- The issue date on a quotation is written out — "26 November 2026" — rather
+  than printed as 2026-11-26 directly above a date that was written out.
