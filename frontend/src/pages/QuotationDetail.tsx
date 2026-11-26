@@ -27,7 +27,7 @@
  *  and it is how a forty-line quotation stays readable. A heading carries no
  *  quantity and no price and spans the table on the paper.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -403,6 +403,25 @@ export default function QuotationDetail() {
             />
           </Field>
           <Field
+            label="Tax"
+            hint="Percent. Leave it empty where none applies — most medicines here are zero-rated, and a 0% line claims tax was considered rather than that none is due."
+          >
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              defaultValue={q.tax_percent ?? ""}
+              disabled={locked}
+              placeholder="none"
+              onBlur={(e) => {
+                const typed = e.target.value.trim();
+                const now = typed === "" ? null : Number(typed);
+                if (now !== (q.tax_percent ?? null)) head({ tax_percent: typed });
+              }}
+            />
+          </Field>
+          <Field
             label={`${q.also_currency || "Second currency"} to the ${q.currency}`}
             hint="Kept on the quotation, so a reprint shows the same money."
           >
@@ -509,8 +528,33 @@ export default function QuotationDetail() {
                 </td>
               </tr>
             )}
-            {q.lines.map((line, at) => (
-              <tr key={line.id} className={line.is_heading ? "qt-heading" : ""}>
+            {/* GROUPED THE WAY THE DOCUMENT IS. A heading opens a section on
+                the paper and closes the one before it with its own subtotal;
+                the screen showed a flat list, so the thing being built and
+                the thing being sent were different shapes and the subtotals
+                appeared for the first time on a customer's desk.
+
+                Walked over the flat list rather than over `sections`, because
+                moving a line up or down needs its position in that list - and
+                a second ordering to keep in step with the first is how the two
+                come to disagree. */}
+            {q.lines.map((line, at) => {
+              const nextHeadingOrEnd =
+                at === q.lines.length - 1 || q.lines[at + 1].is_heading;
+              let openedAt = -1;
+              for (let i = at; i >= 0; i -= 1) {
+                if (q.lines[i].is_heading) { openedAt = i; break; }
+              }
+              const inSection = openedAt >= 0;
+              // Everything from just after the heading down to this line.
+              const sectionLines = inSection
+                ? q.lines.slice(openedAt + 1, at + 1).filter((l) => !l.is_heading)
+                : [];
+              const subtotal = sectionLines.reduce(
+                (sum, l) => sum + (l.line_total || 0), 0);
+              return (
+                <Fragment key={line.id}>
+              <tr className={line.is_heading ? "qt-heading" : ""}>
                 <td className="col-med">
                   <input
                     className="qt-cell"
@@ -587,14 +631,55 @@ export default function QuotationDetail() {
                   )}
                 </td>
               </tr>
-            ))}
+              {/* The section's own subtotal, where the paper puts one: under
+                  the last line of a titled section. An untitled run of lines
+                  before the first heading gets none, because its subtotal
+                  would simply be the total again. */}
+              {inSection && nextHeadingOrEnd && !line.is_heading
+                && sectionLines.length > 0 && (
+                <tr className="qt-subtotal">
+                  <td className="col-med">
+                    Subtotal · {q.lines[openedAt].description}
+                  </td>
+                  <td className="col-code" />
+                  <td className="num col-count">{sectionLines.length}</td>
+                  <td className="num col-money" />
+                  <td className="num col-money">
+                    {q.currency} {money(subtotal)}
+                  </td>
+                  <td className="col-row" />
+                </tr>
+              )}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
 
+        {/* THE SAME THREE FIGURES THE DOCUMENT CARRIES, in its order.
+            This said "Total" and showed the figure BEFORE tax, so the moment
+            a quotation carried any the screen and the paper stated different
+            amounts owed - and the paper is the one the customer reads.
+
+            "Lines" came out: the count is already in the page heading and on
+            this panel's own title, and a number said three times reads as
+            three different numbers worth checking against each other. */}
         <div className="rcv-totals">
-          <div>
+          {q.tax != null && (
+            <div>
+              <span>Before tax</span>
+              <Figure ready>{q.currency} {money(q.total)}</Figure>
+            </div>
+          )}
+          {q.tax != null && (
+            <div>
+              <span>Tax at {q.tax_percent}%</span>
+              <Figure ready>{q.currency} {money(q.tax)}</Figure>
+            </div>
+          )}
+          <div className="is-total">
             <span>Total</span>
-            <Figure ready>{q.currency} {money(q.total)}</Figure>
+            <Figure ready>{q.currency} {money(q.due ?? q.total)}</Figure>
           </div>
           {q.also_total != null && q.also_currency && (
             <div>
@@ -602,10 +687,6 @@ export default function QuotationDetail() {
               <Figure ready>{q.also_currency} {money(q.also_total)}</Figure>
             </div>
           )}
-          <div>
-            <span>Lines</span>
-            <Figure ready>{q.count}</Figure>
-          </div>
         </div>
       </Panel>
 

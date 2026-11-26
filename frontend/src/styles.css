@@ -23389,6 +23389,22 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .06em;
   color: var(--ink-faint, var(--ink-soft));
 }
+/* THE ONE THE CUSTOMER WILL PAY, said once and louder than the working.
+   The strip carries up to four figures now - before tax, the tax, the
+   total, and the total again in the second currency - and four figures of
+   equal weight is a row to be read rather than an answer. It is pushed to
+   the end of the strip for the same reason the document puts it last: the
+   working comes first and the conclusion after it. */
+.rcv-totals > div.is-total {
+  margin-left: auto; text-align: right;
+  /* `Figure` renders its children bare once they are ready - there is no
+     element around the number to style - so the size lives on the row and
+     the label below steps back down to the strip's own. */
+  font-size: var(--t-lg); font-weight: 700; color: var(--ink);
+}
+.rcv-totals > div.is-total > span {
+  font-size: var(--t-xs); font-weight: 700; color: var(--ink);
+}
 
 /* ---- BUILDING A QUOTATION -----------------------------------------------
    The one at the top is a row of things to DO with the document, kept
@@ -23454,7 +23470,48 @@ tr.qt-heading > td { background: var(--tint, var(--surface-2)); }
 tr.qt-heading .qt-cell { font-weight: 700; text-transform: uppercase;
   letter-spacing: .04em; font-size: var(--t-sm); }
 
+/* A section's own subtotal, under the last line of that section, exactly
+   where the paper puts one. Ruled above rather than tinted: the heading row
+   above it already carries the tint, and a second tinted row in the same
+   section reads as another heading. */
+tr.qt-subtotal > td {
+  border-top: 1px solid var(--line-strong, var(--line));
+  color: var(--ink-soft); font-size: var(--t-sm);
+  padding-top: var(--s2); padding-bottom: var(--s2);
+}
+tr.qt-subtotal > td.col-money:last-of-type,
+tr.qt-subtotal > td.col-money + td.col-money {
+  color: var(--ink); font-weight: 700;
+}
+
 .qt-row-tools { display: flex; gap: var(--s1); justify-content: flex-end; }
+
+/* ---- A PASSWORD, SHOWN ONCE ---------------------------------------------
+   Deliberately a panel and not a toast. A toast takes itself away after a
+   few seconds, and this is the only moment the password exists anywhere it
+   can be read - the hash is all that is kept, so a manager who looked away
+   has nothing to go back to and has to issue another one.
+
+   It is also why it is tinted rather than coloured as a warning: nothing has
+   gone wrong, something has to be acted on. A red panel here would read as a
+   failure to set the account up. */
+.staff-issued {
+  border: 1px solid var(--accent); border-radius: var(--r2);
+  background: var(--accent-soft, var(--tint)); padding: var(--s4);
+  margin-bottom: var(--s4);
+}
+.staff-issued-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s3); margin-bottom: var(--s2);
+}
+.staff-password {
+  display: block; font-family: var(--font-mono, monospace);
+  font-size: var(--t-xl); font-weight: 700; letter-spacing: .04em;
+  /* Selectable on purpose: this gets copied into a message, and retyping a
+     fifteen-character password by eye is how it arrives wrong. */
+  user-select: all; padding: var(--s2) 0; color: var(--ink);
+}
+.staff-issued p { margin: 0; }
 
 /* The real document, not an impression of it. */
 .qt-preview {

@@ -40,6 +40,7 @@ import {
   Truck,
   UserCircle,
   UserPlus,
+  UsersThree,
   Users,
   Van,
   Vault,
@@ -591,6 +592,12 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
   {
     section: "Administration",
     links: [
+      // WHO WORKS HERE. First in Administration because it is the first
+      // thing a new pharmacy needs and the last thing anybody could do
+      // without a terminal: `POST /api/auth/users` had no caller in the
+      // product at all, so a pharmacist who started on Monday could not sign
+      // in on Monday, and a leaver could not be switched off.
+      { to: "/staff", label: "Staff", icon: UsersThree, needs: "staff.manage" },
       { to: "/admin", label: "Control Panel", icon: SlidersHorizontal, needs: "staff.manage" },
       { to: "/system", label: "Settings", page: "Settings", icon: Desktop },
       // Platform-level: creating pharmacies and deciding who belongs to which.

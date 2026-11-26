@@ -49,6 +49,7 @@ const MovementDetail = lazy(() => import("./pages/MovementDetail"));
 const GoodsReceiptDetail = lazy(() => import("./pages/GoodsReceiptDetail"));
 const ReceiveStock = lazy(() => import("./pages/ReceiveStock"));
 const Quotations = lazy(() => import("./pages/Quotations"));
+const StaffPeople = lazy(() => import("./pages/Staff"));
 const QuotationDetail = lazy(() => import("./pages/QuotationDetail"));
 const SupplierReturnDetail = lazy(() => import("./pages/SupplierReturnDetail"));
 const StockTakeDetail = lazy(() => import("./pages/StockTakeDetail"));
@@ -294,6 +295,7 @@ export default function Staff() {
                 <Route path="/deliveries/:id" element={<GoodsReceiptDetail />} />
                 {/* A delivery with no purchase order behind it. */}
                 <Route path="/receive" element={<ReceiveStock />} />
+                <Route path="/staff" element={<StaffPeople />} />
                 <Route path="/quotations" element={<Quotations />} />
                 <Route path="/quotations/:id" element={<QuotationDetail />} />
                 <Route path="/returns/:id" element={<SupplierReturnDetail />} />
