@@ -122,8 +122,34 @@ def main() -> int:
                 changed_rows = changed_fields = 0
                 pending = 0
                 seen = 0
+                # WHAT THE SWEEP REVEALS RATHER THAN CAUSES.
+                #
+                # "Cotrimoxazole" and "COTRIMOXAZOLE" are one medicine
+                # entered twice, and they were two rows before this ran. What
+                # capitals do is make them EXACTLY identical, so a dispenser
+                # scanning a list can no longer tell which is which at all -
+                # and that is on the path where picking the wrong one
+                # matters most.
+                #
+                # It is counted and said out loud rather than prevented,
+                # because the answer is to merge the duplicate records, not
+                # to leave half the catalogue in mixed case so the duplicates
+                # stay faintly distinguishable.
+                #: NOT PATIENTS. A patient is identified by an ID number,
+                #: not a name, and two people called Tendai are two people -
+                #: counting them as a collision would bury the finding that
+                #: matters under four hundred that do not.
+                watch = model_name != "Patient"
+                first = columns[0]
+                before: dict = {}
+                after: dict = {}
                 for row in db.query(model).yield_per(BATCH):
                     seen += 1
+                    head = getattr(row, first, None) if watch else None
+                    if isinstance(head, str) and head:
+                        before[head] = before.get(head, 0) + 1
+                        up = caps.upper(head)
+                        after[up] = after.get(up, 0) + 1
                     touched = False
                     for field in columns:
                         was = getattr(row, field)
@@ -152,6 +178,13 @@ def main() -> int:
 
                 total_rows += changed_rows
                 total_fields += changed_fields
+                collided = sum(1 for k, n in after.items()
+                               if n > 1 and before.get(k, 0) != n)
+                if collided:
+                    print(f"  {model_name:12s} {collided:>7,} name(s) become "
+                          f"IDENTICAL to another row's. They are already the "
+                          f"same record entered\n               twice; "
+                          f"capitals only stop them looking different.")
                 print(f"  {model_name:12s} {seen:>8,} on file  "
                       f"{changed_rows:>7,} to change  "
                       f"{changed_fields:>7,} field(s)")
