@@ -5067,6 +5067,129 @@ class Driver(Base, TenantMixin):
     waybills = relationship("Waybill", back_populates="driver_profile")
 
 
+class Quotation(Base, TenantMixin):
+    """A price offered to a company, as at a date.
+
+    WHAT A QUOTATION IS, WHICH DECIDES EVERY FIELD BELOW. It is a PROMISE:
+    these medicines, these quantities, at these prices, until this date. A
+    clinic takes it to its board and comes back a fortnight later expecting
+    the same figures.
+
+    So THE PRICE IS STORED ON THE LINE and never re-read from the catalogue.
+    A quote that recomputed itself would change under the customer's feet
+    between being sent and being accepted, and the pharmacy would be arguing
+    about a document it cannot reproduce. `valid_until` is the honest way to
+    stop honouring a price, and it is printed on the paper.
+
+    The one they had was a Word file with the whole thing pasted in as a
+    single image - which is why it could not be edited, searched, totalled or
+    reprinted, and why the only way to change a quantity was to make another
+    one.
+    """
+
+    __tablename__ = "quotations"
+
+    id = Column(Integer, primary_key=True)
+    #: Ours, sequential per pharmacy. QT-00014.
+    number = Column(String(30), nullable=False, index=True)
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True,
+                       index=True)
+
+    #: WHO IT IS FOR. A company on file where there is one, and the name
+    #: written out either way - a quotation is sent to a person at an
+    #: address, and half of these go to a clinic nobody has set up as a
+    #: customer yet. Making them create the company first is the kind of
+    #: step that sends somebody back to Word.
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=True,
+                        index=True)
+    customer_name = Column(String(160), default="")
+    customer_address = Column(Text, default="")
+    customer_contact = Column(String(160), default="")
+    #: Their own reference, where they gave one. A clinic's procurement
+    #: office matches on it and will ask for it back.
+    their_reference = Column(String(60), default="")
+
+    quoted_on = Column(Date, default=date.today, nullable=False, index=True)
+    #: HOW LONG THE PRICES HOLD. Never blank in practice: a quotation with no
+    #: expiry is a price promised forever, and in this market that is a
+    #: promise about the exchange rate as much as about the medicine.
+    valid_until = Column(Date, nullable=True)
+
+    currency_code = Column(String(5), default="USD")
+    #: A SECOND CURRENCY ON THE SAME PAPER, because that is what they do.
+    #: Their existing quote shows "$700usd" and "ZWG24500" on one line, and
+    #: a clinic paying locally needs the figure it will actually transfer.
+    #: Converted at a rate STORED ON THE QUOTE rather than looked up when it
+    #: is printed, for exactly the reason the line prices are stored.
+    also_currency = Column(String(5), default="")
+    also_rate = Column(Float, nullable=True)
+
+    #: draft while it is being built, sent once it has gone, then accepted,
+    #: declined or expired. Never deleted: a price that was offered was
+    #: offered.
+    status = Column(String(16), default="draft", nullable=False, index=True)
+    sent_at = Column(DateTime, nullable=True)
+
+    #: THE PARAGRAPHS, COPIED ONTO THE QUOTE AND EDITABLE AFTERWARDS.
+    #: The pharmacy's bank details and standard terms are a setting, so a
+    #: new quotation arrives with them already filled in - "minimum work" -
+    #: and taking a copy rather than a reference means changing the setting
+    #: next year does not silently rewrite what a customer was told last
+    #: year.
+    banking = Column(Text, default="")
+    terms = Column(Text, default="")
+    notes = Column(Text, default="")
+
+    prepared_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    items = relationship("QuotationItem", back_populates="quotation",
+                         cascade="all, delete-orphan",
+                         order_by="QuotationItem.sort_order")
+
+    def total(self) -> float:
+        return round(sum(i.line_total or 0.0 for i in self.items), 2)
+
+
+class QuotationItem(Base, TenantMixin):
+    """One line of a quotation."""
+
+    __tablename__ = "quotation_items"
+
+    id = Column(Integer, primary_key=True)
+    quotation_id = Column(Integer, ForeignKey("quotations.id"),
+                          nullable=False, index=True)
+    #: The catalogue row this came from, WHERE IT CAME FROM ONE. Nullable on
+    #: purpose: their quote carries "VACOLITERS" and "IV SOLUTIONS" as
+    #: headings and quotes things this pharmacy does not stock, and refusing
+    #: a line that is not in the catalogue is how a quotation gets written in
+    #: Word instead.
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=True)
+    #: What the customer reads. Taken from the product and then EDITABLE,
+    #: because a clinic's tender asks for its own wording.
+    description = Column(String(200), nullable=False, default="")
+    #: "AMP", "1L", "200ML" - how it is supplied, which their quote carries
+    #: in the drug column and which decides whether a price is comparable.
+    pack = Column(String(40), default="")
+
+    quantity = Column(Float, default=1.0)
+    #: STORED, NOT DERIVED. See the note on `Quotation`: a quote that
+    #: recomputed itself from the catalogue would change between being sent
+    #: and being accepted.
+    unit_price = Column(Float, default=0.0)
+    line_total = Column(Float, default=0.0)
+    #: Set where somebody typed over the catalogue's price, so the quote can
+    #: say it was a negotiated figure rather than the shelf one.
+    was_priced_at = Column(Float, nullable=True)
+
+    #: A heading row - "IV SOLUTIONS" - rather than something being sold.
+    #: Theirs has them and they are how a long quote is read.
+    is_heading = Column(Boolean, default=False)
+    sort_order = Column(Integer, default=0)
+
+    quotation = relationship("Quotation", back_populates="items")
+
+
 class Setting(Base, TenantMixin):
     """Key/value configuration that belongs to the pharmacy, not to the build.
 

@@ -68,7 +68,7 @@ from .routers import (
     performance_router,
     compliance_router,
     hq_router,
-    order_formats_router,
+    order_formats_router, quotations_router,
     rfq_router,
 )
 from .seed import (
@@ -485,6 +485,7 @@ app.include_router(notifications_router.router)  # the bell
 app.include_router(performance_router.money)  # recording what was spent
 app.include_router(order_formats_router.orders)  # an order as a file
 app.include_router(order_formats_router.catalogue)  # their codes for our lines
+app.include_router(quotations_router.router)  # a price offered to a company
 
 
 log = logging.getLogger("rx5000")

@@ -23359,6 +23359,78 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   color: var(--ink-faint, var(--ink-soft));
 }
 
+/* ---- BUILDING A QUOTATION -----------------------------------------------
+   The one at the top is a row of things to DO with the document, kept
+   together above the form so "preview" and "download" are never hunted for
+   at the foot of a long quotation. */
+.qt-actions {
+  display: flex; flex-wrap: wrap; gap: var(--s2);
+  align-items: center; margin-bottom: var(--s3);
+}
+
+/* Adding a line. Quantity FIRST, because the hand types a number and then
+   goes looking for the medicine, not the other way round, and a quantity
+   box after the search is one the eye has already passed. */
+.qt-add {
+  display: grid; grid-template-columns: 6rem 2fr 2fr auto;
+  gap: var(--s2); align-items: end; margin-bottom: var(--s3);
+}
+.qt-add-buttons { display: flex; gap: var(--s2); }
+@media (max-width: 860px) {
+  .qt-add { grid-template-columns: 1fr; }
+  .qt-add-buttons { flex-wrap: wrap; }
+}
+
+/* What the catalogue found. Rows rather than a dropdown: these are tapped
+   once and the list is short, so laying them out costs nothing and a native
+   menu would be the only one left in the product. */
+.qt-found {
+  display: flex; flex-direction: column;
+  border: 1px solid var(--line); border-radius: var(--r2);
+  overflow: hidden; margin-bottom: var(--s3);
+}
+.qt-found-row {
+  display: grid; grid-template-columns: 2fr 1fr auto;
+  gap: var(--s3); align-items: baseline;
+  padding: var(--s2) var(--s3); text-align: left;
+  background: var(--surface); border: 0; cursor: pointer;
+  border-bottom: 1px solid var(--line); font: inherit; color: inherit;
+}
+.qt-found-row:last-child { border-bottom: 0; }
+.qt-found-row:hover:not(:disabled) { background: var(--surface-2, var(--tint)); }
+.qt-found-row:disabled { opacity: .55; cursor: default; }
+.qt-found-name { font-weight: 600; }
+
+/* A cell that is an input. It wears no border of its own: the row already
+   draws one, and a box around a box is a false claim that the thing inside
+   is separate from the row it sits in. The border appears on focus, which
+   is the moment it means something. */
+.qt-cell {
+  width: 100%; border: 1px solid transparent; background: transparent;
+  padding: var(--s1) var(--s2); border-radius: var(--r1);
+  font: inherit; color: inherit;
+}
+.qt-cell:hover:not(:disabled) { border-color: var(--line); }
+.qt-cell:focus {
+  border-color: var(--accent, var(--ink)); background: var(--surface);
+  outline: none;
+}
+.qt-cell:disabled { border-color: transparent; }
+.qt-cell.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* A heading is not a line with no price. */
+tr.qt-heading > td { background: var(--tint, var(--surface-2)); }
+tr.qt-heading .qt-cell { font-weight: 700; text-transform: uppercase;
+  letter-spacing: .04em; font-size: var(--t-sm); }
+
+.qt-row-tools { display: flex; gap: var(--s1); justify-content: flex-end; }
+
+/* The real document, not an impression of it. */
+.qt-preview {
+  width: 100%; height: 78vh; border: 1px solid var(--line);
+  border-radius: var(--r2); background: var(--surface);
+}
+
 /* The scheme, its number, and what the funder says about it, on one line. The
    mark carries its own explanation; see `prose goes behind the icon`. */
 .pd-cover { display: inline-flex; align-items: center; gap: 6px; }

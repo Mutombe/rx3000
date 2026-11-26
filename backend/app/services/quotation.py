@@ -1,0 +1,274 @@
+"""A quotation to a company: its facts, its numbering and its defaults.
+
+WHAT THEY HAD. A Word file with the entire quotation pasted in as ONE PNG.
+Not a document with a picture in it - a picture of a document. It could not
+be edited, searched, totalled, reprinted or added to; changing a quantity
+meant making another one from scratch; and the arithmetic was done by hand
+somewhere else and typed in.
+
+Reading it back is what settled the shape of this module, because it shows
+what they actually need on the paper:
+
+    the logo, the address, the telephone
+    Date, CUSTOMER
+    Drug | QTY | Unit price | Total Price
+    a heading row in the middle of the lines - "IV SOLUTIONS"
+    a pack description inside the drug column - "AMP", "1L", "200ML"
+    two bank accounts, USD and ZWG
+    and a line reading "$700usd" beside "ZWG24500"
+
+That last one is not decoration. A clinic paying locally needs the figure it
+will actually transfer, so a quotation carries a second currency and the
+RATE IT WAS CONVERTED AT, stored on the quote. Looked up at print time
+instead, a quotation reprinted a fortnight later would quietly show
+different money from the one the customer is holding.
+
+MINIMUM WORK IS THE REQUIREMENT, so the defaults do the work: a new
+quotation arrives with the bank details, the terms and a validity date
+already on it, taken from settings, and adding a line fills the description,
+the pack and the price from the catalogue. Everything then edits.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from ..models import (Company, Product, Quotation, QuotationItem, Setting,
+                      User)
+
+#: How long a price holds unless somebody says otherwise. Thirty days is what
+#: their own paperwork implies and is short enough to survive a rate move.
+HOLDS_FOR_DAYS = 30
+
+#: The settings a quotation fills itself in from. Each is plain text the
+#: pharmacy edits once; a quote takes a COPY, so changing these next year
+#: does not rewrite what a customer was told last year.
+DEFAULTS = {
+    "quotation.banking": (
+        "Bank Name: CABS\n"
+        "Account Name: Carexpress Pharmacy\n"
+        "USD Account: 1149442905\n"
+        "ZWG Account: 1149441879"),
+    "quotation.terms": (
+        "Prices are quoted per the quantities above and hold until the date "
+        "shown.\n"
+        "Availability is subject to stock at the time of order.\n"
+        "Payment on delivery unless an account has been agreed."),
+}
+
+
+def setting(db: Session, key: str) -> str:
+    row = (db.query(Setting).filter(Setting.key == key).first())
+    if row is not None and (row.value or "").strip():
+        return row.value
+    return DEFAULTS.get(key, "")
+
+
+def next_number(db: Session) -> str:
+    """QT-00014. Per pharmacy, because the scope filter is already on."""
+    last = (db.query(func.max(Quotation.number))
+            .filter(Quotation.number.like("QT-%")).scalar()) or ""
+    try:
+        n = int(str(last).split("-")[-1]) + 1
+    except (ValueError, IndexError):
+        n = 1
+    # A GAP IS BETTER THAN A COLLISION. Two people starting a quotation in
+    # the same second would otherwise be handed the same number, and a
+    # quotation number is what a customer quotes back.
+    while db.query(Quotation.id).filter(
+            Quotation.number == f"QT-{n:05d}").first():
+        n += 1
+    return f"QT-{n:05d}"
+
+
+def start(db: Session, *, user: User | None, company_id: int | None = None,
+          customer_name: str = "", branch_id: int | None = None,
+          currency_code: str = "USD", also_currency: str = "",
+          also_rate: float | None = None) -> Quotation:
+    """A new quotation, already filled in as far as it can be."""
+    company = None
+    if company_id:
+        company = db.query(Company).filter(Company.id == company_id).first()
+
+    row = Quotation(
+        number=next_number(db),
+        branch_id=branch_id or getattr(user, "branch_id", None),
+        company_id=company.id if company else None,
+        customer_name=(customer_name.strip()
+                       or (company.name if company else ""))[:160],
+        customer_address=(company.address if company else "") or "",
+        customer_contact=(company.phone or company.email
+                          if company else "") or "",
+        quoted_on=date.today(),
+        valid_until=date.today() + timedelta(days=HOLDS_FOR_DAYS),
+        currency_code=(currency_code or "USD").upper()[:5],
+        also_currency=(also_currency or "").upper()[:5],
+        also_rate=also_rate,
+        banking=setting(db, "quotation.banking"),
+        terms=setting(db, "quotation.terms"),
+        status="draft",
+        prepared_by_id=getattr(user, "id", None),
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def add_line(db: Session, row: Quotation, *, product_id: int | None = None,
+             description: str = "", pack: str = "", quantity: float = 1.0,
+             unit_price: float | None = None,
+             is_heading: bool = False) -> QuotationItem:
+    """One line, filled from the catalogue where a product was named.
+
+    THE PRICE IS COPIED ONTO THE LINE, not referenced. See `Quotation`: a
+    quote that re-read the catalogue would change under the customer's feet
+    between being sent and being accepted.
+    """
+    product = None
+    if product_id:
+        product = db.query(Product).filter(Product.id == product_id).first()
+
+    shelf = float(product.unit_price or 0.0) if product is not None else 0.0
+    price = shelf if unit_price is None else float(unit_price)
+    at = db.query(func.coalesce(func.max(QuotationItem.sort_order), -1)).filter(
+        QuotationItem.quotation_id == row.id).scalar()
+
+    item = QuotationItem(
+        quotation_id=row.id,
+        product_id=product.id if product is not None else None,
+        description=(description.strip()
+                     or (product.name if product is not None else ""))[:200],
+        pack=(pack.strip()
+              or (f"{product.per_pack}s" if product is not None
+                  and product.per_pack > 1 else ""))[:40],
+        quantity=0.0 if is_heading else float(quantity or 0),
+        unit_price=0.0 if is_heading else round(price, 4),
+        line_total=0.0 if is_heading
+        else round(float(quantity or 0) * price, 2),
+        # SAID WHERE IT WAS NEGOTIATED. A price typed over the shelf one is
+        # a decision somebody made, and the quote can show it as such rather
+        # than pretending the shelf price was always this.
+        was_priced_at=(round(shelf, 2)
+                       if (product is not None and not is_heading
+                           and abs(shelf - price) > 0.005) else None),
+        is_heading=bool(is_heading),
+        sort_order=int(at) + 1,
+    )
+    # ONTO THE PARENT'S OWN COLLECTION, not just into the session.
+    #
+    # `db.add(item)` alone writes the row and leaves `row.items` exactly as it
+    # was last loaded, so a caller that already read the quotation goes on
+    # seeing it without this line. The router survives that by re-querying on
+    # every request; anything working inside one session - a guard, a job, a
+    # second call in the same handler - does not, and the line it just added
+    # is missing from the total it then prints.
+    #
+    # Caught by appending a heading after a product line and finding one line
+    # in the Word file. Autoflush is off on these sessions, so nothing
+    # corrected it on the way past.
+    row.items.append(item)
+    db.flush()
+    return item
+
+
+def reprice(item: QuotationItem, *, quantity: float | None = None,
+            unit_price: float | None = None) -> None:
+    """Change a line and keep its total with it."""
+    if quantity is not None:
+        item.quantity = float(quantity)
+    if unit_price is not None:
+        item.unit_price = round(float(unit_price), 4)
+    item.line_total = (0.0 if item.is_heading
+                       else round((item.quantity or 0)
+                                  * (item.unit_price or 0), 2))
+
+
+def facts(db: Session, row: Quotation) -> dict:
+    """Everything a format needs, settled once.
+
+    Written the way `order_document` is, and for its reason: a quotation
+    leaves here as a screen, a PDF and a Word file, and each working out its
+    own totals is how three documents with the same number come to disagree.
+    """
+    from .. import models
+    from . import pharmacy_identity
+
+    pharmacy = (db.query(models.Pharmacy)
+                .filter(models.Pharmacy.id == row.pharmacy_id).first())
+    branch = (db.query(models.Branch).filter(models.Branch.id == row.branch_id)
+              .first() if row.branch_id else None)
+    who = (db.query(User).filter(User.id == row.prepared_by_id).first()
+           if row.prepared_by_id else None)
+    us = pharmacy_identity.of(db, branch)
+
+    lines = []
+    for item in sorted(row.items, key=lambda i: (i.sort_order, i.id)):
+        lines.append({
+            "id": item.id,
+            "is_heading": bool(item.is_heading),
+            "description": item.description or "",
+            "pack": item.pack or "",
+            "quantity": (None if item.is_heading
+                         else round(float(item.quantity or 0), 2)),
+            "unit_price": (None if item.is_heading
+                           else round(float(item.unit_price or 0), 2)),
+            "line_total": (None if item.is_heading
+                           else round(float(item.line_total or 0), 2)),
+            "was_priced_at": item.was_priced_at,
+            "product_id": item.product_id,
+        })
+
+    total = round(sum(l["line_total"] or 0 for l in lines), 2)
+    rate = float(row.also_rate or 0)
+    return {
+        "number": row.number,
+        "status": row.status,
+        "quoted_on": row.quoted_on.isoformat() if row.quoted_on else "",
+        "valid_until": (row.valid_until.isoformat()
+                        if row.valid_until else ""),
+        #: SAID, NOT LEFT BLANK. A quotation with no expiry is a price
+        #: promised forever, and the paper has to admit that rather than
+        #: print an empty field somebody reads as "no limit intended".
+        "holds_until_said": (row.valid_until.strftime("%d %B %Y")
+                             if row.valid_until
+                             else "no expiry date was set on this quotation"),
+        "currency": row.currency_code or "USD",
+        "also_currency": row.also_currency or "",
+        "also_rate": row.also_rate,
+        "customer": {
+            "name": row.customer_name or "",
+            "address": row.customer_address or "",
+            "contact": row.customer_contact or "",
+            "reference": row.their_reference or "",
+            "company_id": row.company_id,
+        },
+        #: WHOSE PHARMACY THIS IS, from the one place that settles it.
+        #: `pharmacy_identity.of` already falls the right way round - the
+        #: branch's own address and telephone where it has them, the
+        #: business's where it does not - because "telephone the shop that
+        #: served you" has to reach that shop. Working it out here again is
+        #: how a quotation comes to print a different address from the
+        #: statement that follows it.
+        #:
+        #: It also carries the pharmacy's own LOGO, which is what was asked
+        #: for and which no printed document was using. See `brand.mark`.
+        "from": dict(us, email=(pharmacy.email if pharmacy else "") or ""),
+        "lines": lines,
+        "count": sum(1 for l in lines if not l["is_heading"]),
+        "total": total,
+        #: The same money in the currency they will actually transfer.
+        "also_total": (round(total * rate, 2) if rate > 0 else None),
+        "banking": row.banking or "",
+        "terms": row.terms or "",
+        "notes": row.notes or "",
+        "prepared_by": (who.full_name or who.username) if who else "",
+    }
+
+
+def mark_sent(db: Session, row: Quotation) -> None:
+    if row.status == "draft":
+        row.status = "sent"
+    row.sent_at = datetime.utcnow()
+    db.flush()

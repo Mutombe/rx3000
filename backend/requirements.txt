@@ -33,6 +33,24 @@ reportlab>=4.0
 # because the developer's laptop has openpyxl and always will.
 openpyxl>=3.1
 
+# A QUOTATION AS A WORD FILE, WHICH IS HALF OF WHAT WAS ASKED FOR.
+#
+# `services/quotation_doc.as_docx` writes a real .docx - paragraphs and a
+# real table - because the quotation this replaced was the entire document
+# pasted into Word as ONE PNG, which is why nobody could change a quantity
+# without rebuilding it.
+#
+# Declared here BEFORE it was needed in anger, which is the whole lesson of
+# the two notes above: `openpyxl` broke every download and `requests` took
+# the entire API down, both because they were installed on the machine this
+# was written on and nowhere else. python-docx is likewise already present
+# here by way of something else.
+#
+# It is also imported INSIDE the function rather than at module scope, and
+# its absence is reported as a sentence about Word rather than a 500, so a
+# missing optional library can never take a router down again.
+python-docx>=1.1
+
 # READING A PHOTOGRAPHED PRESCRIPTION, AND THE DEPLOY THIS BROKE.
 #
 # `services/ocr_vision.py` makes one authenticated POST to Google's Vision

@@ -7,6 +7,7 @@ import {
   BellRinging,
   Buildings,
   CalendarCheck,
+  FileText,
   CaretDown,
   CaretLeft,
   CaretRight,
@@ -323,6 +324,14 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // this screen owes the pharmacy. Asked for from the counter, and the
       // incumbent's own report agrees: the file these balances came in on
       // is called "Debtors Age Analysis".
+      // WHAT WE WILL CHARGE A COMPANY, which is the step before it owes
+      // us anything - so it sits beside the debtors rather than under
+      // Procurement. The "Quotes" tab in Stock is `/rfqs`: requests sent TO
+      // wholesalers asking THEIR price. Same word, opposite direction, and
+      // filing one under the other is how a hospital gets emailed a request
+      // for its best price on Ringer Lactate.
+      { to: "/quotations", label: "Quotations", icon: FileText,
+        needs: "stock.price" },
       { to: "/credit-accounts", label: "Debtor accounts", icon: Buildings,
         needs: "account.charge" },
     ],

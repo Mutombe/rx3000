@@ -33,6 +33,9 @@ else's letterhead.
 """
 from __future__ import annotations
 
+import base64
+import io
+
 import pathlib
 
 from reportlab.lib import colors
@@ -131,9 +134,121 @@ def logo(height: float = 11 * mm) -> Image | None:
     return Image(str(LOGO), width=height * (w / h), height=height, mask="auto")
 
 
+def mark(data_uri: str, height: float = 11 * mm) -> Image | None:
+    """THE PHARMACY'S OWN LOGO, off the `company.logo` setting.
+
+    A pharmacy uploads its mark on the company profile and it is held there as
+    a data URI, per `Setting`: a shop running one machine in a back office has
+    no object store, and a path into a filesystem is a broken link the first
+    time somebody restores a backup onto a different box.
+
+    IT WAS BEING READ AND NEVER PRINTED. `pharmacy_identity.of` has carried
+    `logo` for as long as the profile screen has offered the upload, and the
+    screen says "that mark will now appear on everything this pharmacy
+    prints" - but every printed document called `logo()` above, which is the
+    RX5000 wordmark baked into the build. So a pharmacy uploaded its logo,
+    was told it would be used, and went on sending statements, advices and
+    cash-ups under the software vendor's branding.
+
+    SVG IS NOT HANDLED, and is reported rather than guessed at: reportlab
+    draws raster images, the profile screen accepts SVG, and a vector mark
+    needs svglib, which is not a dependency. A pharmacy whose only mark is an
+    SVG gets the product wordmark and the caller can say so, which is better
+    than a blank space where a logo should be.
+    """
+    if not (data_uri or "").startswith("data:"):
+        return None
+    try:
+        header, _, encoded = data_uri.partition(",")
+        if "svg" in header.lower() or not encoded:
+            return None
+        from reportlab.lib.utils import ImageReader
+
+        raw = io.BytesIO(base64.b64decode(encoded))
+        raw = _trimmed(raw)
+        w, h = ImageReader(raw).getSize()
+        if not w or not h:
+            return None
+        raw.seek(0)
+        return Image(raw, width=height * (w / h), height=height, mask="auto")
+    except Exception:
+        # A LOGO IS NEVER WORTH A FAILED DOCUMENT. A statement that prints
+        # without a mark is a statement; one that raises is a 500 on a
+        # download link, which reads as the internet rather than the software.
+        return None
+
+
+def _trimmed(buf: "io.BytesIO") -> "io.BytesIO":
+    """An uploaded mark with its blank border cut off.
+
+    WHY, AND IT IS NOT FUSSINESS. A pharmacy does not upload a tightly
+    cropped wordmark; it uploads the file it has, which is usually a logo
+    sitting in the middle of a much larger canvas. CareXpress's is 1058x595
+    with the mark occupying about a third of the height.
+
+    Scaled to a 9mm band, that logo draws at about 4mm and reads as a smudge,
+    while the product's own tightly-cropped wordmark fills the same 9mm. The
+    pharmacy would see its logo "used" and still think the document was not
+    theirs - which is worse than not using it, because there is nothing
+    obvious to report.
+
+    So the blank is measured off the CORNER PIXEL and removed. A mark on
+    white trims against white, one on transparency against transparency, and
+    a photograph - which has no uniform border - trims to itself and is
+    returned unchanged.
+
+    Pillow does the measuring and is not declared: it arrives with reportlab,
+    which needs it for raster images, so a build without it could not draw a
+    logo at all. Its absence returns the image untrimmed rather than raising,
+    because a slightly small logo is a cosmetic fault and a failed document
+    is not.
+    """
+    try:
+        from PIL import Image as PILImage, ImageChops
+    except ImportError:  # pragma: no cover - reportlab needs it
+        buf.seek(0)
+        return buf
+
+    try:
+        buf.seek(0)
+        img = PILImage.open(buf)
+        img.load()
+        # An alpha channel is the border, where there is one. Otherwise the
+        # top-left pixel is: a logo file does not start on its own ink.
+        if img.mode in ("RGBA", "LA") or "transparency" in img.info:
+            box = img.convert("RGBA").getchannel("A").getbbox()
+        else:
+            flat = img.convert("RGB")
+            corner = PILImage.new("RGB", flat.size, flat.getpixel((0, 0)))
+            box = ImageChops.difference(flat, corner).getbbox()
+        if not box:
+            # EVERY PIXEL IS THE SAME COLOUR. A blank image, so there is
+            # nothing to trim to and nothing worth drawing either - hand it
+            # back and let the caller print the product mark instead.
+            buf.seek(0)
+            return buf
+        left, top, right, bottom = box
+        if (right - left) < 8 or (bottom - top) < 8:
+            buf.seek(0)
+            return buf
+        # A HAIR OF MARGIN BACK, so the ink does not touch the hairline rule
+        # under the band.
+        pad = max(1, round(min(img.width, img.height) * 0.01))
+        box = (max(0, left - pad), max(0, top - pad),
+               min(img.width, right + pad), min(img.height, bottom + pad))
+        out = io.BytesIO()
+        img.crop(box).save(out, format="PNG")
+        out.seek(0)
+        return out
+    except Exception:
+        buf.seek(0)
+        return buf
+
+
 def letterhead(canvas, doc, *, kind: str = "", stamp: str = "",
                footer_left: str = "", footer_right: str = "",
-               top: float = 30 * mm, number: bool = True) -> None:
+               top: float = 30 * mm, number: bool = True,
+               logo_uri: str = "") -> None:
     """The band across the top of every page, and the line across the foot.
 
     Drawn on the canvas rather than flowed, so it repeats on page four without
@@ -144,7 +259,11 @@ def letterhead(canvas, doc, *, kind: str = "", stamp: str = "",
     canvas.saveState()
     page_w, page_h = doc.pagesize
 
-    art = logo(height=9 * mm)
+    # THE PHARMACY'S MARK WHERE IT HAS ONE, the product's where it does not.
+    # A document goes to that pharmacy's customer, not to ours.
+    art = mark(logo_uri, height=9 * mm) if logo_uri else None
+    if art is None:
+        art = logo(height=9 * mm)
     if art is not None:
         art.drawOn(canvas, doc.leftMargin, page_h - top + 3.5 * mm)
 
