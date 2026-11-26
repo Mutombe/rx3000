@@ -803,32 +803,60 @@ export function quotePages(q: Quote, sticker: Sticker = DEFAULT_STICKER):
   // medicine fit, then stop: below the floor a second sticker is the better
   // trade. Starts from a size derived from THIS roll rather than a constant,
   // so a 38x25 roll is not laid out as though it were 58x42.
-  let shot: ReturnType<typeof attempt> = null;
+  const items = q.lines ?? [];
   const start = Math.min(8, Math.max(QUOTE_FLOOR_PT, sticker.tall * 0.19));
-  // SHRINK THE WHOLE THING FIRST, DROP A TIER ONLY WHEN SHRINKING RUNS OUT.
-  // The same order `labelPlan` uses on a dispensed label, and for the same
-  // reason: smaller type still says everything, where a dropped line does
-  // not. A tier is given up only once there is nothing left to shrink.
-  for (let tier = 0; tier <= 3 && !shot; tier += 1) {
+
+  // THE BIGGEST TYPE THAT STILL FITS ON THE FEWEST LABELS.
+  //
+  // Not simply the biggest, which is what this did first and which rendering
+  // it caught: at 8pt on a 58x42 sticker the heading and the shop block
+  // leave room for TWO medicines, so a ten-line script came off the roll as
+  // FIVE stickers. Each one was beautifully set and the patient was handed a
+  // fistful of them - which is the exact fault the one-label quote was
+  // written to replace, arrived at from the other direction.
+  //
+  // A label is cheap and legible type is not, but five labels is not a
+  // quote, it is a deck of cards. So: find the fewest labels any size can
+  // manage, then take the largest size that still manages it. On a short
+  // script that is one sticker in the largest type it fits in; on a long one
+  // it is the smallest number of stickers, set as large as that allows.
+  //
+  // A TIER IS STILL GIVEN UP ONLY WHEN SHRINKING HAS RUN OUT, as `labelPlan`
+  // does: every size is tried at tier 0 before the address is dropped.
+  let laid: NonNullable<ReturnType<typeof attempt>> | null = null;
+  for (let tier = 0; tier <= 3 && !laid; tier += 1) {
+    let fewest = Infinity;
     for (let base = start; base >= QUOTE_FLOOR_PT; base -= 0.25) {
       const got = attempt(base, tier);
-      if (got && got.perPage >= 1) { shot = got; break; }
+      if (!got || got.perPage < 1) continue;
+      const n = Math.max(1, Math.ceil(items.length / got.perPage));
+      if (n < fewest) { fewest = n; laid = got; }
+      // Equal page count at a smaller size is no better, so the first size
+      // to reach `fewest` wins - and the walk starts at the largest.
     }
   }
-  if (!shot) return [];
-  const laid = shot;
+  if (!laid) return [];
 
-  const items = q.lines ?? [];
   const pages = Math.max(1, Math.ceil(items.length / laid.perPage));
 
   // The columns, measured once. Quantity and price are right-aligned to fixed
   // edges so the figures make a column the eye runs down; the name takes what
   // is left.
-  const priceW = widthOf("0000.00", "mono", laid.base);
-  const qtyW = widthOf("00000", "mono", laid.base);
+  // SIZED FROM THE FIGURES THAT ARE ACTUALLY ON THIS QUOTE, not from the
+  // widest a figure could ever be. Reserving room for a four-figure quantity
+  // on a script where every quantity is 30 takes that room off the medicine
+  // name, and the name is the part somebody checks. Rendered, it was the
+  // difference between "TRIOLMESAR 40..." and "TRIOLMESAR 40MG/12...".
+  const widest = (xs: string[]) =>
+    xs.reduce((n, t) => Math.max(n, widthOf(t, "mono", laid.base)), 0);
+  const priceW = widest(items.map((l) => money(l.price)).concat("0.00"));
+  const qtyW = widest(items.map((l) => String(Math.round(Number(l.quantity)
+    || 0))).concat("00"));
   const numW = widthOf("00 ", "mono", laid.base);
+  // A gap either side of the quantity so the three columns do not touch.
+  const gap = widthOf("  ", "mono", laid.base);
   const nameW = Math.max(widthOf("MMMM", "mono", laid.base),
-                         inner - priceW - qtyW - numW);
+                         inner - priceW - qtyW - numW - gap * 2);
 
   const out: { text: Placed[]; rules: number[] }[] = [];
   for (let page = 0; page < pages; page += 1) {
@@ -881,7 +909,7 @@ export function quotePages(q: Quote, sticker: Sticker = DEFAULT_STICKER):
                   x: left + numW, y, font: "mono", size: laid.base });
       const qty = String(Math.round(Number(l.quantity) || 0));
       text.push({ text: qty, y, font: "mono", size: laid.base,
-                  x: left + numW + nameW + qtyW
+                  x: left + numW + nameW + gap + qtyW
                      - widthOf(qty, "mono", laid.base) });
       const price = money(l.price);
       text.push({ text: price, y, font: "mono", size: laid.base,
