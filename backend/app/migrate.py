@@ -14,6 +14,13 @@ log = logging.getLogger("rx5000.migrate")
 
 # table -> column -> DDL type (must be nullable / have a default for ALTER TABLE)
 ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    # A delivery can now be booked in with no purchase order behind it, and
+    # the figure it is checked against is the supplier's own invoice total.
+    # Nullable: a delivery note without an invoice is ordinary trade, and a
+    # zero would read as an invoice for nothing rather than for nothing yet.
+    "goods_receipts": {
+        "invoice_total": "FLOAT",
+    },
     # Where a shorthand code is read two ways, said beside the code.
     "dosage_abbreviations": {
         "caution": "VARCHAR(200) DEFAULT ''",

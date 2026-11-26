@@ -14,6 +14,7 @@ from ..services import (config, levels, quarantine, stepup, stock_reasons,
 from ..services import permissions
 from ..services import posting
 from ..services import grv
+from ..services import receiving
 from ..services import fefo
 from ..models import (
     Dispensing, GoodsReceipt, PrescriptionItem, Product, PurchaseOrder,
@@ -2494,6 +2495,183 @@ def close_goods_receipt(receipt_id: int, body: dict = Body(default={}),
             "message": (f"{row.grv_number} signed for. "
                         f"{sum(l.quantity or 0 for l in row.lines):,} pack(s) "
                         "on the shelf.")}
+
+
+@router.post("/goods-receipts")
+def open_goods_receipt(body: dict = Body(...),
+                       db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user)):
+    """Start a delivery that arrived with no purchase order behind it.
+
+    `GoodsReceipt.order_id` has been nullable since it was written and
+    `grv.open_for` has always taken `order=None`, but the only way in walked
+    `order.items` - so in practice a rep who turned up with six lines and an
+    invoice had to be preceded by a purchase order keyed for goods already on
+    the counter. This is the door that was missing.
+
+    The supplier may be given by id or BY NAME, and a name nobody has bought
+    from before is created. Opening another screen while somebody waits is
+    how a delivery ends up booked against whichever supplier was nearest in
+    the list, which is worse than a thin record because it is a wrong one.
+    """
+    decision = permissions.check(db, user, "stock.count_in")
+    if not decision["allowed"]:
+        raise HTTPException(403, decision.get("why")
+                            or "You cannot book stock in.")
+    supplier = receiving.supplier_for(
+        db, supplier_id=int(body.get("supplier_id") or 0) or None,
+        name=str(body.get("supplier_name") or ""))
+    total = body.get("invoice_total")
+    receipt = receiving.open_receipt(
+        db, user=user, supplier=supplier,
+        invoice_number=str(body.get("invoice_number") or ""),
+        invoice_total=(float(total) if total not in (None, "") else None),
+        delivery_note=str(body.get("delivery_note") or ""),
+        branch_id=int(body.get("branch_id") or 0) or getattr(
+            user, "branch_id", None))
+    db.commit()
+    return {"ok": True, "receipt": grv.shape(receipt),
+            "supplier": {"id": supplier.id, "name": supplier.name},
+            "standing": receiving.standing(db, receipt)}
+
+
+@router.post("/goods-receipts/{receipt_id}/lines")
+def add_receipt_line(receipt_id: int, body: dict = Body(...),
+                     db: Session = Depends(get_db),
+                     user: User = Depends(get_current_user)):
+    """Book one lot onto the shelf against this delivery.
+
+    The product may be given by id, by stock code or BY BARCODE, because the
+    carton in somebody's hand has a barcode on it and the catalogue number is
+    on a screen they are not looking at.
+    """
+    decision = permissions.check(db, user, "stock.count_in")
+    if not decision["allowed"]:
+        raise HTTPException(403, decision.get("why")
+                            or "You cannot book stock in.")
+    receipt = db.get(GoodsReceipt, receipt_id)
+    if not receipt:
+        raise HTTPException(404, "That delivery is not on file.")
+
+    product = None
+    if body.get("product_id"):
+        product = db.get(Product, int(body["product_id"]))
+    else:
+        typed = str(body.get("code") or body.get("barcode") or "").strip()
+        if not typed:
+            raise HTTPException(400, "Say which product arrived.")
+        # SCANNED FIRST, because that is what the hand is holding. A barcode
+        # and a stock code are different namespaces and a code that is both
+        # should resolve to the thing that was physically scanned.
+        product = (db.query(Product)
+                   .filter(func.upper(Product.barcode) == typed.upper())
+                   .first()
+                   or db.query(Product)
+                   .filter(func.upper(Product.stock_code) == typed.upper())
+                   .first())
+        if product is None:
+            raise HTTPException(
+                404, f"Nothing in the catalogue answers to {typed!r}. Add the "
+                     f"product first - a delivery is not the place to invent "
+                     f"one, because nothing here knows what it is.")
+    if product is None:
+        raise HTTPException(404, "That product is not in the catalogue.")
+
+    expiry = None
+    if body.get("expiry_date"):
+        try:
+            expiry = date.fromisoformat(str(body["expiry_date"])[:10])
+        except ValueError:
+            raise HTTPException(400, "An expiry date reads as 2027-03-31.")
+
+    def number(key):
+        value = body.get(key)
+        if value in (None, ""):
+            return None
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"{key} has to be a number.")
+
+    done = receiving.add_line(
+        db, user=user, receipt=receipt, product=product,
+        packs=int(body.get("packs") or 0),
+        pack_cost=number("pack_cost") or 0.0,
+        batch_number=str(body.get("batch_number") or ""),
+        expiry_date=expiry,
+        markup_pct=number("markup_pct"),
+        pack_price=number("pack_price"),
+        schedule=str(body.get("schedule") or ""))
+    db.commit()
+    return {"ok": True,
+            "product": {"id": product.id, "name": product.name,
+                        "per_pack": product.per_pack,
+                        "pack_price": product.unit_price,
+                        "pack_cost": product.cost_price,
+                        "schedule_code": product.schedule_code},
+            "says": done["says"],
+            "standing": receiving.standing(db, receipt)}
+
+
+@router.delete("/goods-receipts/{receipt_id}/lines/{line_id}")
+def drop_receipt_line(receipt_id: int, line_id: int,
+                      db: Session = Depends(get_db),
+                      user: User = Depends(get_current_user)):
+    """Take a line keyed in error back off the shelf."""
+    decision = permissions.check(db, user, "stock.count_in")
+    if not decision["allowed"]:
+        raise HTTPException(403, decision.get("why")
+                            or "You cannot book stock in.")
+    receipt = db.get(GoodsReceipt, receipt_id)
+    if not receipt:
+        raise HTTPException(404, "That delivery is not on file.")
+    line = db.get(GoodsReceiptLine, line_id)
+    if not line or line.receipt_id != receipt.id:
+        raise HTTPException(404, "That line is not on this delivery.")
+    receiving.remove_line(db, user=user, receipt=receipt, line=line)
+    db.commit()
+    return {"ok": True, "standing": receiving.standing(db, receipt)}
+
+
+@router.get("/goods-receipts/{receipt_id}/standing")
+def receipt_standing(receipt_id: int, db: Session = Depends(get_db),
+                     _: User = Depends(get_current_user)):
+    """What has been booked in, against what the invoice says it should be."""
+    receipt = db.get(GoodsReceipt, receipt_id)
+    if not receipt:
+        raise HTTPException(404, "That delivery is not on file.")
+    return receiving.standing(db, receipt)
+
+
+@router.post("/goods-receipts/{receipt_id}/sign-off")
+def sign_off_receipt(receipt_id: int, body: dict = Body(default={}),
+                     db: Session = Depends(get_db),
+                     user: User = Depends(get_current_user)):
+    """Sign for the delivery, refusing once where it does not match the bill.
+
+    Overrulable, and the overrule is recorded against the receipt. A delivery
+    that does not add up is usually a keying slip and occasionally a real
+    dispute with the supplier; a wall would send the counter to book the
+    difference in as a fictional line.
+    """
+    decision = permissions.check(db, user, "stock.count_in")
+    if not decision["allowed"]:
+        raise HTTPException(403, decision.get("why")
+                            or "You cannot book stock in.")
+    receipt = db.get(GoodsReceipt, receipt_id)
+    if not receipt:
+        raise HTTPException(404, "That delivery is not on file.")
+    if receipt.status != "open":
+        raise HTTPException(400, f"{receipt.grv_number} is already signed for.")
+    if body.get("invoice_total") not in (None, ""):
+        receipt.invoice_total = round(float(body["invoice_total"]), 2)
+    if body.get("invoice_number"):
+        receipt.invoice_number = str(body["invoice_number"]).strip()[:40]
+    how = receiving.sign_off(db, user=user, receipt=receipt,
+                             force=bool(body.get("force")))
+    db.commit()
+    return {"ok": True, "receipt": grv.shape(receipt), "standing": how,
+            "message": f"{receipt.grv_number} signed for. {how['says']}"}
 
 
 @router.get("/goods-receipts/{receipt_id}/invoice-candidates")

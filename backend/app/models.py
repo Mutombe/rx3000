@@ -4196,6 +4196,14 @@ class GoodsReceipt(Base, TenantMixin):
                         nullable=True, index=True)
     #: What arrived, at cost. Packs times pack cost, summed over the lines.
     goods_total = Column(Float, default=0.0)
+    #: WHAT THE SUPPLIER'S OWN INVOICE SAYS IT COMES TO, keyed at the counter
+    #: before the first carton is scanned. `goods_total` has always held what
+    #: was actually booked in and had nothing to be compared against, so a
+    #: cost keyed per unit instead of per pack, or a pack counted twice, was
+    #: only ever found when the bill was paid weeks later. Nullable, because
+    #: a delivery note without an invoice is ordinary and a zero would read
+    #: as an invoice for nothing.
+    invoice_total = Column(Float, nullable=True)
     notes = Column(Text, default="")
     received_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     received_at = Column(DateTime, default=datetime.utcnow, index=True)
