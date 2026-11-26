@@ -837,7 +837,7 @@ export default function DispensaryPerformance() {
                         + `${team.to_time || "23:59"}`
                       : "")
                   + (who ? ` · 1 of ${team.of}` : "")
-                : <Block w={76} h={12} className="sk-sm" />}
+                : <Block w={76} h={12} />}
             </span>
           </div>
         </div>

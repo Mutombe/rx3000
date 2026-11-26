@@ -323,7 +323,7 @@ function Glyph({ state, size, can }: { state: string; size: number; can: boolean
   // the mark's own size. Not a turning glyph: a glyph is a statement about
   // the member, and there is nothing to state until the funder answers.
   if (state === "looking")
-    return <Block w={size} h={size} className="sk-pill" />;
+    return <Block w={size} h={size} round="pill" />;
   if (state === "ok")
     return <ShieldCheck size={size} weight="fill" />;
   // A RETRY GLYPH ONLY WHERE A RETRY IS REAL. Where nothing was asked, the

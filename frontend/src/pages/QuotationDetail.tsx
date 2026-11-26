@@ -51,7 +51,7 @@ import DateField from "../components/DateField";
 import BusyButton from "../components/BusyButton";
 import InfoHint from "../components/InfoHint";
 import Th from "../components/Th";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Block } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
 import { useCan } from "../session";
@@ -266,19 +266,172 @@ export default function QuotationDetail() {
     () => companies.map((c) => ({ value: String(c.id), label: c.name })),
     [companies]);
 
+  /** The lines grouped the way the paper groups them: a heading opens a
+   *  section and the run under it belongs to it, with everything before the
+   *  first heading in an untitled opening block.
+   *
+   *  Each row keeps `at`, ITS INDEX IN THE FLAT LIST, because moving a line
+   *  up or down is expressed against that order and a second ordering to keep
+   *  in step with the first is how the two come to disagree. This is a view
+   *  of `q.lines`, never a copy of it.
+   */
+  const blocks = useMemo(() => {
+    type Block = { heading: Line | null; at: number;
+                   rows: { line: Line; at: number }[] };
+    const out: Block[] = [];
+    let open: Block | null = null;
+    (q?.lines ?? []).forEach((line, index) => {
+      if (line.is_heading) {
+        open = { heading: line, at: index, rows: [] };
+        out.push(open);
+        return;
+      }
+      if (!open) { open = { heading: null, at: -1, rows: [] }; out.push(open); }
+      open.rows.push({ line, at: index });
+    });
+    return out;
+  }, [q?.lines]);
+
+  const locked = !mayQuote;
+
+  /* ---- THE SHEET'S OWN SHAPE WHILE IT ARRIVES ------------------------
+     Not a generic block of ghost rows, which is what stood here and which
+     told somebody waiting that a list was coming rather than a document.
+
+     Scoped, as the house rule has it: the letterhead's kicker, the five
+     labels of the meta row and the column heads are FURNITURE and draw
+     immediately, because they are the same on every quotation ever made.
+     Only the spots where this quotation's own values land are skeletons, at
+     the size those values will take, so nothing moves when they arrive. */
   if (!q) {
     return (
-      <div className="page">
+      <div className="page qd-page">
         <PageHead title="Quotation" sub="Prices offered to a company" />
-        <Panel title="Quotation"><GhostRows cols={4} rows={6} /></Panel>
+        <div className="qd-sheet-wrap">
+          <article className="qd-sheet" aria-busy="true"
+                   aria-label="Quotation, still loading">
+            <header className="qd-top">
+              <div className="qd-from">
+                <div className="qd-from-said">
+                  <Block w={190} h={15} />
+                  <Block w={150} h={10} />
+                  <Block w={112} h={10} />
+                </div>
+              </div>
+              <div className="qd-kick">
+                <span className="qd-kicker">Quotation</span>
+                <Block w={126} h={28} />
+              </div>
+            </header>
+            <div className="qd-rule" />
+            <div className="qd-meta">
+              {["Issued", "Holds until", "Your reference", "Prepared by",
+                "Standing"].map((label) => (
+                <div className="qd-fact" key={label}>
+                  <span className="qd-lbl">{label}</span>
+                  <Block w={82} h={13} />
+                </div>
+              ))}
+            </div>
+            <div className="qd-re">
+              <span className="qd-lbl">Re</span>
+              <Block w="52%" h={14} />
+            </div>
+            <div className="qd-to">
+              <span className="qd-lbl">To</span>
+              <Block w={240} h={14} />
+              <Block w={190} h={11} />
+              <Block w={150} h={11} />
+            </div>
+            <div className="qd-table">
+              <div className="qd-head">
+                <span className="qd-c-desc">Description</span>
+                <span className="qd-c-qty qd-num">Qty</span>
+                <span className="qd-c-unit">Unit</span>
+                <span className="qd-c-price qd-num">Unit price</span>
+                <span className="qd-c-total qd-num">Line total</span>
+              </div>
+              {[0, 1, 2, 3, 4, 5].map((n) => (
+                <div className="qd-line" key={n}>
+                  <span className="qd-c-desc"><Block w="82%" h={12} /></span>
+                  <span className="qd-c-qty"><Block w={22} h={12} /></span>
+                  <span className="qd-c-unit"><Block w={30} h={12} /></span>
+                  <span className="qd-c-price"><Block w={50} h={12} /></span>
+                  <span className="qd-c-total"><Block w={62} h={12} /></span>
+                </div>
+              ))}
+            </div>
+          </article>
+        </div>
       </div>
     );
   }
 
-  const locked = !mayQuote;
+  const last = q.lines.length - 1;
+
+  /** One line of goods, on the document's own grid. */
+  const row = (line: Line, at: number) => (
+    <div className="qd-line" key={line.id}>
+      <span className="qd-c-desc">
+        <input className="qd-in" defaultValue={line.description}
+               disabled={locked} aria-label="Description"
+               onBlur={(e) => e.target.value !== line.description
+                 && editLine(line.id, { description: e.target.value })} />
+        {line.was_priced_at != null && (
+          /* SAID, because a price typed over the shelf one is a decision
+             somebody made and will be asked about. It is scaffolding rather
+             than document content, and is marked as such. */
+          <span className="qd-aside">
+            shelf price {q.currency} {money(line.was_priced_at)}
+          </span>
+        )}
+      </span>
+      <span className="qd-c-qty">
+        <input className="qd-in qd-num" type="number" min="0" step="any"
+               defaultValue={line.quantity ?? 0} disabled={locked}
+               aria-label="Quantity"
+               onBlur={(e) => Number(e.target.value) !== line.quantity
+                 && editLine(line.id, { quantity: e.target.value })} />
+      </span>
+      <span className="qd-c-unit">
+        <input className="qd-in" defaultValue={line.pack} disabled={locked}
+               placeholder="AMP" aria-label="Unit"
+               onBlur={(e) => e.target.value !== line.pack
+                 && editLine(line.id, { pack: e.target.value })} />
+      </span>
+      <span className="qd-c-price">
+        <input className="qd-in qd-num" type="number" min="0" step="0.01"
+               defaultValue={line.unit_price ?? 0} disabled={locked}
+               aria-label="Unit price"
+               onBlur={(e) => Number(e.target.value) !== line.unit_price
+                 && editLine(line.id, { unit_price: e.target.value })} />
+      </span>
+      {/* THE ONE FIGURE NOBODY TYPES. Every total on this page is the
+          server's arithmetic; two places working out what a customer owes is
+          one place to be wrong in. */}
+      <span className="qd-c-total qd-num">{money(line.line_total || 0)}</span>
+      {mayQuote && (
+        <span className="qd-tools">
+          <button className="icon-btn" title="Move up" aria-label="Move up"
+                  disabled={at === 0 || busy} onClick={() => move(at, -1)}>
+            <ArrowUp size={13} />
+          </button>
+          <button className="icon-btn" title="Move down" aria-label="Move down"
+                  disabled={at === last || busy} onClick={() => move(at, 1)}>
+            <ArrowDown size={13} />
+          </button>
+          <button className="icon-btn danger" title="Take it off"
+                  aria-label="Take this line off"
+                  disabled={busy} onClick={() => dropLine(line)}>
+            <Trash size={13} />
+          </button>
+        </span>
+      )}
+    </div>
+  );
 
   return (
-    <div className="page">
+    <div className="page qd-page">
       <PageHead
         title={`Quotation ${q.number}`}
         sub={q.customer.name || "nobody named yet"}
@@ -291,7 +444,7 @@ export default function QuotationDetail() {
           <ArrowLeft size={15} /> All quotations
         </Link>
         <BusyButton className="btn" onClick={showPreview}>
-          <Eye size={15} /> Preview
+          <Eye size={15} /> Preview the PDF
         </BusyButton>
         <button className="btn" onClick={() => download("pdf")}>
           <FilePdf size={15} /> PDF
@@ -311,170 +464,362 @@ export default function QuotationDetail() {
         )}
       </div>
 
-      {/* ---------------------------------------------------- who it is for */}
-      <Panel title="Who it is for" slim>
-        <FormRow>
-          <Field label="Company on file" span={2}
-                 hint="Optional. Picking one fills anything still blank below.">
-            <Select
-              value={q.customer.company_id ? String(q.customer.company_id) : ""}
-              onChange={(v) => head({ company_id: v ? Number(v) : null })}
-              options={companyOptions}
-              placeholder="Not one of our companies"
-              disabled={locked}
-            />
-          </Field>
-          <Field label="Customer" span={2} htmlFor="qt-who">
-            <input
-              id="qt-who"
-              defaultValue={q.customer.name}
-              disabled={locked}
-              onBlur={(e) => e.target.value !== q.customer.name
-                && head({ customer_name: e.target.value })}
-            />
-          </Field>
-          <Field label="What it is for" span={2} htmlFor="qt-subject"
-                 hint="A few words. A procurement office files by subject, and a quotation with none is one of forty called Quotation.">
-            <input
-              id="qt-subject"
-              defaultValue={q.subject || ""}
-              disabled={locked}
-              onBlur={(e) => e.target.value !== (q.subject || "")
-                && head({ subject: e.target.value })}
-            />
-          </Field>
-          <Field label="Their reference"
-                 hint="A clinic quotes its own tender number back, never ours.">
-            <input
-              defaultValue={q.customer.reference}
-              disabled={locked}
-              onBlur={(e) => e.target.value !== q.customer.reference
-                && head({ their_reference: e.target.value })}
-            />
-          </Field>
-          <Field label="Contact">
-            <input
-              defaultValue={q.customer.contact}
-              disabled={locked}
-              onBlur={(e) => e.target.value !== q.customer.contact
-                && head({ customer_contact: e.target.value })}
-            />
-          </Field>
-          <Field label="Address" span={2}>
-            <textarea
-              rows={2}
-              defaultValue={q.customer.address}
-              disabled={locked}
-              onBlur={(e) => e.target.value !== q.customer.address
-                && head({ customer_address: e.target.value })}
-            />
-          </Field>
-        </FormRow>
-        <FormRow>
-          <Field label="Quoted on">
-            <DateField value={q.quoted_on} disabled={locked}
-                       onChange={(e) => head({ quoted_on: e.target.value })} />
-          </Field>
-          <Field
-            label="Holds until"
-            hint="After this date the prices are no longer promised."
-          >
-            <DateField value={q.valid_until} disabled={locked}
-                       onChange={(e) => head({ valid_until: e.target.value })} />
-          </Field>
-          <Field label="Currency">
-            <input
-              defaultValue={q.currency}
-              disabled={locked}
-              onBlur={(e) => e.target.value !== q.currency
-                && head({ currency_code: e.target.value })}
-            />
-          </Field>
-          <Field
-            label="Also show in"
-            hint="Leave blank for one currency only."
-          >
-            <input
-              defaultValue={q.also_currency}
-              disabled={locked}
-              placeholder="ZWG"
-              onBlur={(e) => e.target.value !== q.also_currency
-                && head({ also_currency: e.target.value })}
-            />
-          </Field>
-          <Field
-            label="Tax"
-            hint="Percent. Leave it empty where none applies — most medicines here are zero-rated, and a 0% line claims tax was considered rather than that none is due."
-          >
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              defaultValue={q.tax_percent ?? ""}
-              disabled={locked}
-              placeholder="none"
-              onBlur={(e) => {
-                const typed = e.target.value.trim();
-                const now = typed === "" ? null : Number(typed);
-                if (now !== (q.tax_percent ?? null)) head({ tax_percent: typed });
-              }}
-            />
-          </Field>
-          <Field
-            label={`${q.also_currency || "Second currency"} to the ${q.currency}`}
-            hint="Kept on the quotation, so a reprint shows the same money."
-          >
-            <input
-              type="number"
-              step="0.0001"
-              defaultValue={q.also_rate ?? ""}
-              disabled={locked || !q.also_currency}
-              onBlur={(e) => Number(e.target.value || 0) !== (q.also_rate || 0)
-                && head({ also_rate: e.target.value })}
-            />
-          </Field>
-        </FormRow>
-      </Panel>
+      {/* ================================================== THE SHEET ======
+          THE SCREEN IS THE DOCUMENT NOW.
 
-      {/* -------------------------------------------------------- the lines */}
-      <Panel
-        title="What is being quoted"
-        count={q.count}
-        hint="Search the catalogue, or write a line in by hand."
-      >
+          This was four panels of form - who it is for, the lines, the
+          wording - with a PDF preview underneath. Everything on it was
+          editable and nothing on it looked like what the customer receives,
+          so building a quotation meant filling in boxes and then pressing
+          Preview to find out what had been built. The subtotals, the tax
+          line, the banking block and the whole shape of the thing appeared
+          for the first time on somebody else's desk.
+
+          So the page is the paper: the same letterhead, the same meta row,
+          the same five columns in the same proportions, the same tinted
+          section bands, the same solid navy total bar, the same banking
+          block - set in Manrope, which is the document's own typeface and
+          was already in this bundle for the portals.
+
+          WHAT IS EDITABLE IS EDITABLE WHERE IT SITS. No labels above boxes:
+          the customer's name is typed where the customer's name is printed.
+          A field carries no border until it is hovered or focused, so at
+          rest this is a document rather than a form wearing a document's
+          clothes.
+
+          WHAT IS NOT ON THE PAPER IS MARKED AS NOT ON THE PAPER. The row
+          tools, the shelf price under a line, the company picker and the
+          currency settings are scaffolding; they carry `qd-aside` or
+          `qd-scaffold` and are the only things here a reader of the PDF
+          would not recognise.
+
+          THE PDF PREVIEW STAYS. This is a faithful likeness and not the
+          renderer, and the honest property of the old screen - that what you
+          are looking at IS what goes out - belongs to the actual file. It is
+          one press away rather than always underneath. */}
+      <div className="qd-sheet-wrap">
+      <article className="qd-sheet" aria-label={`Quotation ${q.number}`}>
+
+        {/* ---- the letterhead ---- */}
+        <header className="qd-top">
+          <div className="qd-from">
+            <div className="qd-from-said">
+              <b>{q.from.name}</b>
+              <span>{q.from.address}</span>
+              {q.from.phone && <span>{q.from.phone}</span>}
+              {q.from.branch && <span>{q.from.branch}</span>}
+            </div>
+          </div>
+          <div className="qd-kick">
+            <span className="qd-kicker">Quotation</span>
+            <span className="qd-number">{q.number}</span>
+          </div>
+        </header>
+        <div className="qd-rule" />
+
+        {/* ---- the meta row, as the document sets it ---- */}
+        {/* ALL FIVE FACTS ARE THE SAME SHAPE: a div, a caption, a thing.
+            Three of them are typed into and two are read, and the three were
+            `<label>`s - which collected `label { margin-bottom }` and
+            `label > input { margin-top }` from the form rules and stood 8px
+            lower than the two beside them.
+
+            Fixed by making them structurally identical rather than by
+            out-specifying those rules. The first attempt at that lost
+            silently, because the `:is()` in the rule to beat takes the
+            specificity of its strongest argument and is (0,3,2) - and a
+            selector that is merely long is not a selector that wins. Each
+            control names itself with `aria-label`, which is what the label
+            was carrying anyway. */}
+        <div className="qd-meta">
+          <div className="qd-fact">
+            <span className="qd-lbl">Issued</span>
+            <DateField value={q.quoted_on} disabled={locked}
+                       ariaLabel="Issued"
+                       onChange={(e) => head({ quoted_on: e.target.value })} />
+          </div>
+          <div className="qd-fact">
+            <span className="qd-lbl">Holds until</span>
+            <DateField value={q.valid_until} disabled={locked}
+                       ariaLabel="Holds until"
+                       onChange={(e) => head({ valid_until: e.target.value })} />
+          </div>
+          <div className="qd-fact">
+            <span className="qd-lbl">Your reference</span>
+            <input className="qd-in" defaultValue={q.customer.reference}
+                   disabled={locked} placeholder="theirs, not ours"
+                   aria-label="Your reference"
+                   onBlur={(e) => e.target.value !== q.customer.reference
+                     && head({ their_reference: e.target.value })} />
+          </div>
+          <div className="qd-fact">
+            <span className="qd-lbl">Prepared by</span>
+            <span className="qd-val">{q.prepared_by || "not recorded"}</span>
+          </div>
+          <div className="qd-fact">
+            <span className="qd-lbl">Standing</span>
+            <span className={`badge ${q.status === "draft" ? "waiting" : "ok"}`}>
+              {q.status}
+            </span>
+          </div>
+        </div>
+
+        {/* ---- what it is for, and who for ---- */}
+        <div className="qd-re">
+          <span className="qd-lbl">Re</span>
+          <input className="qd-in qd-subject" defaultValue={q.subject || ""}
+                 disabled={locked} aria-label="What this quotation is for"
+                 placeholder="what this quotation is for"
+                 onBlur={(e) => e.target.value !== (q.subject || "")
+                   && head({ subject: e.target.value })} />
+        </div>
+
+        <div className="qd-to">
+          <span className="qd-lbl">To</span>
+          {mayQuote && companyOptions.length > 0 && (
+            /* SCAFFOLDING, and said so: picking a company fills the three
+               lines below it. The document carries no such control. */
+            <div className="qd-scaffold qd-pick">
+              <Select
+                value={q.customer.company_id ? String(q.customer.company_id) : ""}
+                onChange={(v) => head({ company_id: v ? Number(v) : null })}
+                options={companyOptions}
+                placeholder="Fill from a company on file"
+                searchable
+                clearable
+                disabled={locked}
+              />
+            </div>
+          )}
+          <input className="qd-in qd-who" defaultValue={q.customer.name}
+                 disabled={locked} aria-label="Customer"
+                 placeholder="who this is for"
+                 onBlur={(e) => e.target.value !== q.customer.name
+                   && head({ customer_name: e.target.value })} />
+          <textarea className="qd-in qd-addr" rows={2}
+                    defaultValue={q.customer.address} disabled={locked}
+                    aria-label="Their address" placeholder="their address"
+                    onBlur={(e) => e.target.value !== q.customer.address
+                      && head({ customer_address: e.target.value })} />
+          <input className="qd-in qd-contact" defaultValue={q.customer.contact}
+                 disabled={locked} aria-label="Their contact"
+                 placeholder="who to speak to"
+                 onBlur={(e) => e.target.value !== q.customer.contact
+                   && head({ customer_contact: e.target.value })} />
+        </div>
+
+        {/* ---- the goods, in sections, on the document's own grid ---- */}
+        {q.lines.length === 0 && (
+          <p className="qd-nothing">
+            Nothing on this quotation yet. Add the first line below and it
+            will appear here, set as the customer will read it.
+          </p>
+        )}
+
+        {blocks.map((block, n) => {
+          const subtotal = block.rows.reduce(
+            (sum, r) => sum + (r.line.line_total || 0), 0);
+          const heading = block.heading;
+          return (
+            <section className="qd-block" key={heading?.id ?? `open-${n}`}>
+              {heading && (
+                <div className="qd-band">
+                  <input className="qd-in qd-band-name"
+                         defaultValue={heading.description}
+                         disabled={locked} aria-label="Section heading"
+                         onBlur={(e) => e.target.value !== heading.description
+                           && editLine(heading.id,
+                                       { description: e.target.value })} />
+                  <span className="qd-band-sum">
+                    {block.rows.length} item{block.rows.length === 1 ? "" : "s"}
+                    {" · "}{q.currency} {money(subtotal)}
+                  </span>
+                  {mayQuote && (
+                    <span className="qd-tools">
+                      <button className="icon-btn" title="Move up"
+                              aria-label="Move this heading up"
+                              disabled={block.at <= 0 || busy}
+                              onClick={() => move(block.at, -1)}>
+                        <ArrowUp size={13} />
+                      </button>
+                      <button className="icon-btn" title="Move down"
+                              aria-label="Move this heading down"
+                              disabled={block.at === last || busy}
+                              onClick={() => move(block.at, 1)}>
+                        <ArrowDown size={13} />
+                      </button>
+                      <button className="icon-btn danger"
+                              title="Take the heading off"
+                              aria-label="Take this heading off"
+                              disabled={busy}
+                              onClick={() => dropLine(heading)}>
+                        <Trash size={13} />
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
+              {block.rows.length > 0 && (
+                <div className="qd-table">
+                  {/* THE COLUMN HEADS DRAW AT ONCE, in every section, as they
+                      do on the paper where a section running onto a second
+                      page repeats them. */}
+                  <div className="qd-head">
+                    <span className="qd-c-desc">Description</span>
+                    <span className="qd-c-qty qd-num">Qty</span>
+                    <span className="qd-c-unit">Unit</span>
+                    <span className="qd-c-price qd-num">Unit price</span>
+                    <span className="qd-c-total qd-num">Line total</span>
+                    {mayQuote && <span className="qd-tools" />}
+                  </div>
+                  {block.rows.map((r) => row(r.line, r.at))}
+                  {/* The section's own subtotal, where the paper puts one. An
+                      untitled opening run gets none: its subtotal would
+                      simply be the total again, said twice. */}
+                  {heading && (
+                    <div className="qd-line qd-sub">
+                      <span className="qd-c-desc">
+                        Subtotal {"·"} {heading.description}
+                      </span>
+                      <span className="qd-c-qty qd-num">{block.rows.length}</span>
+                      <span className="qd-c-unit" />
+                      <span className="qd-c-price" />
+                      <span className="qd-c-total qd-num">
+                        {money(subtotal)}
+                      </span>
+                      {mayQuote && <span className="qd-tools" />}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })}
+
+        {/* ---- what is owed, in the document's order and its emphasis ---- */}
+        {q.lines.length > 0 && (
+          <div className="qd-totals">
+            {q.tax != null && (
+              <div className="qd-tot-row">
+                <span>Subtotal</span>
+                <b>{q.currency} {money(q.total)}</b>
+              </div>
+            )}
+            {q.tax != null && (
+              <div className="qd-tot-row">
+                <span>Tax at {q.tax_percent}%</span>
+                <b>{q.currency} {money(q.tax)}</b>
+              </div>
+            )}
+            <div className="qd-tot-bar">
+              <span>Total</span>
+              <b>{q.currency} {money(q.due ?? q.total)}</b>
+            </div>
+            {q.also_total != null && q.also_currency && (
+              <div className="qd-tot-row qd-tot-also">
+                <span>{q.also_currency}, at {q.also_rate}</span>
+                <b>{q.also_currency} {money(q.also_total)}</b>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ---- the foot: banking, terms, anything else ---- */}
+        <div className="qd-foot">
+          <div className="qd-bank">
+            <span className="qd-lbl">Banking</span>
+            <textarea className="qd-in" rows={5} defaultValue={q.banking}
+                      disabled={locked} aria-label="Banking details"
+                      onBlur={(e) => e.target.value !== q.banking
+                        && head({ banking: e.target.value })} />
+          </div>
+          <div className="qd-terms">
+            <span className="qd-lbl">Terms</span>
+            <textarea className="qd-in" rows={5} defaultValue={q.terms}
+                      disabled={locked} aria-label="Terms"
+                      onBlur={(e) => e.target.value !== q.terms
+                        && head({ terms: e.target.value })} />
+            <span className="qd-lbl">Anything else</span>
+            <textarea className="qd-in" rows={2} defaultValue={q.notes}
+                      disabled={locked} aria-label="Notes"
+                      placeholder="anything else this customer should read"
+                      onBlur={(e) => e.target.value !== q.notes
+                        && head({ notes: e.target.value })} />
+          </div>
+        </div>
+
+        {/* ---- how the money is spelled, which is not on the paper ---- */}
         {mayQuote && (
+          <div className="qd-scaffold qd-money">
+            <label>
+              <span className="qd-lbl">Currency</span>
+              <input className="qd-in" defaultValue={q.currency}
+                     disabled={locked}
+                     onBlur={(e) => e.target.value !== q.currency
+                       && head({ currency_code: e.target.value })} />
+            </label>
+            <label>
+              <span className="qd-lbl">Also show in</span>
+              <input className="qd-in" defaultValue={q.also_currency}
+                     disabled={locked} placeholder="ZWG"
+                     onBlur={(e) => e.target.value !== q.also_currency
+                       && head({ also_currency: e.target.value })} />
+            </label>
+            <label>
+              <span className="qd-lbl">
+                {q.also_currency || "Second"} to the {q.currency}
+              </span>
+              <input className="qd-in" type="number" step="0.0001"
+                     defaultValue={q.also_rate ?? ""}
+                     disabled={locked || !q.also_currency}
+                     onBlur={(e) => Number(e.target.value || 0) !== (q.also_rate || 0)
+                       && head({ also_rate: e.target.value })} />
+            </label>
+            <label>
+              <span className="qd-lbl">Tax %</span>
+              {/* EMPTY WHERE NONE APPLIES, not nought. Most medicines here
+                  are zero-rated, and a 0% line claims tax was considered
+                  rather than that none is due. */}
+              <input className="qd-in" type="number" min="0" max="100"
+                     step="0.01" defaultValue={q.tax_percent ?? ""}
+                     disabled={locked} placeholder="none"
+                     onBlur={(e) => {
+                       const typed = e.target.value.trim();
+                       const now = typed === "" ? null : Number(typed);
+                       if (now !== (q.tax_percent ?? null)) {
+                         head({ tax_percent: typed });
+                       }
+                     }} />
+            </label>
+          </div>
+        )}
+      </article>
+      </div>
+
+      {/* ---- adding to it: below the sheet, because it is not on it ---- */}
+      {mayQuote && (
+        <div className="qd-compose">
+          <div className="qd-compose-head">Add to this quotation</div>
           <div className="qt-add">
             <Field label="Quantity">
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={qty}
-                onChange={(e) => setQty(e.target.value)}
-              />
+              <input type="number" min="0" step="any" value={qty}
+                     onChange={(e) => setQty(e.target.value)} />
             </Field>
             <Field label="Find a product" span={2}>
-              <input
-                ref={searchBox}
-                value={search}
-                placeholder="Name or catalogue number"
-                onChange={(e) => setSearch(e.target.value)}
-              />
+              <input ref={searchBox} value={search}
+                     placeholder="Name or catalogue number"
+                     onChange={(e) => setSearch(e.target.value)} />
             </Field>
-            <Field
-              label="Or write it in"
-              span={2}
-              hint="For something the shop does not stock, or a heading."
-            >
-              <input
-                value={freeText}
-                placeholder="Reteplase 18mg, or IV Solutions as a heading"
-                onChange={(e) => setFreeText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") { e.preventDefault(); addFreeText(false); }
-                }}
-              />
+            <Field label="Or write it in" span={2}
+                   hint="For something the shop does not stock, or a heading.">
+              <input value={freeText}
+                     placeholder="Reteplase 18mg, or IV Solutions as a heading"
+                     onChange={(e) => setFreeText(e.target.value)}
+                     onKeyDown={(e) => {
+                       if (e.key === "Enter") {
+                         e.preventDefault(); addFreeText(false);
+                       }
+                     }} />
             </Field>
             <div className="qt-add-buttons">
               <button className="btn" disabled={!freeText.trim() || busy}
@@ -487,258 +832,32 @@ export default function QuotationDetail() {
               </button>
             </div>
           </div>
-        )}
-
-        {found.length > 0 && (
-          <div className="qt-found">
-            {found.map((p) => (
-              <button key={p.id} className="qt-found-row"
-                      onClick={() => addProduct(p)} disabled={busy}>
-                <span className="qt-found-name">{p.name}</span>
-                <span className="muted small">
-                  {p.stock_code || "no catalogue number"}
-                </span>
-                <span className="num">
-                  {p.unit_price != null
-                    ? `${q.currency} ${money(p.unit_price)}`
-                    : "no price on file"}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        <table className="dt">
-          <thead>
-            <tr>
-              <Th className="col-med">Item</Th>
-              <Th className="col-code">Pack</Th>
-              <Th className="num col-count">Qty</Th>
-              <Th className="num col-money">Unit price</Th>
-              <Th className="num col-money">Total</Th>
-              <Th className="col-row" />
-            </tr>
-          </thead>
-          <tbody>
-            {q.lines.length === 0 && (
-              <tr>
-                <td colSpan={6} className="muted">
-                  Nothing on this quotation yet. Search for a product above, or
-                  write a line in by hand.
-                </td>
-              </tr>
-            )}
-            {/* GROUPED THE WAY THE DOCUMENT IS. A heading opens a section on
-                the paper and closes the one before it with its own subtotal;
-                the screen showed a flat list, so the thing being built and
-                the thing being sent were different shapes and the subtotals
-                appeared for the first time on a customer's desk.
-
-                Walked over the flat list rather than over `sections`, because
-                moving a line up or down needs its position in that list - and
-                a second ordering to keep in step with the first is how the two
-                come to disagree. */}
-            {q.lines.map((line, at) => {
-              const nextHeadingOrEnd =
-                at === q.lines.length - 1 || q.lines[at + 1].is_heading;
-              let openedAt = -1;
-              for (let i = at; i >= 0; i -= 1) {
-                if (q.lines[i].is_heading) { openedAt = i; break; }
-              }
-              const inSection = openedAt >= 0;
-              // Everything from just after the heading down to this line.
-              const sectionLines = inSection
-                ? q.lines.slice(openedAt + 1, at + 1).filter((l) => !l.is_heading)
-                : [];
-              const subtotal = sectionLines.reduce(
-                (sum, l) => sum + (l.line_total || 0), 0);
-              return (
-                <Fragment key={line.id}>
-              <tr className={line.is_heading ? "qt-heading" : ""}>
-                <td className="col-med">
-                  <input
-                    className="qt-cell"
-                    defaultValue={line.description}
-                    disabled={locked}
-                    onBlur={(e) => e.target.value !== line.description
-                      && editLine(line.id, { description: e.target.value })}
-                  />
-                  {line.was_priced_at != null && (
-                    /* SAID, because a price typed over the shelf one is a
-                       decision somebody made and will be asked about. */
-                    <div className="muted small">
-                      the shelf price is {q.currency} {money(line.was_priced_at)}
-                    </div>
-                  )}
-                </td>
-                <td className="col-code">
-                  {!line.is_heading && (
-                    <input
-                      className="qt-cell"
-                      defaultValue={line.pack}
-                      disabled={locked}
-                      placeholder="AMP, 1L"
-                      onBlur={(e) => e.target.value !== line.pack
-                        && editLine(line.id, { pack: e.target.value })}
-                    />
-                  )}
-                </td>
-                <td className="num col-count">
-                  {!line.is_heading && (
-                    <input
-                      className="qt-cell num"
-                      type="number" min="0" step="any"
-                      defaultValue={line.quantity ?? 0}
-                      disabled={locked}
-                      onBlur={(e) => Number(e.target.value) !== line.quantity
-                        && editLine(line.id, { quantity: e.target.value })}
-                    />
-                  )}
-                </td>
-                <td className="num col-money">
-                  {!line.is_heading && (
-                    <input
-                      className="qt-cell num"
-                      type="number" min="0" step="0.01"
-                      defaultValue={line.unit_price ?? 0}
-                      disabled={locked}
-                      onBlur={(e) => Number(e.target.value) !== line.unit_price
-                        && editLine(line.id, { unit_price: e.target.value })}
-                    />
-                  )}
-                </td>
-                <td className="num col-money">
-                  {!line.is_heading && `${q.currency} ${money(line.line_total || 0)}`}
-                </td>
-                <td className="col-row">
-                  {mayQuote && (
-                    <div className="qt-row-tools">
-                      <button className="icon-btn" title="Move up"
-                              disabled={at === 0 || busy}
-                              onClick={() => move(at, -1)}>
-                        <ArrowUp size={14} />
-                      </button>
-                      <button className="icon-btn" title="Move down"
-                              disabled={at === q.lines.length - 1 || busy}
-                              onClick={() => move(at, 1)}>
-                        <ArrowDown size={14} />
-                      </button>
-                      <button className="icon-btn danger" title="Take it off"
-                              disabled={busy} onClick={() => dropLine(line)}>
-                        <Trash size={14} />
-                      </button>
-                    </div>
-                  )}
-                </td>
-              </tr>
-              {/* The section's own subtotal, where the paper puts one: under
-                  the last line of a titled section. An untitled run of lines
-                  before the first heading gets none, because its subtotal
-                  would simply be the total again. */}
-              {inSection && nextHeadingOrEnd && !line.is_heading
-                && sectionLines.length > 0 && (
-                <tr className="qt-subtotal">
-                  <td className="col-med">
-                    Subtotal · {q.lines[openedAt].description}
-                  </td>
-                  <td className="col-code" />
-                  <td className="num col-count">{sectionLines.length}</td>
-                  <td className="num col-money" />
-                  <td className="num col-money">
-                    {q.currency} {money(subtotal)}
-                  </td>
-                  <td className="col-row" />
-                </tr>
-              )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-
-        {/* THE SAME THREE FIGURES THE DOCUMENT CARRIES, in its order.
-            This said "Total" and showed the figure BEFORE tax, so the moment
-            a quotation carried any the screen and the paper stated different
-            amounts owed - and the paper is the one the customer reads.
-
-            "Lines" came out: the count is already in the page heading and on
-            this panel's own title, and a number said three times reads as
-            three different numbers worth checking against each other. */}
-        <div className="rcv-totals">
-          {q.tax != null && (
-            <div>
-              <span>Before tax</span>
-              <Figure ready>{q.currency} {money(q.total)}</Figure>
-            </div>
-          )}
-          {q.tax != null && (
-            <div>
-              <span>Tax at {q.tax_percent}%</span>
-              <Figure ready>{q.currency} {money(q.tax)}</Figure>
-            </div>
-          )}
-          <div className="is-total">
-            <span>Total</span>
-            <Figure ready>{q.currency} {money(q.due ?? q.total)}</Figure>
-          </div>
-          {q.also_total != null && q.also_currency && (
-            <div>
-              <span>{q.also_currency}, at {q.also_rate}</span>
-              <Figure ready>{q.also_currency} {money(q.also_total)}</Figure>
+          {found.length > 0 && (
+            <div className="qt-found">
+              {found.map((p) => (
+                <button key={p.id} className="qt-found-row"
+                        onClick={() => addProduct(p)} disabled={busy}>
+                  <span className="qt-found-name">{p.name}</span>
+                  <span className="muted small">
+                    {p.stock_code || "no catalogue number"}
+                  </span>
+                  <span className="num">
+                    {p.unit_price != null
+                      ? `${q.currency} ${money(p.unit_price)}`
+                      : "no price on file"}
+                  </span>
+                </button>
+              ))}
             </div>
           )}
         </div>
-      </Panel>
-
-      {/* ------------------------------------------------------ the wording */}
-      <Panel
-        title="What it says at the foot"
-        slim
-        aside={
-          <InfoHint label="Where this wording comes from">
-            A new quotation arrives carrying the pharmacy's standard terms and
-            bank details, so there is nothing to type. Changing them here
-            changes them on <strong>this quotation only</strong> — what was
-            already promised to somebody else stays as it was sent.
-          </InfoHint>
-        }
-      >
-        <FormRow>
-          <Field label="Terms" span={2}>
-            <textarea
-              rows={4}
-              defaultValue={q.terms}
-              disabled={locked}
-              onBlur={(e) => e.target.value !== q.terms
-                && head({ terms: e.target.value })}
-            />
-          </Field>
-          <Field label="Banking" span={2}>
-            <textarea
-              rows={4}
-              defaultValue={q.banking}
-              disabled={locked}
-              onBlur={(e) => e.target.value !== q.banking
-                && head({ banking: e.target.value })}
-            />
-          </Field>
-          <Field label="Notes" span={4}
-                 hint="Anything else this customer should read.">
-            <textarea
-              rows={2}
-              defaultValue={q.notes}
-              disabled={locked}
-              onBlur={(e) => e.target.value !== q.notes
-                && head({ notes: e.target.value })}
-            />
-          </Field>
-        </FormRow>
-      </Panel>
+      )}
 
       {preview && (
         <Panel
           title="What the customer will get"
-          hint="The actual document, not an impression of it."
+          hint="The actual file, not a rendering of it. The sheet above is a
+                faithful likeness; this is the thing itself."
         >
           <iframe className="qt-preview" src={preview} title="Quotation preview" />
         </Panel>

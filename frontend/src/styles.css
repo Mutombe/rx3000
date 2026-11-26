@@ -24324,3 +24324,428 @@ tr.qt-subtotal > td.col-money + td.col-money {
 .btn.secondary.wants-roll:hover:not(:disabled) {
   background: color-mix(in oklab, var(--warn) 10%, transparent);
 }
+
+/* ==========================================================================
+   THE QUOTATION SHEET - the screen IS the document
+   ==========================================================================
+
+   The detail screen was four panels of form and a PDF preview underneath.
+   Everything was editable and nothing looked like what the customer gets, so
+   the subtotals, the tax line and the whole shape of the thing appeared for
+   the first time on somebody else's desk.
+
+   This is the paper: the letterhead, the meta row, the five columns in the
+   PDF's own proportions, the tinted section bands, the solid navy total bar
+   and the banking block, with every editable thing editable where it sits.
+
+   TWO DECISIONS WORTH WRITING DOWN.
+
+   1. THE SHEET KEEPS ITS OWN COLOURS, in both themes. Every other surface in
+      this product follows the theme, and should. A document does not: the
+      whole value of this screen is that it looks like the file that goes out,
+      and a quotation rendered in dark grey is a quotation nobody has seen.
+      So the colours below are `brand.py`'s own hexes - INK #032153, BODY
+      #16161d, SOFT #4a4956, FAINT #8a8a99, RULE #d5dae6, TINT #f2f4f9 - not
+      theme variables, and they are stated here rather than derived so that a
+      theme change cannot silently alter what the paper looks like.
+
+   2. MANROPE, because that is what the PDF is set in. `brand.use_fonts()`
+      registers it for every document this product prints; the woff2 files
+      were already in this bundle for the patient and driver portals, so this
+      costs nothing new to load. `font-display: swap`, so text paints at once
+      in the system face and settles when Manrope lands.
+
+   A field shows no border until it is hovered or focused. At rest this reads
+   as a document; under a pointer it admits it is editable. Anything that is
+   NOT on the paper - the row tools, a shelf price, the company picker, the
+   currency boxes - carries `qd-scaffold` or `qd-aside` and is drawn as
+   scaffolding, so nobody mistakes the screen's furniture for the customer's
+   document. */
+
+@font-face {
+  font-family: "Manrope";
+  src: url("./portal/fonts/manrope-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("./portal/fonts/manrope-700.woff2") format("woff2");
+  /* 500 and 600 both round to one of these two. The browser picks the nearer
+     and synthesises nothing; shipping five files to honour weights a reader
+     cannot tell apart is three files of somebody's data. */
+  font-weight: 700;
+  font-display: swap;
+}
+
+.qd-page {
+  --qd-ink: #032153;
+  --qd-navy: #12306b;
+  --qd-body: #16161d;
+  --qd-soft: #4a4956;
+  --qd-faint: #8a8a99;
+  --qd-rule: #d5dae6;
+  --qd-tint: #f2f4f9;
+  /* The five column proportions of `quotation_doc.COLUMNS`, as grid tracks.
+     Stated once: the head row, every line and the subtotal row all lay
+     themselves out from this, so a column cannot be one width in the head and
+     another in the body - which is exactly how the two came apart before. */
+  --qd-cols: 46fr 9fr 10fr 17fr 18fr;
+  --qd-tools-w: 76px;
+}
+
+/* A4 is 210mm wide with 16mm margins, so 178mm of content. At 860px the sheet
+   is about 1.2x the printed size, which is the magnification somebody
+   proof-reads at. It never grows past that: a document set across a 27-inch
+   monitor is not a document. */
+.qd-sheet-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--s5);
+}
+.qd-sheet {
+  width: 100%;
+  max-width: 860px;
+  box-sizing: border-box;
+  background: #ffffff;
+  color: var(--qd-body);
+  font-family: "Manrope", var(--font-body), system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  /* 16mm of A4 margin, to scale. */
+  padding: 30px 34px 34px;
+  border: 1px solid var(--qd-rule);
+  border-radius: var(--r-sm);
+  /* Paper lifts off the desk. One soft shadow, not a stack of them. */
+  box-shadow: 0 1px 2px rgba(3, 33, 83, .06), 0 8px 28px rgba(3, 33, 83, .07);
+}
+
+/* ---- the letterhead ---- */
+.qd-top {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: var(--s5);
+}
+.qd-from { display: flex; align-items: flex-end; gap: var(--s3); min-width: 0; }
+.qd-from-said { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.qd-from-said > b {
+  font-size: 16px; font-weight: 700; color: var(--qd-ink);
+  letter-spacing: -0.01em; line-height: 1.2;
+}
+.qd-from-said > span { font-size: 10.5px; color: var(--qd-soft); }
+/* THE KICKER SITS ON THE BASELINE OF THE BLOCK BESIDE IT, not at the top of
+   it. In the PDF this needed an explicit VALIGN BOTTOM for the same reason:
+   floated to the top it reads as a label for the logo rather than as the
+   document's own title. */
+.qd-kick {
+  display: flex; flex-direction: column; align-items: flex-end;
+  flex: none; gap: 1px;
+}
+.qd-kicker {
+  font-size: 10px; font-weight: 700; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--qd-faint);
+}
+.qd-number {
+  font-size: 30px; font-weight: 700; line-height: 1.05;
+  color: var(--qd-ink); letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.qd-rule {
+  height: 2px; background: var(--qd-ink);
+  margin: 10px 0 var(--s4);
+}
+
+/* ---- the meta row ---- */
+.qd-meta {
+  display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6);
+  margin-bottom: var(--s4);
+}
+.qd-fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* WHAT IS NOT A FIELD STILL STANDS AS TALL AS ONE. Three of these facts are
+   typed into and two are read, and the two sat 15px higher than the three
+   until they were given the field's own height to sit in the middle of. */
+.qd-fact > .qd-val,
+.qd-fact > .badge {
+  display: inline-flex; align-items: center;
+  height: var(--control-sm); box-sizing: border-box;
+}
+.qd-fact > .badge { align-self: flex-start; }
+.qd-lbl {
+  font-size: 9.5px; font-weight: 700; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--qd-faint);
+}
+.qd-val { font-size: 12.5px; font-weight: 700; color: var(--qd-body); }
+
+/* ---- the subject and the addressee ---- */
+.qd-re {
+  display: flex; align-items: center; gap: var(--s3);
+  padding: var(--s2) 0;
+  border-top: 1px solid var(--qd-rule);
+  border-bottom: 1px solid var(--qd-rule);
+  margin-bottom: var(--s4);
+}
+.qd-re > .qd-lbl { flex: none; }
+.qd-subject {
+  font-size: 14px; font-weight: 700; color: var(--qd-ink);
+}
+.qd-to {
+  display: flex; flex-direction: column; gap: 1px;
+  margin-bottom: var(--s5); max-width: 420px;
+}
+.qd-pick { margin-bottom: var(--s1); }
+.qd-who { font-size: 14px; font-weight: 700; color: var(--qd-body); }
+.qd-addr { font-size: 12px; color: var(--qd-soft); resize: vertical; }
+.qd-contact { font-size: 12px; color: var(--qd-soft); }
+
+.qd-nothing {
+  margin: var(--s6) 0; padding: var(--s5);
+  border: 1px dashed var(--qd-rule); border-radius: var(--r-sm);
+  color: var(--qd-soft); font-size: 12.5px; text-align: center;
+}
+
+/* ---- a section of goods ---- */
+.qd-block { margin-bottom: var(--s5); }
+/* THE ACCENT BAR IS A BORDER, not a pseudo-element, because it has to be the
+   full height of a band whose height the heading's own text decides. */
+.qd-band {
+  display: flex; align-items: center; gap: var(--s3);
+  background: var(--qd-tint);
+  border-left: 3px solid var(--qd-ink);
+  padding: var(--s2) var(--s3);
+  margin-bottom: 0;
+}
+.qd-band-name {
+  flex: 1 1 auto; min-width: 0;
+  font-size: 15px; font-weight: 700; color: var(--qd-ink);
+  letter-spacing: .01em; text-transform: uppercase;
+}
+.qd-band-sum {
+  flex: none; font-size: 11px; font-weight: 700; color: var(--qd-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.qd-table { display: flex; flex-direction: column; }
+/* ONE GRID FOR THE HEAD, THE LINES AND THE SUBTOTAL, so a column is one
+   width down the whole table. The tools column is a fixed track and is the
+   only one not on the document. */
+.qd-head,
+.qd-line {
+  display: grid;
+  grid-template-columns: var(--qd-cols) var(--qd-tools-w);
+  align-items: center;
+  gap: 0 var(--s2);
+}
+.qd-head {
+  background: var(--qd-ink); color: #ffffff;
+  padding: 7px var(--s3);
+  font-size: 9.5px; font-weight: 700; letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.qd-line {
+  padding: 1px var(--s3);
+  border-bottom: 1px solid var(--qd-rule);
+}
+.qd-line:last-child { border-bottom: 0; }
+/* The subtotal's label runs across the first four columns, as the PDF spans
+   it: "Subtotal · IV SOLUTIONS" stacked three words deep in a 46% column is
+   what that SPAN was added to fix. */
+.qd-sub {
+  background: var(--qd-tint);
+  border-top: 1px solid var(--qd-rule);
+  font-size: 11.5px; font-weight: 700; color: var(--qd-soft);
+  padding-top: 5px; padding-bottom: 5px;
+}
+.qd-sub > .qd-c-desc { grid-column: 1 / 3; }
+/* NO CURRENCY ON THIS ONE FIGURE, and no wrapping with it. "USD 1,842.50"
+   does not fit an 18% column and broke after the currency, so a section's
+   subtotal read as two stacked fragments. The band immediately above already
+   says "3 items · USD 1,842.50" and the total bar below says it again; a
+   third statement of the same currency in four centimetres is not clarity. */
+.qd-sub > .qd-c-total { color: var(--qd-ink); white-space: nowrap; }
+
+.qd-c-desc { min-width: 0; display: flex; flex-direction: column; }
+.qd-c-qty, .qd-c-unit, .qd-c-price, .qd-c-total { min-width: 0; }
+.qd-num { text-align: right; font-variant-numeric: tabular-nums; }
+.qd-c-total { font-weight: 700; }
+/* THE SAME INSET AS THE FIELDS, so a head sits exactly over its column.
+   A cell holding an input is padded by that input; a cell holding plain text
+   has to be padded itself, or the two disagree by the 8px of the field's own
+   inset - left on the words, right on the money. Measured at 6-8px out on
+   every column before this. */
+.qd-head > span,
+.qd-line > .qd-c-total,
+.qd-sub > span { padding-left: var(--s2); padding-right: var(--s2); }
+.qd-aside {
+  font-size: 10px; color: var(--qd-faint);
+  padding: 0 var(--s2) 3px;
+}
+
+/* ---- a field that does not look like a field until it is touched ---- */
+.qd-in {
+  width: 100%; box-sizing: border-box;
+
+  /* ONE HEIGHT, the product's smallest control token. The document's own rows
+     are shorter than this, but the sheet is drawn at about 1.2x the printed
+     size, so 32px here lands at roughly the paper's own rhythm - and a field
+     in this product is one of three heights, never a fourth invented for one
+     screen. */
+  height: var(--control-sm);
+  padding: 0 var(--s2);
+  font: inherit; color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs, 4px);
+}
+textarea.qd-in {
+  height: auto; min-height: var(--control-sm);
+  padding: 5px var(--s2); line-height: 1.4;
+}
+/* THE SHEET IS NOT A FORM, AND THE FORM RULES DO NOT REACH INTO IT.
+   Two of them did. `label { margin-bottom: var(--s2) }` and
+   `label > :is(input..., select, textarea) { margin-top: var(--s2) }` exist
+   so a label that wraps its own control spaces its caption - right
+   everywhere else in the product, wrong here, where the sheet states every
+   gap itself.
+
+   What it looked like: in the meta row three facts are typed into and two
+   are read, and the three sat 8px lower than the two - measured at 154px
+   against 146px - so five things on one line stood at two heights.
+
+   Written at this weight deliberately. That `:is()` takes the specificity of
+   its strongest argument, so the rule it has to beat is (0,2,2) and a plain
+   `.qd-in` at (0,1,0) loses silently - which is exactly what happened on the
+   first attempt at this fix. */
+.qd-sheet label { margin-bottom: 0; }
+.qd-sheet label > :is(input, select, textarea, .sel-trigger):first-of-type,
+.qd-sheet .qd-in { margin: 0; }
+
+.qd-in::placeholder { color: var(--qd-faint); font-weight: 400; }
+.qd-in:hover:not(:disabled) { border-color: var(--qd-rule); }
+.qd-in:focus {
+  outline: none;
+  border-color: var(--qd-navy);
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(18, 48, 107, .10);
+}
+.qd-in:disabled { border-color: transparent; background: transparent; }
+/* A number field's spinner is a native control and is three different shapes
+   across three browsers, which is the same objection that produced Select
+   and DateField. The figure is typed. */
+.qd-in[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+.qd-in[type="number"]::-webkit-outer-spin-button,
+.qd-in[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none; margin: 0;
+}
+
+/* ---- the row tools: scaffolding, in the margin ---- */
+.qd-tools {
+  display: flex; gap: 2px; justify-content: flex-end;
+  /* Quiet until the row is under a pointer. They are not on the document and
+     a column of bright icons down the side of a quotation is the first thing
+     the eye goes to on a page whose subject is the prices. */
+  opacity: 0; transition: opacity 120ms ease;
+}
+.qd-line:hover .qd-tools,
+.qd-band:hover .qd-tools,
+.qd-tools:focus-within { opacity: 1; }
+
+/* ---- what is owed ---- */
+.qd-totals {
+  display: flex; flex-direction: column; align-items: flex-end;
+  gap: 2px; margin: var(--s5) 0;
+}
+.qd-tot-row {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--s5); min-width: 290px;
+  font-size: 12.5px; color: var(--qd-soft);
+  padding: 2px var(--s3);
+}
+.qd-tot-row > b {
+  font-weight: 700; color: var(--qd-body);
+  font-variant-numeric: tabular-nums;
+}
+/* THE DOCUMENT'S OWN EMPHASIS: a solid navy bar, because the total is the one
+   figure on the page that is read first and argued about afterwards. */
+.qd-tot-bar {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--s5); min-width: 290px;
+  background: var(--qd-ink); color: #ffffff;
+  padding: var(--s2) var(--s3);
+  margin-top: var(--s1);
+}
+.qd-tot-bar > span {
+  font-size: 11px; font-weight: 700; letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.qd-tot-bar > b {
+  font-size: 19px; font-weight: 700;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
+}
+.qd-tot-also { color: var(--qd-faint); font-size: 11.5px; }
+.qd-tot-also > b { color: var(--qd-soft); font-weight: 700; }
+
+/* ---- the foot ---- */
+.qd-foot {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--qd-rule);
+}
+.qd-bank, .qd-terms { display: flex; flex-direction: column; gap: 2px; }
+.qd-bank {
+  background: var(--qd-tint);
+  border-left: 3px solid var(--qd-ink);
+  padding: var(--s3);
+}
+.qd-bank > textarea.qd-in, .qd-terms > textarea.qd-in {
+  font-size: 11.5px; color: var(--qd-soft); resize: vertical;
+}
+.qd-terms > .qd-lbl:not(:first-child) { margin-top: var(--s2); }
+
+/* ---- scaffolding: on the screen, never on the paper ---- */
+.qd-scaffold {
+  /* MARKED AS NOT PART OF THE DOCUMENT. A dashed rule and the theme's own
+     muted ink, so the eye files it as a tool rather than as something the
+     customer will read. */
+  border: 1px dashed var(--qd-rule);
+  border-radius: var(--r-sm);
+  background: #fbfcfe;
+}
+.qd-money {
+  display: flex; flex-wrap: wrap; gap: var(--s3) var(--s4);
+  margin-top: var(--s5); padding: var(--s3);
+}
+.qd-money > label {
+  display: flex; flex-direction: column; gap: 2px;
+  min-width: 112px; flex: 1 1 112px;
+}
+.qd-money .qd-in { border-color: var(--qd-rule); background: #ffffff; }
+.qd-pick.qd-scaffold { padding: var(--s1); background: #fbfcfe; }
+
+/* ---- adding to it, below the sheet because it is not on the sheet ---- */
+.qd-compose {
+  max-width: 860px; margin: 0 auto var(--s5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: var(--s4);
+}
+.qd-compose-head {
+  font-size: var(--t-xs); font-weight: 700; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--ink-soft);
+  margin-bottom: var(--s3);
+}
+
+/* ---- a narrow screen ---- */
+@media (max-width: 760px) {
+  .qd-sheet { padding: var(--s4) var(--s3); }
+  /* The unit column is the one that can go: it holds "AMP" or "1L", and on a
+     narrow screen the description and the money are what somebody is reading.
+     It stays in the DOM and keeps its place in the grid on a wide one. */
+  .qd-head, .qd-line { grid-template-columns: 1fr 48px 64px 76px; }
+  .qd-head > .qd-c-unit, .qd-line > .qd-c-unit { display: none; }
+  .qd-head > .qd-tools, .qd-line > .qd-tools {
+    grid-column: 1 / -1; opacity: 1; justify-content: flex-start;
+  }
+  .qd-sub > .qd-c-desc { grid-column: 1 / 2; }
+  .qd-foot { grid-template-columns: 1fr; }
+  .qd-number { font-size: 24px; }
+}
