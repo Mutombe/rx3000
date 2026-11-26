@@ -2604,6 +2604,9 @@ def add_receipt_line(receipt_id: int, body: dict = Body(...),
         schedule=str(body.get("schedule") or ""))
     db.commit()
     return {"ok": True,
+            # THE LINE IT JUST FILED, so the screen can take it back off.
+            # The DELETE route existed with nothing able to name a line to it.
+            "line_id": done["line"].id,
             "product": {"id": product.id, "name": product.name,
                         "per_pack": product.per_pack,
                         "pack_price": product.unit_price,

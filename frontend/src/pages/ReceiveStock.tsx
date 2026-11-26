@@ -202,6 +202,31 @@ export default function ReceiveStock() {
     }
   }
 
+  /** Send a corrected invoice total to the delivery that is already open.
+   *
+   *  A total keyed before the first carton is the figure every line is
+   *  checked against, and it is also the figure most likely to be mis-typed.
+   *  Worse, a supplier added on the spot opens the delivery in the same call
+   *  that creates them - before the total has been typed at all - so without
+   *  this the running total had nothing to compare itself to for the whole
+   *  delivery, which is the entire point of the screen.
+   */
+  async function pushTotal() {
+    if (!receiptId || !supplierId) return;
+    const typed = invoiceTotal.trim();
+    if (typed === "") return;
+    if (Number(typed) === (standing?.invoice_total ?? null)) return;
+    try {
+      const got = await api.post<{ standing: Standing }>(
+        "/api/goods-receipts",
+        { supplier_id: Number(supplierId), invoice_total: Number(typed),
+          invoice_number: invoiceNumber.trim() });
+      setStanding(got.standing);
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+  }
+
   async function open() {
     if (!supplierId) { toast.warn("Say which supplier this delivery is from."); return; }
     setOpening(true);
@@ -302,7 +327,8 @@ export default function ReceiveStock() {
     }
     setAdding(true);
     try {
-      const got = await api.post<{ product: { name: string; per_pack: number;
+      const got = await api.post<{ line_id: number;
+                                   product: { name: string; per_pack: number;
                                               pack_price: number };
                                    says: string[]; standing: Standing }>(
         `/api/goods-receipts/${receiptId}/lines`,
@@ -312,7 +338,7 @@ export default function ReceiveStock() {
           batch_number: batch.trim(), expiry_date: expiry || null,
           schedule });
       setLines((rows) => [...rows, {
-        line_id: null,
+        line_id: got.line_id ?? null,
         product_id: picked.id,
         name: got.product.name,
         per_pack: got.product.per_pack,
@@ -334,6 +360,27 @@ export default function ReceiveStock() {
       toast.error(errorText(err));
     } finally {
       setAdding(false);
+    }
+  }
+
+  /** Take a carton that was keyed in error back off the shelf.
+   *
+   *  Reversed on the server rather than quietly deleted: the goods WERE
+   *  booked in, so something has to take them out again and leave the same
+   *  trail, or the stock figure and the movement log disagree and the next
+   *  count has no explanation for the difference.
+   */
+  async function dropLine(line: Booked, at: number) {
+    if (!receiptId || line.line_id === null) return;
+    try {
+      const got = await api.delete<{ standing: Standing }>(
+        `/api/goods-receipts/${receiptId}/lines/${line.line_id}`);
+      setLines((rows) => rows.filter((_r, i) => i !== at));
+      setStanding(got.standing);
+      toast.ok(`${line.name} taken back off — `
+        + `${line.packs * line.per_pack} off the shelf again.`);
+    } catch (err) {
+      toast.error(errorText(err));
     }
   }
 
@@ -409,9 +456,10 @@ export default function ReceiveStock() {
               placeholder="As written on it" />
           </Field>
           <Field label="What the invoice totals" span={3}
-            hint="Per pack, as the invoice states it.">
+            hint="Correctable while the delivery is open.">
             <input value={invoiceTotal} inputMode="decimal"
               onChange={(e) => setInvoiceTotal(e.target.value)}
+              onBlur={pushTotal}
               placeholder="0.00" />
           </Field>
           <Field label="Delivery note" span={2}>
@@ -573,6 +621,7 @@ export default function ReceiveStock() {
                 <Th className="num col-money">Sells for</Th>
                 <Th className="col-code">Batch</Th>
                 <Th className="num col-money">Line</Th>
+                <Th className="col-count" />
               </tr></thead>
               <tbody>
                 {lines.map((l, i) => (
@@ -585,6 +634,14 @@ export default function ReceiveStock() {
                       ? "left as it was" : money(l.pack_price)}</td>
                     <td>{l.batch || "none on the carton"}</td>
                     <td className="num">{money(l.packs * l.pack_cost)}</td>
+                    <td className="num">
+                      {l.line_id === null ? null : (
+                        <button className="btn small" title="Keyed in error"
+                          onClick={() => dropLine(l, i)}>
+                          <Trash /> Off again
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

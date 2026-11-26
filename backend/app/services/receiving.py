@@ -126,7 +126,20 @@ def open_receipt(db: Session, *, user, supplier: Supplier,
                            branch_id=branch_id,
                            delivery_note=delivery_note,
                            invoice_number=invoice_number)
-    if invoice_total is not None and not (receipt.invoice_total or 0):
+    # THE TOTAL IS SETTABLE WHILE THE DELIVERY IS STILL OPEN.
+    #
+    # It was set only when blank, which is right for the invoice NUMBER - a
+    # number already on file came off the paperwork and a later blank must
+    # not wipe it. A total is different: it is keyed at the counter, it is
+    # the figure every line is checked against, and it is mis-keyed. With no
+    # way to correct it the counter had one chance at the only number on the
+    # screen that does any work, and a JIT supplier opened the receipt before
+    # the total had been typed at all - so the running total had nothing to
+    # compare itself to for the whole delivery.
+    #
+    # Only while open. Once it is signed off the figure is what was signed
+    # for.
+    if invoice_total is not None and receipt.status == "open":
         receipt.invoice_total = round(float(invoice_total), 2)
     return receipt
 
