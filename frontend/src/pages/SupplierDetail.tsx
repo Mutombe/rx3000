@@ -5,7 +5,7 @@
  *  no answer short of running three reports.
  */
 import { useEffect, useState } from "react";
-import { CircleNotch, LinkSimple, Printer } from "@phosphor-icons/react";
+import { LinkSimple, Printer } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, fmtDateTime, money , sentence} from "../api";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
@@ -227,9 +227,7 @@ export default function SupplierDetail() {
                                        : "Print the statement"}
                   title={printing ? "Preparing the statement…"
                                   : "Print the statement"}>
-            {printing
-              ? <CircleNotch size={15} weight="bold" className="spin" />
-              : <Printer size={15} />}
+            <Printer size={15} />
           </button>
         </>
       )}

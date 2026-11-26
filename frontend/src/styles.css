@@ -2519,22 +2519,36 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 /* The icon turns while the request is in flight.
    One turn a second: fast enough to read as activity, slow enough that it is not
    the loudest thing on a screen where something else may be genuinely urgent. */
-@keyframes busy-spin { to { transform: rotate(360deg); } }
-/* Used by every Refresh control and by BusyButton's spinner. It was used in
-   eight places and defined in none, so none of them ever turned. */
-.spin { animation: busy-spin 1s linear infinite; transform-origin: 50% 50%; }
+/* ---- WAITING LOOKS LIKE ONE THING -------------------------------------
+   This was `busy-spin`, a rotation, used by eight controls and by every
+   icon inside a busy button.
+
+   A SPINNING ICON IS A SECOND LOADING LANGUAGE and this product already had
+   a good one. Everywhere a value is on its way, a skeleton stands in its
+   place at its size and pulses - `sk-pulse` - so the page never jumps and
+   nothing claims to be a value that is not one. A rotating glyph beside
+   that says the same thing in a different dialect, and it says it in the
+   dialect of a web page from 2009.
+
+   So `working` pulses on exactly the same beat as every skeleton on the
+   screen. One rhythm, product-wide: if it is breathing, it is not ready. */
+.working { animation: sk-pulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .spin { animation: none; opacity: 0.55; }
+  .working { animation: none; opacity: 0.55; }
 }
-.is-busy svg { animation: busy-spin 1s linear infinite; transform-origin: 50% 50%; }
 /* The label dims rather than disappearing, so the button keeps its width and the
    row does not jump under a hand already moving to the next control. */
-.is-busy { cursor: progress; }
-.is-busy > :not(svg) { opacity: 0.6; }
+/* A BUTTON THAT IS WORKING BREATHES; it does not spin and it does not
+   change width. The label stays put - swapping it for a spinner moves every
+   button beside it, and the row jumps under a hand already reaching for the
+   next one - and the whole control takes the skeletons' pulse. */
+.is-busy { cursor: progress; animation: sk-pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .is-busy { animation: none; opacity: 0.6; }
+}
 @media (prefers-reduced-motion: reduce) {
   /* A steady half-tone instead of a turning glyph. The state still reads; it
      just stops moving for somebody who asked for that. */
-  .is-busy svg { animation: none; opacity: 0.55; }
 }
 
 /* The panel body takes the leftover room and centres its content in it.
@@ -4201,13 +4215,15 @@ td.actions > * + * { margin-left: var(--s2); }
   display: inline-flex; align-items: center; gap: var(--s1);
   font-size: var(--t-xs); color: var(--ink-mid);
 }
+/* A DOT KEEPING THE SKELETONS' BEAT, not a turning ring. It was a 10px
+   ring with one lit edge, which is a spinner; this product says waiting one
+   way and that way does not rotate. Same footprint, so nothing moves. */
 .spinner {
   width: 10px; height: 10px; border-radius: var(--r-pill);
-  border: 2px solid var(--line); border-top-color: var(--ink-mid);
-  animation: sk-spin 700ms linear infinite;
+  background: var(--ink-mid);
+  animation: sk-pulse 1.6s ease-in-out infinite;
 }
-@keyframes sk-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; opacity: .55; } }
 
 /* The row-in keyframes and `tr.is-new` were here too, unused. The live ones are
    with the optimistic rows below, where the rest of the list motion lives. */
@@ -5173,7 +5189,6 @@ img { -webkit-user-drag: none; user-select: none; }
    The bar already says it is busy twice over, by dimming and by disabling its
    input, and both of those are states rather than motion. */
 .scan-bar.is-busy { opacity: .72; }
-.scan-bar.is-busy svg { animation: none; }
 .scan-icon { display: flex; color: var(--ink-soft); flex: 0 0 auto; }
 .scan-bar:focus-within .scan-icon { color: var(--ink); }
 .scan-input {
@@ -8572,10 +8587,9 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
    vacates, so nothing moves when it appears. */
 .gs-busy {
   flex: none; width: 13px; height: 13px; border-radius: 50%;
-  border: 2px solid var(--line-strong); border-top-color: var(--accent);
-  animation: gs-spin .7s linear infinite;
+  background: var(--accent);
+  animation: sk-pulse 1.6s ease-in-out infinite;
 }
-@keyframes gs-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   /* No spin for somebody who has asked for no motion; the ring still says
      something is happening by being there at all. */
@@ -20938,11 +20952,9 @@ td.actions.dh-actions .icon-btn.has-count { width: 100%; }
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  border: 2px solid var(--line-strong);
-  border-top-color: var(--accent);
-  animation: dl-turn 0.8s linear infinite;
+  background: var(--accent);
+  animation: sk-pulse 1.6s ease-in-out infinite;
 }
-@keyframes dl-turn { to { transform: rotate(360deg); } }
 .dl-said { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .dl-said > b { font-size: var(--t-sm); }
 .dl-said > .muted { font-size: var(--t-xs); }

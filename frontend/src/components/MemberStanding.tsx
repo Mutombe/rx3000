@@ -30,9 +30,10 @@
  *  sentence on the hover, a different claim about whose problem it is.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowClockwise, CircleNotch, ShieldCheck, ShieldWarning }
+import { ArrowClockwise, ShieldCheck, ShieldWarning }
   from "@phosphor-icons/react";
 import { api, fmtDate, fmtDateTime } from "../api";
+import { Block } from "./Skeleton";
 import TheirWords from "./TheirWords";
 import { useToast } from "./Toast";
 
@@ -318,8 +319,11 @@ function hoverText(standing: Standing): string {
 }
 
 function Glyph({ state, size, can }: { state: string; size: number; can: boolean }) {
+  // NOTHING IS KNOWN YET, so a skeleton stands where the mark will be, at
+  // the mark's own size. Not a turning glyph: a glyph is a statement about
+  // the member, and there is nothing to state until the funder answers.
   if (state === "looking")
-    return <CircleNotch size={size} weight="bold" className="spin" />;
+    return <Block w={size} h={size} className="sk-pill" />;
   if (state === "ok")
     return <ShieldCheck size={size} weight="fill" />;
   // A RETRY GLYPH ONLY WHERE A RETRY IS REAL. Where nothing was asked, the

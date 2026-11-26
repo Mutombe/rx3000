@@ -6,30 +6,35 @@
  *  identical requests are in flight while a customer waits.
  *
  *  So the busy state is not something each call site remembers to add. Hand this
- *  an async `onClick` and it holds the promise: while it is unresolved the button
- *  is disabled, its icon spins, and its label can change. Nothing else to wire
- *  up, and nothing to forget.
+ *  an async `onClick` and it holds the promise: while it is unresolved a second
+ *  press does nothing, the control says `aria-busy`, and it pulses. Nothing
+ *  else to wire up, and nothing to forget.
  *
- *  Deliberately not a spinner replacing the label. A control that swaps its text
- *  for a spinner changes width, which moves the buttons beside it, and the row
- *  jumps under a hand that is already reaching for the next one. The spinner is
- *  added beside the label instead.
+ *  NOTHING ROTATES, AND NOTHING IS SWAPPED OUT. Two deliberate decisions:
  *
- *  It used to spin only the icon a caller had passed, which meant every button
- *  without one — "Take payment", "Authorise", "Post", most of the actions in
- *  every modal in the product — showed nothing at all but a slightly dimmer
- *  label. That is the exact failure this component was written to prevent, so
- *  a busy button now always has something turning.
+ *  A control that swaps its text for a spinner changes width, which moves the
+ *  buttons beside it, and the row jumps under a hand already reaching for the
+ *  next one. The label stays exactly where it was.
+ *
+ *  And the spinner itself is gone. This product already has a loading
+ *  language: wherever a value is on its way, a skeleton stands in its place
+ *  at its size and pulses. A rotating glyph is that same statement in a
+ *  second dialect, and two dialects on one screen is how an interface stops
+ *  looking designed. A busy button now takes the skeletons' own pulse, on the
+ *  same beat — if it is breathing, it is not ready.
+ *
+ *  The caller's icon stays put while that happens. It used to be replaced by a
+ *  spinner, so a button's meaning changed the moment it was pressed.
  */
 import { ReactNode, useCallback, useRef, useState } from "react";
-import { CircleNotch, type Icon } from "@phosphor-icons/react";
+import { type Icon } from "@phosphor-icons/react";
 
 export default function BusyButton({
   onClick, icon: Glyph, iconSize = 14, children, busyLabel, className = "", ...rest
 }: {
   /** May return a promise. While it is pending the button is busy. */
   onClick: () => unknown | Promise<unknown>;
-  /** Spun while the action runs. */
+  /** Drawn beside the label, and left alone while the action runs. */
   icon?: Icon;
   iconSize?: number;
   children?: ReactNode;
@@ -64,12 +69,10 @@ export default function BusyButton({
       onClick={run}
       ref={(el) => { if (el) alive.current = true; }}
     >
-      {/* Whatever the caller gave us, or a spinner in its place. Never
-          nothing: a control that fires a request and looks unchanged is how an
-          operator comes to press it three times. */}
-      {busy
-        ? <CircleNotch size={iconSize} weight="bold" className="spin" />
-        : Glyph && <Glyph size={iconSize} weight="bold" />}
+      {/* The caller's icon, unchanged, busy or not. The control pulsing is
+          what says it is working — see `.is-busy` — and that is the same
+          thing every skeleton on the page is doing. */}
+      {Glyph && <Glyph size={iconSize} weight="bold" />}
       {busy && busyLabel ? busyLabel : children}
     </button>
   );

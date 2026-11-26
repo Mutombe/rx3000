@@ -18,7 +18,7 @@
  *  table is finite and a pharmacist who learns that a green shield means safe
  *  has been taught something false by the software.
  */
-import { Check, CircleNotch, PencilSimple, ShieldCheck, Warning } from "@phosphor-icons/react";
+import { Check, PencilSimple, ShieldCheck, Warning } from "@phosphor-icons/react";
 import type { CoverageLine } from "../types";
 import ModalClose from "./ModalClose";
 import type { DoseFinding, Finding, Screen } from "./InteractionPanel";

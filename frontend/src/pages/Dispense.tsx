@@ -107,7 +107,7 @@ import { schemeHint } from "../schemeLabel";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
-import { ArrowRight, Barcode, CalendarBlank, CaretRight, ChartLineUp, Check, CircleNotch, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, LockOpen, MagnifyingGlass, Package, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
+import { ArrowRight, Barcode, CalendarBlank, CaretRight, ChartLineUp, Check, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, LockOpen, MagnifyingGlass, Package, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import InsuranceStanding from "../components/InsuranceStanding";
@@ -8417,12 +8417,22 @@ export default function Dispense() {
                             <div className="field">
                               <label>Price each</label>
                               <div className="ed-price-row">
-                                <button type="button" className="btn secondary small"
+                                {/* THE BUTTON KEEPS ITS ICON AND ITS PRICE
+                                    while the authorisation runs. It used to
+                                    swap both for a spinner and the word
+                                    "Authorising…", which changed its width -
+                                    so every control beside it moved, under a
+                                    hand already going for the next one - and
+                                    took the price off the screen at the one
+                                    moment somebody was looking at it. */}
+                                <button type="button"
+                                        className={`btn secondary small${
+                                          authorisingPrice === it.product.id
+                                            ? " is-busy" : ""}`}
+                                        aria-busy={authorisingPrice === it.product.id || undefined}
                                         disabled={authorisingPrice === it.product.id}
                                         onClick={() => { setEditing(null); setPricingLine(idx); }}>
-                                  {authorisingPrice === it.product.id
-                                    ? <><CircleNotch size={14} className="spin" /> Authorising…</>
-                                    : <><Tag size={14} /> {money(each)} each · change</>}
+                                  <Tag size={14} /> {money(each)} each · change
                                 </button>
                                 {priced && (
                                   <MarginTag percent={priced.margin_percent} compact />
@@ -9336,8 +9346,12 @@ ${d.action}`}
                                  onKeyDown={(e) => cellKeys(e, it, idx, "money")}
                                  onBlur={() => finishCellEdit(idx, "money")} />
                         ) : authorisingPrice === it.product.id ? (
-                          <span className="rx-price-waiting">
-                            <CircleNotch size={12} className="spin" />
+                          /* THE FIGURE ON SCREEN IS STILL THE OLD ONE, and it
+                             is real - skeletoning it would throw away a
+                             number somebody can act on. So it stays and
+                             pulses, which says provisional without saying
+                             unknown. */
+                          <span className="rx-price-waiting working">
                             {money(each * (it.quantity || 0))}
                           </span>
                         ) : (<>
@@ -9414,11 +9428,16 @@ ${d.action}`}
                             error: "The check could not run. Open to see why",
                           }[st];
                           return (
-                            <button type="button" className={`rx-icon chk-${st}`}
+                            <button type="button"
+                                    className={`rx-icon chk-${st}${st === "loading" ? " is-busy" : ""}`}
                                     title={label} aria-label={`${label}. ${it.product.name}`}
                                     aria-busy={st === "loading" || undefined}
                                     onClick={(e) => { e.stopPropagation(); onCheckIcon(it); }}>
-                              {st === "loading" ? <CircleNotch size={16} className="spin" />
+                              {/* THE ICON DOES NOT CHANGE WHEN IT IS PRESSED.
+                                  Swapping it for a spinner meant the control's
+                                  meaning changed the moment somebody used it;
+                                  the button pulses instead. */}
+                              {st === "loading" ? <ShieldCheck size={16} />
                                 : st === "idle" ? <ShieldCheck size={16} />
                                 : st === "clean" ? <ShieldCheck size={16} weight="fill" />
                                 : <ShieldWarning size={16} weight="fill" />}
@@ -11741,8 +11760,7 @@ ${d.action}`}
                                     <li key={it.product.id} className="fin-breakdown-row">
                                       <span className="cell-text">{lineName(it.product)}</span>
                                       {busy ? (
-                                        <span className="rx-price-waiting">
-                                          <CircleNotch size={11} className="spin" />
+                                        <span className="rx-price-waiting working">
                                           {money(shown)}
                                         </span>
                                       ) : billEdit === idx ? (

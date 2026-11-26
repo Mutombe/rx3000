@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { scheduleCode, useScheduleCodes } from "../schedules";
-import { ArrowClockwise, ArrowUUpLeft, Basket, CircleNotch, Paperclip,
+import { ArrowClockwise, ArrowUUpLeft, Basket, Paperclip,
   ChartLineUp,
   FileText, LinkSimple, PencilSimpleLine, Pill, Printer, Prohibit,
   Warning, X }
@@ -1166,10 +1166,10 @@ export default function DispensingHistory() {
                         onClick={() => r.prescription_id
                           && void label.print(r.prescription_id)}
                         aria-label={label.says}
+                        aria-busy={(r.prescription_id
+                          && label.busy(r.prescription_id)) || undefined}
                         title={label.says}>
-                        {r.prescription_id && label.busy(r.prescription_id)
-                          ? <CircleNotch size={13} className="spin" />
-                          : <Printer size={13} />}
+                        <Printer size={13} />
                       </button>
 
                       <RowMenu
