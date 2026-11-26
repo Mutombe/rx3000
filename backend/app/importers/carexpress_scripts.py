@@ -372,7 +372,25 @@ def load(path: str, *, limit: int = 0, pharmacy_id: int | None = None,
                 break
 
             at = _when(row[1]) or datetime.utcnow()
-            name = f"{_clean(row[11]).upper()} {_clean(row[12]).upper()}".strip()
+            # BUILT THE WAY `carexpress_patients` WRITES IT, which is
+            # not the same as the raw file value.
+            #
+            # That importer writes `first_name = first or "Unknown"`, so
+            # the file's first='' last='CHIVERO' is stored as the
+            # patient "Unknown Chivero". Looking the person up as
+            # "CHIVERO" finds nobody - the record is sitting right
+            # there - the script counts as `no_patient`, and nothing is
+            # written for it. Four scripts for three people went missing
+            # this way out of the Lobengula file, and the only trace was
+            # a number in a dictionary at the end of the run.
+            #
+            # `carexpress_patients` skips a row with BOTH names blank,
+            # so the case that matters is one of the two missing.
+            _f = _clean(row[11])
+            _l = _clean(row[12])
+            name = (f"{(_f or 'Unknown').upper()} "
+                    f"{(_l or 'Unknown').upper()}".strip()
+                    if (_f or _l) else "")
             patient_id = people.get(name)
             doctor_id = doctors.get(_clean(row[22]).upper()) if len(row) > 22 else None
             icd_raw = _clean(row[31]) if len(row) > 31 else ""

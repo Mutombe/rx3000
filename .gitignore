@@ -82,3 +82,4 @@ qa/.spread/
 # Both are per-run, both are regenerable, and neither belongs in history.
 backend/scripts/record-lobengula-*.json
 backend/scripts/lobengula-prices-*.csv
+backend/scripts/lobengula-missing-codes-*.csv

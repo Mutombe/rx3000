@@ -53,14 +53,26 @@ two separate recorded facts.
 The Lobengula branch's own history, people, catalogue and stock count have
 been loaded from the three workbooks their outgoing system produced.
 
-- **102,040 scripts and 201,330 dispensed lines**, 20 September 2023 to
-  24 November 2026, numbered `LB1` upwards so they can never be confused with
-  Central Avenue's.
-- **59,258 people**, with 365 already-known records filled in rather than
+- **102,097 scripts and 201,627 dispensed lines** — every single one in the
+  file — 20 September 2023 to 24 November 2026, numbered `LB1` upwards so
+  they can never be confused with Central Avenue's. 4,000 of them were read
+  back out and checked line for line: same stock codes, same quantities, same
+  dispenser, on the patient the file names.
+
+  Getting to *every* one took three things the first pass missed. The
+  catalogue was short 18 stock codes the history mentions and the stock count
+  does not — things sold months ago and since discontinued, like ranitidine
+  injection and paracetamol 1000s — which emptied 53 scripts completely and
+  took a line off 238 more. And four scripts belong to people the file gives
+  no first name: they were stored as "Unknown Chivero" and looked for as
+  "Chivero", so the import created the patient and then could not find them.
+  That last one is a fault in the importer itself and would have cost the
+  same on any future import.
+- **58,509 people**, with 1,114 already-known records filled in rather than
   overwritten, plus 131 prescribers and 7 schemes nobody had recorded.
-- **494 products** the catalogue had never heard of, and a counted opening
-  stock of 793 lines on the Lobengula shelf.
-- **3,265 telephone numbers**, and this is the one place the import refused
+- **493 products** the catalogue had never heard of, and a counted opening
+  stock of 792 lines on the Lobengula shelf.
+- **3,259 telephone numbers**, and this is the one place the import refused
   most of what it was given. The members report has no first names, so a
   number can only be matched to a person by surname — and 2,700 of those
   surnames name between two and ten different people each. Attaching one
@@ -70,13 +82,27 @@ been loaded from the three workbooks their outgoing system produced.
   telephone field, which is the truth about them.
 
 **What it deliberately did not do: it did not change a single price.** The
-count carries Lobengula's own retail prices for 1,178 products the catalogue
-already holds, and a price in this system belongs to the pharmacy, not to a
-branch — so taking them would have repriced the shelf at Central Avenue and
-Chinamano too. 615 of those moves are more than a quarter, and 465 of them are
-*downwards*. Some are certainly corrections of prices that are wrong today;
-from the file alone they cannot be told apart. The whole list has been written
-out for somebody to go through.
+count carries Lobengula's own figures for 1,179 products the catalogue already
+holds, and a price in this system belongs to the pharmacy, not to a branch —
+so taking them would have repriced the shelf at Central Avenue and Chinamano
+too. There are 1,973 such disagreements in all:
+
+- **1,056 retail prices.** 616 of those moves are more than a quarter, and
+  466 of them are *downwards*. Some are certainly corrections of prices that
+  are wrong today — `CLOXACILLIN 250mg 1000s` stands at 3.00 and the file
+  says 100.00, and a thousand tablets for three dollars is not a price. From
+  the file alone the fixes cannot be told from the breakages.
+- **766 cost prices**, which is what every margin figure in the reports is
+  measured against.
+- **130 pack sizes**, and these are the ones to look at first. A pack size is
+  not a price: it is the arithmetic that turns a shelf count into units and a
+  prescribed quantity into packs. 130 products are recorded one way here and
+  another way in the system Lobengula is leaving, and only one of them can be
+  right about what is in the box.
+- 21 spellings.
+
+The whole list is written out as a CSV for somebody to go through, and
+`--reprice` takes them all if that is the answer.
 
 The history is shown at all three branches rather than only at Lobengula,
 because a dispensing record in this system belongs to the pharmacy. The stock
@@ -106,3 +132,21 @@ every total on screen correct, and nothing anywhere saying so.
 
 **An import into a pharmacy with no staff records now says so** instead of
 failing hundreds of scripts in with a database error naming a column.
+
+**And the import can now be asked whether it finished.** Three read-only
+checks, because a run's own totals are the run's account of itself:
+`--verify` reads scripts back out and compares them to the file line for
+line; `--codes` names the stock codes the history mentions that the catalogue
+has not got, and what they cost in whole scripts rather than in dropped
+lines; `--mend` counts the lines each script holds against the lines the file
+gives it. That last one exists because of the gap that caught this import: a
+script that lost *some* of its lines was still written, so re-running the
+import skipped it as already loaded and reported a clean pass while leaving
+238 people's scripts short. A re-run that reports success while leaving the
+thing it was run to fix untouched is worth a check of its own.
+
+One honest limit, now measured rather than assumed: **53 of the first 4,000
+lines carried a fractional quantity** — 0.4 of a pack, 2.5, one written as
+7.000000000000001 — because the incumbent divided packs. The quantity column
+holds whole units, so those are recorded rounded, 32 up and 21 down. The
+figure cannot be kept and now at least it is reported.
