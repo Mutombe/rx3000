@@ -154,15 +154,60 @@ def read_stock(path: Path) -> list[dict]:
             code = v[AT["STOCKCD"]].strip()
             if not code:
                 continue
+            pack = _num(v[AT["PACKSIZE"]], 1) or 1
+            on_hand = _num(v[AT["STOCKOH"]])
             rows.append({
                 "StockCd": code,
                 "Descr": v[AT["DESCR"]].strip(),
-                "Pack Size": _num(v[AT["PACKSIZE"]], 1) or 1,
+                "Pack Size": pack,
                 "TP0Retail": _num(v[AT["RETAIL"]]),
                 "TP0Cost": _num(v[AT["COST"]]),
-                "StockOH": _num(v[AT["STOCKOH"]]),
+                # STOCKOH HERE IS UNITS, AND StockOH IN THE SPREADSHEET IS
+                # PACKS. A column with nearly the same name is not a column
+                # with the same meaning, and reading the second rule onto
+                # this file multiplied Central Avenue's shelf by its pack
+                # sizes - 171,776,372 units where there are 324,775, with
+                # paracetamol 1000s reading seventy million tablets.
+                #
+                # The evidence, measured: the spreadsheet is 23.9%
+                # fractional and this is 1.9%; of its 25 fractional lines
+                # exactly ONE comes out whole when multiplied by its pack
+                # size, and a pack count would come out whole almost every
+                # time; and 70,469 packs of paracetamol 1000s is centuries
+                # of stock for one branch while 70,469 tablets is seventy
+                # packs.
+                #
+                # PRE-DIVIDED rather than passed with a pack size of 1,
+                # because `plan` uses Pack Size for two things - the
+                # conversion AND `units_per_pack` on a product it has to
+                # create. 212 products were created from this file and their
+                # pack size is the one thing about them that is certain. So
+                # the real pack size stays and the importer's own
+                # multiplication becomes the inverse of this division.
+                "StockOH": on_hand / pack,
+                #: Kept so the round trip can be checked rather than trusted.
+                "_units": on_hand,
             })
     return rows
+
+
+def verify_units(rows: list[dict]) -> list[str]:
+    """Does the importer's multiplication give back the file's own figure?
+
+    Asserted rather than assumed. The division above is only correct if
+    `int(round(packs * pack))` recovers the units the file states, and a
+    float division that is out by one unit on a 1000-pack is out by a
+    thousand on the shelf.
+    """
+    off: list[str] = []
+    for r in rows:
+        pack = max(1, int(r["Pack Size"] or 1))
+        back = int(round(r["StockOH"] * pack))
+        want = int(round(r["_units"]))
+        if back != want:
+            off.append(f"{r['StockCd']}: the file says {want:,} and the "
+                       f"round trip gives {back:,}")
+    return off
 
 
 def which_file_is_which(folder: Path) -> dict[str, Path]:
@@ -238,7 +283,7 @@ def standing(path: Path, *, pharmacy_id: int, branch_id: int) -> int:
     rows = read_stock(path)
     wanted = {r["StockCd"].strip().upper() for r in rows if r["StockCd"]}
     with_stock = {r["StockCd"].strip().upper() for r in rows
-                  if r["StockOH"] and r["StockOH"] > 0}
+                  if r.get("_units") and r["_units"] > 0}
 
     db = SessionLocal()
     try:
@@ -255,27 +300,86 @@ def standing(path: Path, *, pharmacy_id: int, branch_id: int) -> int:
             known = {str(c).strip().upper() for (c,) in
                      db.query(Product.stock_code)
                      .filter(Product.pharmacy_id == pharmacy_id).all() if c}
+            #: WHAT IS ACTUALLY ON THIS BRANCH'S SHELF, in units, against
+            #: what the file says. The summary `apply` prints cannot answer
+            #: this: its `units` figure sums `quantity_on_hand`, which is
+            #: pharmacy-wide, so it carries Chinamano's and Lobengula's
+            #: stock too and read 985,701 against a file holding 324,775.
+            from sqlalchemy import func as _f
+            on_shelf = db.query(
+                _f.coalesce(_f.sum(StockBatch.quantity_remaining), 0)
+            ).filter(StockBatch.branch_id == branch_id,
+                     StockBatch.batch_number == "OPENING").scalar() or 0
+            #: AND THE DATED BATCHES, which `apply` deliberately leaves
+            #: alone: stock received since the count is real, somebody read
+            #: its expiry off the pack, and the opening figure is reduced by
+            #: it so the TOTAL agrees with the count rather than exceeding
+            #: it. Comparing the file against the opening batches alone
+            #: therefore shows a shortfall that is not one.
+            dated = db.query(
+                _f.coalesce(_f.sum(StockBatch.quantity_remaining), 0)
+            ).filter(StockBatch.branch_id == branch_id,
+                     StockBatch.batch_number != "OPENING").scalar() or 0
     finally:
         db.close()
 
-    done = wanted & here
+    #: MEASURED AGAINST THE LINES THAT CARRY STOCK, which is the only
+    #: denominator a finished load can actually reach.
+    #:
+    #: `apply` skips a line that counts no stock and has no batch already,
+    #: and it is right to: a batch is a quantity on a shelf, and a product
+    #: with none does not need an empty one to prove it. 14,589 of this
+    #: file's 15,889 catalogue lines count nothing, so measuring against all
+    #: of them reports a completed load as 8% done for ever. A denominator
+    #: nobody can reach is worse than no denominator at all.
+    loaded = with_stock & here
     print()
     print(f"{len(wanted):,} stock code(s) in the file")
     print(f"  {len(wanted & known):,} are in the catalogue, "
           f"{len(wanted - known):,} are not and would be created")
-    print(f"  {len(done):,} have a batch on branch {branch_id}'s shelf")
-    print(f"  {len(with_stock):,} of the file's lines count stock on hand, "
-          f"{len(with_stock & here):,} of those are loaded")
-    if len(done) < len(wanted & known):
+    print()
+    print(f"  {len(loaded):,} of {len(with_stock):,} line(s) that COUNT "
+          f"STOCK are on branch {branch_id}'s shelf")
+    print(f"  {len(wanted & known) - len(with_stock):,} line(s) count "
+          f"nothing, and are skipped rather than given an empty batch")
+    print(f"  ({len(wanted & here):,} code(s) in all have a batch here, "
+          f"including stock received since the count)")
+    carried = sum(r["_units"] for r in rows if r.get("_units", 0) > 0)
+    print()
+    print(f"  the file counts {carried:,.0f} unit(s)")
+    print(f"  branch {branch_id} holds {on_shelf + dated:,.0f}: "
+          f"{on_shelf:,.0f} in the opening count and {dated:,.0f} in dated "
+          f"batches")
+    print("  (dated stock arrived since the count and is left alone; the "
+          "opening figure is")
+    print("   reduced by it so the TOTAL agrees with the count rather than "
+          "exceeding it)")
+    gap = (on_shelf + dated) - carried
+    if abs(gap) > max(50, carried * 0.02):
         print()
-        print(f"  So the load is PART DONE: {len(done):,} of "
-              f"{len(wanted & known):,}. The count SETS rather than ADDS, so "
-              f"running it again")
-        print("  finishes it and writes the right figure for every line, "
-              "reached the first time or not.")
+        print(f"  THE TOTAL IS OUT BY {abs(gap):,.0f}. A shelf out by a pack "
+              f"size is out by a hundred")
+        print("  or a thousand, and it drives dispensing, reordering and the "
+              "stock valuation.")
     else:
         print()
-        print("ok   every code the catalogue holds has a batch on this "
+        print(f"  ok   the shelf agrees with the count, within "
+              f"{abs(gap):,.0f} unit(s).")
+
+    if len(wanted - known):
+        print()
+        print(f"  {len(wanted - known):,} product(s) have not been created "
+              f"yet, so nothing can be counted onto their shelf.")
+    if len(loaded) < len(with_stock):
+        print()
+        print(f"  So the load is PART DONE: {len(with_stock) - len(loaded):,}"
+              f" line(s) that carry stock are still to go. The count SETS")
+        print("  rather than ADDS, so running it again writes the right "
+              "figure for every line,")
+        print("  reached the first time or not.")
+    else:
+        print()
+        print("ok   every line in the file that counts stock is on this "
               "branch's shelf.")
     return 0
 
@@ -450,8 +554,41 @@ def main(argv=None) -> int:
     rows = read_stock(files["stock"])
     print(f"\n{files['stock'].name}: {len(rows):,} stock row(s)")
 
+    # THE CONVERSION IS CHECKED BEFORE ANYTHING IS WRITTEN. A shelf figure
+    # that is out by a pack size is out by a hundred or a thousand, and it
+    # drives dispensing, reordering and the stock valuation.
+    off = verify_units(rows)
+    if off:
+        print(f"\nRefusing to write: {len(off):,} line(s) do not survive the "
+              f"units conversion.")
+        for line in off[:5]:
+            print(f"    {line}")
+        return 2
+    carried = sum(r["_units"] for r in rows if r["_units"] > 0)
+    print(f"  {carried:,.0f} unit(s) on hand across "
+          f"{sum(1 for r in rows if r['_units'] > 0):,} line(s) "
+          f"- read as UNITS, which is what this file means")
+
     token = set_current_pharmacy(args.pharmacy)
     db = SessionLocal()
+    # ONE PRODUCT AT A TIME, BY PRIMARY KEY, 15,905 TIMES.
+    #
+    # `plan` loads every product this job needs. `apply` then commits every
+    # 250 rows, and a commit EXPIRES every object the session holds - so the
+    # next attribute read goes back to the database for that single row. At
+    # about 95ms a round trip that is most of half an hour, and it is what
+    # gave a dropped Neon connection so long a window to land in: the run
+    # that failed died on `SELECT products.* WHERE products.id = 8630`.
+    #
+    # Nothing is lost by keeping the values already in memory. This job
+    # writes the shelf from a file, and the batches it compares against are
+    # read once in a single query at the start of `apply` either way, so it
+    # never depended on post-commit freshness.
+    #
+    # On THIS session only. `carexpress_stock_on_hand` is what the CareXpress
+    # loads use, and changing how every session in the application behaves to
+    # make one import faster is a trade nobody asked for.
+    db.expire_on_commit = False
     try:
         found = shelf.plan(db, rows)
         print(f"  {len(found.matched):,} match a product already in the "
