@@ -12,12 +12,15 @@
 import { rasteriseLines } from "./linesRaster";
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import { Said } from "./api";
-import { labelLines, receiptLines } from "./deviceAgent";
+import { labelLines, quoteLabelLines, receiptLines }
+  from "./deviceAgent";
 import { drawerPulse, render, type Line, type Raster, dotsAcross, rasterise,
          MARGIN_CHARS } from "./escpos";
 import { tookCash } from "./howPaid";
-import { barcodePdf, labelPdf } from "./labelPdf";
-import { graphicField, labelZpl, rasterise as rasteriseLabel,
+import { barcodePdf, labelPdf, quotePages, type Quote }
+  from "./labelPdf";
+import { artOfQuotePage, rasteriseArt,
+  graphicField, labelZpl, rasterise as rasteriseLabel,
          rasteriseTyped, typedZpl, zplBytes }
   from "./labelZpl";
 import { readStored, writeStored } from "./storage";
@@ -636,6 +639,102 @@ async function printStickerAsPicture(printer: string, lines: Line[],
   let done = 0;
   for (let i = 0; i < Math.max(1, copies); i += 1) {
     for (const picture of pictures) {
+      if (mode === "zpl") {
+        await invoke<number>("print_raw", {
+          printer,
+          data: Array.from(zplBytes([
+            "^XA", "^LH0,0",
+            `^PW${picture.width}`, `^LL${picture.height}`,
+            "^FO0,0", graphicField(picture), "^FS", "^XZ",
+          ].join("\n"))),
+        });
+      } else {
+        await invoke<void>("print_raster", {
+          printer,
+          width: picture.width,
+          height: picture.height,
+          wideMm: paper.wide,
+          tallMm: paper.tall,
+          bits: Array.from(flatten(picture)),
+        });
+      }
+      done += 1;
+    }
+  }
+  return done;
+}
+
+/** How many ESC/POS characters fit across a sticker of this width.
+ *
+ *  ONLY FOR THE "raw" FALLBACK, where the head takes bytes and not pictures
+ *  and there is nothing to measure with. A built-in Font A character is 12
+ *  dots wide, which at 203 dots to the inch is 1.5mm - so a 58mm sticker
+ *  holds 38, not the 40 the receipt roll was handing it, and a 38mm roll
+ *  holds 23. Taking the count from `textWidth()` meant the quote was laid
+ *  out for the receipt printer and printed on the labels.
+ *
+ *  A character shaved off each side, because a die-cut sticker is never
+ *  exactly where the roll thinks it is.
+ */
+function labelColumns(paper: { wide: number }): number {
+  const ESCPOS_CHAR_MM = 1.5;
+  return Math.max(16, Math.floor(paper.wide / ESCPOS_CHAR_MM) - 2);
+}
+
+/** The quote as characters, for a roll that can only take characters. */
+function quoteFallbackLines(q: Quote, paper: { wide: number }): Line[] {
+  return quoteLabelLines({
+    lines: q.lines,
+    admin: q.admin, gross: q.gross, levy: q.levy,
+    scheme: q.scheme, patient: q.patient, rx_number: q.rx_number,
+    quoted_by: q.quoted_by, holds_days: q.holds_days,
+    pharmacy_name: q.pharmacy_name, pharmacy_address: q.pharmacy_address,
+    pharmacy_phone: q.pharmacy_phone, quoted_at: q.quoted_at,
+    stored: q.stored,
+  }, labelColumns(paper));
+}
+
+/** A PRICE QUOTE, DRAWN RATHER THAN TYPED.
+ *
+ *  WHY THIS DOES NOT GO THROUGH `printLines`. That renders a `Line[]` - text
+ *  padded to a column count - and the column count it uses is `textWidth()`,
+ *  which is the RECEIPT roll's width less the receipt's margins. A die-cut
+ *  label is a different piece of paper and has no reason to share either
+ *  number. The photograph that prompted this shows what it costs: the quote
+ *  clipped at both edges, and its shop block printed on the sticker after the
+ *  one carrying the quote, because characters on a grid have no page.
+ *
+ *  `quotePages` lays the quote out in millimetres against the sticker the
+ *  pharmacy actually loaded, measures every column with the real face, and
+ *  breaks it where the paper ends. So this sends one picture per sticker.
+ *
+ *  WHAT IT FALLS BACK TO, AND WHAT THAT COSTS. On a roll set to "raw" there
+ *  is no picture route - the head takes ESC/POS and nothing else - so the old
+ *  `Line[]` path is still there behind it. That path is now laid out to the
+ *  label's own width rather than the receipt's, which is as close to right as
+ *  a character grid gets on a die-cut sticker. It is a fallback, not a
+ *  second design.
+ */
+export async function printQuote(q: Quote, copies = 1): Promise<number> {
+  const printer = await routeFor("price");
+  if (!printer) throw noPrinter("price");
+  if (known.length === 0) await listPrinterInfo();
+  const paper = sticker();
+  const mode = resolvedLabelMode(printer);
+  const pages = quotePages(q, paper);
+  if (!pages.length) throw new Said("That quote will not fit the label roll "
+                                    + "this till is set to. This till > "
+                                    + "Printers.");
+  if (mode === "raw") return printLines(quoteFallbackLines(q, paper), copies,
+                                        "price");
+
+  const info = describe(printer);
+  const dpi = mode === "zpl" ? dpiOf(printer, info.driver)
+    : pageDpi(printer, info.driver);
+  let done = 0;
+  for (let i = 0; i < Math.max(1, copies); i += 1) {
+    for (const page of pages) {
+      const picture = rasteriseArt(artOfQuotePage(page, paper), paper, dpi);
       if (mode === "zpl") {
         await invoke<number>("print_raw", {
           printer,

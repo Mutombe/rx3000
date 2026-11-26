@@ -557,6 +557,345 @@ export function typedPlacement(lines: string[],
   return out;
 }
 
+/** WHAT A PRICE QUOTE IS, AND WHY IT IS NOT A RECEIPT.
+ *
+ *  THE FAULT THIS REPLACES. The quote was built as `Line[]` - a list of
+ *  strings padded to a column count with `padEnd` and `padStart` - and drawn
+ *  by `linesRaster`, which lays monospace characters on a grid. Three things
+ *  went wrong with that, and all three are visible on the photograph that
+ *  prompted this:
+ *
+ *    IT WAS A CHARACTER TOO WIDE, on every single item row. The row is
+ *    `nn name qty price` with nameW = width - 3 - 7 - 9, which sums to
+ *    width + 1. Not sometimes: always, every row, since the day it was
+ *    written. The figures line above it was never truncated at all, so a
+ *    four-figure gross ran off the edge on top of that.
+ *
+ *    THE COLUMN COUNT CAME FROM THE RECEIPT ROLL. `textWidth()` is the
+ *    receipt printer's width setting less its margins. A die-cut label is
+ *    not the receipt roll and has no reason to share its width, so the
+ *    quote was laid out for one piece of paper and printed on another.
+ *
+ *    IT HAD NO IDEA WHERE THE LABEL ENDED. Characters on a grid have no
+ *    page: the shop block ran past the die-cut onto the next sticker, so
+ *    one label carried a header with nothing under it and the next carried
+ *    a quote with no shop name on it.
+ *
+ *  So it is drawn here instead, with the machinery the dispensed label has
+ *  used all along: real faces, measured advances, a border, hairline rules,
+ *  and a height checked against the paper before anything is sent.
+ *
+ *  MEASURED, NEVER COUNTED. Every column here is positioned with `widthOf`,
+ *  which asks the canvas for the real advance width of the real face. A
+ *  padded column is a guess that the printer's font is the one the padding
+ *  assumed; a measured one is right on any face, at any size, on any roll.
+ *  That is what makes "it fits however the label is loaded" a property
+ *  rather than a hope.
+ *
+ *  AND IT FITS BY CONSTRUCTION. The layout is measured, counted against the
+ *  paper, and what will not fit moves to a second sticker - after shrinking
+ *  the type to a floor first, exactly as `fitScale` does for a dispensed
+ *  label. Nothing is ever dropped: a line that cannot be shown is a line
+ *  somebody is overcharged for.
+ */
+export interface Quote {
+  lines: { name: string; quantity: number; price: number }[];
+  admin: number; gross: number; levy: number;
+  scheme?: string;
+  patient?: string;
+  rx_number?: string;
+  quoted_by?: string;
+  holds_days?: number;
+  pharmacy_name?: string;
+  pharmacy_address?: string;
+  pharmacy_phone?: string;
+  quoted_at?: string;
+  stored?: boolean;
+}
+
+/** The safety margin on a quote, over and above the border's own inset.
+ *
+ *  ASKED FOR IN SO MANY WORDS: "make sure our data fits perfectly no matter
+ *  how misaligned the label might be". A die-cut roll is never exactly where
+ *  the printer thinks it is - the gap sensor has a tolerance, the roll walks
+ *  on the spindle, and a label loaded by hand at seven in the morning is a
+ *  millimetre out more often than not. Half a millimetre of extra air each
+ *  side is cheap on a 58mm sticker, and it is the difference between a quote
+ *  that loses its first character and one that does not.
+ */
+const QUOTE_SLACK_MM = 0.7;
+
+/** How small the quote's type may go before a line moves to a second label.
+ *
+ *  A quote is read at a counter by somebody deciding whether they can afford
+ *  their medicines, and often by somebody who did not bring their glasses.
+ *  Below about 5pt that stops being possible, and a second sticker costs a
+ *  penny. So this shrinks a little and paginates, rather than shrinking a lot.
+ */
+const QUOTE_FLOOR_PT = 5.0;
+
+interface QuoteRow {
+  text: string; font: FontName; size: number; x: number;
+  right?: string; rightFont?: FontName;
+}
+
+/** Lay a quote out and say how it breaks across stickers.
+ *
+ *  Returns one entry per label, each carrying its placed text and the y of
+ *  every rule on it, so the text, the border and the rules all come from ONE
+ *  layout - `labelFurniture` learned the hard way that four functions each
+ *  computing their own positions is a line through the middle of an address.
+ */
+export function quotePages(q: Quote, sticker: Sticker = DEFAULT_STICKER):
+    { text: Placed[]; rules: number[] }[] {
+  const { ex, ey, px, py } = insets("boxed");
+  // THE SLACK IS SPENT ON ALL FOUR SIDES, not just the two the clipping
+  // showed. A roll that walks on the spindle walks along the feed as well as
+  // across it, and the bottom line of a quote is the shop block - the one
+  // thing on the label that says who to go back to. On a 38x25 roll the
+  // design's own 1.35mm bottom inset left it 1.3mm clear of the die-cut.
+  const left = (ex + px) * PT + QUOTE_SLACK_MM * PT;
+  const top = (ey + py) * PT + QUOTE_SLACK_MM * PT;
+  const inner = (sticker.wide - (ex + px) * 2 - QUOTE_SLACK_MM * 2) * PT;
+  const room = (sticker.tall - (ey + py) * 2 - QUOTE_SLACK_MM * 2) * PT;
+
+  const when = new Date(q.quoted_at ?? Date.now());
+  const stamp = when.toLocaleDateString("en-GB",
+    { day: "2-digit", month: "short", year: "numeric" });
+  const clock = when.toLocaleTimeString("en-GB",
+    { hour: "2-digit", minute: "2-digit" });
+  const money = (n: number) => (Number.isFinite(n) ? n : 0).toFixed(2);
+
+  /** Cut a string to a width with an ellipsis, by measurement.
+   *
+   *  A medicine name is cut rather than wrapped on this label: a quote is a
+   *  column of figures, and a name that wrapped would put the next line's
+   *  number under the previous line's price. The patient has the medicine in
+   *  their hand; the figure is what they came for.
+   */
+  const fit = (text: string, font: FontName, size: number, limit: number) => {
+    const t = String(text ?? "");
+    if (widthOf(t, font, size) <= limit) return t;
+    let cut = t.length;
+    while (cut > 1 && widthOf(t.slice(0, cut) + "…", font, size) > limit) {
+      cut -= 1;
+    }
+    return t.slice(0, cut).trimEnd() + "…";
+  };
+
+  /** One attempt, at one type size and one tier of detail.
+   *
+   *  WHAT A SMALL ROLL GIVES UP, AND IN WHICH ORDER.
+   *
+   *  On a 38x25 sticker the head and the foot together eat the whole label
+   *  before a single medicine is placed, even at the 5pt floor - so either
+   *  something goes or the quote does, and a quote that cannot be printed is
+   *  a patient told to come back tomorrow.
+   *
+   *  The order is a judgement about who reads what, and it is made here
+   *  rather than by whatever happens to fall off the bottom:
+   *
+   *    0  everything
+   *    1  without the street address - the phone number is how somebody
+   *       actually queries a price, and the name still says whose shop it is
+   *    2  without the script number and who quoted it - both are on the
+   *       record the quote came from, and neither is the patient's question
+   *    3  without the date the prices hold to. Last, because it is the one
+   *       line that stops a quote being waved back at the counter in March
+   *
+   *  NOTHING A PATIENT IS BEING ASKED TO PAY IS EVER DROPPED. The medicines,
+   *  their prices, what they come to, the scheme and the shop's name and
+   *  telephone number are on every tier. `pagesOf` would rather spend a
+   *  second sticker than lose a line, and so would this.
+   */
+  const attempt = (base: number, tier = 0) => {
+    const lead = base * LEAD;
+    const head: QuoteRow[] = [];
+    const foot: QuoteRow[] = [];
+
+    // ---- the head: who it is for, and what it comes to -----------------
+    head.push({ text: "Price Quote", font: "bold", size: base * 1.15, x: left,
+                right: stamp + "  " + clock, rightFont: "plain" });
+    if (q.patient) {
+      head.push({ text: fit(q.patient.toUpperCase(), "bold", base, inner),
+                  font: "bold", size: base, x: left });
+    }
+    // SAID EITHER WAY. A blank where the scheme goes reads as a scheme the
+    // label failed to print, not as a patient who has none.
+    head.push({ text: fit("Medical aid: " + (q.scheme || "none — cash"),
+                          "plain", base, inner),
+                font: "plain", size: base, x: left });
+    if (q.rx_number && tier < 2) {
+      head.push({ text: "Script " + q.rx_number, font: "plain", size: base,
+                  x: left });
+    }
+    // The three figures as one measured row: admin and gross on the left, and
+    // what the patient actually hands over on the right, where the eye goes
+    // last and where the item prices below it already line up.
+    head.push({
+      text: "Admin " + money(q.admin) + "   Gross " + money(q.gross),
+      font: "plain", size: base, x: left,
+      right: "PAYS " + money(q.levy), rightFont: "bold",
+    });
+
+    // ---- the foot: what is true of the quote, and whose shop -----------
+    const holds = q.holds_days && tier < 3
+      ? new Date(when.getTime() + q.holds_days * 86400000)
+        .toLocaleDateString("en-GB",
+          { day: "2-digit", month: "short", year: "numeric" })
+      : "";
+    foot.push({
+      text: q.stored ? "Kept on the patient's record." : "Not stored.",
+      font: "plain", size: base * 0.88, x: left,
+      right: holds ? "Prices hold to " + holds : "", rightFont: "plain",
+    });
+    if (q.quoted_by && tier < 2) {
+      foot.push({ text: fit("Quoted by " + q.quoted_by, "plain",
+                            base * 0.88, inner),
+                  font: "plain", size: base * 0.88, x: left });
+    }
+    if (q.pharmacy_name) {
+      foot.push({ text: fit(q.pharmacy_name.toUpperCase(), "bold", base, inner),
+                  font: "bold", size: base, x: left });
+    }
+    if (q.pharmacy_address && tier < 1) {
+      foot.push({ text: fit(q.pharmacy_address, "plain", base * 0.88, inner),
+                  font: "plain", size: base * 0.88, x: left });
+    }
+    if (q.pharmacy_phone) {
+      foot.push({ text: fit("TEL: " + q.pharmacy_phone, "plain",
+                            base * 0.88, inner),
+                  font: "plain", size: base * 0.88, x: left });
+    }
+
+    const tall = (rows: QuoteRow[]) =>
+      rows.reduce((n, r) => n + r.size * LEAD, 0);
+    // Two rules, one under the head and one above the foot.
+    const furniture = 4 * RULE_GAP * PT;
+    const spare = room - tall(head) - tall(foot) - furniture;
+    if (spare < lead) return null;        // no room for even one medicine
+    return { head, foot, base, lead, perPage: Math.floor(spare / lead) };
+  };
+
+  // THE SIZE IS CHOSEN, NOT DECLARED - the rule `typedPlacement` follows.
+  // Walk down in quarter points until the fixed blocks plus at least one
+  // medicine fit, then stop: below the floor a second sticker is the better
+  // trade. Starts from a size derived from THIS roll rather than a constant,
+  // so a 38x25 roll is not laid out as though it were 58x42.
+  let shot: ReturnType<typeof attempt> = null;
+  const start = Math.min(8, Math.max(QUOTE_FLOOR_PT, sticker.tall * 0.19));
+  // SHRINK THE WHOLE THING FIRST, DROP A TIER ONLY WHEN SHRINKING RUNS OUT.
+  // The same order `labelPlan` uses on a dispensed label, and for the same
+  // reason: smaller type still says everything, where a dropped line does
+  // not. A tier is given up only once there is nothing left to shrink.
+  for (let tier = 0; tier <= 3 && !shot; tier += 1) {
+    for (let base = start; base >= QUOTE_FLOOR_PT; base -= 0.25) {
+      const got = attempt(base, tier);
+      if (got && got.perPage >= 1) { shot = got; break; }
+    }
+  }
+  if (!shot) return [];
+  const laid = shot;
+
+  const items = q.lines ?? [];
+  const pages = Math.max(1, Math.ceil(items.length / laid.perPage));
+
+  // The columns, measured once. Quantity and price are right-aligned to fixed
+  // edges so the figures make a column the eye runs down; the name takes what
+  // is left.
+  const priceW = widthOf("0000.00", "mono", laid.base);
+  const qtyW = widthOf("00000", "mono", laid.base);
+  const numW = widthOf("00 ", "mono", laid.base);
+  const nameW = Math.max(widthOf("MMMM", "mono", laid.base),
+                         inner - priceW - qtyW - numW);
+
+  const out: { text: Placed[]; rules: number[] }[] = [];
+  for (let page = 0; page < pages; page += 1) {
+    const text: Placed[] = [];
+    const rules: number[] = [];
+    let y = top;
+
+    const row = (r: QuoteRow) => {
+      y += r.size * LEAD;
+      text.push({ text: r.text, x: r.x, y, font: r.font, size: r.size });
+      // A right-hand item is placed by MEASURING it and subtracting, which is
+      // the whole difference between this label and the one it replaces.
+      if (r.right) {
+        const f = r.rightFont ?? "plain";
+        text.push({ text: r.right, font: f, size: r.size,
+                    x: left + inner - widthOf(r.right, f, r.size), y });
+      }
+    };
+
+    laid.head.forEach((r, i) => {
+      // The page number rides on the title line, as it does on the label this
+      // is modelled on, and only where there is more than one label.
+      if (i === 0 && pages > 1) {
+        const mark = (page + 1) + "/" + pages;
+        const markW = widthOf(mark, "bold", r.size * 0.8);
+        const tail = r.right ?? "";
+        y += r.size * LEAD;
+        text.push({ text: r.text, x: r.x, y, font: r.font, size: r.size });
+        text.push({ text: mark, font: "bold", size: r.size * 0.8, y,
+                    x: left + inner - markW });
+        if (tail) {
+          text.push({ text: tail, font: r.rightFont ?? "plain", size: r.size, y,
+                      x: left + inner - markW - laid.base * 0.6
+                         - widthOf(tail, r.rightFont ?? "plain", r.size) });
+        }
+        return;
+      }
+      row(r);
+    });
+
+    y += RULE_GAP * PT; rules.push(y); y += RULE_GAP * PT;
+
+    const slice = items.slice(page * laid.perPage, (page + 1) * laid.perPage);
+    slice.forEach((l, i) => {
+      const n = String(page * laid.perPage + i + 1).padStart(2, "0");
+      y += laid.lead;
+      text.push({ text: n, x: left, y, font: "mono", size: laid.base });
+      text.push({ text: fit(String(l.name ?? "").toUpperCase(), "mono",
+                            laid.base, nameW),
+                  x: left + numW, y, font: "mono", size: laid.base });
+      const qty = String(Math.round(Number(l.quantity) || 0));
+      text.push({ text: qty, y, font: "mono", size: laid.base,
+                  x: left + numW + nameW + qtyW
+                     - widthOf(qty, "mono", laid.base) });
+      const price = money(l.price);
+      text.push({ text: price, y, font: "mono", size: laid.base,
+                  x: left + inner - widthOf(price, "mono", laid.base) });
+    });
+
+    // Where a page is short the foot still sits at the bottom of the sticker
+    // rather than floating under the last medicine: a shop block halfway up a
+    // label reads as a label that was cut off.
+    const footTall = laid.foot.reduce((n, r) => n + r.size * LEAD, 0);
+    y = Math.max(y, top + room - footTall - RULE_GAP * 2 * PT);
+    y += RULE_GAP * PT; rules.push(y); y += RULE_GAP * PT;
+    laid.foot.forEach((r) => row(r));
+
+    out.push({ text, rules });
+  }
+  return out;
+}
+
+/** The border and the rules for one page of a quote, as bars. */
+export function quoteFurniture(rules: number[],
+                               sticker: Sticker = DEFAULT_STICKER):
+    Bars["rects"] {
+  const out = typedFurniture(sticker);
+  const { ex, px } = insets("boxed");
+  const x0 = ex * PT;
+  const w = sticker.wide * PT - ex * 2 * PT;
+  const inset = px * PT;
+  const t = RULE_MM * PT;
+  for (const y of rules) {
+    out.push({ x: x0 + inset, y, w: w - inset * 2, h: t });
+  }
+  return out;
+}
+
 /** The box round a typed label. The same four bars a dispensed label gets, so
  *  the two come off the roll looking like the same product. */
 export function typedFurniture(sticker: Sticker = DEFAULT_STICKER): Bars["rects"] {

@@ -612,9 +612,13 @@ export function quoteLabelLines(o: {
     // The three figures the counter reads first. Shortened labels rather
     // than wrapped ones: a figure that wrapped onto its own line would be
     // read as belonging to the line beneath it.
+    // TRUNCATED LIKE EVERY OTHER LINE. This one was not, so a four-figure
+    // gross ran off the right-hand edge of the sticker carrying the levy -
+    // the one number on the label the patient is actually being asked for -
+    // with it.
     out.push({
-      text: `Admin:${o.admin.toFixed(2)}  Gross:${o.gross.toFixed(2)}  `
-            + `Levy:${o.levy.toFixed(2)}`,
+      text: (`Admin:${o.admin.toFixed(2)}  Gross:${o.gross.toFixed(2)}  `
+             + `Levy:${o.levy.toFixed(2)}`).slice(0, width),
     });
     // Said either way. A blank where the scheme goes reads as a scheme the
     // label failed to print, not as a patient who has none.
@@ -626,8 +630,29 @@ export function quoteLabelLines(o: {
     }
     if (o.rx_number) out.push({ text: `Script: ${o.rx_number}`.slice(0, width) });
 
-    const qtyW = 7, priceW = 9;
-    const nameW = Math.max(8, width - 3 - qtyW - priceW);
+    // A CHARACTER TOO WIDE, ON EVERY ROW, SINCE THIS WAS WRITTEN.
+    //
+    // The row below is `nn` + ` ` + name + ` ` + qty + price, which is
+    // 2 + 1 + nameW + 1 + qtyW + priceW. With nameW = width - 3 - qtyW -
+    // priceW that sums to width + 1 - so every item row overhung the paper
+    // by one character and the thermal head clipped it without saying so.
+    // Not sometimes and not on long names: always, on every line of every
+    // quote. The two spaces are 2, not 3.
+    // AND THE MONEY COLUMNS GIVE FIRST ON A NARROW ROLL.
+    //
+    // `nameW` had a floor of 8 under it, which quietly broke the arithmetic
+    // above rather than honouring it: on a 38mm roll - 23 ESC/POS columns -
+    // 23 - 4 - 7 - 9 is 3, the floor lifted it to 8, and the row came out at
+    // 28 characters on a 23 character label. The floor is right in itself; a
+    // name cut to three characters names no medicine. What was wrong is
+    // which column paid for it. A price needs six characters and a quantity
+    // four, so those shrink to their own floors before the name loses
+    // anything.
+    let qtyW = 7, priceW = 9;
+    while (width - 4 - qtyW - priceW < 8 && (qtyW > 4 || priceW > 6)) {
+      if (priceW > 6) priceW -= 1; else qtyW -= 1;
+    }
+    const nameW = Math.max(4, width - 4 - qtyW - priceW);
     const slice = o.lines.slice(page * QUOTE_LINES_PER_LABEL,
                                 (page + 1) * QUOTE_LINES_PER_LABEL);
     slice.forEach((l, i) => {
@@ -635,7 +660,11 @@ export function quoteLabelLines(o: {
       const name = l.name.toUpperCase().slice(0, nameW).padEnd(nameW);
       const qty = l.quantity.toFixed(2).padStart(qtyW);
       const price = l.price.toFixed(2).padStart(priceW);
-      out.push({ text: `${n} ${name} ${qty}${price}` });
+      // CUT TO THE PAPER AS THE LAST ACT, whatever the arithmetic above
+      // worked out. On a roll narrow enough that even the floors do not
+      // fit, something has to give, and a row clipped by this is visibly
+      // short where a row clipped by the thermal head is silently wrong.
+      out.push({ text: `${n} ${name} ${qty}${price}`.slice(0, width) });
     });
 
     out.push({ text: o.stored ? "Stored." : "Not stored." });

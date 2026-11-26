@@ -37,9 +37,18 @@
  *  that comes off the roll is the sticker on the screen, to the dot, because it
  *  is the same drawing.
  */
-import { cssFontFor, labelBarcode, labelFurniture, labelPlacement,
-         typedFurniture, typedPlacement,
-         type Bars, type Placed, type Sticker } from "./labelPdf";
+import {
+  cssFontFor,
+  labelBarcode,
+  labelFurniture,
+  labelPlacement,
+  quoteFurniture,
+  type Bars,
+  type Placed,
+  type Sticker,
+  typedFurniture,
+  typedPlacement,
+} from "./labelPdf";
 import type { Label } from "./types";
 import { Said } from "./api";
 
@@ -89,6 +98,23 @@ export function artOfLabel(l: Label, sticker: Sticker): Art {
 export function artOfTyped(lines: string[], sticker: Sticker): Art {
   return { text: typedPlacement(lines, sticker),
            furniture: typedFurniture(sticker),
+           bars: null };
+}
+
+/** One sticker of a price quote.
+ *
+ *  A quote is already laid out page by page by `quotePages`, because where it
+ *  breaks depends on how many medicines fit - so this takes a page rather
+ *  than the quote, and the caller draws one of these per sticker.
+ *
+ *  No barcode. A quote is not a dispensing: there is no script number behind
+ *  it to scan, and a barcode that resolved to nothing would be worse than
+ *  none at all.
+ */
+export function artOfQuotePage(page: { text: Placed[]; rules: number[] },
+                               sticker: Sticker): Art {
+  return { text: page.text,
+           furniture: quoteFurniture(page.rules, sticker),
            bars: null };
 }
 

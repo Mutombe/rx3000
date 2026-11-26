@@ -92,7 +92,7 @@ import FreetypeLabel from "../components/FreetypeLabel";
 import * as roll from "../shellPrinter";
 import * as labelRun from "../labelRun";
 import { sendClaimForm } from "../claimFormPrint";
-import { deliveryLabelLines, quoteLabelLines } from "../deviceAgent";
+import { deliveryLabelLines } from "../deviceAgent";
 import type { Line } from "../escpos";
 import { labelLines } from "../deviceAgent";
 import {
@@ -4549,7 +4549,7 @@ export default function Dispense() {
       });
       const head = await letterhead();
       const at = (i: number) => priced?.lines?.[i] ?? {};
-      const lines = quoteLabelLines({
+      const quote = {
         lines: items.map((line, i) => ({
           name: `${line.product.name} ${line.product.strength ?? ""}`.trim(),
           quantity: line.quantity,
@@ -4575,8 +4575,22 @@ export default function Dispense() {
         // Nothing is written by pricing a basket, and the label says so
         // rather than letting a patient believe the pharmacy is holding it.
         stored: false,
-      }, roll.textWidth());
-      await printRoll("price", lines);
+      };
+      // DRAWN AGAINST THE STICKER, NOT COUNTED AGAINST THE RECEIPT ROLL.
+      //
+      // This used to build `Line[]` at `roll.textWidth()` - the receipt
+      // printer's column count - and send it to the label roll. The quote
+      // came out clipped at both edges with its shop block on the following
+      // sticker. `printQuote` lays it out in millimetres against the label
+      // this till is set to, measures every column in the real face, and
+      // breaks it where the paper ends.
+      if (!await roll.willPrintDirectly("price")) {
+        toast.warn("No printer is set for this on this till. This till > Printers.");
+        return;
+      }
+      await roll.printQuote(quote);
+      const where = await roll.routedName("price");
+      toast.ok(where ? `Sent to ${where}.` : "Sent to the printer.");
     } catch (e) {
       toast.error(errorText(e, "That quote could not be priced."));
     } finally { setPrinting(false); }
