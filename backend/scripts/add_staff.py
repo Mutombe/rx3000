@@ -75,35 +75,6 @@ from app.models import Branch, Pharmacy, User         # noqa: E402
 from app.services import auth_rules, placement        # noqa: E402
 
 
-#: Deliberately no I, l, 1, O or 0. This gets read off a screen and typed
-#: into a phone by somebody who did not choose it, and a password that cannot
-#: be transcribed is a password that becomes a support call.
-_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
-
-
-def a_temporary_password() -> str:
-    """One that is strong, typable, and meant to be replaced immediately.
-
-    WHEN THIS IS THE RIGHT ANSWER, AND IT IS NOT THE DEFAULT. Prompting is,
-    because a password nobody else ever sees is better than one that has been
-    read aloud. But a manager who is hiring two pharmacists and has to SEND
-    them their logins cannot prompt: the people are not at the keyboard, and
-    the alternative is that somebody invents "pharmacy123" instead.
-
-    So this exists, it is explicit on the command line, and it prints a line
-    saying the password is temporary rather than quietly handing over
-    something that looks permanent.
-
-    Three groups of five from an unambiguous alphabet is about 89 bits -
-    more than enough for something that should be replaced the same day, and
-    short enough to be dictated over a telephone.
-    """
-    import secrets
-
-    return "-".join("".join(secrets.choice(_ALPHABET) for _ in range(5))
-                    for _ in range(3))
-
-
 def ask_for_a_password() -> str:
     """Twice, with echo off, and refused if the system would refuse it.
 
@@ -218,7 +189,7 @@ def main() -> int:
             return 0
 
         if args.temporary_password:
-            password = a_temporary_password()
+            password = auth.temporary_password()
             handed_over = password
         else:
             password = ask_for_a_password()

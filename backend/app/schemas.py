@@ -110,6 +110,15 @@ class UserOut(ORM):
     username: str
     full_name: str
     role: str
+    #: SET ONCE AND NEVER AGAIN, on the single response that created the
+    #: account or reissued its password. It is not a column and no later read
+    #: carries it: the hash is all that is kept, so this is the only moment
+    #: the password exists anywhere it can be read.
+    temporary_password: str = ""
+    #: Where they work, so the staff list does not need a request per person.
+    branch_id: int | None = None
+    branch_name: str = ""
+    active: bool = True
     #: The seed their drawn avatar is generated from. Empty means they have not
     #: chosen, and the screen draws one from their name instead, so a row is
     #: never a blank disc. Carried on every user the client renders, because an
@@ -173,7 +182,12 @@ class MeOut(UserOut):
 
 class UserCreate(BaseModel):
     username: str
-    password: str
+    #: OPTIONAL, AND USUALLY LEFT OUT. A manager opening an account for
+    #: somebody who is not standing at the keyboard has no password to type -
+    #: the alternative is that they invent one, and what they invent is
+    #: "pharmacy123" for everybody. Left empty, the server generates a strong
+    #: temporary one and returns it ONCE, to be sent on and changed.
+    password: str = ""
     full_name: str
     #: The narrowest role that can actually do something, so a request that
     #: omits it creates somebody who works rather than somebody who cannot.

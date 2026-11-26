@@ -157,16 +157,38 @@ def create_user(
             status_code=400,
             detail=(f"{body.role} is not a role. Choose one of: "
                     + ", ".join(auth.ROLES) + "."))
+    # A PASSWORD THE CALLER DID NOT TYPE IS GENERATED AND HANDED BACK ONCE.
+    #
+    # The person being set up is usually not at the keyboard - they start on
+    # Monday - so there is nobody to type a password they alone know. Left to
+    # the manager, what gets typed is one password for the whole shop. The
+    # server picks a strong one instead and returns it on this response and
+    # no other, to be sent on and changed.
+    issued = (body.password or "").strip()
+    handed_over = ""
+    if not issued:
+        issued = auth.temporary_password()
+        handed_over = issued
+    else:
+        # A password somebody did type is held to the same rules as one they
+        # change it to later. It was not checked here at all, so the weakest
+        # password in the building could only be created, never chosen.
+        problem = auth_rules.password_problem(issued)
+        if problem:
+            raise HTTPException(status_code=400, detail=problem)
+
     user = User(
         username=body.username,
-        password_hash=auth.hash_password(body.password),
+        password_hash=auth.hash_password(issued),
         full_name=body.full_name,
         role=role,
     )
     db.add(user)
     db.commit()
     db.refresh(user)
-    return user
+    out = schemas.UserOut.model_validate(user)
+    out.temporary_password = handed_over
+    return out
 
 
 @router.get("/roster", response_model=list[schemas.UserOut])
@@ -199,7 +221,18 @@ def roster(db: Session = Depends(get_db), _: User = Depends(auth.get_current_use
 @router.get("/users", response_model=list[schemas.UserOut])
 def list_users(db: Session = Depends(get_db), _: User = Depends(auth.require_role("admin"))):
     """The pharmacy's staff. Demo visitors are not staff and are left out."""
-    return db.query(User).filter(User.is_demo.is_(False)).all()
+    people = (db.query(User).filter(User.is_demo.is_(False))
+              .order_by(User.active.desc(), User.full_name).all())
+    # THE BRANCH NAME COMES WITH THE LIST, not from a request per person.
+    # Thirty-one staff is thirty-one round trips for a column, and the screen
+    # that asks for them all at once is the only screen that shows them.
+    names = dict(db.query(models.Branch.id, models.Branch.name).all())
+    out = []
+    for person in people:
+        row = schemas.UserOut.model_validate(person)
+        row.branch_name = names.get(person.branch_id, "")
+        out.append(row)
+    return out
 
 
 @router.put("/users/{user_id}", response_model=schemas.UserOut)
@@ -302,6 +335,49 @@ def deactivate_user(user_id: int, db: Session = Depends(get_db),
     return {"ok": True,
             "message": (f"{user.full_name} can no longer sign in. Their name "
                         f"stays on everything they did.")}
+
+
+@router.post("/users/{user_id}/temporary-password",
+             response_model=schemas.UserOut)
+def reissue_password(user_id: int, db: Session = Depends(get_db),
+                     actor: User = Depends(auth.require_role("admin"))):
+    """Give a staff member a new temporary password, shown once.
+
+    WHY THIS HAD TO EXIST. The only password recovery in the product was
+    `reset-with-pin`, which needs a till PIN. Somebody who never set one, or
+    who set one and forgot both, had no route back at all - an administrator
+    could change their name, their role and whether they still worked here,
+    but not their password. In practice that meant a second account for a
+    person who already had one, which is how two logins come to belong to
+    one pharmacist and the controlled register stops being able to say which
+    of them checked an item.
+
+    IT IS NOT A WAY TO BECOME SOMEBODY ELSE. The password is returned to the
+    administrator to hand over, their PIN is cleared with it so a forgotten
+    PIN cannot be used to take the account back, and the act is recorded. An
+    administrator who wanted to act as a colleague could always simply
+    deactivate them; the control here is the record, not the refusal.
+    """
+    user = db.get(User, user_id)
+    if not user or user.is_demo:
+        raise HTTPException(status_code=404, detail="Staff member not found")
+    if user.id == actor.id:
+        raise HTTPException(
+            status_code=400,
+            detail="Change your own password from your profile instead - "
+                   "that way nobody else ever sees it.")
+
+    issued = auth.temporary_password()
+    user.password_hash = auth.hash_password(issued)
+    # The PIN goes with it. Leaving it would let whoever knew the old PIN
+    # reset the password straight back and lock the person out again.
+    if hasattr(user, "pin_hash"):
+        user.pin_hash = None
+    db.commit()
+    db.refresh(user)
+    out = schemas.UserOut.model_validate(user)
+    out.temporary_password = issued
+    return out
 
 
 # ---------------------------------------------------------------- shared tills

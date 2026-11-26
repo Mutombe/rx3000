@@ -16,6 +16,32 @@ from .models import Terminal, User
 _bearer = HTTPBearer(auto_error=False)
 
 
+#: Deliberately no I, l, 1, O or 0. A temporary password is read off one
+#: screen and typed into a phone by somebody who did not choose it, and a
+#: password that cannot be transcribed reliably becomes a support call - or
+#: worse, gets changed to something memorable on the first attempt.
+TYPABLE = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+
+
+def temporary_password() -> str:
+    """A strong password meant to be replaced the same day.
+
+    WHEN THIS IS RIGHT, AND IT IS NOT THE DEFAULT ANYWHERE A PERSON IS
+    PRESENT. A password nobody else has ever seen is better than one that
+    has been read off a screen and sent in a message. But that assumes the
+    person is at the keyboard, and a manager opening accounts for two
+    pharmacists who start tomorrow has no such person - the real alternative
+    is not a better password, it is somebody inventing "pharmacy123".
+
+    Three groups of five is about 89 bits: ample for something that should
+    live a few hours, and short enough to dictate over a telephone.
+    """
+    import secrets
+
+    return "-".join("".join(secrets.choice(TYPABLE) for _ in range(5))
+                    for _ in range(3))
+
+
 def hash_password(password: str, salt: bytes | None = None) -> str:
     salt = salt or os.urandom(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 200_000)
