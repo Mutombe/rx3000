@@ -43,8 +43,15 @@ from sqlalchemy.orm import Session
 #: reads off a label, a statement or a claim - not an identifier, not a
 #: measurement, not a note.
 NAMES: dict[str, tuple[str, ...]] = {
-    "Product": ("name", "active_ingredient", "manufacturer", "category",
-                "dosage_form"),
+    # `category` IS NOT IN HERE AND MUST NOT BE. It reads like a name and is
+    # really a discriminator: `product.category == "airtime"` decides whether
+    # something is stock at all, and appears in seven places across the till,
+    # the scanner, receiving and stock; `== "medicine"` gates what the
+    # dispensing console will offer. Uppercasing it makes every one of those
+    # comparisons quietly False - airtime becomes ordinary stock, and nothing
+    # on any screen looks wrong. Caught by grepping for the comparison before
+    # shipping, not by anything failing.
+    "Product": ("name", "active_ingredient", "manufacturer", "dosage_form"),
     "Patient": ("first_name", "last_name"),
     "Doctor": ("name", "speciality"),
     "MedicalAid": ("name",),
