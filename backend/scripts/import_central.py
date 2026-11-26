@@ -222,6 +222,64 @@ def say_what_the_scripts_cannot_do(files: dict[str, Path]) -> None:
     print("  and import_lobengula.py reads it unchanged.")
 
 
+def standing(path: Path, *, pharmacy_id: int, branch_id: int) -> int:
+    """How much of the file's shelf is on this branch's shelf.
+
+    THE COUNTS IN THE DRY RUN DO NOT ANSWER THIS, which is worth saying
+    plainly because it is why this exists. "15,905 match a product already in
+    the catalogue" compares the FILE with the CATALOGUE and reads identically
+    before and after a load - matching a product is not having counted its
+    shelf. A run that was interrupted therefore looks untouched.
+    """
+    from app.database import SessionLocal
+    from app.models import Product, StockBatch
+    from app.tenancy import unscoped
+
+    rows = read_stock(path)
+    wanted = {r["StockCd"].strip().upper() for r in rows if r["StockCd"]}
+    with_stock = {r["StockCd"].strip().upper() for r in rows
+                  if r["StockOH"] and r["StockOH"] > 0}
+
+    db = SessionLocal()
+    try:
+        with unscoped():
+            #: Which of the file's codes have an OPENING batch on this
+            #: branch's shelf. That is what `apply` writes, so it is the only
+            #: figure that says how far a run got.
+            here = {str(code).strip().upper() for (code,) in
+                    db.query(Product.stock_code)
+                    .join(StockBatch, StockBatch.product_id == Product.id)
+                    .filter(Product.pharmacy_id == pharmacy_id,
+                            StockBatch.branch_id == branch_id)
+                    .distinct().all() if code}
+            known = {str(c).strip().upper() for (c,) in
+                     db.query(Product.stock_code)
+                     .filter(Product.pharmacy_id == pharmacy_id).all() if c}
+    finally:
+        db.close()
+
+    done = wanted & here
+    print()
+    print(f"{len(wanted):,} stock code(s) in the file")
+    print(f"  {len(wanted & known):,} are in the catalogue, "
+          f"{len(wanted - known):,} are not and would be created")
+    print(f"  {len(done):,} have a batch on branch {branch_id}'s shelf")
+    print(f"  {len(with_stock):,} of the file's lines count stock on hand, "
+          f"{len(with_stock & here):,} of those are loaded")
+    if len(done) < len(wanted & known):
+        print()
+        print(f"  So the load is PART DONE: {len(done):,} of "
+              f"{len(wanted & known):,}. The count SETS rather than ADDS, so "
+              f"running it again")
+        print("  finishes it and writes the right figure for every line, "
+              "reached the first time or not.")
+    else:
+        print()
+        print("ok   every code the catalogue holds has a batch on this "
+              "branch's shelf.")
+    return 0
+
+
 def members_report(path: Path, *, pharmacy_id: int) -> int:
     """What the Member Address file would and would not give us.
 
@@ -325,6 +383,9 @@ def main(argv=None) -> int:
                         help="also take the file's prices, costs, pack sizes "
                              "and spellings. These are PHARMACY-WIDE: read "
                              "the CSV first, pack sizes before prices")
+    parser.add_argument("--standing", action="store_true",
+                        help="how much of this branch's shelf is loaded, "
+                             "against what the file holds. Writes nothing")
     parser.add_argument("--members", action="store_true",
                         help="measure what the Member Address file would do. "
                              "Writes nothing")
@@ -368,6 +429,13 @@ def main(argv=None) -> int:
                 print(f"branch   {here.id}: {here.name}")
     finally:
         db.close()
+
+    if args.standing:
+        if "stock" not in files:
+            print(f"No STOCK dump in {folder}.")
+            return 2
+        return standing(files["stock"], pharmacy_id=args.pharmacy,
+                        branch_id=args.branch)
 
     if args.members:
         if "members" not in files:
@@ -413,10 +481,14 @@ def main(argv=None) -> int:
                 for prod, changes in moved:
                     for field_, pair in changes.items():
                         by_field[field_] = by_field.get(field_, 0) + 1
-                        standing, says = (pair if isinstance(pair, tuple)
-                                          else (None, pair))
+                        # `was`, not `standing`: there is a module-level
+                        # `standing()` and a local of that name shadows it,
+                        # which is an UnboundLocalError on a different branch
+                        # of this same function.
+                        was, says = (pair if isinstance(pair, tuple)
+                                     else (None, pair))
                         w.writerow([prod.stock_code, prod.name, field_,
-                                    standing, says])
+                                    was, says])
             if moved:
                 print()
                 print(f"  {sum(by_field.values()):,} change(s) to prices, "
