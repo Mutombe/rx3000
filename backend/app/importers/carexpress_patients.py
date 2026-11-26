@@ -109,6 +109,31 @@ def run(path: str, pharmacy_id: int | None = None) -> dict:
         aids = {a.name.upper(): a for a in db.query(MedicalAid).all()}
         doctors = {d.name.upper(): d for d in db.query(Doctor)
                    .filter(Doctor.pharmacy_id == pharmacy.id).all()}
+        # A COMMIT MUST NOT EXPIRE THE REGISTER WE ARE ABOUT TO READ.
+        #
+        # This is the whole reason a resumed import crawled. `existing` below
+        # holds every patient on file as a live ORM object - a hundred
+        # thousand of them on Central Avenue - and `_flush_people` commits
+        # every four thousand rows so an interrupted run can be resumed.
+        #
+        # SQLAlchemy expires every loaded object on commit by default. So the
+        # first commit, at row 4,000, marked all hundred thousand stale, and
+        # from then on every single row that found its patient here and read
+        # one attribute off it fetched that row back from the database on its
+        # own. Against a hosted database at about 95ms a round trip that is
+        # four thousand sequential fetches per batch, and the import went from
+        # minutes to a day and a half.
+        #
+        # It only ever bit a SECOND run. A first import creates its people
+        # rather than finding them, so nothing reads an expired object and
+        # nothing looks wrong - which is why this survived the Lobengula load
+        # and appeared on the Central Avenue one.
+        #
+        # Nothing else writes these rows while an import is running, and this
+        # loop only ever fills in fields that were blank, so keeping the
+        # loaded copies is safe as well as necessary.
+        db.expire_on_commit = False
+
         existing = {}
         for p in db.query(Patient).filter(Patient.pharmacy_id == pharmacy.id).all():
             existing[_key(p.id_number, p.first_name, p.last_name)] = p
