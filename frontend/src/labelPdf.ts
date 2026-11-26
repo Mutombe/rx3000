@@ -68,7 +68,12 @@ const PT = 72 / 25.4;
  *  100% with the box and the rules still there.
  */
 const EDGE_X = 1.1;
-const EDGE_Y = 0.7;
+/** 0.9, not 0.7. A gap sensor has a tolerance and a roll walks on the
+ *  spindle, and what sits at the very bottom of a dispensed label is the
+ *  barcode an inspector scans. Two tenths of a millimetre at each end is
+ *  paid for several times over by the shop block now taking one line
+ *  instead of two. */
+const EDGE_Y = 0.9;
 const PAD_X = 1.4;
 const PAD_Y = 0.65;
 
@@ -295,15 +300,16 @@ function layout(l: Label, sticker: Sticker, scale = 1, dress: Dressing = "ruled"
     l.quantity ? `${l.quantity}${l.dosage_form ? ` ${l.dosage_form}` : ""}` : "",
     l.schedule_code || (l.schedule ? `S${l.schedule}` : ""),
   ].filter(Boolean).join("   ");
-  const badgeW = badge ? widthOf(badge, "bold", s(6.5)) + 6 : 0;
-  put(`${l.product_name ?? ""} ${l.strength ?? ""}`.trim(), "bold", 6.6, 0.9,
+  const badgeW = badge ? widthOf(badge, "bold", s(7.0)) + 6 : 0;
+  put(`${l.product_name ?? ""} ${l.strength ?? ""}`.trim(), "bold", 7.4, 0.9,
       inner - badgeW);
   if (badge) {
-    blocks.push({ at: 0, lines: [badge], font: "bold", size: s(6.5), align: "right" });
+    blocks.push({ at: 0, lines: [badge], font: "bold", size: s(7.0),
+                  align: "right" });
   }
 
-  put(String(l.dosage_instructions ?? "").toUpperCase(), "mono", 5.9, 1.2);
-  if (l.warnings) put(String(l.warnings).toUpperCase(), "bold", 5.6, 2);
+  put(String(l.dosage_instructions ?? "").toUpperCase(), "mono", 6.8, 1.2);
+  if (l.warnings) put(String(l.warnings).toUpperCase(), "bold", 6.0, 2);
 
   // Between what the patient reads and what the record keeps.
   rule();
@@ -312,17 +318,17 @@ function layout(l: Label, sticker: Sticker, scale = 1, dress: Dressing = "ruled"
     l.batch_number ? `Batch. ${l.batch_number}` : "",
     l.expiry_date ? `Exp. ${new Date(l.expiry_date).toLocaleDateString("en-GB")}` : "",
   ].filter(Boolean).join("  ");
-  if (batch) put(batch, "plain", 5.6, 0.35);
-  if (l.manufacturer) put(`Mfr. ${l.manufacturer}`, "plain", 5.6, 0.35);
+  if (batch) put(batch, "plain", 5.0, 0.35);
+  if (l.manufacturer) put(`Mfr. ${l.manufacturer}`, "plain", 5.0, 0.35);
   // The patient, then when it was handed over on the line under it. They shared
   // a line once and it read as a name running into a date.
-  if (l.patient_name) put(l.patient_name, "bold", 5.9, 0.25);
+  if (l.patient_name) put(l.patient_name, "bold", 6.4, 0.25);
   if (l.dispensed_at) {
     put(new Date(l.dispensed_at).toLocaleString("en-GB", { hour12: false }),
-        "plain", 5.6, 0.35);
+        "plain", 5.0, 0.35);
   }
-  if (l.dispensed_by) put(`Dispensed by. ${l.dispensed_by}`, "plain", 5.6, 0.25);
-  if (l.doctor_name) put(`Doc. ${l.doctor_name}`, "plain", 5.6, 0.35);
+  if (l.dispensed_by) put(`Dispensed by. ${l.dispensed_by}`, "plain", 5.0, 0.25);
+  if (l.doctor_name) put(`Doc. ${l.doctor_name}`, "plain", 5.0, 0.35);
 
   const ref = [
     l.rx_number ? `RxNo. ${l.rx_number}` : "",
@@ -330,7 +336,7 @@ function layout(l: Label, sticker: Sticker, scale = 1, dress: Dressing = "ruled"
     l.doctor_practice_no ? `Prof# ${l.doctor_practice_no}` : "",
     l.branch_code ? `[${l.branch_code}]` : "",
   ].filter(Boolean).join("  ");
-  if (ref) put(ref, "plain", 5.6, 0.9);
+  if (ref) put(ref, "plain", 5.0, 0.9);
 
   // Between the record and whose pharmacy kept it.
   rule();
@@ -339,9 +345,24 @@ function layout(l: Label, sticker: Sticker, scale = 1, dress: Dressing = "ruled"
   const who = l.branch_name || l.pharmacy_name;
   const where = l.branch_address || l.pharmacy_address;
   const phone = l.branch_phone || l.pharmacy_phone;
-  if (who) put(who, "bold", 5.9, 0.2);
-  if (where) put(where, "plain", 5.4, 0.2);
-  if (phone) put(`Tel: ${phone}`, "bold", 6.4, 0);
+  // THE TELEPHONE RIDES ON THE SHOP'S NAME, which is where the space for
+  // bigger directions comes from.
+  //
+  // These were three stacked lines and the telephone was the largest type on
+  // the label after the medicine itself - larger than the directions the
+  // patient is supposed to follow. A name on the left and a number on the
+  // right is one line instead of two, it reads as a letterhead rather than a
+  // list, and it gives about 2.5mm back to the top of the label where it is
+  // actually read.
+  const tel = phone ? `Tel: ${phone}` : "";
+  const telW = tel ? widthOf(tel, "bold", s(6.0)) + 6 : 0;
+  const shopAt = y;
+  if (who) put(who, "bold", 6.0, 0.2, inner - telW);
+  if (tel) {
+    blocks.push({ at: shopAt, lines: [tel], font: "bold", size: s(6.0),
+                  align: "right" });
+  }
+  if (where) put(where, "plain", 5.0, 0.2);
 
   // The script's own number, as bars, along the bottom. MCAZ expects a
   // dispensed script to carry one, and until now it went out as a second
