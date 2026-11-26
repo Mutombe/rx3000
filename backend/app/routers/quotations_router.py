@@ -61,6 +61,8 @@ def _row(row: Quotation) -> dict:
         "total": round(sum(i.line_total or 0.0 for i in row.items), 2),
         "lines": sum(1 for i in row.items if not i.is_heading),
         "their_reference": row.their_reference or "",
+        "subject": row.subject or "",
+        "tax_percent": row.tax_percent,
     }
 
 
@@ -164,8 +166,20 @@ def edit_quotation(quotation_id: int, payload: dict = Body(...),
     _may_price(db, user)
     row = _get(db, quotation_id)
 
+    if "tax_percent" in payload:
+        raw = payload.get("tax_percent")
+        if raw in (None, ""):
+            row.tax_percent = None
+        else:
+            try:
+                row.tax_percent = max(0.0, min(100.0, float(raw)))
+            except (TypeError, ValueError):
+                raise HTTPException(
+                    400, "The tax rate has to be a number of percent, or "
+                         "left empty where no tax applies.")
+
     for field in ("customer_name", "customer_address", "customer_contact",
-                  "their_reference", "banking", "terms", "notes"):
+                  "their_reference", "subject", "banking", "terms", "notes"):
         if field in payload:
             setattr(row, field, (payload[field] or ""))
     if "company_id" in payload:

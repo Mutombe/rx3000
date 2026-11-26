@@ -222,10 +222,55 @@ def facts(db: Session, row: Quotation) -> dict:
 
     total = round(sum(l["line_total"] or 0 for l in lines), 2)
     rate = float(row.also_rate or 0)
+
+    # ---- THE LINES, GROUPED THE WAY THEY ARE READ -----------------------
+    #
+    # A heading opens a section and everything under it belongs to it, until
+    # the next heading. Anything quoted before the first heading is its own
+    # unnamed group rather than being dropped or forced under a heading
+    # somebody did not write.
+    #
+    # EACH SECTION CARRIES ITS OWN SUBTOTAL, which is the thing a customer
+    # with a budget per trade actually reads: "what are the IV fluids going
+    # to cost me" is not answerable from a flat list of forty lines and a
+    # grand total. The subtotals are summed here, once, for the same reason
+    # the grand total is - so the screen, the PDF and the Word file cannot
+    # disagree about them.
+    sections: list[dict] = []
+    for line in lines:
+        if line["is_heading"] or not sections:
+            sections.append({
+                "title": (line["description"] if line["is_heading"] else ""),
+                "lines": [],
+                "subtotal": 0.0,
+                "count": 0,
+            })
+            if line["is_heading"]:
+                continue
+        here = sections[-1]
+        here["lines"].append(line)
+        here["count"] += 1
+        here["subtotal"] = round(here["subtotal"] + (line["line_total"] or 0), 2)
+    # A heading somebody typed and never put anything under is not a section,
+    # it is an unfinished thought, and printing an empty band with a 0.00
+    # beside it makes the document look wrong rather than the quotation look
+    # unfinished.
+    sections = [s for s in sections if s["lines"]]
+
+    tax_pct = row.tax_percent
+    tax = (round(total * float(tax_pct) / 100.0, 2)
+           if tax_pct not in (None, "") else None)
+    due = round(total + (tax or 0), 2)
     return {
         "number": row.number,
         "status": row.status,
         "quoted_on": row.quoted_on.isoformat() if row.quoted_on else "",
+        #: THE SAME SHAPE AS `holds_until_said`, and for the same reason: the
+        #: two dates sit one above the other on the paper, and an ISO date
+        #: beside a written one reads as a mistake in the document rather
+        #: than as two formats.
+        "quoted_on_said": (row.quoted_on.strftime("%d %B %Y")
+                           if row.quoted_on else "no date"),
         "valid_until": (row.valid_until.isoformat()
                         if row.valid_until else ""),
         #: SAID, NOT LEFT BLANK. A quotation with no expiry is a price
@@ -255,11 +300,19 @@ def facts(db: Session, row: Quotation) -> dict:
         #: It also carries the pharmacy's own LOGO, which is what was asked
         #: for and which no printed document was using. See `brand.mark`.
         "from": dict(us, email=(pharmacy.email if pharmacy else "") or ""),
+        "subject": row.subject or "",
         "lines": lines,
+        "sections": sections,
         "count": sum(1 for l in lines if not l["is_heading"]),
+        #: Before tax. `due` is what they will actually pay.
         "total": total,
-        #: The same money in the currency they will actually transfer.
-        "also_total": (round(total * rate, 2) if rate > 0 else None),
+        "tax_percent": tax_pct,
+        "tax": tax,
+        "due": due,
+        #: The same money in the currency they will actually transfer. Off
+        #: `due` rather than `total`, because a clinic transferring locally
+        #: transfers the whole bill and not the part before tax.
+        "also_total": (round(due * rate, 2) if rate > 0 else None),
         "banking": row.banking or "",
         "terms": row.terms or "",
         "notes": row.notes or "",

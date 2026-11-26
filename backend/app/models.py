@@ -5108,6 +5108,14 @@ class Quotation(Base, TenantMixin):
     #: Their own reference, where they gave one. A clinic's procurement
     #: office matches on it and will ask for it back.
     their_reference = Column(String(60), default="")
+    #: WHAT THE QUOTATION IS FOR, in a few words - "Stretch Ceilings",
+    #: "Clinic resupply, October". A procurement office files by subject and
+    #: a quotation with none is one of forty called Quotation.
+    subject = Column(String(160), default="")
+    #: Most medicines here are zero-rated, so this is null far more often
+    #: than not and the line is simply absent when it is. A hard-coded rate
+    #: would put VAT on a quotation that should carry none.
+    tax_percent = Column(Float, nullable=True)
 
     quoted_on = Column(Date, default=date.today, nullable=False, index=True)
     #: HOW LONG THE PRICES HOLD. Never blank in practice: a quotation with no

@@ -68,6 +68,13 @@ interface Line {
   product_id: number | null;
 }
 
+interface Section {
+  title: string;
+  lines: Line[];
+  subtotal: number;
+  count: number;
+}
+
 interface Quote {
   number: string;
   status: string;
@@ -82,9 +89,17 @@ interface Quote {
     reference: string; company_id: number | null;
   };
   from: { name: string; address: string; phone: string; branch: string };
+  //: OPTIONAL, because the API deploys separately from the desktop shell and
+  //: a till running yesterday's build must not break on a field it has never
+  //: seen.
+  subject?: string;
+  sections?: Section[];
   lines: Line[];
   count: number;
   total: number;
+  tax_percent?: number | null;
+  tax?: number | null;
+  due?: number;
   also_total: number | null;
   banking: string;
   terms: string;
@@ -316,6 +331,16 @@ export default function QuotationDetail() {
               disabled={locked}
               onBlur={(e) => e.target.value !== q.customer.name
                 && head({ customer_name: e.target.value })}
+            />
+          </Field>
+          <Field label="What it is for" span={2} htmlFor="qt-subject"
+                 hint="A few words. A procurement office files by subject, and a quotation with none is one of forty called Quotation.">
+            <input
+              id="qt-subject"
+              defaultValue={q.subject || ""}
+              disabled={locked}
+              onBlur={(e) => e.target.value !== (q.subject || "")
+                && head({ subject: e.target.value })}
             />
           </Field>
           <Field label="Their reference"

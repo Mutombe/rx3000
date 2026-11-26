@@ -27,6 +27,7 @@ import io
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import (KeepTogether, Paragraph, SimpleDocTemplate,
                                 Spacer, Table, TableStyle)
 
@@ -47,114 +48,291 @@ def _qty(value) -> str:
 
 
 # --------------------------------------------------------------- the PDF
+#
+# THE LAYOUT, AND WHY IT IS THIS ONE.
+#
+# A quotation is read by somebody who did not write it, usually a
+# procurement officer with four of them on a desk. The first pass is not
+# reading at all - it is locating. Whose is this, what is it for, how much,
+# and until when. So those four are the only things set large, and
+# everything else is quiet enough that they stand out.
+#
+# THE NUMBER IS THE HERO, top right, because that is what gets quoted back
+# on the telephone and written on the purchase order.
+#
+# THE SECTIONS CARRY THEIR OWN SUBTOTALS. A clinic budgets per trade - "what
+# are the IV fluids costing me" - and that question is unanswerable from a
+# flat list of forty lines however neatly it is set.
+#
+# NOTHING IS CENTRED AND NOTHING IS BOXED FOR DECORATION. Every rule on the
+# page separates two things that are genuinely different, and the only
+# filled band is the one the eye should land on last and remember: the
+# total.
+
+#: The widths every table on the page shares, so the columns line up down
+#: the whole document rather than shifting under each section.
+COLUMNS = (0.46, 0.09, 0.10, 0.17, 0.18)
+
+
+def _head_row(styles) -> list:
+    return [Paragraph(f"<b>{t}</b>", styles["th"]) for t in
+            ("DESCRIPTION", "QTY", "UNIT", "UNIT PRICE", "LINE TOTAL")]
+
+
 def as_pdf(f: dict) -> bytes:
     """The quotation on the pharmacy's own letterhead."""
-    styles = brand.styles()
+    base = brand.styles()
+    styles = dict(base)
+    # The few this page needs that no other document does.
+    styles["th"] = ParagraphStyle(
+        "th", parent=base["head"], fontName="Manrope-Bold", fontSize=7.6,
+        leading=9.5, textColor=colors.white)
+    styles["sect"] = ParagraphStyle(
+        "sect", parent=base["section"], fontSize=11.5, leading=14,
+        textColor=brand.INK)
+    styles["lbl"] = ParagraphStyle(
+        "lbl", parent=base["head"], fontSize=7.4, leading=11)
+    styles["val"] = ParagraphStyle(
+        "val", parent=base["strong"], fontSize=9.6, leading=11.5)
+    styles["huge"] = ParagraphStyle(
+        "huge", parent=base["title"], fontSize=23, leading=26,
+        alignment=2)
+    styles["kicker"] = ParagraphStyle(
+        "kicker", parent=base["head"], fontSize=8.4, leading=11,
+        alignment=2, textColor=brand.NAVY)
+    styles["totw"] = ParagraphStyle(
+        "totw", parent=base["mono"], fontSize=14, leading=17,
+        textColor=colors.white, alignment=2)
+    styles["totl"] = ParagraphStyle(
+        "totl", parent=base["strong"], fontSize=11, leading=17,
+        textColor=colors.white)
+
     out = io.BytesIO()
     doc = SimpleDocTemplate(
         out, pagesize=A4,
-        leftMargin=18 * mm, rightMargin=18 * mm,
-        # 32mm, NOT THE 26 THIS STARTED AT. The band's hairline sits 30mm
-        # down, and a 19pt title beginning at 26 began ABOVE IT - the Q
-        # touching the rule. Measured rather than nudged: the rule is at
-        # `top`, so the first flowable has to start below it.
-        topMargin=32 * mm, bottomMargin=20 * mm,
+        leftMargin=17 * mm, rightMargin=17 * mm,
+        topMargin=16 * mm, bottomMargin=19 * mm,
         title=f"Quotation {f['number']}",
         author=f["from"]["name"] or "RX5000")
+    wide = doc.width
+    cols = [wide * c for c in COLUMNS]
+    cur = f["currency"]
 
     flow: list = []
-    flow.append(Paragraph("QUOTATION", styles["title"]))
-    flow.append(Paragraph(
-        f"{f['number']} &nbsp;·&nbsp; {f['quoted_on']}", styles["sub"]))
-    flow.append(Spacer(1, 6 * mm))
 
-    # WHO IT IS FOR AND WHO IT IS FROM, side by side. The customer block
-    # leads, because the person opening it is looking for their own name.
-    theirs = [f"<b>{f['customer']['name'] or 'no customer named yet'}</b>"]
-    if f["customer"]["address"]:
-        theirs += f["customer"]["address"].splitlines()
-    if f["customer"]["contact"]:
-        theirs.append(f["customer"]["contact"])
-    if f["customer"]["reference"]:
-        theirs.append(f"Your reference: {f['customer']['reference']}")
+    # ---- THE LETTERHEAD -------------------------------------------------
+    # Drawn as a flowable on page one rather than painted by `letterhead`,
+    # because it is the full address block and it must push the body down
+    # rather than sit behind it. Later pages get the quiet running band.
+    art = brand.mark(f["from"].get("logo", ""), height=15 * mm)
+    if art is None:
+        art = brand.logo(height=15 * mm)
 
-    ours = [f"<b>{f['from']['name']}</b>"]
-    if f["from"]["branch"]:
-        ours.append(f["from"]["branch"])
-    if f["from"]["address"]:
-        ours += f["from"]["address"].splitlines()
-    if f["from"]["phone"]:
-        ours.append(f"Tel: {f['from']['phone']}")
-    if f["from"]["email"]:
-        ours.append(f["from"]["email"])
-    if f["from"]["vat_number"]:
-        ours.append(f"VAT: {f['from']['vat_number']}")
+    ours = [f"<font size=16><b>{f['from']['name']}</b></font>"]
+    for bit in (f["from"].get("branch", ""), f["from"]["address"],
+                " · ".join(x for x in (f["from"]["phone"],
+                                       f["from"]["email"]) if x),
+                (f"VAT {f['from']['vat_number']}"
+                 if f["from"].get("vat_number") else "")):
+        if bit:
+            ours += [b for b in str(bit).splitlines() if b.strip()]
 
-    head = Table(
-        [[Paragraph("QUOTATION FOR", styles["head"]),
-          Paragraph("FROM", styles["head"])],
-         [Paragraph("<br/>".join(theirs), styles["body"]),
-          Paragraph("<br/>".join(ours), styles["body"])]],
-        colWidths=[(doc.width) * 0.54, (doc.width) * 0.46])
-    head.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 3),
+    top = Table(
+        [[art or "",
+          Paragraph("QUOTATION", styles["kicker"])],
+         [Paragraph("<br/>".join(ours), styles["small"]),
+          Paragraph(f["number"], styles["huge"])]],
+        colWidths=[wide * 0.60, wide * 0.40])
+    top.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (0, 0), "TOP"),
+        ("VALIGN", (1, 0), (1, 0), "BOTTOM"),
+        ("VALIGN", (0, 1), (0, 1), "TOP"),
+        ("VALIGN", (1, 1), (1, 1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 7),
+        ("TOPPADDING", (1, 1), (1, 1), -4),
     ]))
-    flow.append(head)
+    flow.append(top)
+    flow.append(Spacer(1, 3 * mm))
+    flow.append(_rule(wide, brand.INK, 1.1))
+    flow.append(Spacer(1, 5 * mm))
+
+    # ---- WHO, AND WHEN --------------------------------------------------
+    theirs = [f"<font size=11.5><b>"
+              f"{f['customer']['name'] or 'no customer named yet'}</b></font>"]
+    for bit in (f["customer"]["address"], f["customer"]["contact"]):
+        if bit:
+            theirs += [b for b in str(bit).splitlines() if b.strip()]
+
+    facts_pairs = [("ISSUED", f["quoted_on_said"]),
+                   ("HOLDS UNTIL", f["holds_until_said"])]
+    if f["customer"]["reference"]:
+        facts_pairs.append(("YOUR REFERENCE", f["customer"]["reference"]))
+    if f.get("prepared_by"):
+        facts_pairs.append(("PREPARED BY", f["prepared_by"]))
+    facts_pairs.append(("STATUS", f["status"].title()))
+
+    meta = Table(
+        [[Paragraph(k, styles["lbl"]), Paragraph(str(v), styles["val"])]
+         for k, v in facts_pairs],
+        colWidths=[wide * 0.175, wide * 0.225])
+    meta.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (0, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]))
+
+    who = Table(
+        [[Paragraph("QUOTATION FOR", styles["head"]), ""],
+         [Paragraph("<br/>".join(theirs), styles["body"]), meta]],
+        colWidths=[wide * 0.56, wide * 0.44])
+    who.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 4),
+    ]))
+    flow.append(who)
+
+    if f.get("subject"):
+        flow.append(Spacer(1, 5 * mm))
+        flow.append(Paragraph("RE", styles["head"]))
+        flow.append(Paragraph(f"<b>{f['subject']}</b>", styles["section"]))
+
     flow.append(Spacer(1, 6 * mm))
 
-    # THE LINES.
-    cur = f["currency"]
-    rows = [[Paragraph("ITEM", styles["head"]),
-             Paragraph("QTY", styles["head"]),
-             Paragraph("UNIT PRICE", styles["head"]),
-             Paragraph("TOTAL", styles["head"])]]
-    headings: list[int] = []
-    for line in f["lines"]:
-        if line["is_heading"]:
-            headings.append(len(rows))
-            rows.append([Paragraph(line["description"].upper(),
-                                   styles["strong"]), "", "", ""])
-            continue
-        what = line["description"]
-        if line["pack"]:
-            # THE PACK INSIDE THE ITEM CELL, as theirs has it. A price is not
-            # comparable without it, and it does not earn a column.
-            what += f" <font color='#8a8a99'>· {line['pack']}</font>"
-        rows.append([
-            Paragraph(what, styles["body"]),
-            Paragraph(_qty(line["quantity"]), styles["body"]),
-            Paragraph(_money(line["unit_price"], cur), styles["body"]),
-            Paragraph(_money(line["line_total"], cur), styles["strong"]),
-        ])
+    # ---- THE WORK, SECTION BY SECTION -----------------------------------
+    named = [sec for sec in f["sections"] if sec["title"]]
+    for at, sec in enumerate(f["sections"]):
+        block: list = []
+        if sec["title"]:
+            band = Table(
+                [[Paragraph(sec["title"].upper(), styles["sect"]),
+                  Paragraph(
+                      f"{sec['count']} item{'' if sec['count'] == 1 else 's'}"
+                      f" &nbsp;·&nbsp; {_money(sec['subtotal'], cur)}",
+                      ParagraphStyle("r", parent=styles["small"],
+                                     alignment=2))]],
+                colWidths=[wide * 0.62, wide * 0.38])
+            band.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), brand.TINT),
+                # The accent bar. A section is a division of the work, and a
+                # bar at its edge says so without a box around the whole of
+                # it - a box would claim the lines below belong to a
+                # different document.
+                ("LINEBEFORE", (0, 0), (0, -1), 2.6, brand.INK),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LEFTPADDING", (0, 0), (0, -1), 8),
+                ("RIGHTPADDING", (-1, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ]))
+            block.append(band)
+            block.append(Spacer(1, 1.6 * mm))
 
-    rows.append([Paragraph("Total", styles["strong"]), "", "",
-                 Paragraph(_money(f["total"], cur), styles["mono"])])
+        rows = [_head_row(styles)]
+        for line in sec["lines"]:
+            rows.append([
+                Paragraph(line["description"], styles["body"]),
+                Paragraph(_qty(line["quantity"]),
+                          ParagraphStyle("c", parent=styles["body"],
+                                         alignment=1)),
+                Paragraph(line["pack"] or "",
+                          ParagraphStyle("c2", parent=styles["small"],
+                                         alignment=1)),
+                Paragraph(_money(line["unit_price"], cur),
+                          ParagraphStyle("r2", parent=styles["body"],
+                                         alignment=2)),
+                Paragraph(f"<b>{_money(line['line_total'], cur)}</b>",
+                          ParagraphStyle("r3", parent=styles["strong"],
+                                         alignment=2)),
+            ])
+        rows.append([Paragraph(
+                         f"Subtotal{' · ' + sec['title'] if sec['title'] else ''}",
+                         ParagraphStyle("r4", parent=styles["small"],
+                                        alignment=2)),
+                     "", "", "",
+                     Paragraph(f"<b>{_money(sec['subtotal'], cur)}</b>",
+                               ParagraphStyle("r5", parent=styles["strong"],
+                                              alignment=2))])
 
-    # THE TOTAL COLUMN IS THE WIDEST, which looks wrong written down and is
-    # right on the page: it carries the longest string in the table. At 18%
-    # "USD 5,096.40" in 11.5pt broke over two lines, so the one figure the
-    # customer looks for first was the only thing on the sheet that wrapped.
-    table = Table(rows, colWidths=[doc.width * 0.46, doc.width * 0.11,
-                                   doc.width * 0.19, doc.width * 0.24],
-                  repeatRows=1)
-    style = brand.table_style(len(rows))
-    style += [
-        ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
-        ("ALIGN", (0, 0), (0, -1), "LEFT"),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LINEABOVE", (0, len(rows) - 1), (-1, len(rows) - 1), 0.9, brand.INK),
-        ("TOPPADDING", (0, len(rows) - 1), (-1, len(rows) - 1), 6),
-    ]
-    for at in headings:
-        # A heading row spans the lot: it is not a thing being sold, so it
-        # must not sit in the item column with three empty cells beside it
-        # pretending to be a line with no price.
-        style += [("SPAN", (0, at), (-1, at)),
-                  ("BACKGROUND", (0, at), (-1, at), brand.TINT)]
-    table.setStyle(TableStyle(style))
-    flow.append(table)
+        table = Table(rows, colWidths=cols, repeatRows=1)
+        last = len(rows) - 1
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), brand.INK),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ("LEFTPADDING", (0, 0), (-1, -1), 7),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+            # A hairline under each line rather than a tint on alternate
+            # ones: the sections already carry the tint, and two tints on one
+            # page is a pattern rather than a structure.
+            ("LINEBELOW", (0, 1), (-1, last - 1), 0.4, brand.RULE),
+            ("LINEABOVE", (0, last), (-1, last), 0.8, brand.INK),
+            ("TOPPADDING", (0, last), (-1, last), 7),
+            # The label gets the width of four columns. Left in the one
+            # narrow UNIT PRICE column it stacked "Subtotal - THEATRE
+            # CONSUMABLES" three words deep and looked like a fault.
+            ("SPAN", (0, last), (3, last)),
+        ]))
+        # A SHORT SECTION STAYS WHOLE. A band at the foot of a page with its
+        # lines overleaf reads as an empty section, so anything that could
+        # fit on one page is kept on one.
+        #
+        # A LONG ONE IS ALLOWED TO BREAK, because forcing forty lines onto
+        # one page leaves most of the page before it blank. It breaks
+        # safely: `repeatRows=1` reprints the column heads, so the far side
+        # of the break is still readable, and the band and the first rows
+        # are held together so the break never falls right under the title.
+        if len(sec["lines"]) <= 14:
+            flow.append(KeepTogether(block + [table]))
+        else:
+            flow += block
+            flow.append(table)
+        if at < len(f["sections"]) - 1:
+            flow.append(Spacer(1, 5 * mm))
+
+    # ---- WHAT IT COMES TO -----------------------------------------------
+    flow.append(Spacer(1, 6 * mm))
+    sums = []
+    if f.get("tax") is not None:
+        sums.append(["", Paragraph("Subtotal", styles["body"]),
+                     Paragraph(_money(f["total"], cur),
+                               ParagraphStyle("s1", parent=styles["strong"],
+                                              alignment=2))])
+        sums.append(["",
+                     Paragraph(f"Tax ({f['tax_percent']:g}%)", styles["body"]),
+                     Paragraph(_money(f["tax"], cur),
+                               ParagraphStyle("s2", parent=styles["strong"],
+                                              alignment=2))])
+    if sums:
+        lead = Table(sums, colWidths=[wide * 0.52, wide * 0.24, wide * 0.24])
+        lead.setStyle(TableStyle([
+            ("LEFTPADDING", (0, 0), (-1, -1), 7),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ]))
+        flow.append(lead)
+        flow.append(Spacer(1, 1.5 * mm))
+
+    grand = Table(
+        [["", Paragraph("TOTAL", styles["totl"]),
+          Paragraph(_money(f["due"], cur), styles["totw"])]],
+        colWidths=[wide * 0.52, wide * 0.18, wide * 0.30])
+    grand.setStyle(TableStyle([
+        ("BACKGROUND", (1, 0), (-1, -1), brand.INK),
+        ("VALIGN", (1, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (1, 0), (-1, -1), 10),
+        ("RIGHTPADDING", (1, 0), (-1, -1), 10),
+        ("TOPPADDING", (1, 0), (-1, -1), 9),
+        ("BOTTOMPADDING", (1, 0), (-1, -1), 9),
+    ]))
+    flow.append(grand)
 
     if f["also_total"] is not None and f["also_currency"]:
         flow.append(Spacer(1, 2.5 * mm))
@@ -162,40 +340,109 @@ def as_pdf(f: dict) -> bytes:
             f"<b>{f['also_currency']} {f['also_total']:,.2f}</b> at "
             f"{f['also_rate']:,.4f} {f['also_currency']} to the "
             f"{f['currency']}, the rate on {f['quoted_on']}.",
-            styles["small"]))
+            ParagraphStyle("alt", parent=styles["small"], alignment=2)))
 
     flow.append(Spacer(1, 5 * mm))
     flow.append(Paragraph(
         f"These prices hold until <b>{f['holds_until_said']}</b>.",
         styles["body"]))
 
+    # ---- BANKING, TERMS, NOTES ------------------------------------------
     tail: list = []
-    for title, body in (("TERMS", f["terms"]), ("BANKING", f["banking"]),
+    if (f["banking"] or "").strip():
+        pairs = []
+        for bit in f["banking"].splitlines():
+            if not bit.strip():
+                continue
+            label, sep, value = bit.partition(":")
+            if sep:
+                pairs.append([Paragraph(label.strip().upper(), styles["lbl"]),
+                              Paragraph(f"<b>{value.strip()}</b>",
+                                        styles["val"])])
+            else:
+                pairs.append([Paragraph("", styles["lbl"]),
+                              Paragraph(bit.strip(), styles["body"])])
+        panel_rows = [[Paragraph("BANK DETAILS", styles["head"]), ""]] + pairs
+        panel = Table(panel_rows, colWidths=[wide * 0.26, wide * 0.74])
+        panel.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), brand.TINT),
+            ("BOX", (0, 0), (-1, -1), 0.6, brand.RULE),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 10),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+            ("TOPPADDING", (0, 0), (-1, 0), 9),
+            ("BOTTOMPADDING", (0, -1), (-1, -1), 9),
+            ("TOPPADDING", (0, 1), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 0), (-1, -2), 2),
+        ]))
+        tail.append(Spacer(1, 6 * mm))
+        tail.append(panel)
+
+    for title, body in (("TERMS & CONDITIONS", f["terms"]),
                         ("NOTES", f["notes"])):
         if not (body or "").strip():
             continue
-        tail.append(Spacer(1, 4 * mm))
+        tail.append(Spacer(1, 5 * mm))
         tail.append(Paragraph(title, styles["head"]))
-        tail.append(Paragraph(body.replace("\n", "<br/>"), styles["small"]))
-    if f["prepared_by"]:
-        tail.append(Spacer(1, 4 * mm))
-        tail.append(Paragraph(f"Prepared by {f['prepared_by']}.",
-                              styles["small"]))
-    if tail:
-        flow.append(KeepTogether(tail))
+        tail.append(Spacer(1, 1 * mm))
+        tail.append(Paragraph(body.replace("\n", "<br/>"), styles["body"]))
+    flow += tail
 
     def page(canvas, document):
-        # NO `kind` HERE. The band prints the document's kind at the top
-        # right, and this page already says QUOTATION in 19pt an inch below
-        # it. Two of the same word is not a letterhead, it is a mistake
-        # somebody will ask about.
-        brand.letterhead(canvas, document, stamp=f["number"],
-                         footer_left=f["from"]["name"],
-                         footer_right=f"Quotation {f['number']}",
-                         logo_uri=f["from"].get("logo", ""))
+        _running(canvas, document, f)
 
     doc.build(flow, onFirstPage=page, onLaterPages=page)
     return out.getvalue()
+
+
+def _rule(width: float, colour, thickness: float = 0.8) -> Table:
+    """A horizontal rule as a flowable, so it sits in the flow."""
+    bar = Table([[""]], colWidths=[width], rowHeights=[thickness])
+    bar.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colour),
+                             ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                             ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                             ("TOPPADDING", (0, 0), (-1, -1), 0),
+                             ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+    return bar
+
+
+def _running(canvas, doc, f: dict) -> None:
+    """The quiet band on later pages, and the footer on every one.
+
+    Page one carries the full letterhead as a flowable, so it gets no band -
+    two letterheads on one page is what the old version did and it printed
+    the word QUOTATION twice.
+    """
+    brand.use_fonts()
+    canvas.saveState()
+    page_w, page_h = doc.pagesize
+
+    if canvas.getPageNumber() > 1:
+        art = brand.mark(f["from"].get("logo", ""), height=7 * mm)
+        if art is None:
+            art = brand.logo(height=7 * mm)
+        if art is not None:
+            art.drawOn(canvas, doc.leftMargin, page_h - 13 * mm)
+        canvas.setFont("Manrope-Bold", 9)
+        canvas.setFillColor(brand.NAVY)
+        canvas.drawRightString(page_w - doc.rightMargin, page_h - 11 * mm,
+                               f"QUOTATION {f['number']}")
+        canvas.setStrokeColor(brand.RULE)
+        canvas.setLineWidth(0.7)
+        canvas.line(doc.leftMargin, page_h - 15.5 * mm,
+                    page_w - doc.rightMargin, page_h - 15.5 * mm)
+
+    canvas.setStrokeColor(brand.RULE)
+    canvas.setLineWidth(0.6)
+    canvas.line(doc.leftMargin, 14 * mm, page_w - doc.rightMargin, 14 * mm)
+    canvas.setFont("Manrope-Regular", 7.3)
+    canvas.setFillColor(brand.FAINT)
+    foot = " · ".join(x for x in (f["from"]["name"], f["from"]["phone"],
+                                  f["from"]["email"]) if x)
+    canvas.drawString(doc.leftMargin, 10 * mm, foot[:120])
+    canvas.drawRightString(page_w - doc.rightMargin, 10 * mm,
+                           f"Page {canvas.getPageNumber()}")
+    canvas.restoreState()
 
 
 # -------------------------------------------------------------- the Word
@@ -259,7 +506,10 @@ def as_docx(f: dict) -> bytes:
     run.bold = True
     run.font.size = Pt(18)
     run.font.color.rgb = RGBColor(0x03, 0x21, 0x53)
-    d.add_paragraph(f"{f['number']} · {f['quoted_on']}")
+    d.add_paragraph(f"{f['number']} · {f['quoted_on_said']}")
+    if f.get("subject"):
+        subject = d.add_paragraph()
+        subject.add_run(f["subject"]).bold = True
 
     who = d.add_table(rows=2, cols=2)
     who.alignment = WD_TABLE_ALIGNMENT.LEFT
@@ -293,43 +543,59 @@ def as_docx(f: dict) -> bytes:
             for r in para.runs:
                 r.bold = True
 
-    for line in f["lines"]:
-        row = table.add_row().cells
-        if line["is_heading"]:
+    def _money_row(label: str, amount: float, *, bold: bool = True) -> None:
+        cells = table.add_row().cells
+        cells[0].text = label
+        cells[3].text = _money(amount, cur)
+        if bold:
+            for cell in (cells[0], cells[3]):
+                for para in cell.paragraphs:
+                    for r in para.runs:
+                        r.bold = True
+        for para in cells[3].paragraphs:
+            para.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+
+    # WALKED BY SECTION, exactly as the PDF walks it. The flat list this
+    # used to walk could not carry the per-section subtotals, and once a
+    # quotation had tax on it the Word file's "Total" was the figure BEFORE
+    # tax while the PDF's was after - two documents with one number on them
+    # disagreeing about what was owed, which is the whole thing `facts`
+    # exists to make impossible.
+    for sec in f["sections"]:
+        if sec["title"]:
+            row = table.add_row().cells
             # A HEADING IS MERGED ACROSS THE ROW, for the reason the PDF
             # merges it: it is not a line with a missing price.
             merged = row[0].merge(row[3])
-            merged.text = line["description"].upper()
+            merged.text = sec["title"].upper()
             for para in merged.paragraphs:
                 for r in para.runs:
                     r.bold = True
-            continue
-        what = line["description"]
-        if line["pack"]:
-            what += f" · {line['pack']}"
-        row[0].text = what
-        row[1].text = _qty(line["quantity"])
-        row[2].text = _money(line["unit_price"], cur)
-        row[3].text = _money(line["line_total"], cur)
-        for at in (1, 2, 3):
-            for para in row[at].paragraphs:
-                para.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        for line in sec["lines"]:
+            row = table.add_row().cells
+            what = line["description"]
+            if line["pack"]:
+                what += f" · {line['pack']}"
+            row[0].text = what
+            row[1].text = _qty(line["quantity"])
+            row[2].text = _money(line["unit_price"], cur)
+            row[3].text = _money(line["line_total"], cur)
+            for at in (1, 2, 3):
+                for para in row[at].paragraphs:
+                    para.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        if sec["title"]:
+            _money_row(f"Subtotal · {sec['title']}", sec["subtotal"])
 
-    last = table.add_row().cells
-    last[0].text = "Total"
-    last[3].text = _money(f["total"], cur)
-    for cell in (last[0], last[3]):
-        for para in cell.paragraphs:
-            for r in para.runs:
-                r.bold = True
-    for para in last[3].paragraphs:
-        para.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    if f.get("tax") is not None:
+        _money_row("Subtotal", f["total"], bold=False)
+        _money_row(f"Tax ({f['tax_percent']:g}%)", f["tax"], bold=False)
+    _money_row("TOTAL", f["due"])
 
     if f["also_total"] is not None and f["also_currency"]:
         d.add_paragraph(
             f"{f['also_currency']} {f['also_total']:,.2f} at "
             f"{f['also_rate']:,.4f} {f['also_currency']} to the "
-            f"{f['currency']}, the rate on {f['quoted_on']}.")
+            f"{f['currency']}, the rate on {f['quoted_on_said']}.")
 
     d.add_paragraph(f"These prices hold until {f['holds_until_said']}.")
 

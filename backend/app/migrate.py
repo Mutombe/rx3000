@@ -21,6 +21,19 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "goods_receipts": {
         "invoice_total": "FLOAT",
     },
+    # A QUOTATION SHIPPED BEFORE THESE TWO WERE ON IT. The table is created by
+    # create_all, so a fresh database gets them with everything else - but
+    # production already has a `quotations` table from the release that
+    # introduced it, and a table that exists is never rebuilt.
+    #
+    # `subject` is what the quotation is for, in a few words, because a
+    # procurement office files by subject. `tax_percent` is nullable rather
+    # than defaulted to a rate: most medicines here are zero-rated, so a
+    # default would print VAT on quotations that should carry none.
+    "quotations": {
+        "subject": "VARCHAR(160) DEFAULT ''",
+        "tax_percent": "FLOAT",
+    },
     # Where a shorthand code is read two ways, said beside the code.
     "dosage_abbreviations": {
         "caution": "VARCHAR(200) DEFAULT ''",
