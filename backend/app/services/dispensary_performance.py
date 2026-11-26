@@ -39,7 +39,7 @@ from __future__ import annotations
 import calendar
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import case, func
+from sqlalchemy import case, func, or_
 from sqlalchemy.orm import Session
 
 from ..models import (BranchTransfer, Claim, Dispensing, GoodsReceipt,
@@ -549,6 +549,80 @@ TAKEN = ("paid", "part_paid")
 NOT_A_SALE = ("void", "credited")
 
 
+def by_pharmacist(db: Session, start: date, end: date,
+                  branch_id=None) -> list[dict]:
+    """One row per person who dispensed, over this window.
+
+    A BREAKDOWN RATHER THAN A FILTER, and the distinction is the point.
+
+    Asked for as "filter by pharmacist". Most of what `the_day` reports -
+    what was bought in, what moved between branches, what the funds allowed,
+    what is still to collect - has no pharmacist attached to it and never
+    will. Narrowing the figures that do while leaving those alone gives a
+    screen where no two numbers are about the same thing, and the screen
+    would not say which were which.
+
+    So this carries ONLY what a dispenser can be held to: the scripts they
+    dispensed, the lines on them, and how many different patients they
+    served. Shown beside the day's figures rather than instead of them.
+
+    AND NO MONEY FIGURE, DELIBERATELY. There is no stored value on a
+    dispensed line. `PrescriptionItem.charge_per_unit()` works it out from
+    an override or the shelf price, and its own comment says why it is one
+    method: "six sites price a dispensary line and a hand-set price honoured
+    in five of them is a discount that reappears at the till". Rebuilding
+    that arithmetic in a reporting query makes a seventh site, and the first
+    time the two disagree the report is the one nobody can defend. Work done
+    is countable without pricing anything; what each pharmacist earned the
+    shop is a separate question and has to be answered through the same
+    pricing path the till uses.
+
+    COUNTED OFF `Dispensing.dispensed_by_id` AND `dispensed_at`, not off the
+    sale. A sale carries `cashier_id`, which on a dispensary sale holds the
+    dispenser and on a front-shop sale holds whoever was on the till, and
+    `settled_by_id` for who actually took the money. Attributing dispensing
+    work through the sale would credit a pharmacist with the chewing gum and
+    would miss every script that has been dispensed and not yet paid for.
+    """
+    from ..models import Prescription, PrescriptionItem, User
+
+    when = func.date(Dispensing.dispensed_at)
+    query = (db.query(Dispensing.dispensed_by_id,
+                      func.count(func.distinct(
+                          PrescriptionItem.prescription_id)),
+                      func.count(Dispensing.id),
+                      func.count(func.distinct(Prescription.patient_id)))
+             .join(PrescriptionItem,
+                   PrescriptionItem.id == Dispensing.prescription_item_id)
+             .join(Prescription,
+                   Prescription.id == PrescriptionItem.prescription_id)
+             .filter(when >= start, when <= end)
+             .filter(Dispensing.reversed_at.is_(None))
+             .group_by(Dispensing.dispensed_by_id))
+    if branch_id:
+        # A REVERSAL IS NOT WORK, and a branch that did not do it should not
+        # carry it. `Dispensing` has no branch of its own, so the sale it
+        # settled against is what places it; a script not yet paid for has
+        # no sale and belongs to whoever is reading an unfiltered screen.
+        query = (query.outerjoin(Sale, Sale.id == Dispensing.sale_id)
+                 .filter(or_(Sale.branch_id == int(branch_id),
+                             Dispensing.sale_id.is_(None))))
+
+    names = {u.id: (u.full_name or u.username or f"user {u.id}")
+             for u in db.query(User).all()}
+    out = []
+    for who, scripts, lines, people in query.all():
+        out.append({
+            "user_id": who,
+            "who": names.get(who) or "somebody no longer on the staff list",
+            "scripts": int(scripts or 0),
+            "items": int(lines or 0),
+            "patients": int(people or 0),
+        })
+    out.sort(key=lambda r: r["items"], reverse=True)
+    return out
+
+
 def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
     """The day's work in the words the counter uses.
 
@@ -704,6 +778,37 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
         return int(sum(int(r.get(key) or 0) for r in rows))
 
     base = currency.base_code()
+
+    # WHAT IT COST, over exactly this window.
+    #
+    # Wrapped, because a screen that cannot draw its takings is still worth
+    # drawing: if the chart of accounts has not been seeded or the ledger is
+    # empty this must say so rather than take the whole summary down with it.
+    try:
+        from . import expenses as expense_books
+        got = expense_books.against_sales(db, branch_id=branch_id,
+                                          start=start, end=end)
+        books = {
+            "cost_of_sales": got.get("cost_of_sales"),
+            "expenses": got.get("operating_expenses"),
+            "gross_profit": got.get("gross_profit"),
+            "net_profit": got.get("net_profit"),
+            "gross_margin": got.get("gross_margin"),
+            "net_margin": got.get("net_margin"),
+            "expense_lines": got.get("lines") or [],
+            "books_sales": got.get("sales"),
+            "books_said": got.get("said") or "",
+            # WHETHER ANYTHING IS RECORDED AT ALL, said rather than shown as
+            # a zero. Nothing posted and 0.00 of expenses look identical on
+            # a screen and mean completely different things - one is a shop
+            # that spent nothing and the other is a shop that has not told
+            # the system what it spent.
+            "books_recorded": bool(got.get("recorded")),
+        }
+    except Exception as why:  # noqa: BLE001 - reported, never raised
+        books = {"books_recorded": False, "expense_lines": [],
+                 "books_said": f"The books could not be read: {why}"}
+
     return {
         "from": start.isoformat(),
         "to": end.isoformat(),
@@ -733,6 +838,18 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
         "named_sales": named_sales,
         "scripts": counted("scripts"),
         "items": counted("lines"),
+        # --- WHAT IT COST AND WHAT IS LEFT, over this same window.
+        #
+        # Off the journal, through `expenses.against_sales`, because an
+        # expense posted as an ordinary journal entry is a real expense and
+        # a figure that only counted the expense form's own rows would
+        # under-report every pharmacy that already does its books properly.
+        #
+        # The SAME from and to as everything above it. A profit figure over
+        # a different window from the takings beside it is worse than none:
+        # they would disagree and both would look authoritative.
+        **books,
+        "who_dispensed": by_pharmacist(db, start, end, branch_id),
     }
 
 

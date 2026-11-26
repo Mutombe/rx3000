@@ -23330,6 +23330,34 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
    leaving a gap. */
 .dw-lead .value { font-size: var(--t-2xl); }
 .days-work-rule { margin: 0; border-top: 1px solid var(--line); padding-top: var(--s3); }
+/* WHO DISPENSED, under the figures band. Its own block so the table keeps
+   the band's gutters rather than the page's, and the heading sits on the
+   table rather than floating above a gap. */
+.days-work-who { margin: 0; border-top: 1px solid var(--line); padding-top: var(--s3); }
+.days-work-who > h4 { margin: 0 0 var(--s2); font-size: var(--fs-1); }
+
+/* RECEIVING A DELIVERY. The scan box wears its barcode mark inside the
+   field rather than beside it, because the field is what the hand goes to
+   and a mark outside it is a second thing to aim at. */
+.rcv-scan { position: relative; display: block; }
+.rcv-scan > svg {
+  position: absolute; left: var(--s2); top: 50%; transform: translateY(-50%);
+  color: var(--ink-soft); pointer-events: none;
+}
+.rcv-scan > input { padding-left: calc(var(--s2) * 2 + 1.1em); }
+/* The reconciliation, laid out like the dispensary's own totals strip so
+   the two read the same way. */
+.rcv-totals {
+  display: flex; align-items: baseline; gap: var(--s4);
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--line); padding-top: var(--s3);
+  margin-top: var(--s3);
+}
+.rcv-totals > div { display: flex; flex-direction: column; line-height: 1.15; }
+.rcv-totals > div > span {
+  font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .06em;
+  color: var(--ink-faint, var(--ink-soft));
+}
 
 /* The scheme, its number, and what the funder says about it, on one line. The
    mark carries its own explanation; see `prose goes behind the icon`. */

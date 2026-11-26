@@ -226,7 +226,9 @@ def _sales_between(db: Session, start: date, end: date,
 
 
 def against_sales(db: Session, *, days: int = 30,
-                  branch_id: int | None = None) -> dict:
+                  branch_id: int | None = None,
+                  start: date | None = None,
+                  end: date | None = None) -> dict:
     """What was spent, against what was taken, over a window.
 
     Read off the JOURNAL rather than off the expense table, deliberately. An
@@ -240,7 +242,18 @@ def against_sales(db: Session, *, days: int = 30,
     # was 365 and a pharmacy's history is longer than a year. The floor for
     # "all" is the oldest thing in the books rather than an invented date, so
     # the window the figures name is a window that exists.
-    if not days:
+    # AN EXPLICIT WINDOW, FOR A SCREEN THAT HAS ONE.
+    #
+    # `days` counts back from today, which is right for "the last thirty"
+    # and cannot express "September". The dispensary screen has a from and a
+    # to on it, and a profit figure drawn over a different window from the
+    # takings beside it is worse than no profit figure - the two would
+    # disagree and both would look authoritative.
+    if start is not None and end is not None:
+        if end < start:
+            start, end = end, start
+        days = max(1, (end - start).days + 1)
+    elif not days:
         from ..models import JournalEntry
         # The DATE is on the entry, not the line - the line carries
         # the account and the figure, and the entry carries when it

@@ -485,7 +485,7 @@ export default function ReceiveStock() {
             + "the invoice states them; the pack size is shown on each line."}>
           <FormRow>
             <Field label="Scan or search" span={6}>
-              <div className="with-icon">
+              <div className="rcv-scan">
                 <Barcode />
                 <input ref={scanBox} value={term} autoFocus
                   onChange={(e) => setTerm(e.target.value)}
@@ -498,7 +498,7 @@ export default function ReceiveStock() {
           </FormRow>
 
           {found && found.length > 0 && !picked && (
-            <table className="table">
+            <table className="dt">
               <thead><tr>
                 <Th className="col-med">Medicine</Th>
                 <Th className="col-code">Code</Th>
@@ -612,7 +612,7 @@ export default function ReceiveStock() {
             <p className="muted">Nothing booked in against{" "}
               {standing?.grv_number} yet.</p>
           ) : (
-            <table className="table">
+            <table className="dt">
               <thead><tr>
                 <Th className="col-med">Medicine</Th>
                 <Th className="num col-count">Packs</Th>
@@ -649,7 +649,7 @@ export default function ReceiveStock() {
           )}
 
           {/* THE RECONCILIATION, WHICH IS THE POINT OF THE SCREEN. */}
-          <div className="totals">
+          <div className="rcv-totals">
             <div><span>Booked in</span>
               <Figure ready={!!standing} w="9ch">{money(booked)}</Figure></div>
             <div><span>Their invoice</span>

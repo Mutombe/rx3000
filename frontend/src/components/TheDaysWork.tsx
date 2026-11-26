@@ -26,6 +26,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorText, money } from "../api";
 import DateField from "../components/DateField";
 import ExportButton from "../components/ExportButton";
+import InfoHint from "../components/InfoHint";
+import Th from "../components/Th";
 import { Figure } from "../components/Skeleton";
 import VerdictBar from "../components/VerdictBar";
 
@@ -52,6 +54,42 @@ export type DaysWork = {
   customers: number; patients_named: number; walk_ins: number;
   named_sales: number;
   scripts: number; items: number;
+
+  /** What the window cost and what is left of it, off the LEDGER.
+   *
+   *  All optional, for the reason spelled out on `aid_part` above: the
+   *  desktop app is a shell around a built front end and the API deploys
+   *  separately, so for the minutes between the two this screen is talking
+   *  to a server that has never heard of these. Required, every one of them
+   *  would be `undefined`, `money(undefined)` would render NaN, and the
+   *  tile would read "$NaN" with nothing in the console to say why.
+   *
+   *  `books_recorded` is the one that must not be inferred from a zero.
+   *  Nothing posted and 0.00 spent look identical and mean opposite things:
+   *  a shop that spent nothing, and a shop that has not said what it spent.
+   */
+  cost_of_sales?: number | null;
+  expenses?: number | null;
+  gross_profit?: number | null;
+  net_profit?: number | null;
+  gross_margin?: number | null;
+  net_margin?: number | null;
+  books_recorded?: boolean;
+  books_said?: string;
+  expense_lines?: { code: string; name: string; section: string;
+                    amount: number }[];
+
+  /** Who dispensed, over the same window.
+   *
+   *  A breakdown rather than a filter: most of the figures above have no
+   *  pharmacist attached to them and never will, so narrowing the ones that
+   *  do would leave a screen where no two numbers are about the same thing.
+   *  Work done only — no money figure, because a dispensed line has no
+   *  stored value and re-deriving one in a report makes a seventh place that
+   *  prices a dispensary line.
+   */
+  who_dispensed?: { user_id: number | null; who: string; scripts: number;
+                    items: number; patients: number }[];
 };
 
 /** The chips, and what each one means in dates. */
@@ -168,7 +206,23 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
 
       <div className="days-work-figures">
         <div className="dw-stat dw-lead">
-          <div className="label">Taken at the till</div>
+          <div className="label">
+            Taken at the till{" "}
+            <InfoHint label="What taken at the till means">
+              <p><strong>Money that actually came in</strong> over this
+                window — every way it was paid, not just notes in the
+                drawer: cash, card, mobile money, each counted in
+                {" "}{said?.base || "the pharmacy's own currency"} whatever
+                it was handed over in.</p>
+              <p>It is <strong>every till in the shop</strong>, or one
+                branch if you have picked one — not one operator's drawer.
+                For what is physically in a drawer, cash up that till.</p>
+              <p><strong>Invoiced</strong> underneath is everything billed
+                over the same window, including what a medical aid will pay
+                and what went on account. The gap between the two is what is
+                still to collect.</p>
+            </InfoHint>
+          </div>
           <div className="value accent">
             <Figure ready={!!said} w="7ch">{said && money(said.collected)}</Figure>
           </div>
@@ -179,6 +233,46 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
                     {" · "}{money(said.still_to_collect)} still to collect
                     {" "}on {said.still_to_collect_count}
                   </>}</>
+              : " "}
+          </div>
+        </div>
+
+        {/* WHAT IT COST AND WHAT IS LEFT, over the same from and to.
+            Off the journal, so an expense a bookkeeper posted as an
+            ordinary entry counts - not only what was typed into the
+            Expenses form. */}
+        <div className="dw-stat">
+          <div className="label">
+            Profit{" "}
+            <InfoHint label="How profit is worked out here">
+              <p>Drawn on <strong>invoiced</strong> rather than collected,
+                because a script billed to a medical aid is earned when it
+                is dispensed, not when the fund pays.</p>
+              <p><strong>Gross</strong> is sales less what the goods cost.
+                <strong> Net</strong> takes the running costs off as well —
+                rent, wages, electricity, bank charges.</p>
+              <p>It reads the <strong>ledger</strong>, so anything your
+                bookkeeper posted directly is in here too, not just what was
+                entered on the Expenses screen.</p>
+            </InfoHint>
+          </div>
+          <div className="value">
+            <Figure ready={!!said} w="7ch">
+              {said && (said.net_profit === null
+                || said.net_profit === undefined
+                ? <span className="muted">the books are not posted</span>
+                : money(said.net_profit))}
+            </Figure>
+          </div>
+          <div className="hint">
+            {said
+              ? (said.books_recorded
+                  ? <>{money(said.gross_profit ?? 0)} gross
+                      {" · "}{money(said.expenses ?? 0)} spent</>
+                  : <span className="muted">
+                      no expenses posted for this window, so net and gross
+                      are the same figure
+                    </span>)
               : " "}
           </div>
         </div>
@@ -286,6 +380,47 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           <div className="hint">of what was rung up {base && `in ${base}`}</div>
         </div>
       </div>
+
+      {/* WHO DISPENSED, over the same from and to.
+          A breakdown rather than a filter, because most of the figures
+          above have no pharmacist attached to them: narrowing the ones that
+          do would leave a screen where no two numbers are about the same
+          thing, and nothing on it would say which were which. */}
+      {(said?.who_dispensed?.length ?? 0) > 0 && (
+        <div className="days-work-who">
+          <h4>Who dispensed
+            {" "}
+            <InfoHint label="Why there is no money column here">
+              <p>Scripts, lines and patients only. A dispensed line carries
+                no stored value — the price is worked out at the till from
+                an override or the shelf — so a money column here would be a
+                second place that prices a dispensary line, and the first
+                time the two disagreed this is the one nobody could
+                defend.</p>
+              <p>The figures above it are the whole shop over the same dates,
+                not this person&rsquo;s share of them.</p>
+            </InfoHint>
+          </h4>
+          <table className="dt">
+            <thead><tr>
+              <Th className="col-name">Dispenser</Th>
+              <Th className="num col-count">Scripts</Th>
+              <Th className="num col-count">Items</Th>
+              <Th className="num col-count">Patients</Th>
+            </tr></thead>
+            <tbody>
+              {said!.who_dispensed!.map((r) => (
+                <tr key={r.user_id ?? r.who}>
+                  <td>{r.who}</td>
+                  <td className="num">{r.scripts.toLocaleString()}</td>
+                  <td className="num">{r.items.toLocaleString()}</td>
+                  <td className="num">{r.patients.toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* THE SENTENCE THAT MAKES THE FIGURES ARGUABLE.
           Said once, under the band, rather than six times beside six numbers.
