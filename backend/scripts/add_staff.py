@@ -75,6 +75,35 @@ from app.models import Branch, Pharmacy, User         # noqa: E402
 from app.services import auth_rules, placement        # noqa: E402
 
 
+#: Deliberately no I, l, 1, O or 0. This gets read off a screen and typed
+#: into a phone by somebody who did not choose it, and a password that cannot
+#: be transcribed is a password that becomes a support call.
+_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+
+
+def a_temporary_password() -> str:
+    """One that is strong, typable, and meant to be replaced immediately.
+
+    WHEN THIS IS THE RIGHT ANSWER, AND IT IS NOT THE DEFAULT. Prompting is,
+    because a password nobody else ever sees is better than one that has been
+    read aloud. But a manager who is hiring two pharmacists and has to SEND
+    them their logins cannot prompt: the people are not at the keyboard, and
+    the alternative is that somebody invents "pharmacy123" instead.
+
+    So this exists, it is explicit on the command line, and it prints a line
+    saying the password is temporary rather than quietly handing over
+    something that looks permanent.
+
+    Three groups of five from an unambiguous alphabet is about 89 bits -
+    more than enough for something that should be replaced the same day, and
+    short enough to be dictated over a telephone.
+    """
+    import secrets
+
+    return "-".join("".join(secrets.choice(_ALPHABET) for _ in range(5))
+                    for _ in range(3))
+
+
 def ask_for_a_password() -> str:
     """Twice, with echo off, and refused if the system would refuse it.
 
@@ -120,6 +149,12 @@ def main() -> int:
     ap.add_argument("--actor", default="",
                     help="The username of whoever is authorising this. The "
                          "staff transfer is recorded against them.")
+    ap.add_argument("--temporary-password", action="store_true",
+                    help="Generate a password and PRINT IT, instead of "
+                         "asking for one. For when the person is not at the "
+                         "keyboard and has to be sent their login. It is "
+                         "shown once and is meant to be changed the same "
+                         "day.")
     ap.add_argument("--live", action="store_true",
                     help="Write to the hosted database rather than "
                          "the local snapshot. Read from .env at the "
@@ -182,7 +217,12 @@ def main() -> int:
             print("\n  dry run: nothing written. Drop --dry-run to do it.")
             return 0
 
-        password = ask_for_a_password()
+        if args.temporary_password:
+            password = a_temporary_password()
+            handed_over = password
+        else:
+            password = ask_for_a_password()
+            handed_over = ""
 
         user = User(
             username=args.username.strip(),
@@ -208,6 +248,11 @@ def main() -> int:
 
         db.commit()
         print(f"\n  done — user {user.id}, {user.username}")
+        if handed_over:
+            print(f"\n  TEMPORARY PASSWORD: {handed_over}")
+            print("  Send it, and have them change it the moment they are "
+                  "in. Until they do,\n  anybody who has seen this line can "
+                  "sign in as them.")
         print("  They should change this password themselves once they are "
               "in, and set a till PIN,\n  which is also what lets them reset "
               "their own password later without an administrator.")
