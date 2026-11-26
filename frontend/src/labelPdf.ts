@@ -824,15 +824,17 @@ export function quotePages(q: Quote, sticker: Sticker = DEFAULT_STICKER):
   // A TIER IS STILL GIVEN UP ONLY WHEN SHRINKING HAS RUN OUT, as `labelPlan`
   // does: every size is tried at tier 0 before the address is dropped.
   let laid: NonNullable<ReturnType<typeof attempt>> | null = null;
-  for (let tier = 0; tier <= 3 && !laid; tier += 1) {
-    let fewest = Infinity;
+  let fewest = Infinity;
+  for (let tier = 0; tier <= 3; tier += 1) {
     for (let base = start; base >= QUOTE_FLOOR_PT; base -= 0.25) {
       const got = attempt(base, tier);
       if (!got || got.perPage < 1) continue;
       const n = Math.max(1, Math.ceil(items.length / got.perPage));
+      // STRICTLY FEWER, which is what makes this prefer the fullest label.
+      // The walk starts at tier 0 and at the largest type, so a later tier
+      // or a smaller size only wins by actually SAVING A STICKER - it can
+      // never win a tie, and detail is never dropped for nothing.
       if (n < fewest) { fewest = n; laid = got; }
-      // Equal page count at a smaller size is no better, so the first size
-      // to reach `fewest` wins - and the walk starts at the largest.
     }
   }
   if (!laid) return [];
