@@ -341,4 +341,14 @@ def sign_off(db: Session, *, user, receipt: GoodsReceipt,
                          + f"[{stamp}] signed off {how['difference']:+,.2f} "
                            f"against the invoice by {who}").strip()
     grv.close(db, receipt)
+    # FLUSHED HERE, NOT LEFT TO WHOEVER COMMITS.
+    #
+    # Autoflush is off on these sessions, so the closed status sits in the
+    # identity map until something writes. `grv.open_for` looks for an open
+    # receipt from this supplier today WITH A QUERY, which does not see it -
+    # so the next delivery from the same wholesaler, keyed before the commit,
+    # was handed back the receipt that had just been signed off, and
+    # `add_line` then refused it as closed. Found by a guard doing exactly
+    # that, which is the order the counter works in.
+    db.flush()
     return standing(db, receipt)
