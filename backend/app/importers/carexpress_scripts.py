@@ -66,6 +66,57 @@ PLACEHOLDER_ICD = "Z76.9"
 #: everything, and so 26,000 scripts do not sit in one transaction.
 BATCH = 400
 
+#: What this importer needs, and the heading each branch's export calls it.
+#:
+#: A COLUMN AT THE SAME POSITION IS NOT THE SAME COLUMN. Lobengula's export
+#: and Central Avenue's carry the same facts in a different order - position
+#: 5 is `Stock Code` in one and `Qty` in the other, position 11 is
+#: `Firstname` in one and `ID No` in the other. Read by position, Central
+#: Avenue's quantities would have been looked up as stock codes and its
+#: identity numbers as first names. Every one of those lookups fails
+#: quietly: the run reports two hundred thousand rows read, writes almost
+#: nothing, and nothing anywhere says why.
+#:
+#: Several spellings per field because these are reports out of somebody
+#: else's system and the wording drifts between them.
+WANTED: dict[str, tuple[str, ...]] = {
+    "number": ("sctno", "scriptno", "script no", "script number"),
+    "date": ("script date", "scriptdate", "date"),
+    "code": ("stock code", "stockcode", "stockcd", "item code"),
+    "quantity": ("qty", "quantity"),
+    "first_name": ("firstname", "first name"),
+    "last_name": ("surname", "lastname", "last name"),
+    "doctor": ("doctor", "doctor name", "prescriber"),
+    "dispenser": ("dispenser", "dispensed by"),
+    "icd": ("icd10cd", "icd10", "icd 10", "icd"),
+}
+
+#: Where these sat in the Lobengula export, for a file that arrives with no
+#: heading row at all. Used only then, and the run says so.
+BY_POSITION = {"number": 0, "date": 1, "code": 5, "quantity": 7,
+               "first_name": 11, "last_name": 12, "doctor": 22,
+               "dispenser": 24, "icd": 31}
+
+#: The fields a script cannot be written without. A file missing any of
+#: these is refused rather than half loaded.
+ESSENTIAL = ("number", "date", "code", "quantity", "first_name", "last_name")
+
+
+def columns(row) -> dict[str, int]:
+    """Map each wanted field to its column in THIS file, by its heading."""
+    seen = {}
+    for i, cell in enumerate(row or ()):
+        text = _clean(cell).lower().strip()
+        if text and text not in seen:
+            seen[text] = i
+    found: dict[str, int] = {}
+    for field, names in WANTED.items():
+        for name in names:
+            if name in seen:
+                found[field] = seen[name]
+                break
+    return found
+
 
 def _clean(value) -> str:
     return str(value).strip() if value is not None else ""
@@ -361,17 +412,44 @@ def load(path: str, *, limit: int = 0, pharmacy_id: int | None = None,
                   flush=True)
             pending.clear()
 
+        at_col: dict[str, int] = {}
         for n, row in enumerate(sheet.iter_rows(values_only=True)):
-            if n < HEADER_ROW or not row:
+            # THE HEADING ROW DECIDES WHICH COLUMN IS WHICH, every run.
+            if not at_col:
+                found = columns(row)
+                if all(f in found for f in ESSENTIAL):
+                    at_col = found
+                    missing = [f for f in WANTED if f not in found]
+                    print(f"  columns read from the heading on row {n + 1}"
+                          + (f"; not in this file: {', '.join(missing)}"
+                             if missing else ""), flush=True)
+                    continue
+                if n < HEADER_ROW:
+                    continue
+                # Past where a heading should have been and none found, so
+                # this is a file without one. Say so, rather than silently
+                # falling back to positions that may not be this file's.
+                at_col = dict(BY_POSITION)
+                print("  no heading row found; reading the Lobengula column "
+                      "positions. Check the first script that lands.",
+                      flush=True)
+            if not row:
                 continue
-            number = _clean(row[0])
+
+            def cell(field: str) -> str:
+                i = at_col.get(field, -1)
+                return _clean(row[i]) if 0 <= i < len(row) else ""
+
+            number = cell("number")
             if not number or number.lower() == "sctno":
                 continue
             counts["rows"] += 1
             if limit and counts["scripts"] >= limit:
                 break
 
-            at = _when(row[1]) or datetime.utcnow()
+            i_date = at_col.get("date", 1)
+            at = (_when(row[i_date]) if 0 <= i_date < len(row) else None) \
+                or datetime.utcnow()
             # BUILT THE WAY `carexpress_patients` WRITES IT, which is
             # not the same as the raw file value.
             #
@@ -386,14 +464,14 @@ def load(path: str, *, limit: int = 0, pharmacy_id: int | None = None,
             #
             # `carexpress_patients` skips a row with BOTH names blank,
             # so the case that matters is one of the two missing.
-            _f = _clean(row[11])
-            _l = _clean(row[12])
+            _f = cell("first_name")
+            _l = cell("last_name")
             name = (f"{(_f or 'Unknown').upper()} "
                     f"{(_l or 'Unknown').upper()}".strip()
                     if (_f or _l) else "")
             patient_id = people.get(name)
-            doctor_id = doctors.get(_clean(row[22]).upper()) if len(row) > 22 else None
-            icd_raw = _clean(row[31]) if len(row) > 31 else ""
+            doctor_id = doctors.get(cell("doctor").upper()) or None
+            icd_raw = cell("icd")
             icd = "" if icd_raw.upper() == PLACEHOLDER_ICD else icd_raw
 
             key = f"{prefix}{number}"
@@ -426,7 +504,7 @@ def load(path: str, *, limit: int = 0, pharmacy_id: int | None = None,
             if current is None:
                 continue
 
-            code = _clean(row[5]).upper()
+            code = cell("code").upper()
             product_id = products.get(code)
             if not product_id:
                 # A stock code this catalogue does not hold. Counted rather
@@ -436,14 +514,14 @@ def load(path: str, *, limit: int = 0, pharmacy_id: int | None = None,
                 continue
             current["lines"].append({
                 "product_id": product_id,
-                "quantity": _qty(row[7]),
+                "quantity": _qty(row[at_col["quantity"]]),
                 # The export carries no directions — only the product's own
                 # description, which is not how to take it. Putting that in the
                 # directions field would print "BETADINE ANTISEP SLTN 5L" on a
                 # label where "apply twice daily" belongs, and a patient record
                 # would then show directions for every historical script that
                 # were never given.
-                "dispenser": _clean(row[24]) if len(row) > 24 else "",
+                "dispenser": cell("dispenser"),
             })
 
         if current is not None and current["lines"]:

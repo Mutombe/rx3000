@@ -355,13 +355,27 @@ def main(argv=None) -> int:
         parser.error(f"{folder} is not a folder")
 
     files = which_file_is_which(folder)
-    missing = [k for k in ("detail", "stock") if k not in files]
+    skip = {s.strip().lower() for s in args.skip.split(",") if s.strip()}
+
+    # THE STOCK WORKBOOK IS ONLY NEEDED BY THE PHASES THAT READ IT.
+    #
+    # It was required outright, which is right for a branch arriving whole
+    # and wrong for one arriving in pieces. Central Avenue's shelf came in
+    # from a dump of the incumbent's STOCK table weeks before its history
+    # did, so its folder has a detail workbook and no stock one - and the
+    # run refused to start rather than load the history it was given.
+    needed = ["detail"]
+    if not {"products", "shelf"} <= skip:
+        needed.append("stock")
+    missing = [k for k in needed if k not in files]
     if missing:
         print(f"Cannot run: no {', '.join(missing)} workbook in {folder}. "
               f"Found: {', '.join(p.name for p in folder.glob('*.xlsx')) or 'nothing'}")
+        if "stock" in missing:
+            print("  The shelf and the catalogue are the only phases that "
+                  "read it. If this branch's stock is already loaded, "
+                  "--skip products,shelf")
         return 2
-
-    skip = {s.strip().lower() for s in args.skip.split(",") if s.strip()}
     record: dict = {
         "at": datetime.now().isoformat(timespec="seconds"),
         "pharmacy_id": args.pharmacy,
@@ -587,7 +601,29 @@ def main(argv=None) -> int:
     if "history" not in skip:
         say("THE DISPENSING HISTORY")
         if not args.write:
-            print("  dry run: 201,627 lines, 102,097 scripts in the file.")
+            # COUNTED FROM THE WORKBOOK IN FRONT OF IT, every run.
+            #
+            # This was the string "201,627 lines, 102,097 scripts in the
+            # file" - Lobengula's figures, typed in. Pointed at Central
+            # Avenue, which holds 63,600 lines and 40,947 scripts, it
+            # recited Lobengula's back. The note under the collision count
+            # below says exactly why that is the one kind of line a dry run
+            # must never print, and this line was sitting above it.
+            _book, _heads, _walk = head_and_rows(files["detail"])
+            _at = {h.strip().lower(): i for i, h in enumerate(_heads)}
+            _n = _at.get("sctno", 0)
+            _seen, _lines = set(), 0
+            for _row in _walk:
+                if not _row or _n >= len(_row):
+                    continue
+                _no = str(_row[_n] or "").strip()
+                if not _no or _no.lower() == "sctno":
+                    continue
+                _lines += 1
+                _seen.add(_no)
+            _book.close()
+            print(f"  dry run: {_lines:,} lines, {len(_seen):,} scripts "
+                  f"in {files['detail'].name}.")
             print("  Every script needs a patient and every line a stock code "
                   "this catalogue holds,")
             print("  so run the people and the catalogue phases first or most "
