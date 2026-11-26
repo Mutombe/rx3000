@@ -424,12 +424,21 @@ def dispensary_day(
     return perf.the_day(db, start, end, branch_id=branch_id or None)
 
 
+def _said_time(given: str) -> str:
+    """"08:30" back, or "" for anything that is not a time of day."""
+    from ..services import dispensary_performance as perf
+
+    minutes = perf.minutes_of(given)
+    return "" if minutes is None else "%02d:%02d" % divmod(minutes, 60)
+
+
 @router.get("/dispensary-performance/dispensers")
 def dispensary_dispensers(
     since: str = "", until: str = "", branch_id: int = 0, user_id: int = 0,
+    from_time: str = "", to_time: str = "",
     db: Session = Depends(get_db),
 ):
-    """Who dispensed what, over any stretch of days, for anybody or for one.
+    """Who dispensed what, over any stretch of days and hours, for one or all.
 
     ASKED FOR FROM THE COUNTER: "we need a time filter and user[pharmacist
     filter], in the dispensary perfomance page." The panel it serves could
@@ -449,6 +458,19 @@ def dispensary_dispensers(
     the shares are worked out, so asking about one dispenser says what
     portion of the dispensary's work was theirs - not 100%, which is what a
     filter pushed down into the query would have said.
+
+    THE HOURS, WHICH IS THE OTHER HALF OF "A TIME FILTER". Asked for as
+    "time filters of the day". `from_time` and `to_time` are HH:MM and narrow
+    to a stretch of the clock within each of those days - the morning rush,
+    an afternoon, a late shift - which is the question behind "who was on
+    when it was busy". Blank or unparseable means no limit, because the right
+    answer to a typo in a query string is the whole day, not a 500 on a
+    report somebody is reading.
+
+    A share is a share of the SAME hours, not of the whole day. Both queries
+    take the clause, so asking about 08:00-12:00 gives each dispenser's
+    portion of the morning - which is the comparison somebody wants - rather
+    than their morning measured against everybody's day.
     """
     from ..services import dispensary_performance as perf
 
@@ -477,7 +499,8 @@ def dispensary_dispensers(
             detail="That is more than about thirteen months. Ask for a "
                    "shorter stretch.")
     everybody = perf.dispensers_between(db, start, end,
-                                        branch_id=branch_id or None)
+                                        branch_id=branch_id or None,
+                                        from_time=from_time, to_time=to_time)
     rows = ([r for r in everybody if r["id"] == int(user_id)]
             if user_id else everybody)
     return {
@@ -485,6 +508,11 @@ def dispensary_dispensers(
         "until": end.isoformat(),
         "days": (end - start).days + 1,
         "user_id": int(user_id) or None,
+        # THE HOURS AS THEY WERE ACTUALLY UNDERSTOOD, not as they were typed.
+        # A query string saying `from_time=9` is no filter at all, and the
+        # panel has to be able to say "the whole day" rather than "from 9".
+        "from_time": _said_time(from_time),
+        "to_time": _said_time(to_time),
         # EVERY DISPENSER OVER THE RANGE, so the picker offers the people who
         # actually worked it rather than every account the pharmacy has ever
         # opened - and so a name vanishing from the list is itself the answer

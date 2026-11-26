@@ -36,7 +36,7 @@ import PageHead from "../components/PageHead";
 import TheDaysWork from "../components/TheDaysWork";
 import InfoHint from "../components/InfoHint";
 import Select from "../components/Select";
-import { Figure } from "../components/Skeleton";
+import { Block, Figure } from "../components/Skeleton";
 import { ColumnChart, Donut, Legend, LineChart, useSeries } from "../components/charts";
 import { rateTone } from "../tone";
 import { useToast } from "../components/Toast";
@@ -111,9 +111,31 @@ type Performance = {
  *  dispense anything last week". */
 type Team = {
   since: string; until: string; days: number; user_id: number | null;
+  /** The hours as the SERVER understood them, not as they were asked for.
+   *  Blank means the whole day, which is also what a time it could not read
+   *  comes back as - so the panel states what it is actually showing rather
+   *  than what somebody typed. */
+  from_time?: string; to_time?: string;
   who: { id: number | null; name: string }[];
   rows: Dispenser[]; shown: number; of: number;
 };
+
+/** Every hour of the clock, for the two time pickers.
+ *
+ *  ON THE HOUR AND NOT TO THE MINUTE, deliberately. The question behind "a
+ *  time filter" is a shift or a rush - the morning, the afternoon, the late
+ *  one - and a manager picking 08:00 does not want to page past 08:01. The
+ *  API takes HH:MM and will honour any minute, so nothing is lost by the
+ *  picker being the short list.
+ *
+ *  NOT `<input type="time">`: that is a fourth native widget drawn
+ *  differently by Chrome, Firefox and a Windows WebView, which is the whole
+ *  reason `DateField` exists. */
+const HOURS: { value: string; label: string }[] =
+  Array.from({ length: 24 }, (_, h) => {
+    const at = `${String(h).padStart(2, "0")}:00`;
+    return { value: at, label: at };
+  });
 
 /** The last day of a `YYYY-MM`, so the panel has an end to ask for before
  *  the month's own figures have arrived. Day nought of the next month,
@@ -201,6 +223,11 @@ export default function DispensaryPerformance() {
    *  screen says November is the kind of disagreement nobody notices. */
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const [who, setWho] = useState("");
+  /** The stretch of the clock within each of those days. Both blank is the
+   *  whole day, and one on its own is open at the other end - "from 18:00"
+   *  being a sensible thing to ask about an evening. */
+  const [fromTime, setFromTime] = useState("");
+  const [toTime, setToTime] = useState("");
 
   const month = params.get("month") || "";
   const setMonth = (value: string) => {
@@ -209,6 +236,8 @@ export default function DispensaryPerformance() {
     setParams(next, { replace: true });
     setRange(null);
     setWho("");
+    setFromTime("");
+    setToTime("");
   };
 
   const load = useCallback(() => {
@@ -237,7 +266,9 @@ export default function DispensaryPerformance() {
     setTeamFailed("");
     const query = `since=${encodeURIComponent(from)}`
       + `&until=${encodeURIComponent(to)}`
-      + (who ? `&user_id=${encodeURIComponent(who)}` : "");
+      + (who ? `&user_id=${encodeURIComponent(who)}` : "")
+      + (fromTime ? `&from_time=${encodeURIComponent(fromTime)}` : "")
+      + (toTime ? `&to_time=${encodeURIComponent(toTime)}` : "");
     api.get<Team>(`/api/reports/dispensary-performance/dispensers?${query}`)
       .then((a) => { if (!stale) setTeam(a); })
       .catch((e) => {
@@ -249,7 +280,7 @@ export default function DispensaryPerformance() {
         setTeamFailed(errorText(e, "Those days could not be worked out."));
       });
     return () => { stale = true; };
-  }, [from, to, who]);
+  }, [from, to, who, fromTime, toTime]);
 
   const dispensary = series[0];
   const front = series[1];
@@ -754,6 +785,23 @@ export default function DispensaryPerformance() {
                          onChange={(e) => setRange({ from,
                                                      to: e.target.value })} />
             </span>
+            {/* THE HOURS WITHIN EACH OF THOSE DAYS. Asked for as "time
+                filters of the day": the question behind it is which shift,
+                and a dispensary's answer to "who was on when it was busy"
+                is not in a figure for the whole day. */}
+            <span className="filter-range">
+              <Select value={fromTime} onChange={setFromTime}
+                      ariaLabel="From what time of day"
+                      placeholder="From any time"
+                      options={[{ value: "", label: "From any time" },
+                                ...HOURS]} />
+              <span className="muted">to</span>
+              <Select value={toTime} onChange={setToTime}
+                      ariaLabel="To what time of day"
+                      placeholder="to any time"
+                      options={[{ value: "", label: "to any time" },
+                                ...HOURS]} />
+            </span>
             <span className="filter-dim">
               <Select value={who} onChange={setWho}
                       ariaLabel="Dispenser"
@@ -766,17 +814,30 @@ export default function DispensaryPerformance() {
                                          label: d.name })),
                       ]} />
             </span>
-            {(range || who) && (
+            {(range || who || fromTime || toTime) && (
               <button className="ghost small filter-clear"
-                      onClick={() => { setRange(null); setWho(""); }}>
+                      onClick={() => { setRange(null); setWho("");
+                                       setFromTime(""); setToTime(""); }}>
                 Back to {data?.month_label || "the month"}
               </button>
             )}
+            {/* WHAT IS ACTUALLY BEING COUNTED, in words, from what the
+                SERVER understood - not from what is in the pickers. A time
+                it could not read comes back blank, and the panel then says
+                the whole day, which is what it is really showing.
+
+                A SKELETON RATHER THAN THE WORDS "Working it out…", which
+                was a second loading language on a screen full of the
+                first one. */}
             <span className="muted dt-count">
               {team
                 ? `${team.days} day${team.days === 1 ? "" : "s"}`
+                  + (team.from_time || team.to_time
+                      ? ` · ${team.from_time || "00:00"} to `
+                        + `${team.to_time || "23:59"}`
+                      : "")
                   + (who ? ` · 1 of ${team.of}` : "")
-                : "Working it out…"}
+                : <Block w={76} h={12} className="sk-sm" />}
             </span>
           </div>
         </div>

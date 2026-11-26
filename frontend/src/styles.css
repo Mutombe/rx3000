@@ -10959,7 +10959,12 @@ table.dt.sub th { font-size: var(--t-xs); }
 .filter-bar, .dt-filters, .toolbar {
   display: flex; align-items: center; flex-wrap: wrap;
   gap: 0;
-  margin-bottom: var(--s4);
+  /* THE PAGE'S RHYTHM, NOT A CARD'S. This carried 16px, which is a card's
+     own spacing - but a filter rail is a page block, like the head and the
+     tab strip, and those carry 20. Sitting 16 from what it filters, a
+     bordered rail and the bordered box under it read as one crowded
+     stack. */
+  margin-bottom: var(--s5);
   border: 1px solid var(--line); border-radius: var(--r-md);
   background: var(--surface);
   min-height: var(--control);
@@ -10987,6 +10992,12 @@ table.dt.sub th { font-size: var(--t-xs); }
 .filter-bar > :first-child, .dt-filters > :first-child, .toolbar > :first-child {
   border-left: none;
 }
+/* A BOX AFTER A RAIL NEEDS MORE AIR THAN A TABLE DOES. Most screens put the
+   table the rail filters directly beneath it, and 20px is right for that.
+   Where a card follows instead there are two borders a few pixels apart and
+   the eye reads them as one shape; the extra four pixels separate the thing
+   doing the filtering from the thing being filtered. */
+:is(.filter-bar, .dt-filters, .toolbar) + .card { margin-top: var(--s1); }
 /* AND A SEGMENT WITH NO BOX OF ITS OWN STILL NEEDS ITS OWN PADDING.
  *
  * The rail's whole claim is that each segment sits clear of the hairlines

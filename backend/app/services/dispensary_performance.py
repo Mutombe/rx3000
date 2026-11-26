@@ -39,7 +39,7 @@ from __future__ import annotations
 import calendar
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import case, func, or_
+from sqlalchemy import and_, case, extract, func, or_
 from sqlalchemy.orm import Session
 
 from ..models import (BranchTransfer, Claim, Dispensing, GoodsReceipt,
@@ -931,7 +931,51 @@ def _scorecard(db: Session, latest: dict | None, mtd: dict,
 
 # ----------------------------------------------------------- the dispensers
 
-def _dispensers(db: Session, start: date, end: date, branch_id=None) -> list[dict]:
+def minutes_of(said: str):
+    """"08:30" as 510 minutes past midnight, or None for anything else.
+
+    Returns None rather than raising for a blank or a typo, because the only
+    caller is a query string and the right answer to "not a time" is "no time
+    filter", not a 500 on a report somebody is reading.
+    """
+    bits = str(said or "").strip().split(":")
+    if len(bits) != 2 or not all(b.isdigit() for b in bits):
+        return None
+    hour, minute = int(bits[0]), int(bits[1])
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    return hour * 60 + minute
+
+
+def _in_the_working_day(column, since, until):
+    """A clause keeping only the rows dispensed between two clock times.
+
+    WHY `extract` AND NOT A STRING COMPARE. `strftime` is SQLite's and
+    `to_char` is Postgres's; this runs on SQLite locally and Postgres in
+    production, and a report that is right in one and silently wrong in the
+    other is the exact failure the portability guard exists for.
+    SQLAlchemy's `extract` compiles to each dialect's own thing.
+
+    IT HANDLES A SHIFT THAT CROSSES MIDNIGHT. 22:00 to 02:00 is four hours of
+    a night pharmacy, not an empty set, so when the start is after the end
+    the clause becomes "at or after the start OR at or before the end". Read
+    the other way round it would quietly answer nothing, and a night shift
+    with no scripts on it looks like a quiet night rather than a bug.
+    """
+    if since is None and until is None:
+        return None
+    clock = (extract("hour", column) * 60) + extract("minute", column)
+    if since is None:
+        return clock <= until
+    if until is None:
+        return clock >= since
+    if since <= until:
+        return and_(clock >= since, clock <= until)
+    return or_(clock >= since, clock <= until)
+
+
+def _dispensers(db: Session, start: date, end: date, branch_id=None,
+                from_minute=None, to_minute=None) -> list[dict]:
     """Who dispensed what, over the period.
 
     TWO QUERIES, BECAUSE ONE OF THEM MULTIPLIES.
@@ -951,11 +995,17 @@ def _dispensers(db: Session, start: date, end: date, branch_id=None) -> list[dic
     and so can only be credited once.
     """
     # ---- who dispensed each prescription item, earliest first --------
-    first = (db.query(Dispensing.prescription_item_id.label("item_id"),
-                      func.min(Dispensing.id).label("dispensing_id"))
-             .filter(func.date(Dispensing.dispensed_at) >= start,
-                     func.date(Dispensing.dispensed_at) <= end)
-             .group_by(Dispensing.prescription_item_id).subquery())
+    # THE CLOCK NARROWS OWNERSHIP TOO, not only the counts. The money is
+    # attributed through this subquery, so a line first dispensed outside the
+    # hours being asked about must not be credited to somebody inside them.
+    clock = _in_the_working_day(Dispensing.dispensed_at, from_minute, to_minute)
+    first_q = (db.query(Dispensing.prescription_item_id.label("item_id"),
+                        func.min(Dispensing.id).label("dispensing_id"))
+               .filter(func.date(Dispensing.dispensed_at) >= start,
+                       func.date(Dispensing.dispensed_at) <= end))
+    if clock is not None:
+        first_q = first_q.filter(clock)
+    first = first_q.group_by(Dispensing.prescription_item_id).subquery()
     owner = (db.query(first.c.item_id.label("item_id"),
                       Dispensing.dispensed_by_id.label("user_id"))
              .join(Dispensing, Dispensing.id == first.c.dispensing_id)
@@ -972,6 +1022,8 @@ def _dispensers(db: Session, start: date, end: date, branch_id=None) -> list[dic
               PrescriptionItem.id == Dispensing.prescription_item_id)
         .filter(day >= start, day <= end)
     )
+    if clock is not None:
+        counts = counts.filter(clock)
     if branch_id:
         counts = (counts.join(Sale, Sale.id == Dispensing.sale_id)
                   .filter(Sale.branch_id == int(branch_id)))
@@ -1028,7 +1080,7 @@ def _dispensers(db: Session, start: date, end: date, branch_id=None) -> list[dic
 
 
 def dispensers_between(db: Session, start: date, end: date,
-                       branch_id=None) -> list[dict]:
+                       branch_id=None, from_time="", to_time="") -> list[dict]:
     """The same table, over any stretch of days rather than a month.
 
     `_dispensers` was private and only ever called with a month's bounds,
@@ -1040,7 +1092,8 @@ def dispensers_between(db: Session, start: date, end: date,
     The shares it returns are shares of EVERYBODY over the range. Narrowing
     to one dispenser is the caller's to do, after, for that reason.
     """
-    return _dispensers(db, start, end, branch_id)
+    return _dispensers(db, start, end, branch_id,
+                       minutes_of(from_time), minutes_of(to_time))
 
 # ------------------------------------------------------------ the whole thing
 
