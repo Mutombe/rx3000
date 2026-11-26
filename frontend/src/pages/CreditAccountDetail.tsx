@@ -222,7 +222,7 @@ export default function CreditAccountDetail() {
   return (
     <RecordPage
       trail={[{ label: "Dashboard", to: "/" },
-              { label: "Credit accounts", to: "/credit-accounts" },
+              { label: "Debtor accounts", to: "/credit-accounts" },
               { label: account?.name ?? "This account" }]}
       eyebrow="Credit account"
       title={account?.name ?? ""}

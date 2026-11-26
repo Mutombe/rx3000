@@ -315,7 +315,15 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // see the accounts. Opening, editing and closing one is still
       // `account.open`, held by the server and now also hidden on the
       // screen, so a cashier reads the list and cannot change it.
-      { to: "/credit-accounts", label: "Credit accounts", icon: Buildings,
+      // DEBTOR ACCOUNTS, BECAUSE THAT IS WHAT THEY ARE.
+      //
+      // "Credit accounts" describes the arrangement and not the balance,
+      // and it sat two menus away from "Creditors", which is the opposite
+      // thing - a creditor is somebody the pharmacy owes, and every name on
+      // this screen owes the pharmacy. Asked for from the counter, and the
+      // incumbent's own report agrees: the file these balances came in on
+      // is called "Debtors Age Analysis".
+      { to: "/credit-accounts", label: "Debtor accounts", icon: Buildings,
         needs: "account.charge" },
     ],
   },
@@ -329,6 +337,14 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // conversation, which units sold alone cannot have.
       { to: "/stock-performance", label: "Stock performance", icon: TrendUp, needs: "reports.money" },
       { to: "/orders", label: "Procurement", icon: Truck, needs: STOCK },
+      // A DELIVERY THAT ARRIVED WITH NO ORDER BEHIND IT, which is ordinary
+      // trade here and had no screen. Receiving walked `order.items`, so a
+      // rep turning up with six lines and an invoice had to be preceded by a
+      // purchase order keyed for goods already on the counter. Its own tab
+      // rather than a button inside Procurement, because the person doing it
+      // has not come from an order and has somebody waiting for a signature.
+      { to: "/receive", label: "Receive stock", icon: Package,
+        needs: "stock.count_in" },
       // The wholesalers themselves, which had no screen at all: create, edit
       // and retire existed on the server with no caller, so a supplier could
       // only be reached by following a link off an order.
@@ -484,8 +500,13 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // DEBTORS, WHICH WERE NOT HERE AT ALL. Creditors had a screen and the
       // money owed TO the pharmacy did not, and a pharmacy's largest debtor
       // is always the medical aids.
-      { to: "/claim-receivables", label: "Debtors", page: "Claims receivable",
-        icon: Coins, needs: "reports.money" },
+      // NAMED FOR WHICH debtor, now that the account holders are called
+      // debtors too. Both are money owed TO the pharmacy and they are
+      // settled in completely different ways - a funder is chased through a
+      // claim and a clinic on account is chased with a statement - so one
+      // label over both would send somebody to the wrong screen.
+      { to: "/claim-receivables", label: "Funder claims",
+        page: "Claims receivable", icon: Coins, needs: "reports.money" },
       { to: "/ledger", label: "Ledger", page: "General ledger", icon: Scales,
         needs: "reports.money" },
       { to: "/periods", label: "Periods", page: "Trading periods",

@@ -244,7 +244,7 @@ export default function CreditAccounts() {
   return (
     <div className="page">
       <PageHead
-        title="Accounts"
+        title="Debtor accounts"
         sub="Who this pharmacy bills rather than charges at the counter."
         count={<><Figure ready={!!answer} w="8ch">
           {answer && (answer.total_owed > 0
