@@ -76,6 +76,7 @@ import { DoingProvider } from "./components/Doing";
 import { ConfirmProvider } from "./components/Confirm";
 import { ConnectionProvider, RequiresConnection } from "./components/Connection";
 import { ScannerProvider } from "./components/ScannerHub";
+import { watchForNames } from "./lib/caps";
 import { SessionProvider } from "./session";
 
 /* Every page is split out of the initial bundle. A till on a mobile
@@ -205,6 +206,9 @@ function LearnThePrinters() {
  *  does not install a listener for tables they will never be shown. */
 function ReadTheCellsThatDidNotFit() {
   useEffect(watchClippedCells, []);
+  // Names show capitals as they are typed, so the field agrees with what the
+  // server will store. The server is what makes it true - see `app/caps.py`.
+  useEffect(watchForNames, []);
   return null;
 }
 

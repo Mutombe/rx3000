@@ -485,7 +485,7 @@ export default function MixAtTheCounter(
         <div className="mix-left">
         <div className="field">
           <label htmlFor="mix-name">Name</label>
-          <input id="mix-name" ref={first} value={name} maxLength={200}
+          <input data-caps id="mix-name" ref={first} value={name} maxLength={200}
                  placeholder="What the label will call it"
                  onChange={(e) => setName(e.target.value)} />
         </div>

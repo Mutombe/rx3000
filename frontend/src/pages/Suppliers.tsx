@@ -404,7 +404,7 @@ function SupplierForm({ supplier, onClose, onSaved }: {
         <div className="form-row">
           <div className="field span-7">
             <label htmlFor="sup-name">Name</label>
-            <input id="sup-name" value={form.name} autoFocus maxLength={160}
+            <input data-caps id="sup-name" value={form.name} autoFocus maxLength={160}
                    onChange={(e) => set("name")(e.target.value)}
                    placeholder="e.g. Pharmanova" />
           </div>

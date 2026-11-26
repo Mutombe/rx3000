@@ -355,7 +355,7 @@ export default function StockCategories() {
             <h2>New department</h2>
             <label className="field">
               Name
-              <input value={form.name} autoFocus
+              <input data-caps value={form.name} autoFocus
                      onChange={(e) => setForm({ ...form, name: e.target.value })}
                      placeholder="e.g. Dispensary" />
             </label>

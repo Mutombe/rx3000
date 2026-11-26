@@ -110,7 +110,7 @@ export default function PrescriberEdit({ who, onClose, onSaved }: {
           </label>
           <label className="field">
             <span>Name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} />
+            <input data-caps value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           <label className="field">
             <span>Practice number</span>

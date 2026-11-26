@@ -528,7 +528,7 @@ export default function Compounding() {
               </div>
               <div className="field">
                 <label>Name</label>
-                <input value={name} onChange={(e) => setName(e.target.value)}
+                <input data-caps value={name} onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Calamine lotion BP" required />
               </div>
             </div>

@@ -4,7 +4,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from .config import settings
-from . import tenancy
+from . import caps, tenancy
 
 _is_sqlite = settings.DATABASE_URL.startswith("sqlite")
 
@@ -184,6 +184,8 @@ def job_session():
     db = SessionLocal()
     tenancy.stamp(db)
     branch_scope.stamp(db)
+    # And names go in in capitals, from an importer exactly as from a screen.
+    caps.stamp(db)
     return db
 
 
@@ -194,6 +196,10 @@ def get_db():
     tenancy.stamp(db)
     # And the branch, where the person works in exactly one.
     branch_scope.stamp(db)
+    # NAMES ARE STORED IN CAPITALS, and this is the only place that makes it
+    # true. The forms uppercase as you type, but as a courtesy - a rule that
+    # lived only there would be undone by the first spreadsheet imported.
+    caps.stamp(db)
     try:
         yield db
     finally:

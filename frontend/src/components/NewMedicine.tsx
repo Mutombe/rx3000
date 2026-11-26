@@ -198,7 +198,7 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
         <div className="form-row">
           <div className="field span-6">
             <label>Name</label>
-            <input ref={first} value={form.name} onChange={set("name")}
+            <input data-caps ref={first} value={form.name} onChange={set("name")}
                    placeholder="As it reads on the box" />
           </div>
           <div className="field span-3">

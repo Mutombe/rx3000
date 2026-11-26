@@ -424,7 +424,7 @@ export default function CreditAccounts() {
             </h3>
             <div className="field">
               <label htmlFor="acct-name">Name</label>
-              <input id="acct-name" value={form.name}
+              <input data-caps id="acct-name" value={form.name}
                      placeholder="Parirenyatwa Group of Hospitals"
                      onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </div>

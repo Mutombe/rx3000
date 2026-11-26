@@ -385,9 +385,9 @@ export default function PatientForm({
 
         <div className="form-row">
           <div className="field span-6"><label>First name</label>
-            <input required autoFocus value={form.first_name} onChange={set("first_name")} /></div>
+            <input data-caps required autoFocus value={form.first_name} onChange={set("first_name")} /></div>
           <div className="field span-6"><label>Last name</label>
-            <input required value={form.last_name} onChange={set("last_name")} /></div>
+            <input data-caps required value={form.last_name} onChange={set("last_name")} /></div>
         </div>
         <div className="form-row">
           <div className="field span-6"><label>ID number</label>

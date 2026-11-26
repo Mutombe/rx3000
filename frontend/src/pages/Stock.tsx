@@ -1248,7 +1248,7 @@ export default function Stock() {
               </div>
               <div className="field">
                 <label>Name</label>
-                <input required value={form.name} onChange={set("name")} />
+                <input data-caps required value={form.name} onChange={set("name")} />
                 {/* What the catalogue already holds under this name, as it is
                     typed. It informs and never blocks - see the component.
                     `openEdit` is handed straight over: it already loads a

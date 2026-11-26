@@ -96,7 +96,7 @@ export default function QuickProduct({
         <form onSubmit={save}>
           <div className="field">
             <label htmlFor="qp-name">What is it?</label>
-            <input id="qp-name" value={name} autoFocus required maxLength={120}
+            <input data-caps id="qp-name" value={name} autoFocus required maxLength={120}
                    placeholder="As it should read on a receipt"
                    onChange={(e) => setName(e.target.value)} />
             {/* THE TILL IS WHERE DUPLICATES ACTUALLY COME FROM.

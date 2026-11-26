@@ -705,10 +705,20 @@ a:hover { opacity: 0.75; }
 
 .me {
   display: flex; align-items: center; gap: var(--s2);
-  padding: var(--s1) var(--s2); height: auto;
-  background: none; border: 1px solid transparent; border-radius: var(--r-md);
+  /* THE SAME HEIGHT AS EVERY OTHER CONTROL ON THE BAR.
+     `height: auto` made this the tallest thing up here: a 32px avatar plus
+     its padding and border came to about 42px, against a 38px menu button,
+     32px chips and a 30px assistant chip. Five heights on one 56px bar, none
+     of them chosen - each was simply whatever its own contents came to. */
+  height: var(--control-sm); padding: 0 var(--s1); box-sizing: border-box;
+  background: none; border: 1px solid transparent; border-radius: var(--r-sm);
   color: inherit; font: inherit; cursor: pointer; white-space: nowrap;
 }
+/* The avatar sizes itself to the button rather than the other way round.
+   Left at 32px it could not fit inside a 32px control at all. The menu's own
+   avatar is set separately below and keeps its larger size, where there is
+   room for it. */
+.topbar .me-avatar { width: 26px; height: 26px; }
 .me:hover { background: var(--hover); border-color: var(--line); }
 .me-avatar {
   display: grid; place-items: center; flex: 0 0 auto;
@@ -8614,7 +8624,16 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 
 .topbar-menu {
   display: none;
-  width: 38px; height: 38px; flex: none;
+  /* THE BAR'S ONE CONTROL HEIGHT, like everything else on it. It was 38px,
+     six pixels taller than the chips it stands beside.
+
+     A 32px square is a small touch target for the one control on this bar
+     that only a phone ever shows, so it keeps a 44px one through the
+     pseudo-element below: the hit area grows, the drawn button does not, and
+     the row stays level. Padding would have done one of those things and not
+     the other. */
+  position: relative;
+  width: var(--control-sm); height: var(--control-sm); flex: none;
   /* `margin-right: auto` was here, to push the chips to the right on a bar
      that had nothing in its left half. The search box now fills that half and
      grows, so an auto margin as well would add a second claim on the same
@@ -8625,9 +8644,15 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   background: var(--surface); color: var(--ink);
 }
 .topbar-menu:hover { background: var(--hover); }
+.topbar-menu::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 44px; height: 44px; transform: translate(-50%, -50%);
+}
 
 .topbar-sep {
-  width: 1px; height: 18px; background: var(--line);
+  /* Two thirds of the control height it stands between, which is a
+     proportion rather than a number somebody picked. */
+  width: 1px; height: 21px; background: var(--line);
   margin: 0 var(--s1); flex: none;
 }
 
@@ -17985,7 +18010,13 @@ button.fin-ack { cursor: pointer; }
 /* ---- the way in, in the top bar ---------------------------------------- */
 .ax-chip {
   display: inline-flex; align-items: center; gap: 6px;
-  height: 30px; padding: 0 12px; border-radius: var(--r-pill);
+  /* THE BAR'S ONE CONTROL HEIGHT. This was 30px against the 32px of the two
+     chips beside it: two pixels short, which is too little to look
+     deliberate and too much to look right. The pill radius was the same
+     mistake in the other direction - every other chip on this bar is
+     `--r-sm`, so the pill read as a different kind of thing rather than as
+     the same kind, emphasised. */
+  height: var(--control-sm); padding: 0 12px; border-radius: var(--r-sm);
   border: 1px solid var(--line-strong, var(--line));
   background: var(--surface); color: var(--ink);
   font-size: var(--t-base); font-weight: 600; white-space: nowrap;
