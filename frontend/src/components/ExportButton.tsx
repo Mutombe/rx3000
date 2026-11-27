@@ -21,7 +21,7 @@ import BusyButton from "./BusyButton";
 export type Dataset =
   | "products" | "batches" | "claims" | "to-follows" | "patients"
   | "money-owed" | "deliveries"
-  | "journal" | "trial-balance" | "accounts"
+  | "journal" | "trial-balance" | "accounts" | "account-ledger"
   | "scripts" | "dispensings" | "will-call" | "repeats-due"
   | "suppliers" | "orders" | "lay-bys" | "drivers" | "shifts"
   | "payables" | "compliance" | "register" | "samples" | "count-sheet"

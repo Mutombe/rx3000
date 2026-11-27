@@ -1252,6 +1252,13 @@ def export(
     # datasets that have filters on screen read these; the rest ignore them,
     # which is why they are plain optional strings rather than a model.
     since: str = "", until: str = "", method: str = "", q: str = "",
+    # The ledger's own dimensions. Named rather than folded into `method`
+    # because the journal is narrowed by three independent things and a file
+    # that honours one of them is a file that lies about the other two.
+    source: str = "", period_code: str = "", status: str = "",
+    # Which account, for the one-account ledger. A code rather than an id
+    # because that is what the screen's own URL carries.
+    code: str = "",
     # The performance trackers are narrowed by a month or by a window of days
     # rather than by a pair of dates, because that is how they are read: a
     # month against the months before it, or the last thirty days.
@@ -1338,16 +1345,67 @@ def export(
                  "promised_for": o.promised_for}
                 for o in db.query(OwedItem).limit(5000).all()]
     elif dataset == "journal":
+        # NARROWED BY THE SAME CODE THE SCREEN USES, AND IN AN ORDER.
+        #
+        # This was `db.query(JournalEntry).limit(5000)`: no filters, so a
+        # journal narrowed to one period exported every period, and no
+        # ordering, so on a ledger with more than five thousand entries the
+        # file was an arbitrary five thousand in insertion order rather than
+        # the most recent. Both faults are invisible in a spreadsheet — the
+        # rows look like rows — and that is exactly what makes them expensive.
+        from ..services import ledger as _ledger
+        journal_q = _ledger.narrow_journal(
+            db.query(JournalEntry), period_code=period_code, source=source,
+            status=status, date_from=since, date_to=until, q=q)
         rows = [{"reference": e.reference, "date": e.entry_date, "period": e.period_code,
                  "description": e.description, "source": e.source, "status": e.status,
                  "total": round(sum(l.debit for l in e.lines), 2)}
-                for e in db.query(JournalEntry).limit(5000).all()]
+                for e in journal_q.order_by(JournalEntry.entry_date.desc(),
+                                            JournalEntry.id.desc())
+                                  .limit(5000).all()]
     elif dataset == "trial-balance":
         from ..services import ledger
         rows = ledger.trial_balance(db)["lines"]
+        # The screen's own search and account-type filter, applied to the file.
+        # `method` carries the type here: the export endpoint is shared by
+        # forty datasets and each one reads the generic parameters as its own
+        # screen means them.
+        if method:
+            rows = [r for r in rows if (r.get("type") or "") == method]
+        if q and q.strip():
+            needle = q.strip().lower()
+            rows = [r for r in rows
+                    if needle in f"{r.get('code','')} {r.get('name','')}".lower()]
     elif dataset == "accounts":
         rows = [{"code": a.code, "name": a.name, "type": a.type,
                  "subledger": a.subledger} for a in db.query(Account).all()]
+    elif dataset == "account-ledger":
+        # ONE ACCOUNT, AS AN ACCOUNTANT ASKS FOR IT: every movement with the
+        # running balance beside it. The screen showed this and there was no
+        # way to take it away, which on the one page somebody opens because a
+        # figure looks wrong is the page they most need in a spreadsheet.
+        #
+        # THE SAME FUNCTION THE SCREEN CALLS, so the balance column in the file
+        # is the balance column on the screen. 20,000 lines rather than the
+        # screen's 200: the screen is a window on purpose, a file is not.
+        from ..services import ledger as _ledger
+        if not code:
+            raise HTTPException(status_code=400,
+                                detail="Which account? Pass a code.")
+        try:
+            view = _ledger.account_movements(
+                db, code, limit=20000, date_from=since, date_to=until,
+                source=source, period_code=period_code)
+        except _ledger.LedgerError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        rows = [{"reference": l["reference"], "date": l["entry_date"],
+                 "period": l["period_code"], "description": l["description"],
+                 "source": l["source"], "status": l["status"],
+                 "party": (f"{l['party_type']} #{l['party_id']}"
+                           if l["party_type"] else ""),
+                 "debit": l["debit"], "credit": l["credit"],
+                 "balance": l["balance"]}
+                for l in view["lines"]]
 
     # -- THE REST OF THE GRIDS ------------------------------------------------
     #

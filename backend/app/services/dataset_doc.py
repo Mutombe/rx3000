@@ -101,6 +101,11 @@ CATALOGUE: dict[str, tuple[str, str]] = {
         "Trial balance",
         "Every account with its balance, debits against credits. If the two "
         "columns do not agree, nothing built on top of them can be trusted."),
+    "account-ledger": (
+        "Account movements",
+        "Every line that moved one account, with the running balance beside "
+        "it. What a query about a figure on the trial balance is settled "
+        "with."),
     "accounts": (
         "Chart of accounts",
         "The accounts the ledger is kept in, and what each is for. Handed to "
@@ -255,6 +260,7 @@ DOMAIN: dict[str, str] = {
     "claims": "Claiming", "to-follows": "Claiming",
     "money-owed": "Accounts", "journal": "Accounts",
     "trial-balance": "Accounts", "accounts": "Accounts",
+    "account-ledger": "Accounts",
     "payables": "Accounts", "lay-bys": "Accounts",
     "suppliers": "Purchasing", "orders": "Purchasing",
     "deliveries": "Deliveries", "drivers": "Deliveries",

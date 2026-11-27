@@ -154,24 +154,39 @@ def entries(period_code: str = "", source: str = "", limit: int = 100,
                            desc(JournalEntry.id)).limit(limit).all()]
 
 
+@router.get("/entries/facets")
+def entries_facets(db: Session = Depends(get_db)):
+    """Which sources, periods and statuses exist, for the filter selects.
+
+    Asked of the ledger rather than written into the screen, so a source the
+    product starts posting tomorrow is filterable tomorrow.
+    """
+    return ledger.journal_facets(db)
+
+
 @router.get("/entries/paged")
-def entries_paged(period_code: str = "", source: str = "",
+def entries_paged(period_code: str = "", source: str = "", status: str = "",
+                  date_from: str = "", date_to: str = "", q: str = "",
                   page: int = 1, per_page: int = paging.DEFAULT_PER_PAGE,
                   db: Session = Depends(get_db)):
-    """The journal, paged. 2,129 entries behind a cap of 100.
+    """The journal, paged and narrowed. 2,129 entries behind a cap of 100.
 
     A ledger that cannot show its own history is not a ledger anyone can audit,
     and "the most recent hundred" is the wrong hundred whenever the question is
     about last quarter.
+
+    THE FILTERS ARE THE SAME CODE THE EXPORT USES — see
+    `ledger.narrow_journal`. The screen could narrow by a period and a source
+    and nothing else, which on a real set of books means the only way to find
+    one entry was to turn 43 pages; and the file the accountant took away
+    ignored even those two.
     """
-    query = _journal(db)
-    if period_code:
-        query = query.filter(JournalEntry.period_code == period_code)
-    if source:
-        query = query.filter(JournalEntry.source == source)
-    result = paging.page(query.order_by(desc(JournalEntry.entry_date),
-                                        desc(JournalEntry.id)),
-                         page=page, per_page=per_page)
+    result = paging.page(
+        ledger.narrow_journal(_journal(db), period_code=period_code,
+                              source=source, status=status,
+                              date_from=date_from, date_to=date_to, q=q)
+        .order_by(desc(JournalEntry.entry_date), desc(JournalEntry.id)),
+        page=page, per_page=per_page)
     return result.envelope(_entry)
 
 
@@ -252,67 +267,21 @@ def post_sale(sale_id: int, db: Session = Depends(get_db),
 
 @router.get("/accounts/{code}")
 def account_detail(code: str, period_code: str = "", limit: int = 200,
+                   date_from: str = "", date_to: str = "", source: str = "",
                    db: Session = Depends(get_db)):
     """One account, and every line that moved it.
 
-    The page an accountant reaches from a trial-balance figure that looks wrong.
-    A running balance is carried down the rows, because "what was this account
-    at on the 14th" is the question that gets asked and it cannot be answered by
-    a list of movements alone.
+    The page an accountant reaches from a trial-balance figure that looks
+    wrong. The arithmetic is `ledger.account_movements`, because the export of
+    these same rows calls it too - see the dataset `account-ledger`. A running
+    balance computed twice is a running balance that disagrees with itself.
     """
-    from ..models import JournalLine
-
-    account = db.query(Account).filter(Account.code == code).first()
-    if not account:
-        raise HTTPException(status_code=404, detail=f"No account {code}")
-
-    query = (db.query(JournalLine, JournalEntry)
-             .join(JournalEntry, JournalLine.entry_id == JournalEntry.id)
-             .filter(JournalLine.account_code == code))
-    if period_code:
-        query = query.filter(JournalEntry.period_code == period_code)
-    # The most recent movements, then reversed for reading — an account with
-    # thousands of lines is asked "what has happened lately", not "what happened
-    # first". Crucially the window is carried on an OPENING BALANCE rather than
-    # started from zero: running the column from zero over a truncated window
-    # produces a closing figure that disagrees with the account, and a balance
-    # column that does not end where the account does is worse than no column.
-    total_movement = 0.0
-    rows = (query.order_by(JournalEntry.entry_date.desc(), JournalEntry.id.desc())
-            .limit(limit).all())
-    rows = list(reversed(rows))
-
-    debit_positive = account.type in ledger.DEBIT_POSITIVE
-    closing = ledger.balance(db, code, period_code=period_code)
-    for line, _entry in rows:
-        movement = line.debit - line.credit
-        total_movement += movement if debit_positive else -movement
-    running = round(closing - total_movement, 2)   # opening balance
-    opening = running
-    lines = []
-    for line, entry in rows:
-        movement = line.debit - line.credit
-        running += movement if debit_positive else -movement
-        lines.append({
-            "entry_id": entry.id, "reference": entry.reference,
-            "entry_date": entry.entry_date, "period_code": entry.period_code,
-            "description": line.description or entry.description,
-            "source": entry.source, "source_id": entry.source_id,
-            "status": entry.status,
-            "party_type": line.party_type, "party_id": line.party_id,
-            "debit": round(line.debit, 2), "credit": round(line.credit, 2),
-            "balance": round(running, 2),
-        })
-
-    return {
-        "code": account.code, "name": account.name, "type": account.type,
-        "subledger": account.subledger,
-        "balance": closing,
-        "opening_balance": opening,
-        "truncated": len(rows) >= limit,
-        "line_count": len(lines),
-        "lines": lines,
-    }
+    try:
+        return ledger.account_movements(
+            db, code, period_code=period_code, limit=limit,
+            date_from=date_from, date_to=date_to, source=source)
+    except ledger.LedgerError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get("/unposted-receipts")

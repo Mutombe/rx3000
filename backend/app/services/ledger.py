@@ -31,7 +31,7 @@ the entire point of having both.
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..models import Account, JournalEntry, JournalLine
@@ -354,6 +354,78 @@ def reverse(db: Session, entry: JournalEntry, on: date | None = None,
     return reversal
 
 
+def narrow_journal(query, *, period_code: str = "", source: str = "",
+                   status: str = "", date_from: str = "", date_to: str = "",
+                   q: str = ""):
+    """Narrow a journal query by everything the journal screen can ask.
+
+    WHY THIS IS A FUNCTION AND NOT SIX LINES IN A HANDLER. The journal is read
+    on a screen and then taken away as a file, and the two were narrowed by
+    different code: the screen could filter on a period and a source, and the
+    export ignored every one of them — it was `query(JournalEntry).limit(5000)`
+    with no ordering at all, so the file was an arbitrary five thousand entries
+    in insertion order. An accountant who filters to October and exports has to
+    get October. One function, called by both, is the only way that stays true
+    when somebody adds a seventh filter.
+
+    `q` matches the reference or the description, which are the two things
+    somebody has in front of them when they come looking: a reference quoted in
+    a query, or the words that went onto the entry.
+
+    Every argument is a string, because every one of them arrives as a query
+    parameter and an unparseable date must narrow nothing rather than raise. A
+    ledger that 500s because somebody typed into a date box is a ledger nobody
+    filters twice.
+    """
+    if period_code:
+        query = query.filter(JournalEntry.period_code == period_code)
+    if source:
+        query = query.filter(JournalEntry.source == source)
+    if status:
+        query = query.filter(JournalEntry.status == status)
+    for given, keep in ((date_from, True), (date_to, False)):
+        day = as_day(given)
+        if day is None:
+            continue
+        query = query.filter(JournalEntry.entry_date >= day if keep
+                             else JournalEntry.entry_date <= day)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        query = query.filter(or_(JournalEntry.reference.ilike(like),
+                                 JournalEntry.description.ilike(like)))
+    return query
+
+
+def as_day(given: str):
+    """"2026-10-01" as a date, or None for anything else."""
+    try:
+        return date.fromisoformat(str(given or "").strip()[:10])
+    except ValueError:
+        return None
+
+
+def journal_facets(db: Session) -> dict:
+    """Which sources, periods and statuses this ledger actually holds.
+
+    The filter selects are built from this rather than from a list written in
+    the front end. A hardcoded list of sources is a filter that silently omits
+    whatever the product posted last — the screen offers four and the ledger
+    holds six, and the two missing ones are unreachable with no sign that they
+    exist.
+    """
+    def column(col):
+        rows = (db.query(col, func.count(JournalEntry.id))
+                .group_by(col).order_by(col).all())
+        return [{"value": value or "", "count": count}
+                for value, count in rows if value]
+
+    return {
+        "sources": column(JournalEntry.source),
+        "periods": list(reversed(column(JournalEntry.period_code))),
+        "statuses": column(JournalEntry.status),
+    }
+
+
 def balance(db: Session, account_code: str, *, upto: date | None = None,
             period_code: str = "") -> float:
     """The signed balance of one account, in the direction its type runs."""
@@ -371,6 +443,84 @@ def balance(db: Session, account_code: str, *, upto: date | None = None,
     debits, credits = query.one()
     net = debits - credits
     return round(net if account.type in DEBIT_POSITIVE else -net, 2)
+
+
+def account_movements(db: Session, code: str, *, period_code: str = "",
+                      limit: int = 200, date_from: str = "",
+                      date_to: str = "", source: str = "") -> dict:
+    """One account, every line that moved it, and a running balance.
+
+    WHY THIS IS A SERVICE AND NOT A HANDLER. The running balance is worked
+    BACKWARDS from the closing figure - opening = closing minus everything in
+    the window - because the window is the latest N lines and a column run
+    forward from zero over a truncated window ends on a figure that disagrees
+    with the account. That is the whole of the arithmetic, and it has to be in
+    one place: the screen reads these rows and so does the spreadsheet somebody
+    takes to a meeting, and two copies of a balance calculation drift until one
+    of them is wrong in a way that reading either one cannot show.
+
+    `date_to` moves the closing figure with it. Leave it as today's balance
+    while the window ends in October and the whole column is shifted by every
+    entry posted since.
+    """
+    from ..models import JournalLine
+
+    account = db.query(Account).filter(Account.code == code).first()
+    if not account:
+        raise LedgerError(f"No account {code}")
+
+    query = (db.query(JournalLine, JournalEntry)
+             .join(JournalEntry, JournalLine.entry_id == JournalEntry.id)
+             .filter(JournalLine.account_code == code))
+    # The window and the source. The text search stays in the browser, where it
+    # can match the LINE's own description as well as the entry's.
+    query = narrow_journal(query, period_code=period_code, source=source,
+                           date_from=date_from, date_to=date_to)
+
+    rows = list(reversed(
+        query.order_by(JournalEntry.entry_date.desc(), JournalEntry.id.desc())
+             .limit(limit).all()))
+
+    debit_positive = account.type in DEBIT_POSITIVE
+    closing = balance(db, code, period_code=period_code,
+                      upto=as_day(date_to))
+    total_movement = 0.0
+    for line, _entry in rows:
+        movement = line.debit - line.credit
+        total_movement += movement if debit_positive else -movement
+    running = round(closing - total_movement, 2)   # opening balance
+    opening = running
+    lines = []
+    for line, entry in rows:
+        movement = line.debit - line.credit
+        running += movement if debit_positive else -movement
+        lines.append({
+            "entry_id": entry.id, "reference": entry.reference,
+            "entry_date": entry.entry_date, "period_code": entry.period_code,
+            "description": line.description or entry.description,
+            "source": entry.source, "source_id": entry.source_id,
+            "status": entry.status,
+            "party_type": line.party_type, "party_id": line.party_id,
+            "debit": round(line.debit, 2), "credit": round(line.credit, 2),
+            "balance": round(running, 2),
+        })
+
+    return {
+        "code": account.code, "name": account.name, "type": account.type,
+        "subledger": account.subledger,
+        "balance": closing,
+        "opening_balance": opening,
+        "truncated": len(rows) >= limit,
+        "line_count": len(lines),
+        # What the window was, echoed, so the screen states the filter it is
+        # actually showing rather than the one in its own boxes. An unreadable
+        # date narrows nothing, and saying so is what stops "no movements"
+        # reading as "no movements ever".
+        "date_from": str(as_day(date_from) or ""),
+        "date_to": str(as_day(date_to) or ""),
+        "source": source,
+        "lines": lines,
+    }
 
 
 def balances(db: Session, codes: list[str], *, upto: date | None = None,

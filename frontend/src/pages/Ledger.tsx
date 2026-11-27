@@ -5,14 +5,15 @@
  *  the person who needs it most: an accountant looking at a number that seems
  *  wrong wants the entries behind it, not a filter they have to build by hand.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, fmtDate, money, prefetchRoute, errorText  } from "../api";
 import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import Statements from "../components/Statements";
 import CashFlow from "../components/CashFlow";
 import AgedAnalysis from "../components/AgedAnalysis";
 import RowLink, { RowActions } from "../components/RowLink";
-import { Refreshable, TableSkeleton } from "../components/Skeleton";
+import { Block, Refreshable, TableSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import ExpiryProvision from "../components/ExpiryProvision";
 import Pagination, { Paged } from "../components/Pagination";
@@ -20,7 +21,9 @@ import { useClientPage } from "../hooks/useClientPage";
 import BusyButton from "../components/BusyButton";
 import BankReconcile from "../components/BankReconcile";
 import ExportButton from "../components/ExportButton";
-import { EntityLink } from "../components/Filters";
+import { applyFilters, emptyFilters, EntityLink, FilterBar, FilterState,
+         hasAnyFilter } from "../components/Filters";
+import { useDebounced } from "../hooks/useDebounced";
 import NewJournal from "../components/NewJournal";
 import ChartOfAccounts from "../components/ChartOfAccounts";
 import PastelExport from "../components/PastelExport";
@@ -49,6 +52,18 @@ interface Recon {
   message: string;
   parties: { party_type: string; party_id: number | null; balance: number }[];
 }
+/** Which sources, periods and statuses the ledger actually holds.
+ *
+ *  Asked of the server rather than written down here. A hardcoded list of
+ *  sources is a filter that silently omits whatever the product started
+ *  posting last: the screen offers four, the books hold six, and the two
+ *  missing ones cannot be reached with nothing on screen to say they exist.
+ */
+interface Facets {
+  sources: { value: string; count: number }[];
+  periods: { value: string; count: number }[];
+  statuses: { value: string; count: number }[];
+}
 interface Unposted {
   count: number; message: string;
   sales: { sale_id: number; sale_number: string; total: number }[];
@@ -65,12 +80,50 @@ type Tab = "chart" | "trial" | "income" | "balance" | "cash" | "ageing" | "journ
  *  the screen can tell a reconciliation that failed from one it never had. */
 const RECONCILIATIONS = ["debtors", "creditors", "stock", "vat"];
 
+/** What each control account is called on a screen somebody reads.
+ *
+ *  THESE WERE PRINTED RAW. The cards read "debtors", "creditors", "stock",
+ *  "vat" - lowercase column values, the last of them an initialism spelled as
+ *  a word - on the one screen in the product an accountant opens to argue with
+ *  the books. A key in a dictionary is not a label.
+ */
+const CONTROL_NAMES: Record<string, string> = {
+  debtors: "Debtors", creditors: "Creditors", stock: "Stock", vat: "VAT",
+};
+
+/** A stored value said as English: `daily_takings` as "Daily takings".
+ *
+ *  The journal's sources are asked of the ledger rather than written down
+ *  here, which is the only way the filter cannot omit one - and the price of
+ *  that is that what comes back is a column value. So it is said properly on
+ *  the way to the screen rather than hardcoded into a list that would go
+ *  stale. VAT stays VAT. */
+function said(value: string) {
+  const words = String(value || "").replace(/_/g, " ").trim();
+  if (!words) return "";
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export default function Ledger() {
   const [tb, setTb] = useState<TrialBalance | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [jMeta, setJMeta] = useState<Paged<Entry> | null>(null);
   const [jPage, setJPage] = useState(1);
   const [jSize, setJSize] = useState(50);
+  /* THE JOURNAL IS NARROWED ON THE SERVER, because it is paged on the server:
+     filtering the fifty rows in hand would narrow one page of forty-three and
+     report "3 of 50" while the other 2,079 entries sat unexamined. The same
+     parameters go to the export, so the file is what the screen was showing -
+     see `ledger.narrow_journal`, which both of them go through. */
+  const [jFilters, setJFilters] = useState<FilterState>(emptyFilters);
+  /* Typing is not a request per keystroke. 250ms, the product's own default. */
+  const jQuery = useDebounced(jFilters.q, 250);
+  const [facets, setFacets] = useState<Facets | null>(null);
+  const [jLoading, setJLoading] = useState(true);
+  /* THE SEARCH AND THE ACCOUNT TYPE, over the trial balance. It arrives whole
+     - eighty-odd accounts in one payload - so this one is narrowed in the
+     browser, which is why there is no page to reset and no request to make. */
+  const [tbFilters, setTbFilters] = useState<FilterState>(emptyFilters);
   const [recon, setRecon] = useState<Record<string, Recon>>({});
   const [reconFailed, setReconFailed] = useState<string[]>([]);
   const [unposted, setUnposted] = useState<Unposted | null>(null);
@@ -96,7 +149,8 @@ export default function Ledger() {
     // where does this go. Everything after it is an answer about amounts.
     { key: "chart", label: "Chart of accounts",
       hint: "Every account in the business, grouped as a balance sheet groups them" },
-    { key: "trial", label: "Trial balance", count: tb?.lines.length ?? null },
+    { key: "trial", label: "Trial balance", count: tb?.lines.length ?? null,
+      hint: "Every account with a movement, and the proof the books balance" },
     { key: "income", label: "Income statement",
       hint: "Revenue, cost of sales and profit for the financial year" },
     { key: "balance", label: "Balance sheet",
@@ -105,7 +159,11 @@ export default function Ledger() {
       hint: "Why the bank balance moved, which profit alone never explains" },
     { key: "ageing", label: "Aged analysis",
       hint: "How old the money owed is, and who is sitting on it" },
-    { key: "journal", label: "Journal", count: loading ? null : entries.length },
+    // THE WHOLE JOURNAL, NOT THIS PAGE OF IT. This counted `entries.length`,
+    // which is the rows in hand - so a ledger of 2,129 entries wore a badge
+    // reading 50, and a filtered one wore the page size again.
+    { key: "journal", label: "Journal", count: jMeta?.total ?? null,
+      hint: "Every posting, with what caused it" },
     { key: "recon", label: "Reconciliation" },
     // Beside the statements, because it is the entry that makes the balance
     // sheet honest rather than a stock report that happens to mention money.
@@ -127,18 +185,48 @@ export default function Ledger() {
   ];
   const [tab, setTab] = usePageTabs<Tab>(TABS, "trial");
 
+  /** What the journal is narrowed to, as the server wants it.
+   *
+   *  One object, built once, and handed to BOTH the request and the export
+   *  button. A file narrowed differently from the screen above it is worse
+   *  than no file: the rows look like rows and nobody can see which question
+   *  they answer. */
+  const jNarrowing = useMemo(() => ({
+    source: jFilters.dims.source || undefined,
+    status: jFilters.dims.status || undefined,
+    period_code: jFilters.dims.period || undefined,
+    // The export endpoint's date parameters are `since`/`until`, the ledger's
+    // are `date_from`/`date_to`, and both are sent so neither has to know
+    // which button is reading them.
+    date_from: jFilters.from || undefined,
+    date_to: jFilters.to || undefined,
+    since: jFilters.from || undefined,
+    until: jFilters.to || undefined,
+    q: jQuery.trim() || undefined,
+  }), [jFilters.dims.source, jFilters.dims.status, jFilters.dims.period,
+       jFilters.from, jFilters.to, jQuery]);
+
   function load() {
     setLoading(true);
     api.get<TrialBalance>("/api/ledger/trial-balance").then(setTb)
       .catch((e) => toast.error(errorText(e))).finally(() => setLoading(false));
+    const narrowed = new URLSearchParams({
+      page: String(jPage), per_page: String(jSize),
+    });
+    for (const [key, value] of Object.entries(jNarrowing)) {
+      // Only the ledger's own spellings; `since`/`until` belong to the file.
+      if (value && key !== "since" && key !== "until") narrowed.set(key, value);
+    }
+    setJLoading(true);
     api
-      .get<Paged<Entry>>(`/api/ledger/entries/paged?page=${jPage}&per_page=${jSize}`)
+      .get<Paged<Entry>>(`/api/ledger/entries/paged?${narrowed.toString()}`)
       .then((r) => {
         setEntries(r.items);
         setJMeta(r);
         if (r.page !== jPage) setJPage(r.page);
       })
-      .catch((e) => toast.error(errorText(e)));
+      .catch((e) => toast.error(errorText(e)))
+      .finally(() => setJLoading(false));
     // Both halves were silent, and both empty states assert that everything has
     // reached the ledger. The comment below is about asking only half the
     // question; a failed read answered the whole of it wrongly.
@@ -161,7 +249,23 @@ export default function Ledger() {
         .catch(() => setReconFailed((f) => (f.includes(name) ? f : [...f, name])));
     }
   }
-  useEffect(load, [jPage, jSize]);
+  useEffect(load, [jPage, jSize, jNarrowing]);
+
+  /* A NARROWING PUTS YOU BACK ON PAGE ONE. Filtering while on page 12 of 43
+     asks the server for page 12 of a set that now has two pages, which answers
+     an empty table - and an empty table after typing reads as "no such entry"
+     rather than as "you are past the end". */
+  useEffect(() => { setJPage(1); }, [jNarrowing]);
+
+  /* The filter selects, once. Not reloaded with the table: which sources exist
+     does not change because somebody typed in the search box. */
+  useEffect(() => {
+    api.get<Facets>("/api/ledger/entries/facets").then(setFacets).catch(() => {
+      /* The selects simply do not appear. A filter list that could not be read
+         must not be drawn half-populated, which would offer three sources and
+         hide the fourth with nothing saying so. */
+    });
+  }, []);
 
   async function postReceipt(orderId: number) {
     const res = await api
@@ -185,10 +289,48 @@ export default function Ledger() {
     load();
   }
 
+  /** The trial balance, narrowed. */
+  const tbShown = useMemo(
+    () => applyFilters(tb?.lines ?? [], tbFilters, {
+      search: (l) => [l.code, l.name, l.type, l.subledger],
+      dims: { type: (l) => l.type },
+    }),
+    [tb?.lines, tbFilters]);
+  const tbNarrowed = hasAnyFilter(tbFilters);
+  /** The sums over what is on screen.
+   *
+   *  A TRIAL BALANCE BALANCES; A SLICE OF ONE DOES NOT, and the footer used to
+   *  carry the server's whole-ledger totals with no regard for a filter. Under
+   *  a narrowing the footer states the subtotal of the narrowing and says so,
+   *  and the balanced claim is withheld - "Balances" under four accounts out
+   *  of eighty-one is a statement about the ledger printed beneath something
+   *  that is not the ledger. */
+  const tbSums = useMemo(() => ({
+    debit: tbShown.reduce((n, l) => n + l.debit, 0),
+    credit: tbShown.reduce((n, l) => n + l.credit, 0),
+  }), [tbShown]);
+  /** Every account type present, for the select. Read off the trial balance
+   *  itself rather than written down, for the same reason the journal's
+   *  sources are. */
+  const tbTypes = useMemo(
+    () => [...new Set((tb?.lines ?? []).map((l) => l.type).filter(Boolean))]
+            .sort()
+            .map((t) => [t, t[0].toUpperCase() + t.slice(1)] as [string, string]),
+    [tb?.lines]);
+
+  /** The account code carrying a subledger's control balance, if known.
+   *
+   *  Read off the trial balance rather than hardcoded: which account is the
+   *  debtors control is a decision in the chart of accounts, and a code
+   *  written into a screen is a link that breaks silently the day somebody
+   *  renumbers it. Empty when the trial balance has not landed. */
+  const controlCode = (subledger: string) =>
+    (tb?.lines ?? []).find((l) => l.subledger === subledger)?.code ?? "";
+
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(tb?.lines ?? [], (l) => l.code, { noun: "account" });
+  const pick = useRowPicker(tbShown, (l) => l.code, { noun: "account" });
   return (
     <div className="page">
       <PageHead
@@ -206,6 +348,22 @@ export default function Ledger() {
           <ExportButton
             dataset={tab === "journal" ? "journal"
               : (tab === "recon" || tab === "chart") ? "accounts" : "trial-balance"}
+            /* WHAT THE SCREEN WAS NARROWED TO, SENT WITH IT.
+               The journal's file was `query(JournalEntry).limit(5000)` with no
+               filters and no ordering: narrow to October, press Export, and
+               get an arbitrary five thousand entries in insertion order. The
+               trial balance's was the whole chart whatever was searched for.
+               `method` is where the export endpoint reads an account type -
+               one generic parameter, read by each screen as its own. */
+            params={tab === "journal" ? jNarrowing
+              : tab === "trial" ? { q: tbFilters.q.trim() || undefined,
+                                    method: tbFilters.dims.type || undefined }
+              : undefined}
+            title={tab === "journal" && hasAnyFilter(jFilters)
+              ? "The journal as narrowed on screen"
+              : tab === "trial" && tbNarrowed
+              ? "The trial balance as narrowed on screen"
+              : undefined}
           />
         ) : undefined}
         reports={
@@ -248,11 +406,36 @@ export default function Ledger() {
       {tab === "trial" && (
         <Refreshable
           loading={loading}
-          hasData={!!tb?.lines.length}
+          /* WHAT IS ON SCREEN, not what was fetched. With `tb.lines` here a
+             search matching nothing fell through to the skeleton's empty state
+             and said the trial balance was empty, which is a statement about
+             the books rather than about the search. */
+          hasData={!!tbShown.length || tbNarrowed}
           skeleton={<TableSkeleton cols={6}
             headers={["Code", "Account", "Type", "Debit", "Credit", "Balance"]}
             widths={["6ch", "22ch", "10ch", "10ch", "10ch", "10ch"]} />}
         >
+          {/* EIGHTY-ONE ACCOUNTS AND NO WAY TO REACH ONE. The question put to
+              a trial balance is almost never "read me the chart": it is "what
+              is 2100 at" or "show me the expenses". Narrowed in the browser,
+              because the whole thing arrives in one payload - so there is no
+              page to reset and no request to make, and the footer below
+              re-adds what is on screen rather than quoting the server's
+              whole-ledger figures under a slice of it. */}
+          <div className="dt-filters">
+            <FilterBar
+              value={tbFilters} onChange={setTbFilters}
+              placeholder="Find an account by code or name…"
+              dimensions={tbTypes.length > 1
+                ? [{ key: "type", label: "Type", options: tbTypes }] : []}
+            />
+            <span className="muted dt-count">
+              {tbNarrowed
+                ? `${tbShown.length} of ${tb?.lines.length ?? 0} accounts`
+                : `${tb?.lines.length ?? 0} account${
+                    tb?.lines.length === 1 ? "" : "s"}`}
+            </span>
+          </div>
           <div className="dt-scroll">
             <table className="dt">
               <thead>
@@ -264,7 +447,7 @@ export default function Ledger() {
                 </tr>
               </thead>
               <tbody>
-                {tb?.lines.map((l) => (
+                {tbShown.map((l) => (
                   <RowLink key={l.code} to={`/ledger/accounts/${l.code}`}>
                 {pick.cell(l)}
                     <td className="mono">{l.code}</td>
@@ -278,16 +461,43 @@ export default function Ledger() {
                     <td className="num">{money(l.balance)}</td>
                   </RowLink>
                 ))}
-                {tb && (
+                {tb && !tbShown.length && tbNarrowed && (
+                  <tr>
+                    <td colSpan={7} className="muted pad">
+                      No account matches that. The ledger still holds{" "}
+                      {tb.lines.length}; this is the search, not the books.
+                    </td>
+                  </tr>
+                )}
+                {tb && !!tbShown.length && (
+                  /* A TRIAL BALANCE BALANCES; A SLICE OF ONE DOES NOT.
+                     This row carried the server's whole-ledger totals and the
+                     word "Balances" whatever was on screen above it, so four
+                     expense accounts out of eighty-one sat under a claim about
+                     the whole ledger and a pair of figures that did not add up
+                     to the column they footed. Under a narrowing it re-adds
+                     what is shown, says it is a subtotal, and withholds the
+                     balanced claim entirely - because a subset of a trial
+                     balance has no business balancing. */
                   <tr className="total-row">
-                    <td colSpan={3}>Totals</td>
-                    <td className="num">{money(tb.total_debit)}</td>
-                    <td className="num">{money(tb.total_credit)}</td>
+                    <td colSpan={3}>
+                      {tbNarrowed
+                        ? `Subtotal of these ${tbShown.length}`
+                        : "Totals"}
+                    </td>
+                    <td className="num">
+                      {money(tbNarrowed ? tbSums.debit : tb.total_debit)}
+                    </td>
+                    <td className="num">
+                      {money(tbNarrowed ? tbSums.credit : tb.total_credit)}
+                    </td>
                     {/* A trial balance that balances is the whole point of the
                         column, so it says so. A dash here read as a figure
                         nobody had worked out. */}
                     <td className="num">
-                      {tb.balanced
+                      {tbNarrowed
+                        ? <span className="muted">Part of the ledger</span>
+                        : tb.balanced
                         ? <span className="muted">Balances</span>
                         : money(tb.difference)}
                     </td>
@@ -301,9 +511,66 @@ export default function Ledger() {
       )}
 
       {tab === "journal" && (
+        <>
+        {/* THE FILTERS A JOURNAL IS READ WITH, which it had none of.
+            2,129 entries, 43 pages, and the only way to reach the one somebody
+            was querying was to turn pages until it appeared. Narrowed on the
+            SERVER, because the table is paged on the server: filtering the
+            fifty rows in hand would narrow one page of forty-three and report
+            "3 of 50" with the other 2,079 entries unexamined.
+
+            The selects are built from what the ledger holds - see
+            `/api/ledger/entries/facets` - so a source the product starts
+            posting tomorrow is filterable tomorrow, and a filter can never
+            offer four of six with nothing saying so. */}
+        <div className="dt-filters">
+          <FilterBar
+            value={jFilters} onChange={setJFilters}
+            placeholder="Find a reference or a description…"
+            showDates
+            dimensions={[
+              ...(facets?.sources.length
+                ? [{ key: "source", label: "Source",
+                     options: facets.sources.map((f) =>
+                       [f.value, `${said(f.value)} (${f.count})`] as
+                         [string, string]) }]
+                : []),
+              ...((facets?.periods.length ?? 0) > 1
+                ? [{ key: "period", label: "Period",
+                     options: facets!.periods.map((f) =>
+                       [f.value, `${f.value} (${f.count})`] as
+                         [string, string]) }]
+                : []),
+              /* ONLY WHEN THERE IS A CHOICE. On a book with nothing reversed
+                 every entry is "posted", and a select offering one value is a
+                 control that cannot change the answer. */
+              ...((facets?.statuses.length ?? 0) > 1
+                ? [{ key: "status", label: "Status",
+                     options: facets!.statuses.map((f) =>
+                       [f.value, `${said(f.value)} (${f.count})`] as
+                         [string, string]) }]
+                : []),
+            ]}
+          />
+          <span className="muted dt-count">
+            {/* NARROWED FROM WHAT. A bare "431 entries" under a filter reads
+                as the size of the ledger. The whole figure is the sum of the
+                status counts, which is every entry there is. */}
+            {!jMeta ? <Block w={92} h={12} /> : hasAnyFilter(jFilters) ? (
+              `${jMeta.total} of ${
+                facets?.statuses.reduce((n, f) => n + f.count, 0)
+                ?? jMeta.total} entries`
+            ) : (
+              `${jMeta.total} entr${jMeta.total === 1 ? "y" : "ies"}`
+            )}
+          </span>
+        </div>
         <Refreshable
-          loading={loading}
-          hasData={entries.length > 0}
+          /* THE JOURNAL'S OWN REQUEST, not the trial balance's. `loading` is
+             set by the trial balance, so turning a page or typing in the
+             search left the old rows on screen with nothing moving. */
+          loading={jLoading}
+          hasData={entries.length > 0 || hasAnyFilter(jFilters)}
           skeleton={<TableSkeleton cols={6}
             headers={["Reference", "Date", "Period", "Description", "Source",
                       "Total"]} />}
@@ -327,7 +594,7 @@ export default function Ledger() {
                       {e.description}
                       {e.status === "reversed" && <span className="badge warn">Reversed</span>}
                     </td>
-                    <td className="muted">{e.source}</td>
+                    <td className="muted">{said(e.source)}</td>
                     <td className="num">{money(e.total)}</td>
                   </RowLink>
                 ))}
@@ -335,9 +602,17 @@ export default function Ledger() {
             </table>
           </div>
           {jMeta && jMeta.total === 0 && (
-            <div className="empty">No journal entries for this period</div>
+            /* WHICH OF THE TWO IT IS. "No journal entries for this period"
+               was printed whether a filter was on or not, so a search that
+               matched nothing said the books were empty. */
+            <div className="empty">
+              {hasAnyFilter(jFilters)
+                ? "Nothing in the journal matches that. The filters are "
+                  + "above; the books are not empty."
+                : "Nothing has been posted to the journal yet."}
+            </div>
           )}
-          {jMeta && (
+          {jMeta && jMeta.total > 0 && (
             <Pagination
               meta={jMeta}
               noun="journal entries"
@@ -346,13 +621,23 @@ export default function Ledger() {
             />
           )}
         </Refreshable>
+        </>
       )}
 
       {tab === "recon" && (
-        <div className="recon-grid">
-          {Object.entries(recon).map(([name, r]) => (
+        /* ITS OWN GRID, NOT THE HUB'S. `.recon-grid` is written for the
+           reconciliation hub's six cards and gives four control accounts
+           three columns and an orphan; and because these are `.card`s, each
+           one carried a card's own 16px bottom margin inside a 16px grid gap,
+           so the rows sat 31px apart and the columns 16. Measured. */
+        <div className="recon-controls">
+          {RECONCILIATIONS.filter((name) => recon[name]).map((name) => {
+            const r = recon[name];
+            return (
             <div key={name} className={`card ${r.reconciled ? "" : "card-flag"}`}>
-              <h3>{name}</h3>
+              {/* NAMED, not keyed. This printed the column value: "debtors",
+                  "creditors", "stock", "vat". */}
+              <h3>{CONTROL_NAMES[name] ?? said(name)}</h3>
               <p className={r.reconciled ? "muted" : "alert error small"}>{r.message}</p>
               <dl className="kv">
                 <dt>Control account</dt><dd className="num">{money(r.control_balance)}</dd>
@@ -365,11 +650,26 @@ export default function Ledger() {
                   </>
                 )}
               </dl>
+              {/* THE LINES BEHIND THE FIGURE. A control account that does not
+                  agree with its subledger is argued from its movements, and
+                  there was no way out of this card to them.
+
+                  ONLY WHERE THE CODE IS KNOWN. The code is read off the trial
+                  balance, which is fetched separately and may not have landed;
+                  a link built anyway would read `/ledger/accounts/` and open a
+                  404 on the one screen somebody opens to chase a difference. */}
+              {controlCode(name) && (
+                <Link className="btn secondary sm"
+                      to={`/ledger/accounts/${controlCode(name)}`}>
+                  Open the control account
+                </Link>
+              )}
             </div>
-          ))}
+            );
+          })}
           {reconFailed.map((name) => (
             <div key={name} className="card card-flag">
-              <h3>{name}</h3>
+              <h3>{CONTROL_NAMES[name] ?? said(name)}</h3>
               <p data-said className="alert warn small">
                 This one could not be reconciled, so nothing here says the
                 control account and the subledger agree. Reload the page.

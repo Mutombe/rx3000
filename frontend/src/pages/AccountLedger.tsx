@@ -9,9 +9,11 @@
  *  trial balance → account → entry → the sale that caused it, without anyone
  *  searching for the same thing twice.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { TableSearch, useSearch } from "../components/Filters";
+import { applyFilters, emptyFilters, FilterBar, FilterState,
+         hasAnyFilter } from "../components/Filters";
+import ExportButton from "../components/ExportButton";
 import { api, fmtDate, money, prefetchRoute, errorText  } from "../api";
 import Breadcrumbs from "../components/Breadcrumbs";
 import RowLink from "../components/RowLink";
@@ -30,27 +32,77 @@ interface AccountView {
   code: string; name: string; type: string; subledger: string;
   balance: number; opening_balance: number; truncated: boolean;
   line_count: number; lines: Line[];
+  /** The window the SERVER applied, echoed back. Optional because the desktop
+   *  shell and the API ship separately, so a till on last week's build reads
+   *  this screen against today's server and must not break on a field it does
+   *  not know. */
+  date_from?: string; date_to?: string;
+}
+/** Which sources the whole ledger holds, for the select. Asked of the server
+ *  rather than read off the two hundred lines in hand: a window showing only
+ *  November would offer only November's sources, so filtering to a source
+ *  absent from the window would be impossible precisely when it is wanted. */
+interface Facets { sources: { value: string; count: number }[] }
+
+/** A stored value said as English: `stock_receipt` as "Stock receipt". */
+function said(value: string) {
+  const words = String(value || "").replace(/_/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
 }
 
 export default function AccountLedger() {
   const { code } = useParams();
   const [view, setView] = useState<AccountView | null>(null);
-  /* A general ledger account only grows, and it is read to find ONE entry:
-     the journal somebody is querying, or the day a balance moved. It listed
-     every line and offered no way to reach one. */
-  const { q, setQ, shown } = useSearch(view?.lines ?? [], (l) =>
-    [l.reference, l.description, l.source, l.period_code]);
+  const [facets, setFacets] = useState<Facets | null>(null);
+  /* WHICH NARROWING HAPPENS WHERE, and why it is split.
+     The DATES and the SOURCE go to the server, because the server only ever
+     sends the latest two hundred lines: no amount of filtering in the browser
+     can reach October on an account that has moved three hundred times since.
+     The TEXT stays here, because it matches the LINE's own description - "VAT
+     on sales", "Settled by cash" - which lives on the journal line rather than
+     on the entry, and a server search covering half those fields would be a
+     worse search than this one. */
+  const [filters, setFilters] = useState<FilterState>(emptyFilters);
+  const shown = useMemo(
+    // `from` and `to` emptied deliberately: the server has already applied
+    // them, and applying them again here would be a second, silent filter
+    // nobody could see the effect of.
+    () => applyFilters(view?.lines ?? [], { ...filters, from: "", to: "" }, {
+      search: (l) => [l.reference, l.description, l.source, l.period_code],
+    }),
+    [view?.lines, filters]);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
 
+  /** What the window is, as both the request and the file want it. */
+  const narrowing = useMemo(() => ({
+    date_from: filters.from || undefined,
+    date_to: filters.to || undefined,
+    source: filters.dims.source || undefined,
+    // The export endpoint's own spelling for the same two days.
+    since: filters.from || undefined,
+    until: filters.to || undefined,
+  }), [filters.from, filters.to, filters.dims.source]);
+
   useEffect(() => {
     setLoading(true);
+    const narrowed = new URLSearchParams();
+    for (const [key, value] of Object.entries(narrowing)) {
+      if (value && key !== "since" && key !== "until") narrowed.set(key, value);
+    }
     api
-      .get<AccountView>(`/api/ledger/accounts/${code}`)
+      .get<AccountView>(`/api/ledger/accounts/${code}?${narrowed.toString()}`)
       .then(setView)
       .catch((e) => toast.error(errorText(e)))
       .finally(() => setLoading(false));
-  }, [code]);
+  }, [code, narrowing]);
+
+  useEffect(() => {
+    api.get<Facets>("/api/ledger/entries/facets").then(setFacets).catch(() => {
+      /* The source select simply does not appear. Half a list of sources is
+         worse than none: it offers three and hides the fourth. */
+    });
+  }, []);
 
   return (
     <div className="page">
@@ -65,8 +117,26 @@ export default function AccountLedger() {
       <PageHead title={<><span className="mono">{view?.code ?? code}</span> {view?.name ?? ""}</>} sub={view
               ? `${view.type}${view.subledger ? ` · ${view.subledger} control` : ""} · ` +
                 `${view.line_count} movement${view.line_count === 1 ? "" : "s"} · ` +
-                `balance ${money(view.balance)}`
-              : ""} />
+                `balance ${money(view.balance)}` +
+                /* THE BALANCE IS THE WINDOW'S, so the window is named beside
+                   it. A closing figure for October printed as though it were
+                   the account's balance today is the one sentence this screen
+                   must not say by accident. */
+                (view.date_from || view.date_to
+                  ? ` as at ${view.date_to || "today"}`
+                  : "")
+              : ""}
+        /* An accountant reaches this page because a figure looks wrong, and
+           then settles the query in a spreadsheet. There was no way to take
+           these rows away - and the running balance beside them is the whole
+           reason to want them, which is why the file is built by the same
+           function the screen reads rather than by a second copy of the
+           arithmetic. */
+        take={<ExportButton dataset="account-ledger"
+                            params={{ code: String(code), ...narrowing }}
+                            title={hasAnyFilter(filters)
+                              ? "This account as narrowed on screen"
+                              : "Every movement on this account"} />} />
 
       <Refreshable
         loading={loading}
@@ -78,10 +148,27 @@ export default function AccountLedger() {
             widths={["12ch", "10ch", "24ch", "12ch", "9ch", "9ch", "10ch"]} />
         }
       >
+        {/* ONE RAIL. The search box was inside the scroll area with the
+            dates nowhere, so the two halves of the same question were in two
+            different places and one of them did not exist. */}
+        <div className="dt-filters">
+          <FilterBar
+            value={filters} onChange={setFilters}
+            placeholder="Find a reference, a description or a period…"
+            showDates
+            dimensions={facets?.sources.length
+              ? [{ key: "source", label: "Source",
+                   options: facets.sources.map((f) =>
+                     [f.value, said(f.value)] as [string, string]) }]
+              : []}
+          />
+          <span className="muted dt-count">
+            {shown.length === (view?.lines.length ?? 0)
+              ? `${shown.length} movement${shown.length === 1 ? "" : "s"}`
+              : `${shown.length} of ${view?.lines.length ?? 0}`}
+          </span>
+        </div>
         <div className="dt-scroll">
-          <TableSearch value={q} onChange={setQ}
-                       placeholder="Find a reference, a description or a period…"
-                       shown={shown.length} total={view?.lines.length ?? 0} />
           <table className="dt">
             <thead>
               <tr>
@@ -130,10 +217,17 @@ export default function AccountLedger() {
                   <td className="num">{money(l.balance)}</td>
                 </RowLink>
               ))}
-              {view && !view.lines.length && (
+              {view && !shown.length && (
                 <tr>
                   <td colSpan={7} className="muted pad">
-                    Nothing has moved this account yet.
+                    {/* WHICH OF THE THREE IT IS. This said "Nothing has moved
+                        this account yet" whatever was filtered, so a window on
+                        a quiet October read as an account that had never been
+                        used. */}
+                    {hasAnyFilter(filters)
+                      ? "Nothing on this account matches that. The filters "
+                        + "are above; the account itself is not empty."
+                      : "Nothing has moved this account yet."}
                   </td>
                 </tr>
               )}
