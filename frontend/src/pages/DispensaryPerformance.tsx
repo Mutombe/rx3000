@@ -30,7 +30,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowClockwise, Target } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
-import DateField from "../components/DateField";
+import DateField, { HOURS } from "../components/DateField";
 import ExportButton from "../components/ExportButton";
 import PageHead from "../components/PageHead";
 import TheDaysWork from "../components/TheDaysWork";
@@ -119,23 +119,6 @@ type Team = {
   who: { id: number | null; name: string }[];
   rows: Dispenser[]; shown: number; of: number;
 };
-
-/** Every hour of the clock, for the two time pickers.
- *
- *  ON THE HOUR AND NOT TO THE MINUTE, deliberately. The question behind "a
- *  time filter" is a shift or a rush - the morning, the afternoon, the late
- *  one - and a manager picking 08:00 does not want to page past 08:01. The
- *  API takes HH:MM and will honour any minute, so nothing is lost by the
- *  picker being the short list.
- *
- *  NOT `<input type="time">`: that is a fourth native widget drawn
- *  differently by Chrome, Firefox and a Windows WebView, which is the whole
- *  reason `DateField` exists. */
-const HOURS: { value: string; label: string }[] =
-  Array.from({ length: 24 }, (_, h) => {
-    const at = `${String(h).padStart(2, "0")}:00`;
-    return { value: at, label: at };
-  });
 
 /** The last day of a `YYYY-MM`, so the panel has an end to ask for before
  *  the month's own figures have arrived. Day nought of the next month,

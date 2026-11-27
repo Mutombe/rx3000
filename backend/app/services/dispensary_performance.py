@@ -125,7 +125,8 @@ def _share_subquery(db: Session):
             .group_by(SaleItem.sale_id).subquery())
 
 
-def _sales_by_day(db: Session, start: date, end: date, branch_id=None) -> dict:
+def _sales_by_day(db: Session, start: date, end: date, branch_id=None,
+                  from_minute=None, to_minute=None) -> dict:
     """Dispensary and front-shop money and cost, per day, reconciled to the till.
 
     A line is dispensary where it was dispensed against a script - which is
@@ -172,6 +173,9 @@ def _sales_by_day(db: Session, start: date, end: date, branch_id=None) -> dict:
         # was a figure waiting for the first refund.
         .filter(Sale.status.notin_(("void", "credited")))
     )
+    clock = _in_the_working_day(Sale.created_at, from_minute, to_minute)
+    if clock is not None:
+        query = query.filter(clock)
     if branch_id:
         query = query.filter(Sale.branch_id == int(branch_id))
 
@@ -189,7 +193,8 @@ def _sales_by_day(db: Session, start: date, end: date, branch_id=None) -> dict:
     return out
 
 
-def _scripts_by_day(db: Session, start: date, end: date, branch_id=None) -> dict:
+def _scripts_by_day(db: Session, start: date, end: date, branch_id=None,
+                    from_minute=None, to_minute=None, user_id=None) -> dict:
     """Scripts dispensed each day, counted once each however many lines they carry.
 
     A script with four items is one script. Counting lines is the usual way a
@@ -205,6 +210,17 @@ def _scripts_by_day(db: Session, start: date, end: date, branch_id=None) -> dict
               PrescriptionItem.id == Dispensing.prescription_item_id)
         .filter(day >= start, day <= end)
     )
+    clock = _in_the_working_day(Dispensing.dispensed_at, from_minute, to_minute)
+    if clock is not None:
+        query = query.filter(clock)
+    # THE ONE FIGURE A PHARMACIST CAN BE HELD TO. Off
+    # `Dispensing.dispensed_by_id`, never off the sale: a sale's `cashier_id`
+    # holds the dispenser on a dispensary sale and whoever was on the till on
+    # a front-shop one, so attributing through it would credit a pharmacist
+    # with the chewing gum and miss every script dispensed and not yet paid
+    # for. See `by_pharmacist`, which says the same thing at length.
+    if user_id:
+        query = query.filter(Dispensing.dispensed_by_id == int(user_id))
     if branch_id:
         # A DISPENSING CARRIES NO BRANCH OF ITS OWN, so it is placed by the
         # sale it became. One that never reached a sale cannot be placed at
@@ -216,7 +232,8 @@ def _scripts_by_day(db: Session, start: date, end: date, branch_id=None) -> dict
 
 
 def _pos_transactions_by_day(db: Session, start: date, end: date,
-                             branch_id=None) -> dict:
+                             branch_id=None, from_minute=None,
+                             to_minute=None) -> dict:
     """Sales that carried no script line at all."""
     day = func.date(Sale.created_at)
     scripted = (db.query(SaleItem.sale_id)
@@ -225,6 +242,9 @@ def _pos_transactions_by_day(db: Session, start: date, end: date,
              .filter(day >= start, day <= end)
              .filter(Sale.status != "void")
              .filter(~Sale.id.in_(db.query(scripted.c.sale_id))))
+    clock = _in_the_working_day(Sale.created_at, from_minute, to_minute)
+    if clock is not None:
+        query = query.filter(clock)
     if branch_id:
         query = query.filter(Sale.branch_id == int(branch_id))
     return {str(d): int(n or 0) for d, n in query.group_by(day).all()}
@@ -366,7 +386,7 @@ WAITING_ON = ("submitted", "deferred")
 
 
 def _claims_by_day(db: Session, start: date, end: date,
-                   branch_id=None) -> dict:
+                   branch_id=None, from_minute=None, to_minute=None) -> dict:
     """What the schemes were asked for, allowed, and left to the patient.
 
     `Claim.levy` is the patient's co-payment on a medical-aid script: a real
@@ -382,6 +402,9 @@ def _claims_by_day(db: Session, start: date, end: date,
                       func.sum(Claim.patient_liable))
              .filter(day >= start, day <= end)
              .group_by(day, Claim.currency_code, Claim.status))
+    clock = _in_the_working_day(Claim.created_at, from_minute, to_minute)
+    if clock is not None:
+        query = query.filter(clock)
     # THE BRANCH, WHICH THIS WAS THE ONE COMPONENT NOT TO TAKE.
     #
     # Every other part of `days_between` is filtered to the branch being
@@ -510,19 +533,35 @@ def _derive(row: dict) -> dict:
     return row
 
 
-def days_between(db: Session, start: date, end: date, branch_id=None) -> list[dict]:
+def days_between(db: Session, start: date, end: date, branch_id=None,
+                 from_minute=None, to_minute=None, user_id=None) -> list[dict]:
     """One row per calendar day in the range, including the days nothing happened.
 
     Every day is present. A chart drawn only from the days that traded hides
     the days that did not, which on a dispensary is the finding rather than a
     gap in the data.
+
+    THE HOURS NARROW EVERY PART OF A DAY, not some of them. Each component
+    below is keyed off its own timestamp - the sale's, the dispensing's, the
+    claim's - and a clock applied to some and not others produces a row whose
+    takings are a morning's and whose scripts are a whole day's. Nothing
+    errors; the derived figures in `_derive` simply become nonsense that reads
+    as a finding. `a-time-filter-narrows-the-money-too` guards the same
+    property on the dispensers panel.
+
+    THE PHARMACIST NARROWS THE SCRIPTS AND NOTHING ELSE, and that is not an
+    oversight: no other figure on a day has a dispenser attached to it. The
+    caller is responsible for saying so - see `the_day`, which reports which
+    of its tiles the narrowing could reach.
     """
-    money = _sales_by_day(db, start, end, branch_id)
-    scripts = _scripts_by_day(db, start, end, branch_id)
-    pos_count = _pos_transactions_by_day(db, start, end, branch_id)
+    money = _sales_by_day(db, start, end, branch_id, from_minute, to_minute)
+    scripts = _scripts_by_day(db, start, end, branch_id, from_minute,
+                              to_minute, user_id)
+    pos_count = _pos_transactions_by_day(db, start, end, branch_id,
+                                         from_minute, to_minute)
     purchases = _purchases_by_day(db, start, end, branch_id)
     transfers = _transfers_by_day(db, start, end, branch_id)
-    claims = _claims_by_day(db, start, end, branch_id)
+    claims = _claims_by_day(db, start, end, branch_id, from_minute, to_minute)
 
     rows = []
     cursor = start
@@ -550,7 +589,7 @@ NOT_A_SALE = ("void", "credited")
 
 
 def by_pharmacist(db: Session, start: date, end: date,
-                  branch_id=None) -> list[dict]:
+                  branch_id=None, from_minute=None, to_minute=None) -> list[dict]:
     """One row per person who dispensed, over this window.
 
     A BREAKDOWN RATHER THAN A FILTER, and the distinction is the point.
@@ -565,6 +604,12 @@ def by_pharmacist(db: Session, start: date, end: date,
     So this carries ONLY what a dispenser can be held to: the scripts they
     dispensed, the lines on them, and how many different patients they
     served. Shown beside the day's figures rather than instead of them.
+
+    IT IS NEVER NARROWED TO ONE PERSON, even when the screen above it is.
+    This list is what fills the pharmacist selector and what shows each
+    dispenser's share of the window; narrowed to the chosen person it would
+    answer with one row, the selector would lose its other options, and there
+    would be nothing on screen to compare the chosen person against.
 
     AND NO MONEY FIGURE, DELIBERATELY. There is no stored value on a
     dispensed line. `PrescriptionItem.charge_per_unit()` works it out from
@@ -599,6 +644,12 @@ def by_pharmacist(db: Session, start: date, end: date,
              .filter(when >= start, when <= end)
              .filter(Dispensing.reversed_at.is_(None))
              .group_by(Dispensing.dispensed_by_id))
+    # THE SAME HOURS AS THE BAND ABOVE IT. Without this, choosing 08:00 to
+    # 11:00 narrowed the band and left this table reporting the whole day, so
+    # the breakdown's scripts would not add up to the headline it sits under.
+    clock = _in_the_working_day(Dispensing.dispensed_at, from_minute, to_minute)
+    if clock is not None:
+        query = query.filter(clock)
     if branch_id:
         # A REVERSAL IS NOT WORK, and a branch that did not do it should not
         # carry it. `Dispensing` has no branch of its own, so the sale it
@@ -623,7 +674,32 @@ def by_pharmacist(db: Session, start: date, end: date,
     return out
 
 
-def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
+#: Which tiles on the day's band each narrowing can honestly reach.
+#:
+#: THIS IS DATA RATHER THAN A SENTENCE ON THE SCREEN, because the screen must
+#: not be the thing that decides it. `by_pharmacist`'s docstring argued against
+#: a pharmacist filter here at all, and the argument was right: most of what
+#: this band reports has no dispenser attached to it and never will, so a
+#: filter that narrowed the two figures that do and left the rest alone would
+#: give a screen where no two numbers are about the same thing. The way to have
+#: the filter anyway is for the answer to say which tiles it reached, and for
+#: the ones it did not to say so on themselves.
+#:
+#: An HOUR WINDOW reaches everything keyed off a timestamp - the sale's, the
+#: dispensing's, the claim's - and cannot reach the books: cost of sales and
+#: expenses come off journal entries, and a journal entry carries a date with
+#: no time of day on it.
+#:
+#: A PHARMACIST reaches the scripts and the items. Nothing else: till money
+#: belongs to whoever was on the till, a dispensed line carries no stored
+#: value (see the note on `by_pharmacist`), and the books have no dispenser.
+HOURS_CANNOT_REACH = ("profit",)
+PHARMACIST_CANNOT_REACH = ("collected", "profit", "aids", "shortfall",
+                           "customers", "split")
+
+
+def the_day(db: Session, start: date, end: date, branch_id=None,
+            from_time: str = "", to_time: str = "", user_id=None) -> dict:
     """The day's work in the words the counter uses.
 
     WHY THIS EXISTS BESIDE A SCREEN THAT ALREADY HAS THE MONTH ON IT
@@ -653,7 +729,27 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
       * a script counted here was dispensed. A script written and not handed
         over has no dispensing, so it cannot arrive in this count at all.
     """
-    rows = days_between(db, start, end, branch_id=branch_id)
+    from_minute = minutes_of(from_time)
+    to_minute = minutes_of(to_time)
+    #: A SINGLE CLAUSE, BUILT ONCE AND APPLIED TO EVERY TILL QUERY BELOW.
+    #:
+    #: There are seven of them - what was collected, what the tills with no
+    #: tender row took, what was invoiced, what is still out and two queries
+    #: that net it off, and the walk-in count - and they all have to carry the
+    #: same hours or the band reports a morning's takings against a whole
+    #: day's invoicing. The derived sentence under the headline subtracts one
+    #: from the other, so the mismatch appears as "still to collect" money
+    #: that nobody is owed.
+    till_clock = _in_the_working_day(Sale.created_at, from_minute, to_minute)
+
+    def clocked(query):
+        """One query, narrowed to the hours, if any were asked for."""
+        return query if till_clock is None else query.filter(till_clock)
+
+    who = int(user_id) if user_id else None
+    rows = days_between(db, start, end, branch_id=branch_id,
+                        from_minute=from_minute, to_minute=to_minute,
+                        user_id=who)
 
     # WHAT WAS ACTUALLY COLLECTED, asked of the sales rather than the lines.
     # `days_between` works in line shares, which is right for a margin and
@@ -665,6 +761,7 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
                        func.count(func.distinct(Sale.patient_id)))
               .filter(day >= start, day <= end)
               .filter(Sale.status.notin_(NOT_A_SALE)))
+    paid_q = clocked(paid_q)
     if branch_id:
         paid_q = paid_q.filter(Sale.branch_id == int(branch_id))
     sales_n, invoiced, named = paid_q.one()
@@ -684,6 +781,7 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
               .filter(day >= start, day <= end)
               .filter(Sale.status.notin_(NOT_A_SALE))
               .filter(Sale.patient_id.is_(None)))
+    walk_q = clocked(walk_q)
     if branch_id:
         walk_q = walk_q.filter(Sale.branch_id == int(branch_id))
     walk_ins = walk_q.scalar()
@@ -704,6 +802,7 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
                .join(Sale, Sale.id == SaleTender.sale_id)
                .filter(day >= start, day <= end)
                .filter(Sale.status.notin_(NOT_A_SALE)))
+    taken_q = clocked(taken_q)
     if branch_id:
         taken_q = taken_q.filter(Sale.branch_id == int(branch_id))
     collected = float(taken_q.scalar() or 0)
@@ -733,6 +832,7 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
                   .filter(day >= start, day <= end)
                   .filter(Sale.status.notin_(NOT_A_SALE))
                   .filter(~Sale.id.in_(db.query(SaleTender.sale_id))))
+    tenderless = clocked(tenderless)
     if branch_id:
         tenderless = tenderless.filter(Sale.branch_id == int(branch_id))
     collected += float(tenderless.scalar() or 0)
@@ -743,6 +843,7 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
               .filter(day >= start, day <= end)
               .filter(Sale.status.notin_(NOT_A_SALE))
               .filter(Sale.status != "paid"))
+    owed_q = clocked(owed_q)
     if branch_id:
         owed_q = owed_q.filter(Sale.branch_id == int(branch_id))
     unpaid_n, unpaid_raised = owed_q.one()
@@ -751,6 +852,7 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
                 .filter(day >= start, day <= end)
                 .filter(Sale.status.notin_(NOT_A_SALE))
                 .filter(Sale.status != "paid"))
+    on_those = clocked(on_those)
     if branch_id:
         on_those = on_those.filter(Sale.branch_id == int(branch_id))
     # The same fallback, for the same reason: a part-settled sale that wrote
@@ -761,6 +863,7 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
                     .filter(Sale.status.notin_(NOT_A_SALE))
                     .filter(Sale.status != "paid")
                     .filter(~Sale.id.in_(db.query(SaleTender.sale_id))))
+    on_those_own = clocked(on_those_own)
     if branch_id:
         on_those_own = on_those_own.filter(Sale.branch_id == int(branch_id))
     unpaid = round(float(unpaid_raised or 0) - float(on_those.scalar() or 0)
@@ -778,6 +881,12 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
         return int(sum(int(r.get(key) or 0) for r in rows))
 
     base = currency.base_code()
+
+    # WHO DISPENSED, over the same hours. Computed here rather than in the
+    # return below because the answer is wanted twice - as the breakdown and
+    # as the chosen person's name - and it is a four-table join.
+    dispensers = by_pharmacist(db, start, end, branch_id,
+                               from_minute=from_minute, to_minute=to_minute)
 
     # WHAT IT COST, over exactly this window.
     #
@@ -849,7 +958,36 @@ def the_day(db: Session, start: date, end: date, branch_id=None) -> dict:
         # a different window from the takings beside it is worse than none:
         # they would disagree and both would look authoritative.
         **books,
-        "who_dispensed": by_pharmacist(db, start, end, branch_id),
+        # NEVER NARROWED TO THE CHOSEN PERSON. This is what fills the
+        # pharmacist selector and what the chosen one is compared against;
+        # narrowed, it would answer with one row and the selector would lose
+        # its other options.
+        "who_dispensed": dispensers,
+        # ---- WHAT THE NARROWING WAS, AND WHAT IT COULD NOT REACH.
+        #
+        # Sent as data so the screen marks the tiles rather than deciding for
+        # itself which of them a filter touched. A tile showing the whole
+        # shop's figure under a pharmacist filter, with nothing saying so, is
+        # exactly the screen `by_pharmacist` refused to build.
+        "narrowed": {
+            "from_time": said_time(from_minute),
+            "to_time": said_time(to_minute),
+            "user_id": who,
+            # THE NAME OFF THE LIST ABOVE rather than a second query. The
+            # first draft ran `by_pharmacist` twice - a four-table join for a
+            # string the breakdown already holds.
+            "who": next((r["who"] for r in dispensers
+                         if r["user_id"] == who), "") if who else "",
+            "cannot_reach": sorted(set(
+                (HOURS_CANNOT_REACH if (from_minute is not None
+                                        or to_minute is not None) else ())
+                + (PHARMACIST_CANNOT_REACH if who else ()))),
+            # WHETHER THE CHOSEN PERSON DISPENSED ANYTHING IN THIS WINDOW.
+            # Nought scripts for a real pharmacist and a pharmacist who was
+            # not here are different answers, and the screen says which.
+            "who_worked": bool(who) and any(r["user_id"] == who
+                                            for r in dispensers),
+        },
     }
 
 
@@ -945,6 +1083,19 @@ def minutes_of(said: str):
     if not (0 <= hour <= 23 and 0 <= minute <= 59):
         return None
     return hour * 60 + minute
+
+
+def said_time(minute) -> str:
+    """510 as "08:30", or "" for nothing.
+
+    The inverse of `minutes_of`, here rather than in the router because the
+    service's own answer echoes the window it applied - and an echo built in
+    one place and read in another is how a screen comes to state a filter it
+    is not showing.
+    """
+    if minute is None:
+        return ""
+    return "%02d:%02d" % divmod(int(minute), 60)
 
 
 def _in_the_working_day(column, since, until):

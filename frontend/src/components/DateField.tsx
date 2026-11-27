@@ -48,6 +48,23 @@ const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
 /** `YYYY-MM-DD` for a local date, never `toISOString`, which is UTC and is a
  *  day out for half the world for half the day. */
+/** Every hour of the clock, for the two time pickers.
+ *
+ *  ON THE HOUR AND NOT TO THE MINUTE, deliberately. The question behind "a
+ *  time filter" is a shift or a rush - the morning, the afternoon, the late
+ *  one - and a manager picking 08:00 does not want to page past 08:01. The
+ *  API takes HH:MM and will honour any minute, so nothing is lost by the
+ *  picker being the short list.
+ *
+ *  NOT `<input type="time">`: that is a fourth native widget drawn
+ *  differently by Chrome, Firefox and a Windows WebView, which is the whole
+ *  reason `DateField` exists. */
+export const HOURS: { value: string; label: string }[] =
+  Array.from({ length: 24 }, (_, h) => {
+    const at = `${String(h).padStart(2, "0")}:00`;
+    return { value: at, label: at };
+  });
+
 export function isoOf(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
        + `-${String(d.getDate()).padStart(2, "0")}`;

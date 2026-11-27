@@ -387,6 +387,19 @@ def dispensary_performance(
 @router.get("/dispensary-performance/day")
 def dispensary_day(
     since: str = "", until: str = "", branch_id: int = 0,
+    # THE HOURS AND THE PHARMACIST, which the band itself had neither of.
+    #
+    # They existed on the dispensers panel further down the same screen and
+    # nowhere on the band at the top of it, which is the part anybody
+    # actually reads. Asked for twice in those words.
+    #
+    # A TIME THAT IS NOT A TIME IS NO FILTER, not a 422: `minutes_of` returns
+    # None for a blank or a typo and the window is simply not applied. The
+    # right answer to "to_time=banana" on a report somebody is reading is the
+    # whole day, and the echo in the answer's `narrowed` block says plainly
+    # which window was used - so a typo shows as an unfiltered screen rather
+    # than as a screen claiming a filter it never applied.
+    from_time: str = "", to_time: str = "", user_id: int = 0,
     db: Session = Depends(get_db),
 ):
     """What was taken, what the aids owe, and how many people were served.
@@ -395,6 +408,12 @@ def dispensary_day(
     the rest of the screen's business. Both ends are inclusive, and either on
     its own is a real question: everything since the 3rd, everything up to the
     17th.
+
+    `from_time`/`to_time` narrow the till, the customers, the split, the claims
+    and the scripts; `user_id` narrows the scripts alone. The answer carries a
+    `narrowed` block saying which of its figures the narrowing could not
+    reach, so the screen marks those tiles instead of showing a shop-wide
+    number under a filter. See `dispensary_performance.the_day`.
     """
     from ..services import dispensary_performance as perf
 
@@ -421,7 +440,9 @@ def dispensary_day(
             status_code=422,
             detail="That is more than three months. Ask for a shorter range "
                    "here, or read the month on the panels below.")
-    return perf.the_day(db, start, end, branch_id=branch_id or None)
+    return perf.the_day(db, start, end, branch_id=branch_id or None,
+                        from_time=from_time, to_time=to_time,
+                        user_id=user_id or None)
 
 
 def _said_time(given: str) -> str:

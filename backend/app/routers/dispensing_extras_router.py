@@ -1259,6 +1259,10 @@ def export(
     # Which account, for the one-account ledger. A code rather than an id
     # because that is what the screen's own URL carries.
     code: str = "",
+    # The hours of the day, and whose work. On screen on the day's band and
+    # on the dispensers panel; a file taken with "08:00 to 11:00" showing on
+    # the screen has to be the morning, not the day.
+    from_time: str = "", to_time: str = "", user_id: int = 0,
     # The performance trackers are narrowed by a month or by a window of days
     # rather than by a pair of dates, because that is how they are read: a
     # month against the months before it, or the last thirty days.
@@ -1720,8 +1724,11 @@ def export(
         through = _d(until, start)
         if through < start:
             start, through = through, start
-        said = perf.the_day(db, start, through, branch_id=branch_id)
+        said = perf.the_day(db, start, through, branch_id=branch_id,
+                            from_time=from_time, to_time=to_time,
+                            user_id=user_id or None)
         base = said["base"]
+        narrowed = said.get("narrowed") or {}
 
         def _aid() -> str:
             if not said["aid_allowed"]:
@@ -1731,11 +1738,43 @@ def export(
             return ", ".join(f"{code} {value:,.2f}"
                              for code, value in sorted(said["aid_allowed"].items()))
 
+        # WHAT THE FILE IS NARROWED TO, ON THE FACE OF IT.
+        #
+        # A sheet of one day's figures, taken with 08:00 to 11:00 showing on
+        # the screen, is indistinguishable from the whole day's once it is
+        # printed and carried to a handover - and it is the sheet somebody
+        # argues from. So the window is a row, and so is the fact that the
+        # profit line below could not honour it.
+        narrowing_rows = []
+        if narrowed.get("from_time") or narrowed.get("to_time"):
+            narrowing_rows.append({
+                "measure": "Hours covered",
+                "figure": (f"{narrowed.get('from_time') or 'from opening'} to "
+                           f"{narrowed.get('to_time') or 'close'}"),
+                "what_it_means": "Only what happened between these times. "
+                                 "The profit line below is the whole day's: "
+                                 "a journal entry carries a date and no time "
+                                 "of day.",
+            })
+        if narrowed.get("user_id"):
+            narrowing_rows.append({
+                "measure": "Dispensed by",
+                "figure": narrowed.get("who")
+                          or f"staff member {narrowed['user_id']}",
+                "what_it_means": "Only the scripts and items below are this "
+                                 "person's. Every money figure, the claims "
+                                 "and the customer counts are the whole "
+                                 "shop's: a sale belongs to whoever was on "
+                                 "the till and a dispensed line carries no "
+                                 "value of its own.",
+            })
+
         rows = [
             {"measure": "Days covered",
              "figure": f"{said['from']} to {said['to']}"
                        if said["from"] != said["to"] else said["from"],
              "what_it_means": "Both ends included."},
+            *narrowing_rows,
             {"measure": "Taken at the till", "figure": f"{base} {said['collected']:,.2f}",
              "what_it_means": "Money actually handed over, net of change. "
                               "Voids and credit notes are not in it."},

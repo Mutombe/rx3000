@@ -1,4 +1,73 @@
-# The accounts module grows up
+# The day's work takes the hours, and takes a pharmacist
+
+## Read this one first
+
+The band at the top of the dispensary performance screen - **The day's work** -
+now has a time-of-day window and a **Dispensed by** selector of its own.
+
+The hours and the pharmacist existed before this, on the dispenser panel
+further down the same screen. They were not on the band, which is the part
+anybody actually reads. That is the whole of this change, and it was asked for
+more than once.
+
+Ask for 08:00 to 12:00 and the takings, the invoicing, the customers, the
+claims, the dispensary/front-shop split and the scripts are all that morning's.
+A shift that runs past midnight is a shift: 22:00 to 02:00 gives you those four
+hours, not an empty band.
+
+## The important part: the band says which figures a filter reached
+
+This is the reason it had not been built before, and it is worth understanding,
+because the alternative was a screen that quietly misleads.
+
+**A pharmacist cannot be given credit for the money.** A sale belongs to
+whoever was on the till - which on a front-shop sale is not a dispenser at all
+- and a dispensed line carries no price of its own; the price is worked out at
+the counter from an override or the shelf. So picking a pharmacist narrows the
+**scripts and the items** and nothing else.
+
+Rather than leave you to work out which figures moved, **every tile the filter
+could not reach now says so on itself**: *the whole shop, not one dispenser*.
+The scripts tile says whose it is. Without those words you would have had one
+pharmacist's 25 scripts sitting beside the whole shop's $781 of takings, and
+nobody would have read that as an error - they would have read it as a
+pharmacist who sells a great deal.
+
+**The hours cannot reach the profit tile either**, and it says so. Cost of
+sales and expenses are read off the ledger, and a journal entry carries a date
+with no time of day on it. A morning's takings over the whole day's costs is
+not a morning's profit, so it does not claim to be one.
+
+## What the screen says is what the screen did
+
+The words under the controls are built from **what the server actually
+applied**, never from what is in the pickers. A time it could not read is no
+filter at all, and the band then says "the whole day, everybody" - which is
+what it is really showing. A screen that states a filter it did not apply is
+worse than a screen with no filter.
+
+For the same reason, a pharmacist who dispensed **nothing** in the window you
+asked about is told apart from one who was not working: *who dispensed nothing
+in this window*. A row of noughts cannot say which of those two it is.
+
+## Who dispensed stays a full list
+
+The table under the band is not narrowed when you pick somebody - their row is
+**marked** instead. "25 of the day's 29" is the question being asked, and one
+row on its own cannot answer it. It is also the list the selector offers, so
+narrowing it would empty the thing that chose them.
+
+## The export is the band
+
+A file taken with 08:00 to 12:00 and one pharmacist showing is that morning and
+that pharmacist - and the sheet carries **Hours covered** and **Dispensed by**
+rows on its face, with the same plain warning about which figures below them
+are still the whole shop's. A printed sheet is the one somebody argues from at
+a handover, and it cannot rely on remembering what was on screen.
+
+---
+
+# Also in this release: the accounts module grows up
 
 ## Debtors and creditors are called that
 
@@ -90,9 +159,7 @@ everything, which is why they are fetched whole; only the drawing is bounded.
 
 ---
 
-# Also in this release
-
-These were finished but had not shipped.
+# And these, finished earlier and shipping now
 
 ## The quotation screen is the document
 
@@ -110,10 +177,14 @@ customer's desk.
 **Preview still gives you the actual PDF.** The sheet is a faithful likeness;
 the Preview button is the file itself, unchanged.
 
-## A time of day on the dispensary performance screen
+## The same hours on the dispenser panel lower down
 
-The dispenser panel already let you pick a stretch of days and one pharmacist.
-It now takes the hours as well — the morning, an afternoon, a late shift — so
+This is the panel the filters landed on first, and it keeps them. It is a
+different question from the band at the top - that one is a day, this one is a
+stretch of days inside the month - so the two take their own periods.
+
+The panel already let you pick a stretch of days and one pharmacist. It now
+takes the hours as well — the morning, an afternoon, a late shift — so
 "who was on when it was busy" is a question the screen can answer.
 
 A shift that runs past midnight is a shift: ask for 22:00 to 02:00 and you get

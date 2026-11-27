@@ -22,11 +22,12 @@
  *  Margin, cost, a target, a grade. Those are the month's business and they
  *  are drawn below this. This band is the day's work.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorText, money } from "../api";
-import DateField from "../components/DateField";
+import DateField, { HOURS } from "../components/DateField";
 import ExportButton from "../components/ExportButton";
 import InfoHint from "../components/InfoHint";
+import Select from "../components/Select";
 import Th from "../components/Th";
 import { Figure } from "../components/Skeleton";
 import VerdictBar from "../components/VerdictBar";
@@ -90,6 +91,35 @@ export type DaysWork = {
    */
   who_dispensed?: { user_id: number | null; who: string; scripts: number;
                     items: number; patients: number }[];
+
+  /** WHAT THE NARROWING WAS, AND WHICH TILES IT COULD NOT REACH.
+   *
+   *  The band takes an hour window and a pharmacist, and neither reaches
+   *  every figure on it. An hour window cannot reach the profit tile - cost
+   *  of sales and expenses come off journal entries, and a journal entry
+   *  carries a date with no time of day. A pharmacist reaches the scripts
+   *  and the items and nothing else: till money belongs to whoever was on
+   *  the till, and a dispensed line carries no stored value at all.
+   *
+   *  So the server says which, and the tiles it could not reach say so on
+   *  themselves. Without that this is the screen `by_pharmacist` refused to
+   *  build - one where no two numbers are about the same thing and nothing
+   *  says which is which.
+   *
+   *  OPTIONAL, for the reason given on `aid_part`: the desktop app is a
+   *  shell around a built front end and the API deploys separately, so for
+   *  the minutes between the two this screen is talking to a server that has
+   *  never heard of this. `cannotReach` below copes with it being absent by
+   *  marking nothing, which is exactly right for a server that narrowed
+   *  nothing. */
+  narrowed?: {
+    from_time?: string;
+    to_time?: string;
+    user_id?: number | null;
+    who?: string;
+    cannot_reach?: string[];
+    who_worked?: boolean;
+  };
 };
 
 /** The chips, and what each one means in dates. */
@@ -122,6 +152,12 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
   const [when, setWhen] = useState("today");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  // THE HOURS OF THE DAY AND WHOSE WORK. Asked for on this band twice. They
+  // existed on the dispensers panel further down the same screen and nowhere
+  // here, which is the part anybody actually reads.
+  const [fromTime, setFromTime] = useState("");
+  const [toTime, setToTime] = useState("");
+  const [who, setWho] = useState("");
   const [said, setSaid] = useState<DaysWork | null>(null);
   const [failed, setFailed] = useState("");
 
@@ -129,11 +165,24 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
     ? { since: from, until: to || from }
     : range(when);
 
+  /* ONE OBJECT, GIVEN TO BOTH THE REQUEST AND THE EXPORT. A file taken with
+     "08:00 to 11:00" on screen has to be the morning, and the only way to be
+     sure of that is for the two to be handed the same thing rather than each
+     building its own query from the same state. */
+  const narrowing = useMemo(() => ({
+    since: asked.since || undefined,
+    until: asked.until || undefined,
+    from_time: fromTime || undefined,
+    to_time: toTime || undefined,
+    user_id: who || undefined,
+    branch_id: branchId ? String(branchId) : undefined,
+  }), [asked.since, asked.until, fromTime, toTime, who, branchId]);
+
   const load = useCallback(() => {
     const query = new URLSearchParams();
-    if (asked.since) query.set("since", asked.since);
-    if (asked.until) query.set("until", asked.until);
-    if (branchId) query.set("branch_id", String(branchId));
+    for (const [key, value] of Object.entries(narrowing)) {
+      if (value) query.set(key, String(value));
+    }
     setFailed("");
     api.get<DaysWork>(`/api/reports/dispensary-performance/day?${query}`)
       .then(setSaid)
@@ -141,7 +190,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
         setSaid(null);
         setFailed(errorText(e, "The day could not be worked out."));
       });
-  }, [asked.since, asked.until, branchId]);
+  }, [narrowing]);
 
   useEffect(load, [load]);
 
@@ -149,6 +198,45 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
   // NEVER SUMMED ACROSS CURRENCIES. A fund answers in its own, so each is
   // written as itself - two of them added together is a number about nothing.
   const aid = said ? Object.entries(said.aid_allowed) : [];
+
+  /* WHO THE SELECTOR OFFERS. Off the answer's own breakdown, which the server
+     deliberately leaves unnarrowed so choosing somebody does not empty the
+     list that chose them. */
+  const dispensers = said?.who_dispensed ?? [];
+
+  /* WHAT THE SERVER SAID IT COULD NOT REACH, as a set.
+     TAKEN FROM THE ANSWER AND NEVER WORKED OUT HERE. The screen knowing which
+     tiles a filter touches is the screen deciding it, and the first time the
+     service learns to narrow one more figure the screen would still be
+     marking it as unreachable. An older server sends nothing, which marks
+     nothing - right, because an older server narrowed nothing either. */
+  const cannotReach = useMemo(
+    () => new Set(said?.narrowed?.cannot_reach ?? []),
+    [said]);
+
+  const filtered = !!(fromTime || toTime || who);
+  const byHours = !!(said?.narrowed?.from_time || said?.narrowed?.to_time);
+  const byPerson = !!said?.narrowed?.user_id;
+
+  /** The words a tile wears when the filter above it did not reach it.
+   *
+   *  Said on the tile and not once under the band, because the whole point is
+   *  that it applies to SOME of them. A sentence under the band saying "some
+   *  of these are the whole shop's" leaves the reader to work out which, and
+   *  they will work it out wrong - the two that look most like one
+   *  pharmacist's work are the money ones. */
+  function Whole({ k }: { k: string }) {
+    if (!cannotReach.has(k)) return null;
+    // A PHARMACIST FILTER IS THE STRONGER CLAIM, so it is said first: when
+    // both are on, a tile the person could not narrow is the whole shop's
+    // whatever the hours did.
+    const words = byPerson && k !== "profit"
+      ? "the whole shop, not one dispenser"
+      : byPerson
+        ? "the whole shop, and the whole day"
+        : "the whole day — the books have no clock";
+    return <div className="dw-whole">{words}</div>;
+  }
 
   return (
     <section className="card days-work">
@@ -196,10 +284,80 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
             dataset="dispensary-today"
             label="Export"
             title="This summary as a PDF, spreadsheet or CSV"
-            params={{ since: asked.since || undefined,
-                      until: asked.until || undefined,
-                      branch_id: branchId ? String(branchId) : undefined }} />
+            params={narrowing} />
         </div>
+      </div>
+
+      {/* THE HOURS AND THE PHARMACIST, on their own rail under the dates.
+          A SECOND ROW RATHER THAN MORE CHIPS. The chips are one question -
+          which days - and answer it by replacing each other. These are two
+          further questions that stack on top of that one and on each other,
+          so they are controls and sit apart from it. */}
+      <div className="dt-filters days-work-narrow">
+        {/* WHICH HOURS OF THOSE DAYS. The question behind "a time filter" is
+            which shift, or which rush, and a figure for the whole day cannot
+            answer it. */}
+        <span className="filter-range">
+          <Select value={fromTime} onChange={setFromTime}
+                  ariaLabel="From what time of day"
+                  placeholder="From any time"
+                  options={[{ value: "", label: "From any time" },
+                            ...HOURS]} />
+          <span className="muted">to</span>
+          <Select value={toTime} onChange={setToTime}
+                  ariaLabel="To what time of day"
+                  placeholder="to any time"
+                  options={[{ value: "", label: "to any time" },
+                            ...HOURS]} />
+        </span>
+        {/* WHOSE WORK. Offered only once there is somebody to offer: an empty
+            selector on a day nobody dispensed reads as a broken control
+            rather than as a quiet day. */}
+        {dispensers.length > 0 && (
+          <span className="filter-dim">
+            <Select value={who} onChange={setWho}
+                    ariaLabel="Dispensed by"
+                    placeholder="Dispensed by: everyone"
+                    options={[
+                      { value: "", label: "Dispensed by: everyone" },
+                      ...dispensers
+                        .filter((d) => d.user_id != null)
+                        .map((d) => ({ value: String(d.user_id),
+                                       label: d.who })),
+                    ]} />
+          </span>
+        )}
+        {filtered && (
+          <button className="ghost small filter-clear"
+                  onClick={() => { setFromTime(""); setToTime("");
+                                   setWho(""); }}>
+            Whole day, everyone
+          </button>
+        )}
+        {/* WHAT IS ACTUALLY BEING COUNTED, FROM WHAT THE SERVER UNDERSTOOD.
+            Not from the pickers: a time it could not read comes back blank,
+            and the band is then showing the whole day whatever the control
+            says. A screen that states a filter it did not apply is worse
+            than one with no filter at all. */}
+        <span className="muted dt-count">
+          {!said ? "" : byHours || byPerson
+            ? <>
+                {byHours && <>
+                  {said.narrowed?.from_time || "opening"} to
+                  {" "}{said.narrowed?.to_time || "close"}
+                </>}
+                {byHours && byPerson && " · "}
+                {byPerson && <>
+                  dispensed by {said.narrowed?.who || "that staff member"}
+                  {/* A REAL PHARMACIST WITH NOUGHT SCRIPTS AND SOMEBODY WHO
+                      WAS NOT HERE ARE DIFFERENT ANSWERS, and a blank table
+                      cannot tell them apart. */}
+                  {said.narrowed?.who_worked === false
+                    && ", who dispensed nothing in this window"}
+                </>}
+              </>
+            : "the whole day, everybody"}
+        </span>
       </div>
 
       {failed && <p className="alert error">{failed}</p>}
@@ -235,6 +393,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
                   </>}</>
               : " "}
           </div>
+          <Whole k="collected" />
         </div>
 
         {/* WHAT IT COST AND WHAT IS LEFT, over the same from and to.
@@ -275,6 +434,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
                     </span>)
               : " "}
           </div>
+          <Whole k="profit" />
         </div>
 
         <div className="dw-stat">
@@ -327,6 +487,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
               }} />
             </div>
           )}
+          <Whole k="aids" />
         </div>
 
         <div className="dw-stat">
@@ -345,6 +506,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           <div className="hint">
             what patients owed on top of their scheme
           </div>
+          <Whole k="shortfall" />
         </div>
 
         <div className="dw-stat">
@@ -357,6 +519,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
               ? <>{said.named_sales} named · {said.walk_ins} walk-in</>
               : " "}
           </div>
+          <Whole k="customers" />
         </div>
 
         <div className="dw-stat">
@@ -367,6 +530,14 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           <div className="hint">
             {said ? <>{said.items} item{said.items === 1 ? "" : "s"} went out</> : " "}
           </div>
+          {/* THE ONE TILE A PHARMACIST FILTER REACHES, so it is the one that
+              says whose it is. Without this the reader has to infer it from
+              the absence of a mark, and an absent mark is not a statement. */}
+          {byPerson && (
+            <div className="dw-whole dw-theirs">
+              {said?.narrowed?.who || "that staff member"} only
+            </div>
+          )}
         </div>
 
         <div className="dw-stat">
@@ -378,14 +549,17 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
             </Figure>
           </div>
           <div className="hint">of what was rung up {base && `in ${base}`}</div>
+          <Whole k="split" />
         </div>
       </div>
 
-      {/* WHO DISPENSED, over the same from and to.
-          A breakdown rather than a filter, because most of the figures
-          above have no pharmacist attached to them: narrowing the ones that
-          do would leave a screen where no two numbers are about the same
-          thing, and nothing on it would say which were which. */}
+      {/* WHO DISPENSED, over the same from and to AND the same hours.
+          STILL A BREAKDOWN, AND NOW ALSO THE SELECTOR'S LIST. The band above
+          can be narrowed to one of these people, and this table is what
+          offers them and what the chosen one is read against - so it is
+          never narrowed itself. The chosen row is marked rather than being
+          the only row: "25 of the day's 40 scripts" is the question somebody
+          is actually asking, and one row on its own cannot answer it. */}
       {(said?.who_dispensed?.length ?? 0) > 0 && (
         <div className="days-work-who">
           <h4>Who dispensed
@@ -397,8 +571,13 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
                 second place that prices a dispensary line, and the first
                 time the two disagreed this is the one nobody could
                 defend.</p>
-              <p>The figures above it are the whole shop over the same dates,
-                not this person&rsquo;s share of them.</p>
+              <p>Pick somebody here, or in <b>Dispensed by</b> above, and the
+                scripts and items at the top of the band become theirs. The
+                money, the claims and the customer counts stay the whole
+                shop&rsquo;s and say so on themselves &mdash; a sale belongs
+                to whoever was on the till, not to whoever dispensed.</p>
+              <p>This table is never narrowed, so you can still see the
+                chosen person&rsquo;s share of everybody&rsquo;s work.</p>
             </InfoHint>
           </h4>
           <table className="dt">
@@ -410,7 +589,18 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
             </tr></thead>
             <tbody>
               {said!.who_dispensed!.map((r) => (
-                <tr key={r.user_id ?? r.who}>
+                /* MARKED AGAINST WHAT THE SERVER ECHOED, not against the
+                   picker. The picker is this moment's intention and the
+                   table is last answer's data: between choosing somebody
+                   and the answer arriving they disagree, and the row that
+                   lights up is then marked on a table of figures that are
+                   still everybody's. The same rule as the words on the rail
+                   above - read back what was applied, never what was asked
+                   for. */
+                <tr key={r.user_id ?? r.who}
+                    className={byPerson
+                               && r.user_id === said!.narrowed!.user_id
+                               ? "is-picked" : undefined}>
                   <td>{r.who}</td>
                   <td className="num">{r.scripts.toLocaleString()}</td>
                   <td className="num">{r.items.toLocaleString()}</td>

@@ -23450,6 +23450,36 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
    colour already says which one is the headline, and it says it without
    leaving a gap. */
 .dw-lead .value { font-size: var(--t-2xl); }
+/* THE HOURS-AND-PHARMACIST RAIL, under the dates and over the figures.
+   `.dt-filters` carries `margin-bottom: var(--s4)` for standing above a
+   table, which here would be added to `.days-work`'s own `gap: var(--s3)` -
+   28px of nothing between the rail and the figures it narrows, against 12px
+   everywhere else in the card. The grid owns the spacing. */
+.days-work-narrow { margin-bottom: 0; }
+
+/* WHAT A FILTER DID NOT REACH, said on the tile it did not reach.
+   Deliberately quiet and deliberately not hidden: it is a qualification on
+   the figure above it, not a warning, and a figure whose qualification is
+   only in a tooltip is a figure somebody will quote without it. See
+   `never-a-dash-for-missing-data` - the tile keeps its real number and says
+   what the number is about. */
+.dw-whole {
+  font-size: var(--t-xs); color: var(--ink-faint); font-style: italic;
+  line-height: 1.3;
+}
+/* AND THE ONE TILE THE PHARMACIST FILTER DOES REACH, which is a statement
+   rather than a qualification, so it is not italic and not faint. */
+.dw-theirs { color: var(--ink-soft); font-style: normal; }
+
+/* THE CHOSEN DISPENSER'S OWN ROW in the breakdown under the band. Marked
+   rather than filtered to, so "25 of the day's 40" stays answerable. A
+   left edge and a weight, not a fill: a filled row in a four-column table
+   reads as a selected record somebody is about to act on. */
+.days-work-who tbody tr.is-picked > td { font-weight: 600; color: var(--ink); }
+.days-work-who tbody tr.is-picked > td:first-child {
+  box-shadow: inset 2px 0 0 0 var(--accent);
+}
+
 .days-work-rule { margin: 0; border-top: 1px solid var(--line); padding-top: var(--s3); }
 /* WHO DISPENSED, under the figures band. Its own block so the table keeps
    the band's gutters rather than the page's, and the heading sits on the
