@@ -1753,7 +1753,16 @@ AS_AT = Param("as_at", "As at", "date", default=today)
 
 register(Report(
     key="debtor_balances",
-    title="Who owes us",
+    # DEBTORS, BECAUSE THAT IS THE WORD.
+    #
+    # This was "Who owes us" and its twin was "Who we owe", which is a
+    # sentence describing a report rather than the report's name. Every other
+    # thing in the building already says it properly — the sidebar says
+    # Creditors and Debtor accounts, the incumbent's own file is called
+    # "Debtors Age Analysis", and the ledger reconciles control accounts
+    # called `debtors` and `creditors`. A report list that renames them is a
+    # report list somebody searches twice.
+    title="Debtors",
     module="Finance",
     purpose="Every patient and scheme with money outstanding, largest first. "
             "The balance sheet gives the total; this gives the names.",
@@ -1770,7 +1779,7 @@ register(Report(
 
 register(Report(
     key="creditor_balances",
-    title="Who we owe",
+    title="Creditors",
     module="Finance",
     purpose="Every supplier with a balance outstanding. What the pharmacy is "
             "carrying, and to whom.",
@@ -5896,7 +5905,7 @@ register(Report(
     purpose="What each scheme owes, against what the pharmacy agreed to carry. "
             "A limit of zero means none has been set, it is not a limit of "
             "nothing, and those rows are marked rather than treated as breaches. "
-            "Counted from the claims themselves; 'Who owes us' counts the same "
+            "Counted from the claims themselves; 'Debtors' counts the same "
             "money from the posted ledger, so the two answer slightly differently "
             "whenever a claim has been raised but not yet posted.",
     columns=[
