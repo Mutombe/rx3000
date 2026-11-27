@@ -48,6 +48,8 @@ import { useConfirm } from "../components/Confirm";
 import { EmptyRow } from "../components/Empty";
 import Th from "../components/Th";
 import { CreditAccount } from "../hooks/useAccountSearch";
+import { useClientPage } from "../hooks/useClientPage";
+import Pagination from "../components/Pagination";
 import { usePatientSearch } from "../hooks/usePatientSearch";
 import { standing } from "../creditStanding";
 import { useSession } from "../session";
@@ -241,6 +243,13 @@ export default function CreditAccounts() {
     },
   }), [all, filters]);
 
+  /* PAGED, because this screen drew every account it had into the page.
+     The debtor list is one payload on purpose — an account's standing is
+     worked out from its whole balance against its terms, and the figures in
+     the head above are over all of them — so the data stays whole and only
+     the render is bounded. 25 a page, the product's own default. */
+  const page = useClientPage(rows, 25);
+
   return (
     <div className="page">
       <PageHead
@@ -325,7 +334,7 @@ export default function CreditAccounts() {
                   the till.
                 </EmptyRow>
               )}
-              {rows.map((a) => (
+              {page.items.map((a) => (
                 <tr key={a.id} className={a.usable ? "" : "is-muted"}>
                   <td>
                     {/* THE NAME GOES SOMEWHERE. It was the only thing on this
@@ -412,6 +421,7 @@ export default function CreditAccounts() {
             </tbody>
           </table>
         )}
+        <Pagination meta={page.meta} noun="account" onPage={page.setPage} />
       </div>
 
       {opening && (

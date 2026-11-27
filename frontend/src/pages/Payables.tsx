@@ -31,6 +31,8 @@ import ExportButton from "../components/ExportButton";
 import RecordTheBill, { AwaitingBill } from "../components/RecordTheBill";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import { useClientPage } from "../hooks/useClientPage";
+import Pagination from "../components/Pagination";
 import { useCan } from "../session";
 import Proportions from "../components/Proportions";
 
@@ -320,7 +322,24 @@ export default function Payables() {
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
      that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(ageing?.suppliers ?? [], (s) => s.supplier_id, { noun: "supplier" });
+  /* PAGED IN THE BROWSER, because the endpoint deliberately returns the
+     whole set: the ageing bands across the top are summed over every supplier
+     and have to be. What was wrong was rendering all of it - every supplier
+     with a balance, in the DOM, with no way to move through them. The figures
+     above are untouched; only the render is bounded. */
+  const agePage = useClientPage(ageing?.suppliers ?? [], 25);
+  /* The same, for the three tables below: open invoices, payments taken and
+     deliveries nobody has billed. Each endpoint returns the whole set because
+     a figure beside it is summed over the whole set; none of them should put
+     the whole set in the DOM. */
+  const duePage = useClientPage(shown, 25);
+  const payPage = useClientPage(payments ?? [], 25);
+  const waitPage = useClientPage(waiting ?? [], 25);
+  /* THE TICKS ARE OVER WHAT IS ON SCREEN, which is now a page rather than the
+     whole list - so turning a page drops the ticks for the suppliers that
+     left, exactly as a filter does. A bar offering to act on forty suppliers
+     when twenty-five are visible is a bar nobody can check before pressing. */
+  const pick = useRowPicker(agePage.items, (s) => s.supplier_id, { noun: "supplier" });
 
   /* ABOVE THE REFUSAL, AND IT HAS TO BE. React counts the hooks a component
      calls and requires the same number every render, so this below the return
@@ -496,7 +515,7 @@ export default function Payables() {
                          secondLine={[1]} widths={AGEING} />
             ) : (
             <tbody>
-              {ageing.suppliers.map((s) => (
+              {agePage.items.map((s) => (
                 // The ageing row is about one supplier, so the row opens
                 // that supplier. The name was already a link; the other five
                 // columns were dead space in a table people read across.
@@ -545,6 +564,8 @@ export default function Payables() {
       </table>
           </div>
         )}
+        <Pagination meta={agePage.meta} noun="supplier"
+                    onPage={agePage.setPage} />
       </div>
 
       <div className="card">
@@ -649,7 +670,7 @@ export default function Payables() {
                          widths={DUE_LINES} />
             ) : (
             <tbody>
-              {shown.map((i) => (
+              {duePage.items.map((i) => (
                   <tr key={i.invoice_id}>
                     <td className="mono">
                       <EntityLink kind="invoice" id={i.invoice_id}>{i.invoice_number}</EntityLink>
@@ -681,6 +702,8 @@ export default function Payables() {
             )}
           </table>
         )}
+        <Pagination meta={duePage.meta} noun="invoice"
+                    onPage={duePage.setPage} />
       </div>
 
       {/* What has actually left the account. Without this the screen could
@@ -713,7 +736,7 @@ export default function Payables() {
                          widths={PAYMENTS} />
             ) : (
             <tbody>
-              {payments.map((r) => (
+              {payPage.items.map((r) => (
                 <tr key={r.payment_id}>
                   <td><b>{r.supplier}</b></td>
                   <td>{fmtDate(r.paid_on)}</td>
@@ -736,6 +759,8 @@ export default function Payables() {
             )}
           </table>
         )}
+        <Pagination meta={payPage.meta} noun="payment"
+                    onPage={payPage.setPage} />
       </div>
 
       <div className="card">
@@ -764,7 +789,7 @@ export default function Payables() {
                          widths={UNBILLED} />
             ) : (
             <tbody>
-              {waiting.map((w) => (
+              {waitPage.items.map((w) => (
                 <tr key={w.order_id}>
                   <td className="mono">
                     <EntityLink kind="order" id={w.order_id}>{w.order_number}</EntityLink>
@@ -800,6 +825,8 @@ export default function Payables() {
             )}
           </table>
         )}
+        <Pagination meta={waitPage.meta} noun="delivery"
+                    onPage={waitPage.setPage} />
       </div>
 
       {billing && (
