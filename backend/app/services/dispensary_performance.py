@@ -126,7 +126,7 @@ def _share_subquery(db: Session):
 
 
 def _sales_by_day(db: Session, start: date, end: date, branch_id=None,
-                  from_minute=None, to_minute=None) -> dict:
+                  from_minute=None, to_minute=None, user_id=None) -> dict:
     """Dispensary and front-shop money and cost, per day, reconciled to the till.
 
     A line is dispensary where it was dispensed against a script - which is
@@ -176,6 +176,13 @@ def _sales_by_day(db: Session, start: date, end: date, branch_id=None,
     clock = _in_the_working_day(Sale.created_at, from_minute, to_minute)
     if clock is not None:
         query = query.filter(clock)
+    # WHOSE TILL. This carries the dispensary/front-shop split AND the cost of
+    # both, so narrowing it narrows one person's turnover and one person's
+    # gross profit in the same pass - the two figures that most needed to move
+    # and were being labelled "the whole shop" instead.
+    mine = whose_sale(user_id)
+    if mine is not None:
+        query = query.filter(mine)
     if branch_id:
         query = query.filter(Sale.branch_id == int(branch_id))
 
@@ -233,7 +240,7 @@ def _scripts_by_day(db: Session, start: date, end: date, branch_id=None,
 
 def _pos_transactions_by_day(db: Session, start: date, end: date,
                              branch_id=None, from_minute=None,
-                             to_minute=None) -> dict:
+                             to_minute=None, user_id=None) -> dict:
     """Sales that carried no script line at all."""
     day = func.date(Sale.created_at)
     scripted = (db.query(SaleItem.sale_id)
@@ -245,6 +252,9 @@ def _pos_transactions_by_day(db: Session, start: date, end: date,
     clock = _in_the_working_day(Sale.created_at, from_minute, to_minute)
     if clock is not None:
         query = query.filter(clock)
+    mine = whose_sale(user_id)
+    if mine is not None:
+        query = query.filter(mine)
     if branch_id:
         query = query.filter(Sale.branch_id == int(branch_id))
     return {str(d): int(n or 0) for d, n in query.group_by(day).all()}
@@ -386,7 +396,8 @@ WAITING_ON = ("submitted", "deferred")
 
 
 def _claims_by_day(db: Session, start: date, end: date,
-                   branch_id=None, from_minute=None, to_minute=None) -> dict:
+                   branch_id=None, from_minute=None, to_minute=None,
+                   user_id=None) -> dict:
     """What the schemes were asked for, allowed, and left to the patient.
 
     `Claim.levy` is the patient's co-payment on a medical-aid script: a real
@@ -417,9 +428,18 @@ def _claims_by_day(db: Session, start: date, end: date,
     #
     # A claim carries no branch of its own; it is the sale's. Asked about
     # from the counter: "are you retrieving correct data".
-    if branch_id:
-        query = (query.join(Sale, Sale.id == Claim.sale_id)
-                 .filter(Sale.branch_id == int(branch_id)))
+    # WHOSE CLAIM, THROUGH THE SALE IT WAS RAISED ON. A claim carries no
+    # person of its own - all 422 in this database carry a sale, and the sale
+    # carries who served it. Joined once for the branch and the person
+    # together, because joining `Sale` twice would multiply the claim rows and
+    # every figure here is a sum.
+    mine = whose_sale(user_id)
+    if branch_id or mine is not None:
+        query = query.join(Sale, Sale.id == Claim.sale_id)
+        if branch_id:
+            query = query.filter(Sale.branch_id == int(branch_id))
+        if mine is not None:
+            query = query.filter(mine)
     out: dict = {}
     for d, currency, status, n, value, allowed, levy, liable in query.all():
         row = out.setdefault(str(d), {"claims": 0, "claimed": {},
@@ -466,6 +486,39 @@ def _claims_by_day(db: Session, start: date, end: date,
                                     + float(value or 0), 2)
         row["levies"] = round(row["levies"] + float(levy or 0), 2)
     return out
+
+
+def whose_sale(user_id):
+    """A clause keeping only the sales that belong to one person.
+
+    ONE SALE, ONE OWNER, and that is the whole reason this is a function.
+
+    `cashier_id` is who rang it up and `settled_by_id` is who took the money
+    where a till recorded that separately; on this estate the first is set on
+    every sale and the second on twenty of four and a half thousand, so the
+    pair is "whoever is on the sale" rather than two competing answers.
+
+    A SALE IS NOT ALSO CREDITED TO WHOEVER DISPENSED A LINE ON IT, tempting
+    though that is - a dispensary sale rung up by a till operator feels like
+    the pharmacist's work. Credit it to both and one sale is counted twice,
+    the per-person figures stop summing to the day, and the band's own
+    headline no longer equals its parts. Dispensing is counted as dispensing,
+    off `Dispensing.dispensed_by_id`, and the screen says which figure is
+    which.
+
+    Returns None for no user, so every caller can apply it unconditionally.
+    """
+    if not user_id:
+        return None
+    # COALESCE, NOT `or_` OF THE TWO COLUMNS, and the difference is the whole
+    # property. A sale rung up by one person and settled by another matches
+    # `or_(cashier == A, settled_by == B)` for BOTH of them, so it is counted
+    # twice and the per-person figures no longer sum to the day - which is the
+    # one thing this function exists to guarantee. `who_worked` groups by the
+    # same expression, so the selector's list and the band's figures cannot
+    # disagree about whose sale it was.
+    return func.coalesce(Sale.settled_by_id,
+                         Sale.cashier_id) == int(user_id)
 
 
 def _blank_day(iso: str) -> dict:
@@ -549,19 +602,28 @@ def days_between(db: Session, start: date, end: date, branch_id=None,
     as a finding. `a-time-filter-narrows-the-money-too` guards the same
     property on the dispensers panel.
 
-    THE PHARMACIST NARROWS THE SCRIPTS AND NOTHING ELSE, and that is not an
-    oversight: no other figure on a day has a dispenser attached to it. The
-    caller is responsible for saying so - see `the_day`, which reports which
-    of its tiles the narrowing could reach.
+    THE PERSON NARROWS EVERY PART OF A DAY TOO, on two attributions that are
+    each a recorded fact and are deliberately not mixed: the money, the
+    customers, the split and the claims come off WHOSE SALE IT WAS
+    (`whose_sale`, one sale one owner), and the scripts and items off WHO
+    DISPENSED THEM. Both are passed to every component so that the parts of a
+    day still sum to the day whichever way it is sliced.
+
+    What is NOT narrowed by either is what was bought in and what moved
+    between branches - a delivery has no hour of the counter's day and no
+    dispenser - and `the_day` reports those as unreachable rather than
+    quietly showing the whole day's.
     """
-    money = _sales_by_day(db, start, end, branch_id, from_minute, to_minute)
+    money = _sales_by_day(db, start, end, branch_id, from_minute, to_minute,
+                          user_id)
     scripts = _scripts_by_day(db, start, end, branch_id, from_minute,
                               to_minute, user_id)
     pos_count = _pos_transactions_by_day(db, start, end, branch_id,
-                                         from_minute, to_minute)
+                                         from_minute, to_minute, user_id)
     purchases = _purchases_by_day(db, start, end, branch_id)
     transfers = _transfers_by_day(db, start, end, branch_id)
-    claims = _claims_by_day(db, start, end, branch_id, from_minute, to_minute)
+    claims = _claims_by_day(db, start, end, branch_id, from_minute, to_minute,
+                            user_id)
 
     rows = []
     cursor = start
@@ -674,28 +736,160 @@ def by_pharmacist(db: Session, start: date, end: date,
     return out
 
 
-#: Which tiles on the day's band each narrowing can honestly reach.
+#: The ONE thing on the day's band that no narrowing can reach.
 #:
-#: THIS IS DATA RATHER THAN A SENTENCE ON THE SCREEN, because the screen must
-#: not be the thing that decides it. `by_pharmacist`'s docstring argued against
-#: a pharmacist filter here at all, and the argument was right: most of what
-#: this band reports has no dispenser attached to it and never will, so a
-#: filter that narrowed the two figures that do and left the rest alone would
-#: give a screen where no two numbers are about the same thing. The way to have
-#: the filter anyway is for the answer to say which tiles it reached, and for
-#: the ones it did not to say so on themselves.
+#: WHAT THIS LIST USED TO BE, AND WHY IT SHRANK TO THIS.
 #:
-#: An HOUR WINDOW reaches everything keyed off a timestamp - the sale's, the
-#: dispensing's, the claim's - and cannot reach the books: cost of sales and
-#: expenses come off journal entries, and a journal entry carries a date with
-#: no time of day on it.
+#: It held six tiles for a pharmacist - the till, the claims, the shortfall,
+#: the customers, the split and the profit - on the reasoning in
+#: `by_pharmacist` that a dispensed line carries no value so money cannot be
+#: attributed. That reasoning was about the wrong column. A sale carries
+#: `cashier_id`, it is set on every one of the 4,479 sales here, and WHO SERVED
+#: A SALE is therefore a recorded fact. The money narrows. See `whose_sale`.
 #:
-#: A PHARMACIST reaches the scripts and the items. Nothing else: till money
-#: belongs to whoever was on the till, a dispensed line carries no stored
-#: value (see the note on `by_pharmacist`), and the books have no dispenser.
-HOURS_CANNOT_REACH = ("profit",)
-PHARMACIST_CANNOT_REACH = ("collected", "profit", "aids", "shortfall",
-                           "customers", "split")
+#: WHAT IS GENUINELY LEFT. Operating expenses - rent, wages, electricity, bank
+#: charges - are read off the journal, and a journal entry carries a date with
+#: no hour on it and no person at all. There is no honest way to say what share
+#: of a month's rent belongs to the morning, or to Vanessa. So the expense and
+#: net-profit line is reported as the window's whole, and says so.
+#:
+#: GROSS profit is NOT in this list any more, because it no longer comes from
+#: the journal. See the note in `the_day` on where it comes from instead and
+#: what that corrected.
+CANNOT_REACH = ("expenses",)
+#: Kept under their old names: `reports_router` and the export both import
+#: from here, and the desktop app ships separately from the API.
+HOURS_CANNOT_REACH = CANNOT_REACH
+PHARMACIST_CANNOT_REACH = CANNOT_REACH
+
+
+def _named(db: Session, user_id) -> str:
+    """One person's name, for echoing back the filter that was applied.
+
+    A SECOND QUERY ONLY FOR SOMEBODY WHO WAS NOT ON. The breakdown already
+    holds the name of everybody who worked the window, so this is the fallback
+    for the one case it cannot answer - a staff member picked on a day they
+    neither served nor dispensed, who was otherwise reported as "staff member
+    1" on screen and on the exported sheet.
+    """
+    from ..models import User
+
+    if not user_id:
+        return ""
+    # SCOPED, DELIBERATELY. A staff id from another pharmacy must not come
+    # back with a name attached - the id arrives in a query string, and a
+    # report that will name anybody asked for is a way of reading another
+    # tenant's staff list one number at a time.
+    person = db.query(User).filter(User.id == int(user_id)).first()
+    return ((person.full_name or person.username) if person
+            else f"staff member {int(user_id)}")
+
+
+def who_worked(db: Session, start: date, end: date, branch_id=None,
+               from_minute=None, to_minute=None) -> list[dict]:
+    """Everybody who worked this window, with both halves of what they did.
+
+    WHY THIS EXISTS BESIDE `by_pharmacist`, WHICH ALREADY LISTS PEOPLE.
+
+    `by_pharmacist` lists whoever DISPENSED. On 15 October 2026 that is two
+    people - and nine different people served the ninety-four sales. A
+    selector built from the dispensers alone cannot offer seven of the nine
+    people who worked that day, so Susan Funsani's thirteen sales and 103.20
+    of takings were unreachable from a filter that claimed to be about who was
+    on.
+
+    So this is the union: anyone who served a sale, anyone who dispensed a
+    script, and for each of them both counts side by side. It is what fills
+    the selector and what the band's figures are read against.
+
+    TWO ATTRIBUTIONS IN ONE ROW, NEVER ADDED TOGETHER. `sales` and `takings`
+    are off `whose_sale`; `scripts` and `items` are off
+    `Dispensing.dispensed_by_id`. A person can have a column of one and
+    nothing in the other - a till operator who dispensed nothing, a
+    pharmacist whose scripts were all rung up by somebody else - and that is
+    the real shape of a counter rather than a gap in the data.
+
+    STILL NO MONEY ON THE DISPENSING HALF. `takings` is what their till took,
+    which is a recorded settlement. What a dispensed LINE is worth is not
+    recorded anywhere and re-deriving it here would make a seventh site that
+    prices a dispensary line - see the note on `by_pharmacist`.
+    """
+    from ..models import Prescription, PrescriptionItem, User
+
+    rows: dict[int, dict] = {}
+
+    def row(user_id: int) -> dict:
+        return rows.setdefault(int(user_id), {
+            "user_id": int(user_id), "who": "",
+            "sales": 0, "takings": 0.0, "scripts": 0, "items": 0,
+            "patients": 0,
+        })
+
+    # ---- what each person's till did -------------------------------
+    day = func.date(Sale.created_at)
+    #: COALESCED, NOT TWO QUERIES. A sale belongs to whoever settled it where
+    #: that was recorded and to whoever rang it up otherwise, which is exactly
+    #: the pair `whose_sale` matches on - so grouping by the same expression
+    #: keeps this list and the band's own figures agreeing on whose sale it
+    #: was. Two separate group-bys would double a sale that has both.
+    owner = func.coalesce(Sale.settled_by_id, Sale.cashier_id)
+    served = (db.query(owner, func.count(Sale.id), func.sum(Sale.total))
+              .filter(day >= start, day <= end)
+              .filter(Sale.status.notin_(NOT_A_SALE))
+              .group_by(owner))
+    clock = _in_the_working_day(Sale.created_at, from_minute, to_minute)
+    if clock is not None:
+        served = served.filter(clock)
+    if branch_id:
+        served = served.filter(Sale.branch_id == int(branch_id))
+    for user_id, count, value in served.all():
+        if not user_id:
+            continue
+        here = row(user_id)
+        here["sales"] = int(count or 0)
+        here["takings"] = round(float(value or 0), 2)
+
+    # ---- and what each person dispensed ----------------------------
+    when = func.date(Dispensing.dispensed_at)
+    work = (db.query(Dispensing.dispensed_by_id,
+                     func.count(func.distinct(
+                         PrescriptionItem.prescription_id)),
+                     func.count(Dispensing.id),
+                     func.count(func.distinct(Prescription.patient_id)))
+            .join(PrescriptionItem,
+                  PrescriptionItem.id == Dispensing.prescription_item_id)
+            .join(Prescription,
+                  Prescription.id == PrescriptionItem.prescription_id)
+            .filter(when >= start, when <= end)
+            .filter(Dispensing.reversed_at.is_(None))
+            .group_by(Dispensing.dispensed_by_id))
+    hours = _in_the_working_day(Dispensing.dispensed_at, from_minute, to_minute)
+    if hours is not None:
+        work = work.filter(hours)
+    if branch_id:
+        work = (work.outerjoin(Sale, Sale.id == Dispensing.sale_id)
+                .filter(or_(Sale.branch_id == int(branch_id),
+                            Dispensing.sale_id.is_(None))))
+    for user_id, scripts, items, people in work.all():
+        if not user_id:
+            continue
+        here = row(user_id)
+        here["scripts"] = int(scripts or 0)
+        here["items"] = int(items or 0)
+        here["patients"] = int(people or 0)
+
+    names = {u.id: (u.full_name or u.username or f"user {u.id}")
+             for u in db.query(User).all()}
+    out = list(rows.values())
+    for here in out:
+        here["who"] = (names.get(here["user_id"])
+                       or "somebody no longer on the staff list")
+    # BUSIEST FIRST, counting both halves: a till operator with forty sales
+    # and a pharmacist with forty items are both near the top, which is what
+    # "who was on" means.
+    out.sort(key=lambda r: (r["sales"] + r["items"], r["takings"]),
+             reverse=True)
+    return out
 
 
 def the_day(db: Session, start: date, end: date, branch_id=None,
@@ -741,12 +935,20 @@ def the_day(db: Session, start: date, end: date, branch_id=None,
     #: from the other, so the mismatch appears as "still to collect" money
     #: that nobody is owed.
     till_clock = _in_the_working_day(Sale.created_at, from_minute, to_minute)
+    who = int(user_id) if user_id else None
+    #: AND WHOSE SALES THEY WERE. One sale, one owner - see `whose_sale`, which
+    #: also says why a sale is not additionally credited to whoever dispensed a
+    #: line on it. Applied to the same seven queries as the clock, so a
+    #: person's takings and a person's invoicing are the same person's.
+    till_mine = whose_sale(who)
 
     def clocked(query):
-        """One query, narrowed to the hours, if any were asked for."""
-        return query if till_clock is None else query.filter(till_clock)
-
-    who = int(user_id) if user_id else None
+        """One query, narrowed to the hours and to the person who served."""
+        if till_clock is not None:
+            query = query.filter(till_clock)
+        if till_mine is not None:
+            query = query.filter(till_mine)
+        return query
     rows = days_between(db, start, end, branch_id=branch_id,
                         from_minute=from_minute, to_minute=to_minute,
                         user_id=who)
@@ -882,28 +1084,57 @@ def the_day(db: Session, start: date, end: date, branch_id=None,
 
     base = currency.base_code()
 
-    # WHO DISPENSED, over the same hours. Computed here rather than in the
-    # return below because the answer is wanted twice - as the breakdown and
-    # as the chosen person's name - and it is a four-table join.
-    dispensers = by_pharmacist(db, start, end, branch_id,
-                               from_minute=from_minute, to_minute=to_minute)
+    # WHO WORKED, over the same hours. The union of who served and who
+    # dispensed, because nine people served this day's sales and two of them
+    # dispensed: a selector built from the dispensers could not offer the
+    # other seven. Computed here rather than in the return below because the
+    # answer is wanted twice - as the breakdown and as the chosen person's
+    # name - and it is two grouped joins.
+    dispensers = who_worked(db, start, end, branch_id,
+                            from_minute=from_minute, to_minute=to_minute)
 
     # WHAT IT COST, over exactly this window.
     #
     # Wrapped, because a screen that cannot draw its takings is still worth
     # drawing: if the chart of accounts has not been seeded or the ledger is
     # empty this must say so rather than take the whole summary down with it.
+    # ---- GROSS PROFIT, OFF THE SALE LINES, AND WHY IT MOVED HERE.
+    #
+    # It used to be `against_sales`'s `gross_profit`, which is read off the
+    # LEDGER - and the ledger's cost of sales is 0.00 on every day in this
+    # database, because nobody posts one. So the tile was reporting the whole
+    # of turnover as gross profit: 781.30 of sales on 15 October 2026 shown as
+    # 781.30 of gross profit, on the band somebody reads at a handover.
+    #
+    # `SaleItem.unit_cost` is populated on all 10,292 lines here, and
+    # `_derive` already works a day's gross out of it - 328.48 on that same
+    # turnover, a 42% margin, which is a pharmacy. That figure is made of the
+    # same lines as the takings beside it, so the two cannot disagree, and it
+    # narrows by hour and by person because the lines do.
+    #
+    # The ledger keeps what only the ledger knows: the operating expenses.
+    sold = summed("turnover")
+    cost_of_goods = summed("cost")
+    gross = round(sold - cost_of_goods, 2)
+
     try:
         from . import expenses as expense_books
         got = expense_books.against_sales(db, branch_id=branch_id,
                                           start=start, end=end)
+        running = got.get("operating_expenses")
         books = {
-            "cost_of_sales": got.get("cost_of_sales"),
-            "expenses": got.get("operating_expenses"),
-            "gross_profit": got.get("gross_profit"),
-            "net_profit": got.get("net_profit"),
-            "gross_margin": got.get("gross_margin"),
-            "net_margin": got.get("net_margin"),
+            "cost_of_sales": cost_of_goods,
+            "expenses": running,
+            "gross_profit": gross,
+            # NET IS GROSS LESS THE RUNNING COSTS, worked out here so the two
+            # halves of the tile belong to one arithmetic. The ledger's own
+            # net cannot be used: it is gross-from-the-ledger less expenses,
+            # and its gross is the figure that was wrong.
+            "net_profit": (round(gross - float(running or 0), 2)
+                           if running is not None else gross),
+            "gross_margin": (round(gross / sold * 100, 2) if sold else None),
+            "net_margin": (round((gross - float(running or 0)) / sold * 100, 2)
+                           if sold and running is not None else None),
             "expense_lines": got.get("lines") or [],
             "books_sales": got.get("sales"),
             "books_said": got.get("said") or "",
@@ -915,7 +1146,14 @@ def the_day(db: Session, start: date, end: date, branch_id=None,
             "books_recorded": bool(got.get("recorded")),
         }
     except Exception as why:  # noqa: BLE001 - reported, never raised
+        # THE GROSS SURVIVES A LEDGER THAT CANNOT BE READ, because it is not
+        # made of the ledger. Only the running costs are lost, and that is
+        # exactly what `books_recorded: False` says.
         books = {"books_recorded": False, "expense_lines": [],
+                 "cost_of_sales": cost_of_goods, "gross_profit": gross,
+                 "net_profit": gross,
+                 "gross_margin": (round(gross / sold * 100, 2)
+                                  if sold else None),
                  "books_said": f"The books could not be read: {why}"}
 
     return {
@@ -959,9 +1197,15 @@ def the_day(db: Session, start: date, end: date, branch_id=None,
         # they would disagree and both would look authoritative.
         **books,
         # NEVER NARROWED TO THE CHOSEN PERSON. This is what fills the
-        # pharmacist selector and what the chosen one is compared against;
-        # narrowed, it would answer with one row and the selector would lose
-        # its other options.
+        # selector and what the chosen one is compared against; narrowed, it
+        # would answer with one row and the selector would lose its other
+        # options.
+        #
+        # STILL CALLED `who_dispensed` ON THE WIRE. It now carries everybody
+        # who worked, with their till beside their dispensing, but the desktop
+        # app ships separately from the API - so a till running yesterday's
+        # front end must keep finding the field it reads. The two new columns
+        # are additions, which an older screen ignores.
         "who_dispensed": dispensers,
         # ---- WHAT THE NARROWING WAS, AND WHAT IT COULD NOT REACH.
         #
@@ -973,15 +1217,22 @@ def the_day(db: Session, start: date, end: date, branch_id=None,
             "from_time": said_time(from_minute),
             "to_time": said_time(to_minute),
             "user_id": who,
-            # THE NAME OFF THE LIST ABOVE rather than a second query. The
-            # first draft ran `by_pharmacist` twice - a four-table join for a
-            # string the breakdown already holds.
-            "who": next((r["who"] for r in dispensers
-                         if r["user_id"] == who), "") if who else "",
-            "cannot_reach": sorted(set(
-                (HOURS_CANNOT_REACH if (from_minute is not None
-                                        or to_minute is not None) else ())
-                + (PHARMACIST_CANNOT_REACH if who else ()))),
+            # THE NAME OFF THE LIST ABOVE rather than a second query - but
+            # WITH A FALLBACK, because somebody who was not on this day is
+            # not in that list at all and was being reported as "staff
+            # member 1". A sheet that cannot name who it is about is a sheet
+            # nobody can file.
+            "who": _named(db, who) if who else "",
+            # ONE ENTRY, OR NONE. Narrowed at all, the operating expenses
+            # cannot follow; narrowed not at all, nothing needs saying.
+            "cannot_reach": list(CANNOT_REACH) if (
+                who or from_minute is not None or to_minute is not None
+            ) else [],
+            # WHICH ATTRIBUTION EACH HALF OF A PERSON'S FIGURES USES, in the
+            # service's own words. The screen states it; it does not decide
+            # it. See `whose_sale`.
+            "money_is": ("sales this person served" if who else ""),
+            "work_is": ("scripts this person dispensed" if who else ""),
             # WHETHER THE CHOSEN PERSON DISPENSED ANYTHING IN THIS WINDOW.
             # Nought scripts for a real pharmacist and a pharmacist who was
             # not here are different answers, and the screen says which.

@@ -89,8 +89,22 @@ export type DaysWork = {
    *  stored value and re-deriving one in a report makes a seventh place that
    *  prices a dispensary line.
    */
+  /** Everybody who worked the window, with BOTH halves of what they did.
+   *
+   *  Still called `who_dispensed` on the wire: the desktop app is a shell
+   *  around a built front end and the API deploys separately, so a till
+   *  running yesterday's screen has to keep finding the field it reads. It
+   *  now carries whoever SERVED a sale as well as whoever dispensed - nine
+   *  people served 15 October's ninety-four sales and two of them dispensed,
+   *  so a selector built from the dispensers alone could not offer seven of
+   *  the nine people who were on.
+   *
+   *  `sales`/`takings` are optional for the same deploy-skew reason as
+   *  `aid_part`: an older server sends neither and the columns are then not
+   *  drawn, rather than drawn as NaN. */
   who_dispensed?: { user_id: number | null; who: string; scripts: number;
-                    items: number; patients: number }[];
+                    items: number; patients: number;
+                    sales?: number; takings?: number }[];
 
   /** WHAT THE NARROWING WAS, AND WHICH TILES IT COULD NOT REACH.
    *
@@ -119,6 +133,12 @@ export type DaysWork = {
     who?: string;
     cannot_reach?: string[];
     who_worked?: boolean;
+    /** WHICH ATTRIBUTION EACH HALF OF A PERSON'S FIGURES USES, in the
+     *  server's own words rather than this screen's. The money is off whose
+     *  sale it was and the work is off who dispensed it; they are different
+     *  recorded facts about one person and are never added together. */
+    money_is?: string;
+    work_is?: string;
   };
 };
 
@@ -203,6 +223,11 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
      deliberately leaves unnarrowed so choosing somebody does not empty the
      list that chose them. */
   const dispensers = said?.who_dispensed ?? [];
+  /* WHETHER THE SERVER SENDS THE TILL COLUMNS AT ALL. The desktop app and the
+     API deploy separately, so for the minutes between the two this screen is
+     talking to a server that has never heard of them - and two columns of
+     blanks is a worse table than one without them. */
+  const tills = dispensers.some((r) => r.sales != null || r.takings != null);
 
   /* WHAT THE SERVER SAID IT COULD NOT REACH, as a set.
      TAKEN FROM THE ANSWER AND NEVER WORKED OUT HERE. The screen knowing which
@@ -220,22 +245,28 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
 
   /** The words a tile wears when the filter above it did not reach it.
    *
-   *  Said on the tile and not once under the band, because the whole point is
-   *  that it applies to SOME of them. A sentence under the band saying "some
-   *  of these are the whole shop's" leaves the reader to work out which, and
-   *  they will work it out wrong - the two that look most like one
-   *  pharmacist's work are the money ones. */
+   *  THERE IS ONE LEFT, and that is the point of this change. Six tiles used
+   *  to wear "the whole shop, not one dispenser" - a label standing in for a
+   *  filter, on figures that were narrowable all along, because
+   *  `Sale.cashier_id` is set on every sale this estate has ever rung up.
+   *  They narrow now.
+   *
+   *  What cannot be narrowed is the OPERATING EXPENSES: rent, wages,
+   *  electricity, bank charges, read off the journal, which carries a date
+   *  with no hour on it and no person at all. There is no honest share of a
+   *  month's rent belonging to the morning, or to one pharmacist. So the one
+   *  tile that holds them says so, and the rest no longer make excuses. */
   function Whole({ k }: { k: string }) {
     if (!cannotReach.has(k)) return null;
-    // A PHARMACIST FILTER IS THE STRONGER CLAIM, so it is said first: when
-    // both are on, a tile the person could not narrow is the whole shop's
-    // whatever the hours did.
-    const words = byPerson && k !== "profit"
-      ? "the whole shop, not one dispenser"
-      : byPerson
-        ? "the whole shop, and the whole day"
-        : "the whole day — the books have no clock";
-    return <div className="dw-whole">{words}</div>;
+    return (
+      <div className="dw-whole">
+        {byPerson && byHours
+          ? "running costs are the whole day’s, everybody’s"
+          : byPerson
+            ? "running costs are everybody’s — the books have no person"
+            : "running costs are the whole day’s — the books have no clock"}
+      </div>
+    );
   }
 
   return (
@@ -348,12 +379,12 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
                 </>}
                 {byHours && byPerson && " · "}
                 {byPerson && <>
-                  dispensed by {said.narrowed?.who || "that staff member"}
-                  {/* A REAL PHARMACIST WITH NOUGHT SCRIPTS AND SOMEBODY WHO
-                      WAS NOT HERE ARE DIFFERENT ANSWERS, and a blank table
-                      cannot tell them apart. */}
+                  {said.narrowed?.who || "that staff member"} only
+                  {/* SOMEBODY WHO WAS NOT ON AND SOMEBODY WHO WAS ON AND
+                      DISPENSED NOTHING ARE DIFFERENT ANSWERS, and a band of
+                      noughts cannot tell them apart. */}
                   {said.narrowed?.who_worked === false
-                    && ", who dispensed nothing in this window"}
+                    && ", who neither served nor dispensed in this window"}
                 </>}
               </>
             : "the whole day, everybody"}
@@ -393,7 +424,6 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
                   </>}</>
               : " "}
           </div>
-          <Whole k="collected" />
         </div>
 
         {/* WHAT IT COST AND WHAT IS LEFT, over the same from and to.
@@ -407,34 +437,50 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
               <p>Drawn on <strong>invoiced</strong> rather than collected,
                 because a script billed to a medical aid is earned when it
                 is dispensed, not when the fund pays.</p>
-              <p><strong>Gross</strong> is sales less what the goods cost.
-                <strong> Net</strong> takes the running costs off as well —
-                rent, wages, electricity, bank charges.</p>
-              <p>It reads the <strong>ledger</strong>, so anything your
-                bookkeeper posted directly is in here too, not just what was
-                entered on the Expenses screen.</p>
+              <p><strong>Gross</strong> is sales less what the goods cost,
+                worked out from <strong>the sale lines themselves</strong> —
+                each line&rsquo;s own cost, as it was rung up. So it is made
+                of the same lines as the takings beside it, and it narrows
+                when you pick an hour or a person.</p>
+              <p><strong>Net</strong> takes the running costs off as well —
+                rent, wages, electricity, bank charges. Those come off the
+                <strong> ledger</strong>, so anything your bookkeeper posted
+                directly counts, not just what was typed on the Expenses
+                screen.</p>
+              <p>Because they come off the ledger, running costs cannot be
+                split by hour or by person: a journal entry carries a date
+                and nothing else. Under a filter the gross is yours and the
+                running costs are the window&rsquo;s whole.</p>
             </InfoHint>
           </div>
           <div className="value">
             <Figure ready={!!said} w="7ch">
-              {said && (said.net_profit === null
-                || said.net_profit === undefined
-                ? <span className="muted">the books are not posted</span>
-                : money(said.net_profit))}
+              {/* GROSS WHERE NOTHING IS POSTED, AND SAID TO BE GROSS.
+                  It used to lead with `net_profit` and footnote that net and
+                  gross were the same figure, which is a net profit claimed
+                  for a shop that has never told the system what it spends.
+                  Lead with what is actually known. */}
+              {said && (said.books_recorded
+                ? money(said.net_profit ?? 0)
+                : money(said.gross_profit ?? 0))}
             </Figure>
           </div>
           <div className="hint">
             {said
               ? (said.books_recorded
                   ? <>{money(said.gross_profit ?? 0)} gross
-                      {" · "}{money(said.expenses ?? 0)} spent</>
-                  : <span className="muted">
-                      no expenses posted for this window, so net and gross
-                      are the same figure
-                    </span>)
+                      {" · "}{money(said.expenses ?? 0)} spent
+                      {said.gross_margin != null
+                        && <> · {said.gross_margin.toFixed(1)}% margin</>}</>
+                  : <>gross, on {money(said.cost_of_sales ?? 0)} of stock
+                      {said.gross_margin != null
+                        && <> · {said.gross_margin.toFixed(1)}% margin</>}
+                      {" · "}
+                      <span className="muted">no running costs posted</span>
+                    </>)
               : " "}
           </div>
-          <Whole k="profit" />
+          <Whole k="expenses" />
         </div>
 
         <div className="dw-stat">
@@ -487,7 +533,6 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
               }} />
             </div>
           )}
-          <Whole k="aids" />
         </div>
 
         <div className="dw-stat">
@@ -506,7 +551,6 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           <div className="hint">
             what patients owed on top of their scheme
           </div>
-          <Whole k="shortfall" />
         </div>
 
         <div className="dw-stat">
@@ -519,7 +563,6 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
               ? <>{said.named_sales} named · {said.walk_ins} walk-in</>
               : " "}
           </div>
-          <Whole k="customers" />
         </div>
 
         <div className="dw-stat">
@@ -549,28 +592,44 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
             </Figure>
           </div>
           <div className="hint">of what was rung up {base && `in ${base}`}</div>
-          <Whole k="split" />
         </div>
       </div>
 
-      {/* WHO DISPENSED, over the same from and to AND the same hours.
-          STILL A BREAKDOWN, AND NOW ALSO THE SELECTOR'S LIST. The band above
-          can be narrowed to one of these people, and this table is what
-          offers them and what the chosen one is read against - so it is
-          never narrowed itself. The chosen row is marked rather than being
-          the only row: "25 of the day's 40 scripts" is the question somebody
-          is actually asking, and one row on its own cannot answer it. */}
+      {/* WHO WORKED, over the same from and to AND the same hours.
+          EVERYBODY WHO WAS ON, not everybody who dispensed. Nine people
+          served 15 October's ninety-four sales and two of them dispensed, so
+          a table of dispensers left seven of the nine off the screen and out
+          of the selector.
+          TWO ATTRIBUTIONS, SIDE BY SIDE, NEVER ADDED. Sales and takings are
+          off whose sale it was; scripts and items off who dispensed them. A
+          person can have a column of one and nothing in the other, and that
+          is the real shape of a counter.
+          STILL THE SELECTOR'S LIST, so it is never narrowed itself: the
+          chosen row is marked rather than being the only row, because "25 of
+          the day's 29" is the question somebody is actually asking. */}
       {(said?.who_dispensed?.length ?? 0) > 0 && (
         <div className="days-work-who">
-          <h4>Who dispensed
+          <h4>Who was on
             {" "}
-            <InfoHint label="Why there is no money column here">
-              <p>Scripts, lines and patients only. A dispensed line carries
-                no stored value — the price is worked out at the till from
-                an override or the shelf — so a money column here would be a
-                second place that prices a dispensary line, and the first
-                time the two disagreed this is the one nobody could
-                defend.</p>
+            <InfoHint label="What these two halves mean">
+              <p><b>Sales</b> and <b>takings</b> are the sales that person
+                served — rung up at their till, or settled by them where the
+                till recorded that separately. One sale has one owner, so
+                these columns add up to the day exactly.</p>
+              <p><b>Scripts</b> and <b>items</b> are what they dispensed,
+                which is a different recorded fact and is not added to the
+                first two. There is deliberately no money against it: a
+                dispensed line carries no stored value — the price is worked
+                out at the till from an override or the shelf — so a money
+                column there would be a second place that prices a dispensary
+                line, and the first time the two disagreed this is the one
+                nobody could defend.</p>
+              <p><b>Scripts can be shared.</b> A script dispensed by two
+                people counts for both, so this column adds up to more than
+                the day&rsquo;s total — 11 of 15 October&rsquo;s 29 scripts
+                were handled by both pharmacists, which is why the column
+                comes to 40. <b>Items</b> are one event each and do add
+                up.</p>
               <p>Pick somebody here, or in <b>Dispensed by</b> above, and the
                 scripts and items at the top of the band become theirs. The
                 money, the claims and the customer counts stay the whole
@@ -582,7 +641,12 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           </h4>
           <table className="dt">
             <thead><tr>
-              <Th className="col-name">Dispenser</Th>
+              <Th className="col-name">Who</Th>
+              {/* DRAWN ONLY IF THE SERVER SENDS THEM. An older API has never
+                  heard of these two, and a column of blanks is a worse
+                  answer than a table without the column. */}
+              {tills && <Th className="num col-count">Sales</Th>}
+              {tills && <Th className="num col-money">Takings</Th>}
               <Th className="num col-count">Scripts</Th>
               <Th className="num col-count">Items</Th>
               <Th className="num col-count">Patients</Th>
@@ -602,6 +666,16 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
                                && r.user_id === said!.narrowed!.user_id
                                ? "is-picked" : undefined}>
                   <td>{r.who}</td>
+                  {tills && (
+                    <td className="num">
+                      {/* NOUGHT SALES IS A REAL ANSWER for a pharmacist whose
+                          scripts were all rung up by somebody else, so it is
+                          written as nought rather than left blank. See
+                          `never-a-dash-for-missing-data`. */}
+                      {(r.sales ?? 0).toLocaleString()}
+                    </td>)}
+                  {tills && (
+                    <td className="num">{money(r.takings ?? 0)}</td>)}
                   <td className="num">{r.scripts.toLocaleString()}</td>
                   <td className="num">{r.items.toLocaleString()}</td>
                   <td className="num">{r.patients.toLocaleString()}</td>

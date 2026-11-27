@@ -1,69 +1,102 @@
-# The day's work takes the hours, and takes a pharmacist
+# The day's work takes the hours, and takes a person
 
 ## Read this one first
 
-The band at the top of the dispensary performance screen - **The day's work** -
-now has a time-of-day window and a **Dispensed by** selector of its own.
-
-The hours and the pharmacist existed before this, on the dispenser panel
-further down the same screen. They were not on the band, which is the part
-anybody actually reads. That is the whole of this change, and it was asked for
-more than once.
+The band at the top of the dispensary performance screen — **The day's work** —
+now has a time-of-day window and a **Dispensed by** selector, and **every
+figure on it moves.**
 
 Ask for 08:00 to 12:00 and the takings, the invoicing, the customers, the
-claims, the dispensary/front-shop split and the scripts are all that morning's.
-A shift that runs past midnight is a shift: 22:00 to 02:00 gives you those four
-hours, not an empty band.
+claims, the shortfalls, the dispensary/front-shop split, the scripts and the
+gross profit are all that morning's. A shift that runs past midnight is a
+shift: 22:00 to 02:00 gives you those four hours, not an empty band.
 
-## The important part: the band says which figures a filter reached
+Pick a person and you get their day.
 
-This is the reason it had not been built before, and it is worth understanding,
-because the alternative was a screen that quietly misleads.
+## Two things about a person, and they are not the same thing
 
-**A pharmacist cannot be given credit for the money.** A sale belongs to
-whoever was on the till - which on a front-shop sale is not a dispenser at all
-- and a dispensed line carries no price of its own; the price is worked out at
-the counter from an override or the shelf. So picking a pharmacist narrows the
-**scripts and the items** and nothing else.
+**The money is the sales they served.** A sale records who rang it up, and who
+settled it where your till records that separately — so their takings, their
+customers, their claims and their share of the split are all real, recorded
+figures. One sale has one owner, which is why the people's figures add up to
+the day exactly: nine people served the ninety-four sales on a Thursday in
+October, and the nine columns come to the ninety-four.
 
-Rather than leave you to work out which figures moved, **every tile the filter
-could not reach now says so on itself**: *the whole shop, not one dispenser*.
-The scripts tile says whose it is. Without those words you would have had one
-pharmacist's 25 scripts sitting beside the whole shop's $781 of takings, and
-nobody would have read that as an error - they would have read it as a
-pharmacist who sells a great deal.
+**The scripts are what they dispensed**, which is a different record and is
+deliberately not added to the first. A pharmacist's scripts are often rung up
+by whoever was on the till, so the two halves of a person's day genuinely
+belong to different counts. The band says which is which, and the table under
+it shows both side by side.
 
-**The hours cannot reach the profit tile either**, and it says so. Cost of
-sales and expenses are read off the ledger, and a journal entry carries a date
-with no time of day on it. A morning's takings over the whole day's costs is
-not a morning's profit, so it does not claim to be one.
+**There is still no money against a dispensing.** A dispensed line carries no
+price of its own — it is worked out at the counter from an override or the
+shelf — so putting a figure on it here would be a second place that prices a
+dispensary line, and the first time the two disagreed this is the one nobody
+could defend.
+
+## Who was on, not who dispensed
+
+The table under the band used to list the dispensers. On that Thursday that was
+two people, while **nine** served sales — so seven of the nine people who
+worked were not on the screen and could not be picked. It now lists everybody
+who was on, with their sales and takings beside their scripts and items.
+
+It is never narrowed when you pick somebody — their row is **marked**. "25 of
+the day's 29" is the question being asked, and one row on its own cannot answer
+it.
+
+**Scripts can be shared and the column says so.** A script dispensed by two
+people counts for both, so that column adds to more than the day's total: 11 of
+that Thursday's 29 scripts were handled by both pharmacists, which is why the
+column comes to 40. Items are one event each and do add up.
+
+## The profit tile was reporting turnover
+
+Found while checking whether profit could be narrowed, and it is the most
+important thing in this release.
+
+Gross profit was read off the **ledger** — and the ledger's cost of sales is
+0.00 every day, because nobody posts one. So "gross profit" was the whole of
+turnover: **781.30 of sales shown as 781.30 of gross profit.** On the band
+somebody reads at a handover.
+
+It now comes off the sale lines themselves, each line's own cost as it was rung
+up. That same day is **328.48 of gross on 781.30 of turnover — a 42% margin**,
+which is a pharmacy. Because it is made of the same lines as the takings beside
+it, the two cannot disagree, and it narrows by hour and by person.
+
+**If your Profit tile drops sharply after this update, it was wrong before, not
+now.** Post a cost of sales and net profit appears beside it.
+
+The tile also stops leading with a net profit for a shop that has never said
+what it spends. With no running costs posted it shows **gross**, says it is
+gross, and gives you the stock figure and the margin.
+
+## The one figure no filter can reach
+
+Running costs — rent, wages, electricity, bank charges — come off the ledger,
+and a journal entry carries a date with no hour on it and no person at all.
+There is no honest share of a month's rent belonging to the morning, or to one
+pharmacist. So that one line says *running costs are the whole day's* and
+everything else just answers.
 
 ## What the screen says is what the screen did
 
 The words under the controls are built from **what the server actually
 applied**, never from what is in the pickers. A time it could not read is no
-filter at all, and the band then says "the whole day, everybody" - which is
-what it is really showing. A screen that states a filter it did not apply is
-worse than a screen with no filter.
+filter, and the band then says "the whole day, everybody" — which is what it is
+really showing.
 
-For the same reason, a pharmacist who dispensed **nothing** in the window you
-asked about is told apart from one who was not working: *who dispensed nothing
-in this window*. A row of noughts cannot say which of those two it is.
-
-## Who dispensed stays a full list
-
-The table under the band is not narrowed when you pick somebody - their row is
-**marked** instead. "25 of the day's 29" is the question being asked, and one
-row on its own cannot answer it. It is also the list the selector offers, so
-narrowing it would empty the thing that chose them.
+A person who **neither served nor dispensed** in the window you asked about is
+told apart from one who was simply quiet. A band of noughts cannot say which.
 
 ## The export is the band
 
-A file taken with 08:00 to 12:00 and one pharmacist showing is that morning and
-that pharmacist - and the sheet carries **Hours covered** and **Dispensed by**
-rows on its face, with the same plain warning about which figures below them
-are still the whole shop's. A printed sheet is the one somebody argues from at
-a handover, and it cannot rely on remembering what was on screen.
+A file taken with an hour window and a person showing is that window and that
+person, and the sheet carries **Hours covered** and **Narrowed to** rows on its
+face — with the same plain note about which figures are the sales they served
+and which are what they dispensed. A printed sheet is the one somebody argues
+from, and it cannot rely on remembering what was on screen.
 
 ---
 

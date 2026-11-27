@@ -1751,23 +1751,43 @@ def export(
                 "measure": "Hours covered",
                 "figure": (f"{narrowed.get('from_time') or 'from opening'} to "
                            f"{narrowed.get('to_time') or 'close'}"),
-                "what_it_means": "Only what happened between these times. "
-                                 "The profit line below is the whole day's: "
-                                 "a journal entry carries a date and no time "
-                                 "of day.",
+                "what_it_means": "Every figure below is what happened between "
+                                 "these times - except the running costs, "
+                                 "which are the whole window's: a journal "
+                                 "entry carries a date and no time of day.",
             })
         if narrowed.get("user_id"):
             narrowing_rows.append({
-                "measure": "Dispensed by",
+                "measure": "Narrowed to",
                 "figure": narrowed.get("who")
                           or f"staff member {narrowed['user_id']}",
-                "what_it_means": "Only the scripts and items below are this "
-                                 "person's. Every money figure, the claims "
-                                 "and the customer counts are the whole "
-                                 "shop's: a sale belongs to whoever was on "
-                                 "the till and a dispensed line carries no "
-                                 "value of its own.",
+                # TWO ATTRIBUTIONS, SAID ON THE FACE OF THE SHEET. A printed
+                # file is what somebody argues from at a handover, and it
+                # cannot rely on them remembering which column meant what.
+                "what_it_means": "The money, the customers, the claims and "
+                                 "the split are the sales this person served "
+                                 "- one sale has one owner. The scripts and "
+                                 "items are what they dispensed, which is a "
+                                 "different record and is not added to the "
+                                 "first. The running costs are everybody's.",
             })
+        # ONLY WHERE SOMEBODY WAS ACTUALLY PICKED. `who_worked` is False when
+        # nobody was chosen at all, so keying this on the narrowing in general
+        # printed "neither served nor dispensed" on an hours-only sheet about
+        # the whole shop - a sentence about a person nobody had named.
+        if narrowed.get("user_id"):
+            # A SHEET OF NOUGHTS FOR SOMEBODY WHO WAS NOT ON, and one for
+            # somebody who was on and sold nothing, are different answers.
+            if narrowed.get("who_worked") is False:
+                narrowing_rows.append({
+                    "measure": "Nothing in this window",
+                    "figure": "neither served nor dispensed",
+                    "what_it_means": "This person has no sales and no "
+                                     "dispensings in the window asked for, "
+                                     "so every figure below is nought "
+                                     "because there was nothing, not "
+                                     "because nothing was found.",
+                })
 
         rows = [
             {"measure": "Days covered",
