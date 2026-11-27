@@ -1,6 +1,100 @@
-# A quotation that looks like a quotation
+# The accounts module grows up
 
-## The quotation screen is the document now
+## Debtors and creditors are called that
+
+The two reports titled "Who owes us" and "Who we owe" are now **Debtors** and
+**Creditors**. The sidebar already said it properly, the incumbent system's own
+file is called "Debtors Age Analysis", and the ledger reconciles control
+accounts named `debtors` and `creditors` — a report list that renamed them was
+a report list you searched twice.
+
+The ledger's reconciliation cards said it worse: they printed the stored column
+value, so the four control accounts read "debtors", "creditors", "stock" and
+"vat" on the one screen an accountant opens to argue with the books. They are
+Debtors, Creditors, Stock and VAT, each with a way through to the control
+account behind the figure — which a card showing a difference never had.
+
+## The journal can be searched
+
+The journal had **no filters at all**. Two thousand entries, forty-three pages,
+and the only way to reach the one somebody was querying was to turn pages until
+it appeared.
+
+It now takes a date range, a source, a period, a status and a search over the
+reference and the description — and it is narrowed on the **server**, so you are
+filtering the whole journal rather than the fifty rows that happened to be in
+front of you. The dropdowns are built from what the books actually hold, so a
+source the system starts posting next month is filterable next month.
+
+**The file follows the screen.** Export on the journal used to hand over an
+arbitrary five thousand entries in no particular order, ignoring every filter
+above it: narrow to October, press Export, get every period back in insertion
+order. The screen and the file now go through one piece of code, so a file you
+take to a meeting answers the question you asked.
+
+## The trial balance can be searched too
+
+Eighty accounts and no way to reach one. There is a search and an account-type
+filter now.
+
+And the footer tells the truth under a filter. It used to print the whole
+ledger's totals and the word "Balances" whatever was on screen above it, so four
+expense accounts sat under a claim about the entire ledger and a pair of figures
+that did not add up to the column they footed. Narrowed, it re-adds what is
+shown and says it is a subtotal. A trial balance balances; a slice of one does
+not, and it no longer pretends to.
+
+## One account, and the month you asked about
+
+The page you reach from a figure that looks wrong showed the latest two hundred
+movements and nothing else — so "what moved this account in October" could not
+be asked once October was two hundred movements ago. It takes a date range and
+a source now, and it exports, with the running balance beside each line.
+
+The balance column is right under a window, which is the part that took the
+care: the column is worked backwards from the closing figure, so a closing
+figure taken as at today while the window ends in October would have shifted
+every balance in the column by everything posted since.
+
+## Reconciliation
+
+**The period is a control.** Every figure on the reconciliation screen was
+"over the last thirty days" and nothing said so or could change it, though the
+server has taken a period since the screen was written. Seven days, a
+fortnight, a month, sixty days or a quarter — and it is in the address, so
+"what did not tie up last quarter" is a link you can send somebody.
+
+**The grid is square.** The four control accounts were drawn in a grid built
+for the six cards on the screen above, which gave them three columns and an
+orphan underneath; and because each card carried a card's own bottom margin
+inside the grid's own gap, the rows sat thirty-one pixels apart and the columns
+sixteen. Four across, one row, equal gaps. On the screen above, the six cards
+drew at two different heights depending on whether they carried a "worst
+single" line, so there was a step halfway down a grid of otherwise identical
+boxes. They share a height.
+
+## Dropdowns stand as tall as the boxes beside them
+
+Product-wide, in every filter bar: the dropdown drew at 28 pixels against 40
+for the search box, the date fields and the filter toggles. Three filter
+controls in one row at two different heights, on every list screen in the
+system. One rule did it, and it is fixed on the rails rather than on the screen
+that noticed.
+
+## Pagination where there was none
+
+Creditors drew every supplier with a balance, every open invoice, every payment
+and every unbilled delivery into the page at once. Debtor accounts drew every
+account. All five are paged now — the figures above them are still summed over
+everything, which is why they are fetched whole; only the drawing is bounded.
+
+---
+
+# Also in this release
+
+These were finished but had not shipped.
+
+## The quotation screen is the document
 
 Open a quotation and you are looking at the thing the customer will receive:
 the letterhead, the reference row, the sections with their own headings and
@@ -9,14 +103,9 @@ in the same typeface the printed quotation uses.
 
 Everything you can change is changed where it sits. The customer's name is
 typed where the customer's name is printed; a price is typed in the price
-column; a section heading is typed on the heading. There are no longer any
-boxes to fill in above a preview of what they produced — the subtotals and the
-tax line now appear while you are building, not for the first time on the
+column; a section heading is typed on the heading. The subtotals and the tax
+line appear while you are building rather than for the first time on the
 customer's desk.
-
-The tools for moving a line up or down, taking one off, and the shelf price
-under a price you have typed over are drawn as what they are: scaffolding on
-the screen, not part of the paper.
 
 **Preview still gives you the actual PDF.** The sheet is a faithful likeness;
 the Preview button is the file itself, unchanged.
@@ -28,7 +117,10 @@ It now takes the hours as well — the morning, an afternoon, a late shift — s
 "who was on when it was busy" is a question the screen can answer.
 
 A shift that runs past midnight is a shift: ask for 22:00 to 02:00 and you get
-those four hours, not an empty table.
+those four hours, not an empty table. The hours narrow the takings as well as
+the script counts, which is the part that matters: a morning's scripts beside a
+whole day's money would have made every morning look extraordinarily
+profitable.
 
 ## Nothing spins any more
 
@@ -38,12 +130,15 @@ now do the same thing on the same beat instead of turning a small icon.
 
 A button also keeps its icon and its words while it works. The price
 authorisation button in the dispensary used to swap both for a spinner, which
-changed its width — moving every button beside it under a hand already
-reaching for the next one — and took the price off the screen at the moment
-you were reading it.
+changed its width — moving every button beside it under a hand already reaching
+for the next one — and took the price off the screen at the moment you were
+reading it.
 
 ## Smaller things
 
-- The filter bar on every list screen now has the page's own spacing under it
+- The filter bar on every list screen has the page's own spacing under it
   rather than a card's, so it no longer crowds the table it filters.
 - The quotation list's filter bar has room between it and the table.
+- The reconciliation period is clamped on the server, so a nought or a
+  hundred thousand in the address cannot ask for an empty window or walk the
+  whole table of shifts.
