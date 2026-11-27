@@ -27,4 +27,8 @@ def overview(days: int = recon_overview.WINDOW_DAYS,
     worse than showing nothing — it converts "unchecked" into "checked and
     fine", which is the failure mode every control in here exists to avoid.
     """
-    return recon_overview.overview(db, days=days)
+    # CLAMPED. `days` arrives from a query string, so it arrives as whatever
+    # somebody types: a nought asks for an empty window and reports every
+    # reconciliation as not run, and a hundred thousand walks the whole table
+    # of shifts to answer a question about a month.
+    return recon_overview.overview(db, days=max(1, min(365, days)))

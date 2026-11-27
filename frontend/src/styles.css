@@ -3370,7 +3370,21 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
    screen that noticed. */
 :is(.filter-bar, .dt-filters, .toolbar) .sel-trigger {
   width: auto; min-width: 9.5rem; max-width: 14rem;
-  height: auto; padding: 6px var(--s3);
+  /* AND IT STANDS AS TALL AS THE BOX BESIDE IT.
+   *
+   * This was `height: auto`, which with 6px of padding draws 28px - against
+   * 40px for the search box, 40 for a date field and 40 for a filter toggle,
+   * measured on the journal, on the debtor accounts and on inventory. Three
+   * filter controls in one rail at two different heights, product-wide, on
+   * every rail the product has.
+   *
+   * The comment above is about WIDTH, which is the fault that was being fixed
+   * when `height: auto` came along with it. A combobox in a rail must not be
+   * sized like a form field across, and must be sized like one down.
+   *
+   * `--control` is the product's one control height. Vertical padding goes,
+   * because the height now sets it; the horizontal inset stays. */
+  height: var(--control); padding: 0 var(--s3);
 }
 /* The caret sits beside the value instead of being pushed to a far edge by a
    `flex: 1` value in a box three times wider than its contents. */
@@ -4371,7 +4385,6 @@ tr.total-row > td {
   font-weight: 600;
   background: var(--surface-sunk);
 }
-.recon-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s3); }
 /* A control that does not agree with its subledger is the one card that should
  * catch the eye across a grid of four. */
 .card-flag { border-color: var(--danger-line); }
@@ -10670,6 +10683,17 @@ table.dt.sub th { font-size: var(--t-xs); }
 .recon-grid {
   display: grid; gap: var(--s4);
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  /* ONE CARD HEIGHT ACROSS THE WHOLE GRID, not one per row.
+   *
+   * Measured: the first row drew at 177px and the second at 221, because
+   * three of the six cards carry a "worst single" line and three do not.
+   * Within a row the cards stretched to match each other, so the raggedness
+   * landed exactly where it is most visible - between the rows, as a step
+   * halfway down a grid of six boxes that are otherwise identical.
+   *
+   * `1fr` on the implicit rows of a grid with no height of its own resolves
+   * every row to the tallest one's content, which is the whole fix. */
+  grid-auto-rows: 1fr;
 }
 .recon-card {
   display: block; padding: var(--s5); text-decoration: none; color: inherit;
@@ -10688,6 +10712,49 @@ table.dt.sub th { font-size: var(--t-xs); }
 .recon-card.is-off   { border-color: var(--danger-line); background: var(--danger-soft); }
 .recon-card.is-unrun { border-color: var(--warn-line);   background: var(--warn-soft); }
 .recon-card.is-clean { border-color: var(--ok-line);     background: var(--ok-soft); }
+
+/* ---- THE LEDGER'S FOUR CONTROL ACCOUNTS -------------------------------
+ *
+ * The hub above shows six reconciliations; the ledger's own tab shows exactly
+ * four - debtors, creditors, stock, VAT - and it was borrowing the hub's grid.
+ * Two faults came of that, both measured at 1280px:
+ *
+ *   1. `minmax(280px, 1fr)` across 1150px of content gives THREE columns, so
+ *      four cards drew 3 + 1 and the fourth sat alone under the first.
+ *   2. The cards inside are `.card`s, and `.card` carries
+ *      `margin-bottom: var(--s4)` for stacking down a page. Inside a grid that
+ *      margin is not stacking anything: it adds to the 16px row gap, so the
+ *      rows sat 31px apart while the columns sat 16 apart. A grid of boxes
+ *      with unequal gaps is the one thing on a screen everybody sees and
+ *      nobody can name.
+ *
+ * Narrower tracks, so four fit on one row; and the margin removed, so the gap
+ * is the gap. 240px holds four across from 1008px of content and drops to two
+ * and then one below that, which is the same breaking behaviour as before.
+ */
+.recon-controls {
+  display: grid; gap: var(--s4);
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  margin-bottom: var(--s5);
+}
+/* A CARD IN A GRID DOES NOT STACK, so it does not carry a stacking margin.
+ * Stated for both grids: the hub uses `.recon-card`, which has none, and the
+ * day somebody puts a `.card` in it the rows must not drift apart again. */
+.recon-controls > .card,
+.recon-grid > .card { margin-bottom: 0; }
+/* The card's own contents sit in a column so the link below them lands on the
+ * same line in every card, whatever height the figures above it took. */
+.recon-controls > .card {
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: var(--s2);
+}
+.recon-controls > .card > h3 { margin: 0; }
+.recon-controls > .card > .kv { margin: 0; width: 100%; }
+.recon-controls > .card > p { margin: 0; }
+/* THE WAY OUT SITS AT THE FOOT, in line across the row. Without this the
+ * button follows whatever the figures above it ended at, so four cards put
+ * four buttons at four heights. */
+.recon-controls > .card > .btn { margin-top: auto; }
 
 /* ---------- Counselling points, folded ----------
    On a script with four lines this appears four times, so it opens on a press

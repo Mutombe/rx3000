@@ -17,7 +17,7 @@
  *  do it by accident.
  */
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, Question, Warning } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import { Block, Figure } from "../components/Skeleton";
@@ -25,6 +25,27 @@ import SectionNav from "../components/SectionNav";
 import { useToast } from "../components/Toast";
 import { RECON_TABS } from "../reconTabs";
 import PageHead from "../components/PageHead";
+import Select from "../components/Select";
+
+/** How far back the summary looks.
+ *
+ *  A MONTH IS THE DEFAULT AND NOT THE ONLY ANSWER. The endpoint has taken a
+ *  `days` parameter since it was written and this screen never sent one, so
+ *  every figure on it was a month whether the question was about a month or
+ *  not — and a difference that appeared on Tuesday was indistinguishable from
+ *  one that has been sitting there for four weeks.
+ *
+ *  Spans rather than a pair of dates: this is a summary of exercises, and a
+ *  reconciliation is run on a cycle — a week, a fortnight, a month, a quarter.
+ *  Nobody reconciles the 6th to the 19th.
+ */
+const WINDOWS: [string, string][] = [
+  ["7", "the last 7 days"],
+  ["14", "the last fortnight"],
+  ["30", "the last 30 days"],
+  ["60", "the last 60 days"],
+  ["90", "the last quarter"],
+];
 
 interface Area {
   key: string; label: string;
@@ -45,13 +66,19 @@ export default function Reconciliation() {
   const [data, setData] = useState<Overview | null>(null);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
+  /* IN THE URL, so the window survives a reload and can be sent to somebody.
+     "What did not tie up last quarter" is a link, not a sentence followed by
+     instructions for reproducing it. */
+  const [params, setParams] = useSearchParams();
+  const days = params.get("days") || "30";
 
   useEffect(() => {
-    api.get<Overview>("/api/reconciliation/overview")
+    setLoading(true);
+    api.get<Overview>(`/api/reconciliation/overview?days=${days}`)
       .then(setData)
       .catch((e) => toast.error(errorText(e)))
       .finally(() => setLoading(false));
-  }, []);
+  }, [days]);
 
   return (
     <div className="page">
@@ -63,6 +90,27 @@ export default function Reconciliation() {
           shared one corner and wrapped the header to 176px against 76 on an
           ordinary page. Navigation is not an action. */}
       <SectionNav tabs={RECON_TABS} end="/reconciliation" />
+
+      {/* THE PERIOD EVERY FIGURE BELOW IS ABOUT. It was fixed at a month and
+          unstated, so four stats and six cards were all answers to a question
+          nobody had been shown. */}
+      <div className="dt-filters">
+        <span className="filter-dim">
+          <Select
+            value={days}
+            onChange={(v) => {
+              const next = new URLSearchParams(params);
+              if (v && v !== "30") next.set("days", v); else next.delete("days");
+              setParams(next, { replace: true });
+            }}
+            ariaLabel="Period"
+            options={WINDOWS.map(([v, l]) => ({ value: v, label: l }))}
+          />
+        </span>
+        <span className="muted dt-count">
+          Every figure below is over this period
+        </span>
+      </div>
 
       {/* SCOPED LOADING.
           The whole body used to sit behind a four column grey table, so the
