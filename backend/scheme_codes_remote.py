@@ -99,16 +99,11 @@ from app.services import code_proposals as cp                    # noqa: E402
 from app.importers.drug_code_book import (form_from,     # noqa: E402
                                            label_of)
 from app.services import scheme_codes                     # noqa: E402
-from app.services.scheme_codes import (FUNDERS, WHOSE,            # noqa: E402,F401
+from app.services.scheme_codes import (FUNDERS, GUESSED,   # noqa: E402,F401
+                                       SAID, WHOSE,
                                        whose_list)
 from app.tenancy import set_current_pharmacy                     # noqa: E402
 
-#: The source recorded against a code written from a published list.
-SAID = "published list"
-#: And against one the list could not settle, so that the two are never
-#: confused. Both contain "published list", so `--drop-stale` still reaches
-#: them and a counter correction still outranks them; see `write_them`.
-GUESSED = "published list, chosen among several"
 
 
 def write_them(db, *, pharmacy_id: int, medical_aid_id: int,

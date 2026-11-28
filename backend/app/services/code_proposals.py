@@ -312,8 +312,15 @@ def choose(name: str, codes: set[str], shapes: dict | None) -> str:
         best = (0, 0)
         for shape in (shapes or {}).get(code, ()):
             key, their_dose = shape[0], shape[1]
-            best = max(best, (len(set(key.split()) & mine),
-                              1 if their_dose and their_dose == dose else 0))
+            # SILENCE BEATS CONTRADICTION. A description that names no
+            # strength does not disagree with ours; one that names a
+            # different strength does, and picking it sends a claim for
+            # another medicine. Sampled before this rule existed:
+            # "DEXTROSE 5% 1000ML" took 035024, published as 10%, and a
+            # metformin recorded at 850mg took the 500mg code.
+            agrees = 2 if their_dose and their_dose == dose else (
+                1 if not their_dose or not dose else 0)
+            best = max(best, (len(set(key.split()) & mine), agrees))
         return (-best[0], -best[1], code)
 
     return sorted(codes, key=rank)[0]

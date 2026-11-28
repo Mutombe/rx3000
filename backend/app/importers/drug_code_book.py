@@ -202,8 +202,13 @@ FORM_CLASSES = {
                    "cap", "caps", "capsule", "capsules", "dispersible"),
     "liquid": ("syrup", "syr", "suspension", "susp", "linctus", "elixir",
                "solution", "soln", "liquid", "mixture", "emulsion"),
+    #: "topical" ITSELF belongs here, and its absence was a silent hole:
+    #: the word is in `FORM_WORDS`, so `match_key` strips it and it never
+    #: reaches the key - but it was in no group, so `form_of` did not see it
+    #: either and a label reading "ACYCLOVIR TOPICAL 20G" said nothing about
+    #: its form. It was given 020735, "ACYCLOVIR 200MG TABLETS".
     "topical": ("cream", "ointment", "oint", "gel", "lotion", "shampoo",
-                "paste", "liniment"),
+                "paste", "liniment", "topical"),
     # The abbreviations matter as much as the words here, because this is one
     # of the `UNMISTAKABLE` forms: a label reading "SUPPOS" that this does not
     # recognise counts as silent, and silence against a suppository is treated

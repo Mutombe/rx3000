@@ -108,6 +108,22 @@ WHOSE = (
 )
 
 #: The nine lists, in the order they are reported.
+#: What the sweep stamps against a code it took from a funder's published
+#: list, and against one that list could not settle. BOTH CONTAIN "published
+#: list", which is load-bearing twice over: `--drop-stale` finds this tool's
+#: own rows with `source ILIKE '%published list%'`, and `remember`'s
+#: `NOT ILIKE '%counter%'` is what keeps a correction typed at a till from
+#: being overwritten by next year's file.
+#:
+#: AND THEY HAVE TO FIT. `SchemeProductCode.source` is String(40) and the
+#: longest funder here is FIRST MUTUAL, so the room for a marker is 27
+#: characters. "published list, chosen among several" was 35 and the write
+#: died on its first chosen batch, four minutes in, after thousands of good
+#: rows had already gone in. Guarded now, in
+#: qa/a-code-is-for-the-package-in-the-hand.py.
+SAID = "published list"
+GUESSED = "published list, chosen"
+
 FUNDERS = ("ALLIANCE", "BONVIE", "CELLMED", "CIMAS", "FBC", "FIRST MUTUAL",
            "FLIMAS", "GENERATION", "MAISHA")
 

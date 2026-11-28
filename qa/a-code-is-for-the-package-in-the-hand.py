@@ -108,8 +108,8 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_SCRATCH.as_posix()}"
 
 from app.database import Base, engine, SessionLocal             # noqa: E402
 from app.importers.drug_code_book import match_key, strengths_in  # noqa: E402
-from app.models import DrugCode                                 # noqa: E402
-from app.importers.drug_code_book import form_from
+from app.models import DrugCode, SchemeProductCode             # noqa: E402
+from app.importers.drug_code_book import form_from, form_of
 from app.services import code_proposals as cp                   # noqa: E402
 from app.services import scheme_codes                           # noqa: E402
 from app.tenancy import unscoped                                # noqa: E402
@@ -163,6 +163,13 @@ BOOK = [
     # A cream and a syrup of one molecule, for the ORAL column check.
     ("013242", "ACYCLOVIR TOPICAL CREAM"),
     ("015056", "ACYCLOVIR EYE OINTMENT"),
+    # ...and the tablet, so that a label reading TOPICAL has something wrong
+    # to be given. It was given exactly this: 020735, the tablets.
+    ("020735", "ACYCLOVIR 200MG TABLETS"),
+    # A dose that CONTRADICTS ours, against one that says nothing. Both are
+    # dextrose; 10% is not 5%, and silence at least does not disagree.
+    ("035024", "DEXTROSE INJ 10% IN WATER"),
+    ("035030", "DEXTROSE"),
 ]
 
 complaints: list[str] = []
@@ -315,6 +322,9 @@ def run() -> list[str]:
     a_name_match_with_no_dose_is_never_settled()
     an_oral_record_refuses_a_cream()
     a_chosen_code_is_never_a_settled_one()
+    a_label_reading_topical_is_not_silent()
+    silence_beats_contradiction_in_a_choice()
+    a_source_string_fits_the_column_it_goes_in()
 
     return complaints
 
@@ -417,10 +427,27 @@ def an_oral_record_refuses_a_cream() -> None:
     the thing is swallowed, which is enough to refuse all four.
     """
     said = offered("ACYCLOVIR 200MG 25S", form_column="ORAL")
-    if said["codes"]:
+    for wrong, what in (("013242", "a topical cream"),
+                        ("015056", "an eye ointment")):
+        if wrong in said["codes"] + (said.get("instead_of") or []):
+            fault(f"a record whose dosage_form is ORAL was offered {wrong}, "
+                  f"which the book publishes as {what}")
+    if said["codes"] != ["020735"]:
         fault(f"a record whose dosage_form is ORAL was offered "
-              f"{said['codes']}, which the book publishes as a cream and an "
-              f"eye ointment")
+              f"{said['codes']} rather than the tablets' code 020735; ORAL "
+              f"does not say WHICH oral form, but it rules out every form "
+              f"that is not swallowed")
+    # AND THE CASE THE FAULT WAS FOUND IN: a record with no dose at all,
+    # where every acyclovir code is a candidate and the column is the only
+    # thing that can refuse the creams. With a dose on the label the tablet
+    # matches at the equality tier and the creams never get that far, so the
+    # check above cannot see whether ORAL was read or ignored.
+    nodose = offered("ACYCLOVIR 25S", form_column="ORAL")
+    if nodose["codes"] != ["020735"]:
+        fault(f"a record with no dose and ORAL in its column was offered "
+              f"{nodose['codes']} rather than only the tablets' 020735; the "
+              f"creams and the eye ointment are not swallowed")
+
     silent = offered("ACYCLOVIR TOPICAL CREAM 5G", form_column="TOPICAL")
     if "013242" not in silent["codes"] + (silent.get("instead_of") or []):
         fault(f"a cream was not offered the cream's code: {silent}")
@@ -484,6 +511,62 @@ def a_chosen_code_is_never_a_settled_one() -> None:
               f"share: took {picked} rather than 020808")
 
 
+def a_label_reading_topical_is_not_silent() -> None:
+    """TOPICAL is a form word that names a form, and said neither.
+
+    It is in `FORM_WORDS`, so `match_key` strips it and it never reaches the
+    key - and it was in no `FORM_CLASSES` group, so `form_of` did not see it
+    either. The label therefore said nothing about its form and
+    "ACYCLOVIR TOPICAL 20G" was given 020735, "ACYCLOVIR 200MG TABLETS".
+    """
+    if "topical" not in form_of("ACYCLOVIR TOPICAL 20G"):
+        fault("a label reading TOPICAL still says nothing about its form")
+    said = offered("ACYCLOVIR TOPICAL 20G", pick=True)
+    if "020735" in said["codes"]:
+        fault("a topical preparation was given the tablets' code 020735")
+
+
+def silence_beats_contradiction_in_a_choice() -> None:
+    """Of two candidates, the one that does not disagree about the dose.
+
+    A description naming no strength does not contradict ours; one naming a
+    different strength does, and picking it sends the claim for another
+    medicine. "DEXTROSE 5% 1000ML" took 035024, published as 10%.
+    """
+    took = cp.choose(
+        "DEXTROSE 5% 1000ML", {"035024", "035030"},
+        {"035024": {("dextrose water", "10%", frozenset({"inject"}),
+                     frozenset())},
+         "035030": {("dextrose", "", frozenset(), frozenset())}})
+    if took != "035030":
+        fault(f"a choice took {took}, whose dose contradicts the label, over "
+              f"035030, which says nothing about the dose")
+
+
+def a_source_string_fits_the_column_it_goes_in() -> None:
+    """Every `source` the sweep can stamp, measured against the column.
+
+    `SchemeProductCode.source` is String(40). "FIRST MUTUAL published list,
+    chosen among several" is 48, and Postgres does not truncate - it refuses:
+
+        psycopg.errors.StringDataRightTruncation: value too long for type
+        character varying(40)
+
+    Four minutes into a run, on the first chosen batch, with thousands of
+    good rows already committed. SQLite silently accepts an over-long string,
+    so no local run and no test on the local snapshot could ever have caught
+    this; only the column's own declared length can.
+    """
+    room = SchemeProductCode.source.type.length
+    for funder in scheme_codes.FUNDERS:
+        for marker in (scheme_codes.SAID, scheme_codes.GUESSED):
+            stamp = f"{funder} {marker}"
+            if len(stamp) > room:
+                fault(f"the source {stamp!r} is {len(stamp)} characters and "
+                      f"the column holds {room}; Postgres refuses the whole "
+                      f"insert rather than truncating")
+
+
 def plant() -> int:
     """Three plants, each the state one of the three rules was found in."""
     plants = (
@@ -509,6 +592,18 @@ def plant() -> int:
         # what can go wrong here: it is written with the same `source`, the
         # till cannot tell the counter it was a guess, and a later run will
         # not revise it.
+        ("a source marker outgrows its column",
+         ROOT / "backend/app/services/scheme_codes.py",
+         'GUESSED = "published list, chosen"',
+         'GUESSED = "published list, chosen among several"'),
+        ("TOPICAL stops naming a form",
+         ROOT / "backend/app/importers/drug_code_book.py",
+         '                "paste", "liniment", "topical"),',
+         '                "paste", "liniment"),'),
+        ("a contradicting dose stops being ranked last",
+         ROOT / "backend/app/services/code_proposals.py",
+         "                1 if not their_dose or not dose else 0)",
+         "                1)"),
         ("a chosen code stops saying it was chosen",
          ROOT / "backend/app/services/code_proposals.py",
          '        return {"confidence": CHOSEN,',
