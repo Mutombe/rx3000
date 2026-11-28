@@ -1,366 +1,223 @@
-# One row height everywhere, one top bar, and names in capitals
-
-## Read this one first: the row height now reaches every screen
-
-The last release set the standard row height and **missed Will Call**, which
-is one of the screens a counter watches all day. Measured, its rows were
-**67 pixels** against the dispensary history table's 32.
-
-The reason is worth saying plainly, because it was the same mistake twice. The
-rule listed the names of the things it applied to - and Will Call's second
-lines are called something else. Counted properly there are **265** second
-lines and sub-values sitting inside table cells across this product, and that
-list of names reached 179 of them. The rest kept their tall rows, so the
-product disagreed with itself and the disagreement looked deliberate.
-
-The rule no longer asks what a thing is called. **Anything sitting under a
-value in a table cell is a continuation of that value**, whatever its name,
-and a cell written next week cannot escape it by being new. Eleven genuine
-structures are exempt - the ones that lay their contents out in a grid or a
-column, which inlining would destroy - and they were found by asking the
-stylesheet what each one does rather than by reading its name.
-
-Checked across the product: **no table outside this rule has the problem at
-all.** Every tall row in the software was one of the 265.
-
-## The top bar
-
-Eight things sit on it. They stood at **five different heights** - the search
-box at 40 pixels, the bell at 34, the three chips and your account menu at 32,
-the light/dark switch at 26 - inside a 56 pixel strip. Nothing was crooked,
-which is why it was easy to miss: the bar centres whatever it is given, so a
-short control just floats in the middle with its edges lining up with nothing.
-
-They are all one height now, on one centre line, with one gap between them.
-The thin rule before your account menu stays shorter on purpose: it divides
-the bar rather than standing on it.
-
-## Names in capitals
-
-The software has been storing product, patient, prescriber, medical aid,
-funder, company and supplier names in capitals on every save for a while, and
-showing capitals as you type them. **Five fields were not doing the second
-part** - dosage form, manufacturer, a supplier's contact, an account name and
-a prescriber added at the dispensing console. On those five you typed a name
-in normal case, saved it, and the software appeared to change it afterwards.
-They now show capitals as you type, like the other sixteen.
-
-**And every name already on file has been put into capitals**, which is the
-other half: the rows written before the rule existed.
-
-# Also in this release: the rail and the button
-
-## Read this one first
-
-**Every table row in the product is one line high now, and that line is the
-dispensary history table's.** Measured, it is 32 pixels. What broke it was a
-second line tucked under a value inside a cell — the customer's own reference
-under their name, "its date has passed" under a standing — 184 of them across
-70 screens, each turning a 32px row into 44 or 49. A list of mixed rows has no
-height at all, and that is what you were reading.
-
-**Nothing has been deleted.** Every one of those second lines is still there,
-set after the value it qualifies with a `·` between them rather than under it.
-"HARARE CENTRAL · Their ref PO-99214" reads as the sentence it always was. Where
-a cell genuinely needs its own second line it keeps it, because the page now
-has to say so.
-
-A long pair will run out of room and end in an ellipsis — the same way a long
-single value already did.
-
-## Then this: the call-to-action button had no colour of its own
-
-Around sixty buttons across the product are marked as the primary action of
-their screen. **None of them had been drawn that way.** The style for it was
-never written, so each one came out as an ordinary button — the same fill, the
-same ink, in both light and dark. On the quotation screen, "Back / Preview /
-PDF / Word / Mark as sent" drew as a ghost and four identical black blocks, and
-the one the screen exists for was the fourth black block from the left.
-
-It is the brand navy now, white on it, and a lighter brand blue with dark ink
-in dark mode. The one button that matters looks like it.
-
-## The quotations screen, which asked for all of this
-
-- **The filters now sit in a rail.** They were loose on the page: no gap
-  between the Standing dropdown and the New quotation button at all, and the
-  list starting **2 pixels** under them. It is a proper rail now — hairlines
-  between the controls, 12px either side of each, and 21px of air above the
-  list.
-- **The quotation sheet's own tools were nearly invisible in dark mode.** Move
-  up, move down and take-off on every line took the app's light-mode-flipped
-  ink onto paper that stays white — measured at 2.2:1, and hovering one painted
-  a near-black block on the page. They are the paper's own colours now, the
-  same in both themes, because the paper is.
-- **"Take it off" was styled as an ordinary tool.** Its class named a style
-  that does not exist, so the one control on a quotation that destroys
-  something looked exactly like the two that reorder it. It turns red on hover
-  now. The same fault was on the staff screen and is fixed there too.
-- **Add-a-line is square.** The quantity box, the product search, the free-text
-  box and the two buttons were on four different lines at four different
-  widths — the row asked for four columns while the fields inside it asked for
-  twelfths, so the browser invented six columns, two of them nothing. The two
-  text boxes are the same width now and everything in the row sits on one line.
+# Staff, payroll, leave — and a stock take that knows which shelf
 
-## What is guarded
-
-`a-rail-exists-and-a-row-is-one-line` measures all of it on every run: that
-every filter control on seven screens is inside a rail, that each rail stands
-clear of the list below it and separates the controls in it, that a row with a
-second line in a cell is still one line, that a cell asking to keep its own
-line keeps it, and that the add row draws twelve equal columns with everything
-on one line.
+This release adds the part of running a pharmacy the software had nothing for
+at all: the people it employs and what it pays them. The stock take screens
+were rebuilt in the same release, because they had the same fault for the same
+reason.
 
-The two guards that should have caught the loose filters both measure rails
-that exist. Neither asked whether a screen had one — so on the one screen with
-no rail, both found nothing and said nothing. That is why this one is written
-from the control outwards.
-
-# Also in this release: the day's work takes the hours, and takes a person
+## Read this one first: your practising certificates
 
-## Read this one first
+**Staff file → Needs attention** warns you sixty days before a practising
+certificate expires, and tells you plainly when one already has.
 
-The band at the top of the dispensary performance screen — **The day's work** —
-now has a time-of-day window and a **Dispensed by** selector, and **every
-figure on it moves.**
+This is the first thing on the list for a reason. A pharmacist on a lapsed
+certificate may not dispense — and it is **the pharmacy** the regulator acts
+against, not the individual. Certificates here run to the calendar year, so
+every one of them expires on the same day. The risk was never one person
+forgetting; it was the whole dispensary lapsing at once over a public holiday.
 
-Ask for 08:00 to 12:00 and the takings, the invoicing, the customers, the
-claims, the shortfalls, the dispensary/front-shop split, the scripts and the
-gross profit are all that morning's. A shift that runs past midnight is a
-shift: 22:00 to 02:00 gives you those four hours, not an empty band.
+Put the expiry date on each person's record and you will not be caught by it.
 
-Pick a person and you get their day.
+## Who the pharmacy employs
 
-## Two things about a person, and they are not the same thing
+**Staff file** is a new screen, and it is not the Staff screen you already
+have. That one is about logins: who may sign in and as what. This one is about
+employment — the contract, the certificate, the bank details, the next of kin.
 
-**The money is the sales they served.** A sale records who rang it up, and who
-settled it where your till records that separately — so their takings, their
-customers, their claims and their share of the split are all real, recorded
-figures. One sale has one owner, which is why the people's figures add up to
-the day exactly: nine people served the ninety-four sales on a Thursday in
-October, and the nine columns come to the ninety-four.
+The difference matters because **half the people a pharmacy pays never touch a
+till.** The cleaner, the driver, the locum who came for a fortnight, the
+attachment student. None of them had a record anywhere in this software, so
+their contracts sat in a drawer and their salaries in somebody's spreadsheet.
 
-**The scripts are what they dispensed**, which is a different record and is
-deliberately not added to the first. A pharmacist's scripts are often rung up
-by whoever was on the till, so the two halves of a person's day genuinely
-belong to different counts. The band says which is which, and the table under
-it shows both side by side.
+Only a first and last name is required. Everything else can be filled in
+later, because the alternative is that somebody who started this morning gets
+no record at all until the file is complete.
 
-**There is still no money against a dispensing.** A dispensed line carries no
-price of its own — it is worked out at the counter from an override or the
-shelf — so putting a figure on it here would be a second place that prices a
-dispensary line, and the first time the two disagreed this is the one nobody
-could defend.
-
-## Who was on, not who dispensed
+## Payroll
 
-The table under the band used to list the dispensers. On that Thursday that was
-two people, while **nine** served sales — so seven of the nine people who
-worked were not on the screen and could not be picked. It now lists everybody
-who was on, with their sales and takings beside their scripts and items.
+**Payroll** works out a month's pay, lets you read it, correct it and work it
+out again, and then asks for your password before anything is final.
 
-It is never narrowed when you pick somebody — their row is **marked**. "25 of
-the day's 29" is the question being asked, and one row on its own cannot answer
-it.
+A few things worth knowing about how it works:
 
-**Scripts can be shared and the column says so.** A script dispensed by two
-people counts for both, so that column adds to more than the day's total: 11 of
-that Thursday's 29 scripts were handled by both pharmacists, which is why the
-column comes to 40. Items are one event each and do add up.
+**Salaries are never overwritten.** Setting a new one adds it with the date it
+starts from and keeps the old one. So when you are asked in March why
+February's payslip said what it said, the answer is on the record — and a
+back-dated payroll is right without anybody having to remember to put the old
+figure back first.
 
-## The profit tile was reporting turnover
+**Every payslip carries its own workings.** In words, one tap away: *"Taxed on
+1,150.00: the gross of 1,200.00 less 50.00 pension."* Answering "why is mine
+less than last month" is most of the job, and a payroll that cannot answer it
+sends you to a spreadsheet.
 
-Found while checking whether profit could be narrowed, and it is the most
-important thing in this release.
+**It tells you what the month costs you,** not just the gross. The cost is the
+gross plus the pharmacy's own NSSA and pension, which is a tenth or more on
+top of the figure your staff see. No payslip shows it and it is the figure you
+plan around.
 
-Gross profit was read off the **ledger** — and the ledger's cost of sales is
-0.00 every day, because nobody posts one. So "gross profit" was the whole of
-turnover: **781.30 of sales shown as 781.30 of gross profit.** On the band
-somebody reads at a handover.
+**Nobody is left off in silence.** Somebody with no salary on record is named
+on the run with the reason, because being quietly missing off a payroll is how
+a person finds out on pay day.
 
-It now comes off the sale lines themselves, each line's own cost as it was rung
-up. That same day is **328.48 of gross on 781.30 of turnover — a 42% margin**,
-which is a pharmacy. Because it is made of the same lines as the takings beside
-it, the two cannot disagree, and it narrows by hour and by person.
+**A negative net stops the run.** If the recoveries against somebody come to
+more than they earn, the payroll says so and refuses to be approved rather
+than paying them nothing. A bank file would simply have dropped them.
 
-**If your Profit tile drops sharply after this update, it was wrong before, not
-now.** Post a cost of sales and net profit appears beside it.
+## The PAYE tables are yours to enter
 
-The tile also stops leading with a net profit for a shop that has never said
-what it spends. With no running costs posted it shows **gross**, says it is
-gross, and gives you the stock figure and the margin.
-
-## The one figure no filter can reach
-
-Running costs — rent, wages, electricity, bank charges — come off the ledger,
-and a journal entry carries a date with no hour on it and no person at all.
-There is no honest share of a month's rent belonging to the morning, or to one
-pharmacist. So that one line says *running costs are the whole day's* and
-everything else just answers.
-
-## What the screen says is what the screen did
-
-The words under the controls are built from **what the server actually
-applied**, never from what is in the pickers. A time it could not read is no
-filter, and the band then says "the whole day, everybody" — which is what it is
-really showing.
-
-A person who **neither served nor dispensed** in the window you asked about is
-told apart from one who was simply quiet. A band of noughts cannot say which.
-
-## The export is the band
-
-A file taken with an hour window and a person showing is that window and that
-person, and the sheet carries **Hours covered** and **Narrowed to** rows on its
-face — with the same plain note about which figures are the sales they served
-and which are what they dispensed. A printed sheet is the one somebody argues
-from, and it cannot rely on remembering what was on screen.
+**Payroll → PAYE tables.** Enter the bands off ZIMRA's own circular, in the
+rate-and-deduction form they are printed in, so you can check them line by
+line against the paper.
 
----
+They are not built into the software on purpose. ZIMRA publish them every year
+and separately for USD and ZWG, and they have changed in every recent budget.
+A figure compiled into the product would mean waiting for an update to pay
+people correctly in January — and worse, a payroll in February quietly using
+last year's bands. So **the payroll refuses to work out tax when the table for
+that currency and period is missing**, and tells you exactly what to enter. A
+payroll that is wrong and confident is worse than one that stops: nobody finds
+out until an audit.
 
-# Also in this release: the accounts module grows up
+The AIDS levy sits on each table because it is charged **on the tax**, not on
+income. Three per cent of somebody's tax and three per cent of their income
+differ by a factor of thirty, and both produce a payslip that adds up.
 
-## Debtors and creditors are called that
+## Salaries are not shown to everybody
 
-The two reports titled "Who owes us" and "Who we owe" are now **Debtors** and
-**Creditors**. The sidebar already said it properly, the incumbent system's own
-file is called "Debtors Age Analysis", and the ledger reconciles control
-accounts named `debtors` and `creditors` — a report list that renamed them was
-a report list you searched twice.
-
-The ledger's reconciliation cards said it worse: they printed the stored column
-value, so the four control accounts read "debtors", "creditors", "stock" and
-"vat" on the one screen an accountant opens to argue with the books. They are
-Debtors, Creditors, Stock and VAT, each with a way through to the control
-account behind the figure — which a card showing a difference never had.
+Two separate permissions, deliberately:
 
-## The journal can be searched
+- **Keep the staff file** — contracts, certificates, leave, next of kin.
+- **See and run payroll** — salaries and payslips.
 
-The journal had **no filters at all**. Two thousand entries, forty-three pages,
-and the only way to reach the one somebody was querying was to turn pages until
-it appeared.
+A manager who needs to renew a certificate or approve a day off does not need
+to know the wage bill, and if finding a person required the payroll permission
+then everybody would end up with the payroll permission. Where a salary is
+withheld the screen says so, rather than leaving a blank that reads as an
+employee nobody has got round to paying.
 
-It now takes a date range, a source, a period, a status and a search over the
-reference and the description — and it is narrowed on the **server**, so you are
-filtering the whole journal rather than the fifty rows that happened to be in
-front of you. The dropdowns are built from what the books actually hold, so a
-source the system starts posting next month is filterable next month.
+Approving a payroll asks for your password. It is the largest single payment
+the pharmacy makes each month, and it should not rest on a session left open
+on the dispensary counter.
 
-**The file follows the screen.** Export on the journal used to hand over an
-arbitrary five thousand entries in no particular order, ignoring every filter
-above it: narrow to October, press Export, get every period back in insertion
-order. The screen and the file now go through one piece of code, so a file you
-take to a meeting answers the question you asked.
+## Leave
 
-## The trial balance can be searched too
+**Staff file → Leave.** Requests, and who answered them.
 
-Eighty accounts and no way to reach one. There is a search and an account-type
-filter now.
+The list is ordered by **when the leave starts**, not by when it was asked
+for. A request for next March can wait; one for Monday cannot — and a request
+answered on Tuesday for a Monday has been refused in practice while everybody
+involved still thinks it is open. Anything unanswered stays in **Needs
+attention** until somebody decides.
 
-And the footer tells the truth under a filter. It used to print the whole
-ledger's totals and the word "Balances" whatever was on screen above it, so four
-expense accounts sat under a claim about the entire ledger and a pair of figures
-that did not add up to the column they footed. Narrowed, it re-adds what is
-shown and says it is a subtotal. A trial balance balances; a slice of one does
-not, and it no longer pretends to.
-
-## One account, and the month you asked about
-
-The page you reach from a figure that looks wrong showed the latest two hundred
-movements and nothing else — so "what moved this account in October" could not
-be asked once October was two hundred movements ago. It takes a date range and
-a source now, and it exports, with the running balance beside each line.
-
-The balance column is right under a window, which is the part that took the
-care: the column is worked backwards from the closing figure, so a closing
-figure taken as at today while the window ends in October would have shifted
-every balance in the column by everything posted since.
-
-## Reconciliation
-
-**The period is a control.** Every figure on the reconciliation screen was
-"over the last thirty days" and nothing said so or could change it, though the
-server has taken a period since the screen was written. Seven days, a
-fortnight, a month, sixty days or a quarter — and it is in the address, so
-"what did not tie up last quarter" is a link you can send somebody.
-
-**The grid is square.** The four control accounts were drawn in a grid built
-for the six cards on the screen above, which gave them three columns and an
-orphan underneath; and because each card carried a card's own bottom margin
-inside the grid's own gap, the rows sat thirty-one pixels apart and the columns
-sixteen. Four across, one row, equal gaps. On the screen above, the six cards
-drew at two different heights depending on whether they carried a "worst
-single" line, so there was a step halfway down a grid of otherwise identical
-boxes. They share a height.
-
-## Dropdowns stand as tall as the boxes beside them
-
-Product-wide, in every filter bar: the dropdown drew at 28 pixels against 40
-for the search box, the date fields and the filter toggles. Three filter
-controls in one row at two different heights, on every list screen in the
-system. One rule did it, and it is fixed on the rails rather than on the screen
-that noticed.
-
-## Pagination where there was none
-
-Creditors drew every supplier with a balance, every open invoice, every payment
-and every unbilled delivery into the page at once. Debtor accounts drew every
-account. All five are paged now — the figures above them are still summed over
-everything, which is why they are fetched whole; only the drawing is bounded.
-
----
-
-# And these, finished earlier and shipping now
-
-## The quotation screen is the document
-
-Open a quotation and you are looking at the thing the customer will receive:
-the letterhead, the reference row, the sections with their own headings and
-subtotals, the total in its navy bar, the banking block at the foot. It is set
-in the same typeface the printed quotation uses.
-
-Everything you can change is changed where it sits. The customer's name is
-typed where the customer's name is printed; a price is typed in the price
-column; a section heading is typed on the heading. The subtotals and the tax
-line appear while you are building rather than for the first time on the
-customer's desk.
-
-**Preview still gives you the actual PDF.** The sheet is a faithful likeness;
-the Preview button is the file itself, unchanged.
-
-## The same hours on the dispenser panel lower down
-
-This is the panel the filters landed on first, and it keeps them. It is a
-different question from the band at the top - that one is a day, this one is a
-stretch of days inside the month - so the two take their own periods.
-
-The panel already let you pick a stretch of days and one pharmacist. It now
-takes the hours as well — the morning, an afternoon, a late shift — so
-"who was on when it was busy" is a question the screen can answer.
-
-A shift that runs past midnight is a shift: ask for 22:00 to 02:00 and you get
-those four hours, not an empty table. The hours narrow the takings as well as
-the script counts, which is the part that matters: a morning's scripts beside a
-whole day's money would have made every morning look extraordinarily
-profitable.
-
-## Nothing spins any more
-
-Waiting is said one way in this product: where a value is on its way, a
-skeleton stands in its place, at its size, and breathes. Buttons and controls
-now do the same thing on the same beat instead of turning a small icon.
-
-A button also keeps its icon and its words while it works. The price
-authorisation button in the dispensary used to swap both for a spinner, which
-changed its width — moving every button beside it under a hand already reaching
-for the next one — and took the price off the screen at the moment you were
-reading it.
-
-## Smaller things
-
-- The filter bar on every list screen has the page's own spacing under it
-  rather than a card's, so it no longer crowds the table it filters.
-- The quotation list's filter bar has room between it and the table.
-- The reconciliation period is clamped on the server, so a nought or a
-  hundred thousand in the address cannot ask for an empty window or walk the
-  whole table of shifts.
+Who approved it and any note they left is kept against the request. Leave is
+the commonest source of a labour dispute in a small business, and *"she said I
+could"* against *"I never agreed to that"* is unanswerable a month later
+unless it was written down at the time.
+
+Leave builds up month by month from the start date rather than being granted
+in full on the first of January, because somebody who started in October has
+not earned a month off by Christmas.
+
+You set up the kinds of leave yourself — annual, sick, maternity, study,
+compassionate — as this pharmacy actually grants them. The statutory minima
+are a floor, not the answer, and your own contracts sit on top of them.
+
+## Also: what to remit, and when
+
+**Needs attention** chases the PAYE and NSSA you have withheld, by the tenth
+of the following month.
+
+These are two different deadlines and they are easy to confuse. Paying your
+staff is a date they know. Remitting what was deducted from them is a date
+only ZIMRA knows, it falls after pay day, and unless somebody set the money
+aside it has already left the account by then. The notice says plainly that
+the money was taken from the staff weeks ago — nobody is short except the
+pharmacy, which owes the penalty on top.
+
+It also chases contracts about to end and probations about to finish. A fixed
+term that lapses without a decision **is** a decision, and usually not the one
+anybody meant to take.
+
+Every one of these notices goes to whoever holds the permission to act on it,
+not to a named person — a pharmacy's payroll is done by whoever is in on
+Friday, and naming one person means the notice stops when that person is on
+leave, which is exactly when it matters. And each fact arrives once and
+updates in place, rather than landing in the bell again every night until
+nobody reads the bell at all.
+
+# The stock take
+
+## The count sheet is now the shelf you are counting
+
+The sheet you printed was built from the product list rather than from the
+count. Four complaints, one cause:
+
+- It printed **the whole catalogue**, whatever you had chosen to count.
+- It printed in **alphabetical order**, so counting it meant walking the shop
+  back and forth instead of along one shelf.
+- It printed **the figure the system thinks you have**, which is the one thing
+  a count must not tell you beforehand.
+- The **batches and their expiry dates were not on it**, so short-dated stock
+  could only be found by picking every box up twice.
+
+The sheet is now the scope you asked for, in **shelf order**, blind, with each
+line's batches and dates beside it.
+
+## Plan a count
+
+**Count** now lets you choose what you are counting before you start: a
+department, a shelf, the controlled cabinet, or anything not counted in the
+last so-many days. It tells you how many lines that is before you commit, and
+says the scope back to you in words — *"the Antibiotics department, shelf A3,
+and nothing counted in the last 90 days."*
+
+## What to count next
+
+**Count → What to count next** is a new screen, and it is the one that was
+missing.
+
+Everything about counting was about the count in progress; nothing said which
+shelves had been **missed**. So what happened — and nobody decided it, it is
+just what happens when "do a stock take" is one button — is that the front
+shop got counted every month because it is easy and well lit, and the back of
+the dispensary had not been counted since the shop opened.
+
+This lists the shop oldest-first, so the top of the list is what to count
+next, and every row opens a count already scoped to it. Choosing what to count
+is no longer a decision anybody has to make.
+
+Three states, and the middle one is the dangerous one: **never counted** is
+honest and sits at the top; **part counted** is the worst, because the
+paperwork says that shelf was done and nobody walks back to a shelf that has
+been signed off; and **counted**, with how long ago in words.
+
+## Out-of-date stock is counted, not written off
+
+When you count a line you can record how many of those units are expired. It
+is part of the figure you counted, never a separate number beside it, and
+recording it writes nothing off — it tells you what is on the shelf and what
+of it cannot be sold.
+
+## Counting something twice before you close
+
+**Recounts.** Set a value in Settings and any line whose variance is worth
+more than that has to be counted again before the take can close. It ships
+switched off.
+
+It **holds** the close rather than banning it: if you have counted it twice
+and the shelf really is short, you can close anyway and the reason is kept on
+the take. A wall just sends somebody looking for a way round it.
+
+# Smaller things
+
+- **A price you typed in by hand now survives every route onto the console.**
+  Dispensing again, copying a script, opening a draft, a reversed claim, the
+  worklist, a repeat — a hand-set price was being quietly dropped on some of
+  these and kept on others.
+- **Claims that came back paid but not matched** now have three screens to
+  clear them: where the payment names a claim but the scheme, the currency or
+  the membership disagrees. Each one shows the evidence and asks you, rather
+  than guessing.
+- **Claims aging** shows what is owed and for how long, in four buckets, with
+  the figures exportable.

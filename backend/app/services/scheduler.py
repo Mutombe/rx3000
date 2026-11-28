@@ -280,6 +280,10 @@ def run_all_jobs() -> dict:
         "birthday_messages_queued": queue_birthday_messages(),
         "messages_sent": send_pending_messages(),
         "tickets_escalated": escalate_tickets(),
+        # The employment diary is a reminder pipeline too, so "run the
+        # reminders now" has to include it or pressing that button does
+        # three quarters of what it says.
+        "employment_diary": mind_the_staff(),
     }
 
 
@@ -307,6 +311,51 @@ def sweep_the_shelves() -> str:
     except Exception as exc:                                   # noqa: BLE001
         log.exception("The stock watch did not finish")
         return f"stock watch failed: {exc}"
+    finally:
+        db.close()
+
+
+def mind_the_staff() -> str:
+    """Push the employment diary to whoever can act on it, once a day.
+
+    THE REASON THIS IS A JOB AND NOT A BUTTON.
+
+    Every date it reports was already in the database the moment somebody
+    typed it in. A screen showing them is still a screen somebody has to
+    decide to open, on a Tuesday, having first thought of it - and the whole
+    failure being fixed here is that nobody ever did. A practising
+    certificate that expires on the 31st of December is not a thing anybody
+    forgets on purpose.
+
+    PER PHARMACY, through `each_pharmacy`, because the notices are a tenant's
+    own: one shop's certificates are not another's, and a job with no tenant
+    in force would see an empty estate and report, truthfully and uselessly,
+    that there is nothing wrong.
+
+    Deduped by fact rather than by day, so a standing certificate expiry
+    updates its one notice instead of arriving again every morning until
+    nobody reads the bell at all.
+    """
+    from . import hr_diary
+
+    db = job_session()
+    sent = 0
+    shops = 0
+    try:
+        for _pharmacy_id in each_pharmacy(db):
+            try:
+                sent += hr_diary.tell_everyone(db)
+                shops += 1
+            except Exception:                                  # noqa: BLE001
+                # ONE SHOP'S BAD DATA MUST NOT SILENCE THE ESTATE. A single
+                # unparseable date should cost that pharmacy its notices for
+                # the morning, not everybody else's.
+                log.exception("The employment diary failed for one pharmacy")
+                db.rollback()
+        return f"{sent} employment notice(s) across {shops} pharmacy(ies)"
+    except Exception as exc:                                   # noqa: BLE001
+        log.exception("The employment diary did not finish")
+        return f"employment diary failed: {exc}"
     finally:
         db.close()
 
@@ -372,6 +421,13 @@ def start() -> None:
     # the request is raised against this morning's shelves rather than
     # yesterday's. Drafts only: nothing is emailed by a machine.
     scheduler.add_job(ask_around, "cron", hour=7, minute=15, id="auto-rfq")
+    # TWENTY PAST SEVEN, once a day and not oftener. Nothing in the
+    # employment diary changes within a day - a certificate expiry, a
+    # contract end, a remittance deadline - so checking more often would only
+    # cost requests and could only ever re-send what is already in the bell.
+    # Before the shop opens, because a lapsed certificate is a decision about
+    # who stands behind the counter this morning.
+    scheduler.add_job(mind_the_staff, "cron", hour=7, minute=20, id="hr-diary")
     # All day, not once a night: an unuploaded document costs the claim within
     # the hour. See `chase_the_documents`.
     scheduler.add_job(chase_the_documents, "interval", minutes=4, id="claim-documents")
