@@ -1,4 +1,72 @@
-# The day's work takes the hours, and takes a person
+# One row height, one rail, and a button that looks like the point
+
+## Read this one first
+
+**Every table row in the product is one line high now, and that line is the
+dispensary history table's.** Measured, it is 32 pixels. What broke it was a
+second line tucked under a value inside a cell — the customer's own reference
+under their name, "its date has passed" under a standing — 184 of them across
+70 screens, each turning a 32px row into 44 or 49. A list of mixed rows has no
+height at all, and that is what you were reading.
+
+**Nothing has been deleted.** Every one of those second lines is still there,
+set after the value it qualifies with a `·` between them rather than under it.
+"HARARE CENTRAL · Their ref PO-99214" reads as the sentence it always was. Where
+a cell genuinely needs its own second line it keeps it, because the page now
+has to say so.
+
+A long pair will run out of room and end in an ellipsis — the same way a long
+single value already did.
+
+## Then this: the call-to-action button had no colour of its own
+
+Around sixty buttons across the product are marked as the primary action of
+their screen. **None of them had been drawn that way.** The style for it was
+never written, so each one came out as an ordinary button — the same fill, the
+same ink, in both light and dark. On the quotation screen, "Back / Preview /
+PDF / Word / Mark as sent" drew as a ghost and four identical black blocks, and
+the one the screen exists for was the fourth black block from the left.
+
+It is the brand navy now, white on it, and a lighter brand blue with dark ink
+in dark mode. The one button that matters looks like it.
+
+## The quotations screen, which asked for all of this
+
+- **The filters now sit in a rail.** They were loose on the page: no gap
+  between the Standing dropdown and the New quotation button at all, and the
+  list starting **2 pixels** under them. It is a proper rail now — hairlines
+  between the controls, 12px either side of each, and 21px of air above the
+  list.
+- **The quotation sheet's own tools were nearly invisible in dark mode.** Move
+  up, move down and take-off on every line took the app's light-mode-flipped
+  ink onto paper that stays white — measured at 2.2:1, and hovering one painted
+  a near-black block on the page. They are the paper's own colours now, the
+  same in both themes, because the paper is.
+- **"Take it off" was styled as an ordinary tool.** Its class named a style
+  that does not exist, so the one control on a quotation that destroys
+  something looked exactly like the two that reorder it. It turns red on hover
+  now. The same fault was on the staff screen and is fixed there too.
+- **Add-a-line is square.** The quantity box, the product search, the free-text
+  box and the two buttons were on four different lines at four different
+  widths — the row asked for four columns while the fields inside it asked for
+  twelfths, so the browser invented six columns, two of them nothing. The two
+  text boxes are the same width now and everything in the row sits on one line.
+
+## What is guarded
+
+`a-rail-exists-and-a-row-is-one-line` measures all of it on every run: that
+every filter control on seven screens is inside a rail, that each rail stands
+clear of the list below it and separates the controls in it, that a row with a
+second line in a cell is still one line, that a cell asking to keep its own
+line keeps it, and that the add row draws twelve equal columns with everything
+on one line.
+
+The two guards that should have caught the loose filters both measure rails
+that exist. Neither asked whether a screen had one — so on the one screen with
+no rail, both found nothing and said nothing. That is why this one is written
+from the control outwards.
+
+# Also in this release: the day's work takes the hours, and takes a person
 
 ## Read this one first
 

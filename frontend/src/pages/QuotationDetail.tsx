@@ -420,7 +420,7 @@ export default function QuotationDetail() {
                   disabled={at === last || busy} onClick={() => move(at, 1)}>
             <ArrowDown size={13} />
           </button>
-          <button className="icon-btn danger" title="Take it off"
+          <button className="icon-btn is-danger" title="Take it off"
                   aria-label="Take this line off"
                   disabled={busy} onClick={() => dropLine(line)}>
             <Trash size={13} />
@@ -648,7 +648,7 @@ export default function QuotationDetail() {
                               onClick={() => move(block.at, 1)}>
                         <ArrowDown size={13} />
                       </button>
-                      <button className="icon-btn danger"
+                      <button className="icon-btn is-danger"
                               title="Take the heading off"
                               aria-label="Take this heading off"
                               disabled={busy}

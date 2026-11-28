@@ -144,6 +144,14 @@
    */
   --accent: #1b1b22;
   --accent-hover: #000000;
+  /* THE CALL TO ACTION. Its own three tokens rather than `--brand` used
+     directly, so the dark theme redefines the meaning in one place and every
+     primary button follows. See the `.btn.primary` rule for why it is the
+     brand and not a second neutral. */
+  --primary: var(--brand);
+  --primary-hover: var(--brand-deep);
+  --primary-ink: #ffffff;
+  --primary-ring: rgba(18, 48, 107, 0.34);
   /* What text on the accent is coloured.
      Hardcoded `#fff` works only while the accent is dark. In the dark theme the
      accent becomes near-white, and every primary button would have rendered
@@ -1740,6 +1748,46 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button:disabled:hover { background: var(--accent); }
+
+/* ---------- THE ONE BUTTON THAT IS THE POINT OF THE SCREEN ----------
+ *
+ * `.btn primary` IS WRITTEN ON 60-ODD BUTTONS AND STYLED NOWHERE. There is no
+ * `.btn.primary` rule in this file - `.primary` appears only inside two
+ * `:not(.primary)` guards - so every one of them has been rendering as a plain
+ * `.btn`: the same accent fill, the same ink, the same everything. Measured on
+ * the quotation screen, "Back / Preview / PDF / Word / Send" drew as a ghost
+ * and four identical black blocks, and the one the screen exists for was the
+ * fourth black block from the left.
+ *
+ * `dead-classes` does not catch it, which is worth knowing: a class mentioned
+ * inside a `:not()` counts as styled to that guard. The new rail guard asserts
+ * the appearance instead of the class.
+ *
+ * THE BRAND, NOT A SECOND NEUTRAL. `--brand` is this product's navy and is
+ * already used for links, the lockup and the quotation sheet's own headings,
+ * so the call to action wearing it ties the two together. A second grey would
+ * not distinguish anything, which is the position we are in now.
+ *
+ * TOKENS, SO DARK MODE IS A REDEFINITION AND NOT A COPY. #12306b on a #101014
+ * page is a dark block on a dark ground; the dark theme already carries
+ * `--brand-deep` at #9ab4e0 for exactly this, so the token flips and this rule
+ * does not have to know which theme it is in.
+ */
+.btn.primary, button.primary {
+  background: var(--primary); border-color: var(--primary);
+  color: var(--primary-ink);
+}
+.btn.primary:where(:hover), button.primary:where(:hover) {
+  background: var(--primary-hover); border-color: var(--primary-hover);
+}
+.btn.primary:disabled:hover, button.primary:disabled:hover {
+  background: var(--primary);
+}
+/* The focus ring follows it too, or the one button that is the point of the
+   screen is the one whose focus state belongs to a different colour. */
+.btn.primary:focus-visible, button.primary:focus-visible {
+  box-shadow: 0 0 0 3px var(--primary-ring);
+}
 
 /* ---------- A BUTTON THAT IS NOT A BUTTON ----------
  *
@@ -3451,6 +3499,70 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
    any table with a categorical column. The type stays the same size; only the
    box around it comes in. */
 .dt .badge { line-height: 1.4; padding: 1px 7px; }
+/* ======================================================================
+   ONE ROW HEIGHT, AND IT IS THE HISTORY TABLE'S
+   ======================================================================
+   Asked for in these words: "every data table row in our system has the
+   height of the table in dispensary history, that should be the standard
+   everywhere, no more 2 lines in a cell, keep the important ones."
+
+   Measured, the standard is 32px: a plain `.dt` row is 6px of padding each
+   side of an 18.85px line box. `.dt-comfortable`, which every `DataTable`
+   draws, is 33. Those two agree.
+
+   WHAT ACTUALLY BREAKS IT IS A SECOND LINE IN A CELL. 184 of them, across 70
+   files - `<div className="muted small">` under the value, which is the house
+   way of writing a qualifier. Each one turns a 32px row into 44 or 49, and a
+   table of mixed rows has no height at all.
+
+   SAID INLINE RATHER THAN DELETED, and this is the whole decision. Deleting
+   184 fragments by hand removes information somebody relies on - the
+   customer's own reference, "its date has passed", a batch number - and 184
+   separate judgments is 184 chances to remove the wrong one. Set inline after
+   the value it qualifies, with a separator, every one of them reads as the
+   sentence it always was, nothing is lost, and the row is one line. The cell
+   already clips with an ellipsis (see `.dt td` above), so a long pair
+   truncates exactly the way a long single value already does.
+
+   AND THE IMPORTANT ONES KEEP THEIR OWN LINE by asking for it: `.cell-own-line`
+   on the second line, or `.wrap` on the cell, which some already carry. That
+   is the opt-out, so "keep the important ones" is a decision a page states
+   rather than a thing this rule has to guess. */
+/* A DESCENDANT, NOT A CHILD. Plenty of these sit one div further in - inside a
+   `.cell-stack`, inside a link - and a `>` here would set the row height on
+   exactly the cells that are hardest to find by reading. */
+.dt td :is(div, p):is(.muted.small, .small.muted, .cell-sub, .sub-line):not(.cell-own-line) {
+  display: inline;
+}
+.dt td :is(div, p):is(.muted.small, .small.muted, .cell-sub, .sub-line):not(.cell-own-line)::before {
+  content: " \00b7 ";
+  opacity: 0.55;
+}
+/* A cell that was already told to wrap means it, and keeps its stacked
+   second line: `.wrap` is written where a cell genuinely holds a paragraph. */
+.dt td:is(.wrap, .clip-2) :is(div, p):is(.muted.small, .small.muted, .cell-sub, .sub-line) {
+  display: block;
+}
+.dt td:is(.wrap, .clip-2) :is(div, p):is(.muted.small, .small.muted, .cell-sub, .sub-line)::before {
+  content: none;
+}
+
+/* A CONTROL IN A CELL IS A CELL'S CONTROL, NOT A FORM'S.
+   The other thing that sets a row's height: 34 inputs, 6 selects and 47
+   buttons live inside data cells, and at the form height of 40px each one
+   makes its row 52 against a standard of 32. At the small height it is 44,
+   which is as close as a row holding a control can come. `.btn.small` and
+   `.btn.ghost` already do this; the plain ones and the fields did not.
+
+   A TICK BOX IS NOT A CONTROL FOR THIS PURPOSE. A 32px checkbox is a 32px
+   checkbox - it is sized by `appearance`, it is already short, and stretching
+   it would make the one thing in the row that is meant to be small the
+   largest thing in it. Same for a radio. */
+.dt td :is(select, .sel-trigger, .btn, button):not(.btn-link):not(.jit-pen),
+.dt td input:not([type="checkbox"]):not([type="radio"]) {
+  height: var(--control-sm);
+}
+
 .dt-compact td { padding: 4px var(--s3); }
 .dt-compact th { padding: 4px var(--s3); }
 .dt-comfortable td { padding: 7px var(--s3); }
@@ -9156,6 +9268,14 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 
   --accent: #ebebf1;
   --accent-hover: #ffffff;
+  /* THE NAVY CANNOT BE THE NAVY HERE. #12306b on a #101014 page is a dark
+     block on a dark ground - the button would read as a hole. `--brand-deep`
+     is already redefined to #9ab4e0 for this theme, which carries the brand
+     and is legible on it, with the page's own dark ink on top. */
+  --primary: var(--brand-deep);
+  --primary-hover: #bed0ec;
+  --primary-ink: #0e1a2e;
+  --primary-ring: rgba(154, 180, 224, 0.42);
   --accent-ink: #15151b;
   --accent-soft: rgba(255, 255, 255, 0.10);
   --accent-ring: rgba(255, 255, 255, 0.38);
@@ -23534,17 +23654,86 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   display: flex; flex-wrap: wrap; gap: var(--s2);
   align-items: center; margin-bottom: var(--s3);
 }
+/* ONE ROW, ONE HEIGHT. `.btn.ghost` is `--control-sm` and a plain `.btn` is
+   `--control`, so this row drew "All quotations" at 32px beside four buttons
+   at 40 - a 8px step in the middle of five controls that are one group. The
+   ghost keeps its transparent ground, which is what makes it quiet; it does
+   not also get to be a different size. */
+.qt-actions > .btn,
+.qt-actions > .btn.ghost { height: var(--control); }
 
 /* Adding a line. Quantity FIRST, because the hand types a number and then
    goes looking for the medicine, not the other way round, and a quantity
    box after the search is one the eye has already passed. */
+/* TWELVE COLUMNS, BECAUSE `Field` SPEAKS IN TWELFTHS.
+ *
+ * This was `6rem 2fr 2fr auto` - four tracks - and the fields inside it carry
+ * `span-6`, `span-2` and `span-2`, which `.field.span-N { grid-column: span N }`
+ * applies globally for the twelve-column `.form-row`. In a four-track grid
+ * `span 6` clamps to the whole row and the rest wrap under it, so the browser
+ * built SIX tracks - two of them 0px - and the four controls landed on four
+ * different lines at four different widths: 826px, 353px, 257px and 191px,
+ * with their labels at y 625, 749, 714 and 790.
+ *
+ * Nothing was going to make `2fr 2fr` draw two equal fields while the spans
+ * said otherwise. The grid is twelve wide now, which is the only number the
+ * spans mean, and the two text fields are four each - equal by arithmetic
+ * rather than by hoping two `fr` units get the same leftovers.
+ *
+ * ALIGNED AT THE TOP, NOT THE BOTTOM. `align-items: end` lines up the bottom
+ * of each field, and only one of these two has a hint under it - so the hint
+ * pushed its own input a line higher than the one beside it. Aligned at the
+ * top, the labels sit on one line, the inputs sit on one line, and the hint
+ * hangs below where it belongs. */
 .qt-add {
-  display: grid; grid-template-columns: 6rem 2fr 2fr auto;
-  gap: var(--s2); align-items: end; margin-bottom: var(--s3);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--s2) var(--s3); align-items: start; margin-bottom: var(--s3);
+}
+.qt-add > .field.span-6 { grid-column: span 2; }   /* Quantity */
+.qt-add > .field.span-2 { grid-column: span 4; }   /* the two text fields */
+.qt-add > .qt-add-buttons { grid-column: span 2; }
+/* THE BUTTONS SIT ON THE INPUTS, not above them and not under them.
+ *
+ * Theirs is the only cell in the row with no label, so at `align-items: start`
+ * they rose a label's height above the inputs, and at `align-self: end` they
+ * dropped to the bottom of the TALLEST cell - which is the field carrying the
+ * hint, so they sat 35px below the inputs instead of 25px above them.
+ * Measured both ways before this.
+ *
+ * SO THE CELL GROWS THE LABEL IT DOES NOT HAVE. A non-breaking space at the
+ * label's own font size with the label's own margin under it is a label's box
+ * exactly, computed by the same two tokens `label` itself uses - so it cannot
+ * drift from the real labels beside it the way a hard-coded 25px would. */
+.qt-add > .qt-add-buttons {
+  align-self: start;
+  /* A LABEL'S BOX, FROM THE SAME TOKENS THE LABEL USES. `label` is
+     `font-size: var(--t-sm)` over the body's `line-height: 1.45` with
+     `margin-bottom: var(--s2)` under it - 12 x 1.45 + 8 - which is the 25px
+     measured between every other label's top and its input's top in this row.
+     Written out of the tokens rather than as 25px, so changing the type scale
+     moves the buttons with the labels.
+
+     NOT A `::before` SPACER, which was the first attempt: this element is
+     `display: flex`, so a pseudo-element becomes a flex ITEM and the spacer
+     stands beside the buttons instead of above them. */
+  margin-top: calc(var(--t-sm) * 1.45 + var(--s2));
 }
 .qt-add-buttons { display: flex; gap: var(--s2); }
+@media (max-width: 1100px) {
+  /* Six wide: quantity and the buttons share a line, each text field takes a
+     line of its own. Two 4-column text fields in a 6-column grid would be
+     two unequal halves, which is the fault this block exists to avoid. */
+  .qt-add { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .qt-add > .field.span-6 { grid-column: span 2; }
+  .qt-add > .field.span-2 { grid-column: span 6; }
+  .qt-add > .qt-add-buttons { grid-column: span 4; }
+}
 @media (max-width: 860px) {
   .qt-add { grid-template-columns: 1fr; }
+  .qt-add > .field.span-6,
+  .qt-add > .field.span-2,
+  .qt-add > .qt-add-buttons { grid-column: span 1; }
   .qt-add-buttons { flex-wrap: wrap; }
 }
 
@@ -24483,6 +24672,11 @@ tr.qt-subtotal > td.col-money + td.col-money {
   --qd-faint: #8a8a99;
   --qd-rule: #d5dae6;
   --qd-tint: #f2f4f9;
+  /* Paper's own red, for the one control on the sheet that destroys
+     something. `--danger` cannot be used: it is #c0392b-ish in the light
+     theme and #f18d7d in the dark one, and the sheet is white in both. */
+  --qd-danger: #b3261e;
+  --qd-danger-soft: #fdeceb;
   /* The five column proportions of `quotation_doc.COLUMNS`, as grid tracks.
      Stated once: the head row, every line and the subtotal row all lay
      themselves out from this, so a column cannot be one width in the head and
@@ -24734,6 +24928,43 @@ textarea.qd-in {
 }
 
 /* ---- the row tools: scaffolding, in the margin ---- */
+/* ================ THE SHEET IS PAPER IN BOTH THEMES ==================
+ *
+ * `.qd-sheet` is #ffffff with #16161d ink, and deliberately so - it is a
+ * quotation, it gets printed, and a dark-mode quotation would be a different
+ * document. But the CONTROLS on it were taking the app's tokens, which do
+ * flip, so in dark mode the sheet's own tools were drawn in the dark theme's
+ * ink on the light theme's paper:
+ *
+ *     .icon-btn at rest   #a6a5b1 on #ffffff   2.2:1 - all but invisible
+ *     .icon-btn on hover  bg #24242c           a near-black block on paper
+ *
+ * Move up, move down and take-off, on every line of every quotation, for
+ * anybody using the product in dark mode. They are the paper's colours now,
+ * which means they are the same in both themes because the paper is.
+ *
+ * SCOPED TO `.qd-sheet` AND NOT `.qd-page`, because `.qd-compose` - the add-a-
+ * line box below the sheet - is app furniture and already correct on
+ * `--surface` / `--line` / `--ink-soft`. It must keep flipping. */
+.qd-sheet .icon-btn {
+  color: var(--qd-faint);
+}
+.qd-sheet .icon-btn:hover {
+  background: var(--qd-tint); color: var(--qd-ink);
+  border-color: var(--qd-rule);
+}
+.qd-sheet .icon-btn:focus-visible {
+  box-shadow: 0 0 0 3px rgba(18, 48, 107, 0.30);
+}
+.qd-sheet .icon-btn.is-danger:hover {
+  background: var(--qd-danger-soft); color: var(--qd-danger);
+  border-color: var(--qd-danger-soft);
+}
+.qd-sheet .icon-btn:disabled:hover {
+  background: transparent; border-color: transparent;
+  color: var(--qd-faint);
+}
+
 .qd-tools {
   display: flex; gap: 2px; justify-content: flex-end;
   /* Quiet until the row is under a pointer. They are not on the document and

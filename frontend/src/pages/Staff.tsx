@@ -267,7 +267,7 @@ export default function StaffPage() {
                         </button>
                       )}
                       {person.active && (
-                        <button className="icon-btn danger"
+                        <button className="icon-btn is-danger"
                                 title="Stop their access"
                                 onClick={() => void retire(person)}>
                           <Prohibit size={14} />

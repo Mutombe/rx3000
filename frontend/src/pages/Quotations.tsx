@@ -130,23 +130,46 @@ export default function Quotations() {
           + "Search by our number, the customer, or their own reference."}
       />
 
-      <FilterBar
-        value={filters}
-        onChange={setFilters}
-        showDates
-        placeholder="Number, customer, or their reference"
-        dimensions={[{
-          key: "status",
-          label: "Standing",
-          options: Object.keys(TONE).map((s) => [s, s[0].toUpperCase() + s.slice(1)]),
-        }]}
-      >
-        {mayQuote && (
-          <BusyButton className="btn primary" onClick={startOne}>
-            <Plus size={15} weight="bold" /> New quotation
-          </BusyButton>
-        )}
-      </FilterBar>
+      {/* THE RAIL, WHICH THIS PAGE DID NOT HAVE.
+          `FilterBar` returns a bare fragment - it draws the controls and
+          nothing around them - so used on its own here its search box, date
+          range, Standing dropdown and the New quotation button were four
+          direct children of `.page`, which is `display: block`. Measured:
+          every one of the rail's own properties was absent. No border, no
+          hairlines between segments, no per-segment padding, so the button sat
+          flush against the dropdown with 0px between them; and no
+          `margin-bottom`, so the second row of wrapped controls ended 2px
+          above the list it filters.
+
+          Every other caller is wrapped - eight in a `.dt-filters` of their own
+          and three handed to `DataTable` as its `toolbar`, which wraps them at
+          `DataTable.tsx:760`. This was the only page out of eleven.
+
+          NOT YET GUARDED. `qa/a-filter-rail-is-one-height.mjs` and
+          `qa/a-button-row-owns-its-own-gap.mjs` both measure rails that
+          exist; neither asks whether a page has one at all, which is why this
+          went unseen. The check that would have caught it is: no
+          `.filter-search`, `.filter-range` or `.filter-dim` is a direct
+          child of `.page`. */}
+      <div className="dt-filters">
+        <FilterBar
+          value={filters}
+          onChange={setFilters}
+          showDates
+          placeholder="Number, customer, or their reference"
+          dimensions={[{
+            key: "status",
+            label: "Standing",
+            options: Object.keys(TONE).map((s) => [s, s[0].toUpperCase() + s.slice(1)]),
+          }]}
+        >
+          {mayQuote && (
+            <BusyButton className="btn primary" onClick={startOne}>
+              <Plus size={15} weight="bold" /> New quotation
+            </BusyButton>
+          )}
+        </FilterBar>
+      </div>
 
       <Panel
         title="Quotations"
