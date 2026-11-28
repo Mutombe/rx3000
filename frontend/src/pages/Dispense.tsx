@@ -128,7 +128,7 @@ import CopyNumber from "../components/CopyNumber";
 import { ArrowUUpLeft, Camera, CaretDown, ClipboardText, Copy, EyeSlash, Paperclip, Prohibit, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
 import { readBasket, writeBasket } from "../basketText";
 import { patientOwesOn } from "../howPaid";
-import { BEFORE_THE_CLAIM, DRAFT_SCRIPT, PATIENT_BEFORE_CLAIM } from "../terms";
+import { DRAFT_SCRIPT } from "../terms";
 import { routeForSchedule, scheduleCode, useScheduleCodes } from "../schedules";
 import DriverForm from "../components/DriverForm";
 import InfoHint from "../components/InfoHint";
@@ -11429,20 +11429,20 @@ ${d.action}`}
                                   script, the toast says so after dispensing,
                                   and in a pane that has to be read at a counter
                                   it was most of the reason this scrolled. */}
-                              {/* ONE SHORT LINE. Each of these said the same
-                                  thing twice: the figure and its label are
-                                  already on the right of this pane, and the
-                                  sentence under them explained the arithmetic
-                                  behind a number nobody had disputed. */}
-                              {!claiming ? (
-                                <p className="fin-note">{money(dueNow)} at the till.</p>
-                              ) : !estimated ? (
-                                <p className="fin-note">The claim decides what is left to pay.</p>
-                              ) : dueNow > 0.005 ? (
-                                <p className="fin-note"><b>{money(dueNow)}</b> at the till.</p>
-                              ) : (
-                                <p className="fin-note">Covered in full.</p>
-                              )}
+                              {/* NO FIGURE FOR WHAT THE PATIENT WILL PAY, on either side of this
+                                  dialog. Four branches stood here and two of them quoted an
+                                  amount - and the amount was worked out HERE, from this screen's
+                                  own per-unit arithmetic, before the scheme had been asked
+                                  anything. Asked for from the counter: "why are you trying to
+                                  predict things that you cant calculate". The honest answer is
+                                  that on a scheme script nothing on this screen knows it: the
+                                  claim decides, and a figure read out to a patient before the
+                                  claim has answered is a quote the pharmacy then has to defend.
+                              
+                                  What is left is the bill, which is made of the lines and is
+                                  therefore knowable, and the amount the till asks for once the
+                                  claim has answered - which the till shows, where the money is
+                                  actually taken. */}
                             </div>
                           )}
 
@@ -11528,42 +11528,6 @@ ${d.action}`}
                             </div>
                           )}
 
-                          {/* What the patient was told, as it is handed over.
-                              The points, not a box to type "counselled" into:
-                              a box records that a key was pressed, the points
-                              record what was said. Chips, so it costs one row
-                              in a dialog that must not scroll. */}
-                          <div className={`fin-counsel${counsellingMissing ? " is-needed" : ""}`}
-                               id="finish-counselling">
-                            <div className="fin-counsel-head">
-                              <h4>Counselling</h4>
-                              <span className="fin-counsel-state">
-                                {counselPoints.length
-                                  ? `${counselPoints.length} covered`
-                                  : counsellingDemanded ? "Required" : "Optional"}
-                              </span>
-                            </div>
-                            <div className="fin-counsel-points" role="group"
-                                 aria-label="Points the patient was told">
-                              {COUNSELLING_POINTS.map((p) => {
-                                const on = counselPoints.includes(p.key);
-                                return (
-                                  <button key={p.key} type="button" role="checkbox" aria-checked={on}
-                                          className={`fin-chip${on ? " is-on" : ""}`}
-                                          onClick={() => setCounselPoints((cur) =>
-                                            on ? cur.filter((k) => k !== p.key) : [...cur, p.key])}>
-                                    {on && <Check size={11} weight="bold" />}
-                                    {p.short}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                            <input id="finish-counsel-notes" className="fin-counsel-notes"
-                                   value={counselNotes} maxLength={500}
-                                   onChange={(e) => setCounselNotes(e.target.value)}
-                                   placeholder="Anything else they were told"
-                                   aria-label="Counselling notes" />
-                          </div>
                         </section>
 
                         <aside className="fin-side">
@@ -11813,55 +11777,6 @@ ${d.action}`}
                                 )}
                               </ul>
                             )}
-                            <div className="fin-due">
-                              {/* A SHORTFALL IS WHAT A SCHEME LEFT, so it
-                                  cannot be the name of a figure worked out
-                                  before the scheme was asked - and that holds
-                                  even where the scheme's terms are on file and
-                                  the arithmetic comes out exact. "Shortfall"
-                                  stood here on every recorded-terms script,
-                                  which put the word in front of a dispenser
-                                  before the claim had been sent anywhere. It
-                                  is the same figure either way, named for what
-                                  is known: what this patient is expected to
-                                  pay. Where there are no terms to work from,
-                                  it is the whole bill pending the claim's
-                                  answer, and saying so is the difference
-                                  between a quote and a guess. */}
-                              <span title={schemeCarries ? BEFORE_THE_CLAIM : undefined}>
-                                {schemeCarries && !estimated
-                                  ? "Until the claim answers"
-                                  : PATIENT_BEFORE_CLAIM}</span>
-                              <b>{pricing || split ? money(dueNow + fee) : <span className="skel skel-num is-big" />}</b>
-                              <small>
-                                {payHow === "till" ? "at the till"
-                                  : payHow === "aid" ? "at the till"
-                                    : "to the driver, at the door"}
-                              </small>
-                              {/* WHAT THE FIGURE IS MADE OF, when it is made
-                                  of two things.
-                                  
-                                  On a mixed script the amount at the till is
-                                  the medicines that came off the claim PLUS
-                                  whatever the scheme leaves on the ones that
-                                  stayed on it. A dispenser reads this figure
-                                  out loud to a patient who is about to ask
-                                  why it is not the shortfall they expected,
-                                  and the answer should be on the screen
-                                  rather than in the dispenser's head.
-                                  
-                                  Only when there is a second part to name. An
-                                  ordinary script - every line on the aid, or
-                                  no aid at all - says nothing extra. */}
-                              {offAidTotal > 0.005 && claiming && (
-                                <p className="fin-due-made-of">
-                                  {money(offAidTotal)} not on the aid
-                                  {dueNow - offAidTotal > 0.005 && (estimated
-                                    ? <> + {money(dueNow - offAidTotal)} shortfall</>
-                                    : <>, and whatever the claim leaves on the rest</>)}
-                                </p>
-                              )}
-                            </div>
                             {claimHeld && (
                               <p className="fin-note">
                                 The claim is held, so nothing is on {split?.scheme || "the scheme"} yet:
@@ -11922,6 +11837,52 @@ ${d.action}`}
                               </p>
                             )}
                           </section>
+
+                          {/* COUNSELLING SITS WHERE THE PREDICTED FIGURE WAS. It was on the
+                              left, under the medicines, and the card above it here was a
+                              number this screen could not work out. Asked for from the
+                              counter: "below 'The bill' in the right, you can put the
+                              counselling from the left side and put it where we removed".
+                          
+                              It also reads in the right order now: the bill is what is being
+                              handed over, and the counselling is what was said while handing
+                              it over. */}
+                          {/* What the patient was told, as it is handed over.
+                              The points, not a box to type "counselled" into:
+                              a box records that a key was pressed, the points
+                              record what was said. Chips, so it costs one row
+                              in a dialog that must not scroll. */}
+                          <div className={`fin-counsel${counsellingMissing ? " is-needed" : ""}`}
+                               id="finish-counselling">
+                            <div className="fin-counsel-head">
+                              <h4>Counselling</h4>
+                              <span className="fin-counsel-state">
+                                {counselPoints.length
+                                  ? `${counselPoints.length} covered`
+                                  : counsellingDemanded ? "Required" : "Optional"}
+                              </span>
+                            </div>
+                            <div className="fin-counsel-points" role="group"
+                                 aria-label="Points the patient was told">
+                              {COUNSELLING_POINTS.map((p) => {
+                                const on = counselPoints.includes(p.key);
+                                return (
+                                  <button key={p.key} type="button" role="checkbox" aria-checked={on}
+                                          className={`fin-chip${on ? " is-on" : ""}`}
+                                          onClick={() => setCounselPoints((cur) =>
+                                            on ? cur.filter((k) => k !== p.key) : [...cur, p.key])}>
+                                    {on && <Check size={11} weight="bold" />}
+                                    {p.short}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <input id="finish-counsel-notes" className="fin-counsel-notes"
+                                   value={counselNotes} maxLength={500}
+                                   onChange={(e) => setCounselNotes(e.target.value)}
+                                   placeholder="Anything else they were told"
+                                   aria-label="Counselling notes" />
+                          </div>
 
                           {/* What prints on dispense, as switches. Each says where
                               it goes; the defaults follow the script, and one

@@ -14899,6 +14899,8 @@ button.fin-ack { cursor: pointer; }
 
 /* ---- stage two: pay beside the bill -------------------------------------- */
 .fin-grid {
+  /* How far a `.fin-figure` reaches past the box it is in; see that rule. */
+  --figure-bleed: 4px;
   display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: var(--s5); align-items: start;
 }
@@ -14969,7 +14971,11 @@ button.fin-ack { cursor: pointer; }
    affordance until the pointer arrives. */
 .fin-figure {
   display: inline-flex; align-items: center; gap: 4px;
-  padding: 1px 4px; margin: -1px -4px;
+  /* The padding that makes it a button, cancelled so it sits where a plain
+     figure sat. The cancellation puts its right-hand border OUTSIDE the
+     column, which clips - so the amount is named and the column is given
+     the same room. Change it here and the column follows. */
+  padding: 1px var(--figure-bleed); margin: -1px calc(-1 * var(--figure-bleed));
   background: none; border: 1px solid transparent; border-radius: var(--r-sm);
   color: inherit; font: inherit; font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -15078,26 +15084,12 @@ button.fin-ack { cursor: pointer; }
    means one thing across the two screens. */
 .dds-group.is-till > b { color: var(--accent); }
 
-.fin-due {
-  display: flex; flex-direction: column; gap: 2px;
-  margin-top: var(--s3); padding: var(--s3);
-  border-radius: var(--r-md); border: 1px solid var(--line-strong); background: var(--surface-sunk);
-}
-.fin-due span {
-  font-size: var(--t-xs); font-weight: 700; letter-spacing: .06em;
-  text-transform: uppercase; color: var(--ink-soft);
-}
-.fin-due b { font-size: var(--t-2xl); line-height: 1.15; font-variant-numeric: tabular-nums; }
-.fin-due small { font-size: var(--t-sm); color: var(--ink-soft); }
-/* WHAT THE FIGURE IS MADE OF, on a mixed script. Under the amount and its
-   place, in the same soft ink as the rest of the caption: it explains the
-   number above it rather than competing with it. */
-.fin-due-made-of {
-  margin: var(--s2) 0 0; padding-top: var(--s2);
-  border-top: 1px solid var(--line);
-  font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.35;
-  font-variant-numeric: tabular-nums;
-}
+/* `.fin-due` and `.fin-due-made-of` were here: the card that said what the
+   patient would pay, and the caption that broke that figure in two. Both are
+   gone from the markup, because the figure was worked out on this screen
+   before the scheme had been asked anything - see the note in Dispense.tsx
+   where it stood. The rules go with it rather than waiting for a class that
+   never comes back. */
 .fin-compliance .field { margin-top: var(--s2); }
 
 /* ---- the line check: three answers at a glance --------------------------- */
@@ -15891,6 +15883,13 @@ button.fin-ack { cursor: pointer; }
 .disp-finish > .fin-grid > * {
   display: flex; flex-direction: column; min-height: 0;
   overflow-y: auto; overflow-x: clip;
+  /* THE CLIP EDGE IS THE PADDING BOX, so the room a figure needs to bleed
+     into has to be padding and not margin. Without it the far right of
+     Gross, On the aid and the scheme's own row was cut - the button's
+     border and its rounded corner - while "Lines", which is plain text and
+     bleeds nothing, was untouched. Every column gets it, so the two are
+     the same width and the dialog stays symmetrical. */
+  padding-right: var(--figure-bleed);
 }
 .disp-finish .fin-panel.is-form {
   flex: 0 0 auto; min-height: 0; max-height: none; overflow: visible;
