@@ -57,8 +57,8 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from ..importers.drug_code_book import (form_conflict, form_of,
-                                        head_words, match_key,
-                                        strengths_in)
+                                        form_from, head_words, label_of,
+                                        match_key, packs_in, strengths_in)
 from ..models import DrugCode, Product
 from . import scheme_codes
 
@@ -97,6 +97,17 @@ NAME_AND_STRENGTH = "name and strength"
 MOLECULE_AND_STRENGTH = "molecule and strength"
 NAME_ONLY = "name"
 SEVERAL = "several"
+#: THE BOOK PUBLISHES ONE MEDICINE UNDER SEVERAL CODES, and says so itself:
+#: every candidate reduces to the same words, the same dose and the same form.
+#: Cimas have three codes reading "METFORMIN 500MG  (METFORMIN)" and five
+#: reading "IBUPROFEN COATED TABLETS 400MG". Whichever is taken names the
+#: medicine in the dispenser's hand, so this is a pick with no wrong answer
+#: about WHAT is being claimed for - only about which of the funder's own
+#: duplicate codes they would rather receive.
+SAME_MEDICINE = "the same medicine under several codes"
+#: The pack size or the dimension on our label matches exactly one candidate.
+#: `match_key` throws both away, which is right everywhere except here.
+PACK_DECIDES = "the pack decides it"
 NOTHING = "nothing"
 
 
@@ -163,7 +174,8 @@ def forms_by_code(db: Session, country: str = "ZW",
 
 
 def _agrees_on_form(name: str, codes: set[str],
-                    forms: dict[str, set[str]] | None) -> set[str]:
+                    forms: dict[str, set[str]] | None,
+                    ours: set[str] | None = None) -> set[str]:
     """Those of these codes that could be the same package as this label.
 
     A WRONG CODE IS WORSE THAN A MISSING ONE, and this is the version of that
@@ -190,7 +202,13 @@ def _agrees_on_form(name: str, codes: set[str],
     # side is exactly where a suppository takes a tablet's place. The rule for
     # a one-sided answer lives in `form_conflict` - see `UNMISTAKABLE` - and
     # it has to be asked rather than skipped.
-    ours = form_of(name)
+    #
+    # AND `ours` MAY COME FROM THE RECORD RATHER THAN THE NAME. A catalogue
+    # line reading "DICLOFENAC" with TABLET in its `dosage_form` column states
+    # its form; it just does not state it in the field this used to read. See
+    # `form_from`. It cannot be appended to `name` instead, because
+    # `match_key` would take the word into the key - see `label_of`.
+    ours = form_of(name) if ours is None else ours
     return {c for c in codes if not form_conflict(ours, forms.get(c, set()))}
 
 
@@ -258,9 +276,138 @@ def padded(code: str) -> str:
     return text.zfill(6) if text.isdigit() and len(text) <= 6 else ""
 
 
+def _one_of(codes: set[str], on: str, shapes, packs, our_pack,
+            duplicates: bool = True) -> dict:
+    """A settled pick where `settle` can make one, and `SEVERAL` otherwise.
+
+    `duplicates` is False for the name tier, where the dose agreement that
+    makes the duplicate rule safe was never established - see the note at
+    that tier. The PACK rule still applies there, because it is evidence off
+    our own label about WHICH candidate this is, rather than a statement that
+    the choice does not matter.
+    """
+    picked, tier, why = settle(codes, shapes if duplicates else None,
+                               packs, our_pack)
+    if picked:
+        return {"confidence": tier, "codes": [picked], "on": f"{on}; {why}",
+                # The ones it was picked out of, so a reviewer can see the
+                # choice rather than just its result.
+                "instead_of": sorted(c for c in codes if c != picked)}
+    return {"confidence": SEVERAL, "codes": sorted(codes), "on": on}
+
+
+def settle(codes: set[str], shapes: dict | None, packs: dict | None,
+           our_pack: set[str] | None) -> tuple[str, str, str]:
+    """One code out of several, or ("", "", "") when nothing settles it.
+
+    ONLY WHERE THE BOOK ITSELF SETTLES IT. Neither rule here guesses: the
+    first fires when the funder has published the same medicine more than
+    once, the second when our label names the pack and one candidate shares
+    it. Everything else is left ambiguous on purpose - 189 pairs whose record
+    carries no dose while the candidates differ on it, 183 whose candidates
+    are different articles, and 1,673 with a real difference between them. A
+    wrong code is worse than a missing one, and for those the deciding fact is
+    not in the database at all.
+
+    WHICH DUPLICATE. The lowest code, because it has to be the same one on
+    every run - a sweep that reshuffles a pharmacy's codes each time it is run
+    is worse than one that never ran. It is arbitrary and it is correctable:
+    the field in Pay & Dispense overwrites it and is stamped so no later sweep
+    can take it back.
+    """
+    # THE PACK FIRST, because it is evidence off our own label about which
+    # of these candidates this is, where the duplicate rule below only ever
+    # says that choosing between them does not matter. Asked in the other
+    # order, a set the pack could have decided is settled arbitrarily instead.
+    if packs and our_pack:
+        hits = [c for c in codes if our_pack & (packs.get(c) or set())]
+        if len(hits) == 1:
+            return (hits[0], PACK_DECIDES,
+                    f"the pack is {'/'.join(sorted(our_pack))}")
+
+    if shapes:
+        # Non-empty INTERSECTION, not equality, because one code can carry
+        # several descriptions: First Mutual's 007247 is published as both
+        # "LOSARTAN 50MG TAB" and "LOSARTAN 25MG TABLETS", and 007248 only as
+        # the 50mg. Both are published for the 50mg tablet, which is the
+        # medicine in hand, so they are interchangeable for it.
+        common = None
+        for code in codes:
+            shape = shapes.get(code) or frozenset()
+            common = shape if common is None else (common & shape)
+            if not common:
+                break
+        if common:
+            return min(codes), SAME_MEDICINE, "the book publishes it twice"
+
+    return "", "", ""
+
+
+def our_pack(name: str, units_per_pack=None) -> set[str]:
+    """The pack this shelf line is, from its name and from its own column.
+
+    `units_per_pack` is carried because a label does not always write the
+    count it does hold: "GAUZE SWABS 100MM X100MM" with 100 in the column is
+    a hundred swabs whether or not anybody typed 100S.
+    """
+    found = packs_in(name)
+    try:
+        n = int(float(units_per_pack))
+    except (TypeError, ValueError):
+        n = 0
+    if n > 0:
+        found = found | {f"{n}s"}
+    return found
+
+
+def shapes_by_code(db: Session, country: str = "ZW",
+                   listed_by: str = "") -> tuple[dict, dict]:
+    """What each code is published AS, and the packs it is published IN.
+
+    `shapes[code]` is a set of (words, doses, form) triples - one per
+    description the book carries for that code - which is what lets two codes
+    be compared for being the same medicine. `packs[code]` is every pack count
+    and dimension its descriptions mention.
+
+    Per code and not per row, for the reason in `forms_by_code`.
+    """
+    shapes: dict[str, set] = {}
+    packs: dict[str, set] = {}
+    query = (db.query(DrugCode.code, DrugCode.description, DrugCode.listed_by)
+             .filter(DrugCode.country == country, DrugCode.active.is_(True)))
+    if listed_by:
+        query = query.filter(DrugCode.listed_by.ilike(f"%{listed_by}%"))
+    for code, description, lists in query.all():
+        if listed_by and listed_by.strip().upper() not in [
+                part.strip().upper() for part in str(lists or "").split(",")]:
+            continue
+        shapes.setdefault(code, set()).add(
+            (match_key(description), strengths_in(description),
+             frozenset(form_of(description)),
+             # THE PACK IS PART OF WHAT THE CODE IS. Left out of this tuple,
+             # two codes that reduce to the same words are called the same
+             # medicine however differently they are packed - and the guard
+             # caught it on the pair the pack rule exists for:
+             #
+             #     605350  GAUZE SWABS 75MM X 75MM
+             #     608390  GAUZE SWABS 100MM X 100MM
+             #
+             # both "gauze swabs" to `match_key`, both silent about dose and
+             # form, and not the same article at all.
+             frozenset(packs_in(description))))
+        found = packs_in(description)
+        if found:
+            packs.setdefault(code, set()).update(found)
+    return shapes, packs
+
+
 def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
             index: dict | None = None,
-            forms: dict[str, set[str]] | None = None) -> dict:
+            forms: dict[str, set[str]] | None = None,
+            our_form: set[str] | None = None,
+            shapes: dict | None = None,
+            packs: dict | None = None,
+            our_pack: set[str] | None = None) -> dict:
     """What the book offers for one shelf label.
 
     `index` is `subsets()`, and passing it adds the
@@ -291,8 +438,8 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
     # that cannot be this package should not be able to reach the strongest
     # tier in the module, and `confirmed` is not exempt: two routes agreeing on
     # a tablet does not make the vial in the dispenser's hand a tablet.
-    exact = _agrees_on_form(name, exact, forms)
-    loose = _agrees_on_form(name, loose, forms)
+    exact = _agrees_on_form(name, exact, forms, our_form)
+    loose = _agrees_on_form(name, loose, forms, our_form)
     # Worked out before the tiers rather than inside one, because the
     # pharmacy's own code has to be checked against these too: a label the
     # equality keys miss is exactly the label whose brand is in brackets, and
@@ -300,7 +447,7 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
     # the whole module unreachable for the labels it most applies to.
     wider = _agrees_on_form(
         name, _subset_codes(name, index) if index is not None else set(),
-        forms)
+        forms, our_form)
 
     # THE TWO ROUTES AGREE. Checked against every candidate set, including the
     # ambiguous ones: where the book offers five codes for a molecule and one
@@ -314,8 +461,7 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
         return {"confidence": NAME_AND_STRENGTH, "codes": sorted(exact),
                 "on": f"{key} at {strengths}" if strengths else key}
     if len(exact) > 1:
-        return {"confidence": SEVERAL, "codes": sorted(exact),
-                "on": f"{key} at {strengths}"}
+        return _one_of(exact, f"{key} at {strengths}", shapes, packs, our_pack)
 
     # OUR LABEL SAYS MORE THAN THE BOOK DOES, which is not a disagreement.
     # Asked only once the equality tiers have found nothing, so no match
@@ -326,12 +472,35 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
                     "codes": sorted(wider),
                     "on": f"{key} at {strengths}, the book saying less"}
         if len(wider) > 1:
-            return {"confidence": SEVERAL, "codes": sorted(wider),
-                    "on": f"{key} at {strengths}, the book saying less"}
+            return _one_of(wider, f"{key} at {strengths}, the book saying less",
+                           shapes, packs, our_pack)
     if len(loose) == 1:
         return {"confidence": NAME_ONLY, "codes": sorted(loose), "on": key}
     if len(loose) > 1:
-        return {"confidence": SEVERAL, "codes": sorted(loose), "on": key}
+        # NOT SETTLED, DELIBERATELY. `settle` is offered the two tiers where
+        # the dose figures had to agree to get here, and never this one, where
+        # neither side named a dose at all. Measured on the live catalogue the
+        # first time it was offered this tier, in a sample of sixteen:
+        #
+        #     KETOCONAZOLE 200MG 1000S     -> 020402 KETOCONAZOLE SYRUP
+        #     SYNALAR N CREAM 15G          -> 013048 SYNALAR C CREAM
+        #     CIPROFLOXACIN 250MG 100S     -> 020790 CIPROFLOXACIN TABLETS
+        #     CIPROFLOXACIN 500MG 100S     -> 020790 CIPROFLOXACIN TABLETS
+        #
+        # a tablet given a syrup's code, one product given another's, and one
+        # code standing for two strengths. The candidates ARE all the same
+        # shape as each other, which is what `settle` asks - but the shape
+        # they share says nothing about the dose, so agreeing with each other
+        # is not agreeing with the medicine in hand. This is the tier
+        # `NAME_ONLY` exists to hold back; see its note.
+        #
+        # THE PACK RULE IS STILL ALLOWED, and has to be: this is where every
+        # item with no dose on either side lands - dressings, swabs, cotton
+        # wool - and the pack is the only thing that tells those apart at
+        # all. `GAUZE SWABS 100MM X100MM 100S` against 605350 (75mm) and
+        # 608390 (100mm) is not a dose question and never reaches a tier
+        # that asks about one. `duplicates=False` withholds the other rule.
+        return _one_of(loose, key, shapes, packs, our_pack, duplicates=False)
     return {"confidence": NOTHING, "codes": [], "on": key}
 
 
@@ -371,14 +540,28 @@ def for_products(db: Session, products: list[Product],
     by_both, by_name = _book(db, country, listed_by)
     index = subsets(db, country, listed_by) if listed_by else None
     forms = forms_by_code(db, country, listed_by)
+    shapes, packs = shapes_by_code(db, country, listed_by)
     out = []
     for product in products:
         had = (product.nappi_code or "").strip()
-        guess = for_one(product.name or "", by_both, by_name, had, index,
-                        forms)
+        # THE WHOLE RECORD, NOT THE NAME FIELD. See `label_of`: a catalogue
+        # line reading "CARVEDILOL" with 12.5mg in its strength column is not
+        # a medicine whose strength is unknown.
+        label = label_of(product.name or "",
+                         getattr(product, "strength", "") or "")
+        guess = for_one(label, by_both, by_name, had, index, forms,
+                        form_from(getattr(product, "dosage_form", "") or "",
+                                  product.name or ""),
+                        shapes, packs,
+                        our_pack(product.name or "",
+                                 getattr(product, "units_per_pack", None)))
         out.append({
             "product_id": product.id,
             "name": product.name,
+            # What was actually matched on, where it is not the name alone.
+            # A reviewer reading "CARVEDILOL -> 007284" needs to see that the
+            # 12.5mg came from the record rather than from nowhere.
+            "matched_label": label if label != (product.name or "") else "",
             "has": had,
             # Whether this medicine has a code at all. It used to be
             # whether the code was six to nine digits, and the estate

@@ -23,6 +23,7 @@ from ..models import (
     User, Waybill,
 )
 from ..services import supply_facts
+from ..importers import drug_code_book
 from ..services import (code_proposals, pricing, branches, churn,
                         deliveries as delivery_svc,
                         price_history, repeat_performance,
@@ -215,10 +216,29 @@ def _decidable(db: Session, *, offset: int, limit: int,
         waiting.append(row)
 
     by_both, by_name = code_proposals._book(db)
+    # THE SAME RULES THE SWEEP USES, because this screen is where a person
+    # settles what the sweep would not, and the two disagreeing is worse than
+    # either being wrong on its own. Without these the screen offered a
+    # suppository's code for a box of tablets, a tablet's code for a vial,
+    # and five codes where the funder publishes one medicine five times -
+    # all of which the sweep refuses or settles. The subset index is left
+    # out on purpose: it is the one tier that needs a named funder, and this
+    # screen proposes the medicine's OWN fallback code rather than any
+    # scheme's.
+    forms = code_proposals.forms_by_code(db)
+    shapes, packs = code_proposals.shapes_by_code(db)
     ranked = []
     for row in waiting:
-        guess = code_proposals.for_one(row.name or "", by_both, by_name,
-                                       (row.nappi_code or "").strip())
+        label = drug_code_book.label_of(row.name or "",
+                                        getattr(row, "strength", "") or "")
+        guess = code_proposals.for_one(
+            label, by_both, by_name, (row.nappi_code or "").strip(),
+            None, forms,
+            drug_code_book.form_from(getattr(row, "dosage_form", "") or "",
+                                     row.name or ""),
+            shapes, packs,
+            code_proposals.our_pack(row.name or "",
+                                    getattr(row, "units_per_pack", None)))
         if not guess["codes"] and not include_unknown:
             continue
         ranked.append((claimed.get(row.id, 0), sold.get(row.id, 0), row, guess))

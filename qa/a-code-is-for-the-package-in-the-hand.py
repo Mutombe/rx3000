@@ -109,6 +109,7 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_SCRATCH.as_posix()}"
 from app.database import Base, engine, SessionLocal             # noqa: E402
 from app.importers.drug_code_book import match_key, strengths_in  # noqa: E402
 from app.models import DrugCode                                 # noqa: E402
+from app.importers.drug_code_book import form_from
 from app.services import code_proposals as cp                   # noqa: E402
 from app.services import scheme_codes                           # noqa: E402
 from app.tenancy import unscoped                                # noqa: E402
@@ -141,6 +142,27 @@ BOOK = [
     ("001064", "IMIPRAMINE 50MG TABLETS"),
     # And the fluid whose name is a subset of a different fluid's label.
     ("035027", "DEXTROSE 5% 1000ML"),
+    # THE SAME MEDICINE UNDER THREE CODES, which is what the funders' files
+    # actually look like: Cimas publish three codes reading "METFORMIN 500MG
+    # (METFORMIN)" and five reading "IBUPROFEN COATED TABLETS 400MG".
+    ("021272", "METFORMIN 500MG TABLETS"),
+    ("021318", "METFORMIN 500MG TABLETS"),
+    ("021327", "METFORMIN 500MG TABLETS"),
+    # ...and a fourth that is NOT the same medicine, because it is modified
+    # release. A plain tablet must refuse it and still settle on the three.
+    ("021262", "METFORMIN 500MG SR TABLETS"),
+    # Two pack sizes of one dressing, told apart by nothing but the size -
+    # which `match_key` deletes. The live pair was gauze swabs.
+    ("605350", "GAUZE SWABS 75MM X 75MM"),
+    ("608390", "GAUZE SWABS 100MM X 100MM"),
+    # A molecule the book names with no dose at all, twice. Ours says 200mg
+    # and 400mg; neither may be settled, because the shape these two share
+    # says nothing about the dose. This is the name tier.
+    ("020790", "CIPROFLOXACIN TABLETS"),
+    ("020791", "CIPROFLOXACIN TABLETS"),
+    # A cream and a syrup of one molecule, for the ORAL column check.
+    ("013242", "ACYCLOVIR TOPICAL CREAM"),
+    ("015056", "ACYCLOVIR EYE OINTMENT"),
 ]
 
 complaints: list[str] = []
@@ -150,15 +172,24 @@ def fault(said: str) -> None:
     complaints.append(said)
 
 
-def offered(name: str, had: str = ""):
-    """What the book offers for this label, as the dispensary would see it."""
+def offered(name: str, had: str = "", form_column: str = "",
+            per_pack=None):
+    """What the book offers for this label, as the dispensary would see it.
+
+    `form_column` and `per_pack` are the record's own `dosage_form` and
+    `units_per_pack`, passed the way `for_products` passes them, because a
+    shelf label is not the whole record - see `label_of` and `form_from`.
+    """
     db = SessionLocal()
     try:
         with unscoped():
             by_both, by_name = cp._book(db, "ZW", FUNDER)
             index = cp.subsets(db, "ZW", FUNDER)
             forms = cp.forms_by_code(db, "ZW", FUNDER)
-        return cp.for_one(name, by_both, by_name, had, index, forms)
+            shapes, packs = cp.shapes_by_code(db, "ZW", FUNDER)
+        return cp.for_one(name, by_both, by_name, had, index, forms,
+                          form_from(form_column, name), shapes, packs,
+                          cp.our_pack(name, per_pack))
     finally:
         db.close()
 
@@ -272,7 +303,126 @@ def run() -> list[str]:
                   f"administrator's book is handed wrong codes for every "
                   f"medicine it claims.")
 
+    # THE SETTLING RULES. Written as named functions rather than
+    # inline, because each one is a rule somebody will want to read on
+    # its own - and called from HERE, because this suite's runner calls
+    # `run()` and nothing else: a check defined beside them and never
+    # called passes forever. Two of the plants went uncaught exactly
+    # that way before these lines existed.
+    a_duplicate_set_settles_on_one_code()
+    a_modified_release_code_is_not_a_plain_tablet()
+    a_pack_size_decides_between_two_dressings()
+    a_name_match_with_no_dose_is_never_settled()
+    an_oral_record_refuses_a_cream()
+
     return complaints
+
+
+def a_duplicate_set_settles_on_one_code() -> None:
+    """Three codes, one medicine, one answer - and the same answer every run.
+
+    THE FUNDERS PUBLISH DUPLICATES and this is the larger half of what was
+    left for a person: 596 of Care Xpress's 3,244 ambiguous pairs are sets
+    whose every candidate reduces to the same words, the same dose and the
+    same form. There is no wrong answer in one about WHAT is being claimed
+    for, so leaving it to a dispenser is asking a question that has no
+    content - and the dispenser pays for the delay.
+    """
+    said = offered("METFORMIN 500MG TABS 60S")
+    if said["confidence"] != cp.SAME_MEDICINE:
+        fault(f"three codes for one metformin came back {said['confidence']!r} "
+              f"rather than settled: {said['codes']}")
+        return
+    if said["codes"] != ["021272"]:
+        fault(f"the duplicate set settled on {said['codes']} rather than the "
+              f"lowest code; it has to be the SAME one on every run, or a "
+              f"sweep reshuffles the pharmacy's codes each time it is run")
+    if "021262" in (said.get("instead_of") or []) + said["codes"]:
+        fault("the SR code was among the candidates a plain tablet settled "
+              "between; modified release is a different article and a "
+              "different price")
+
+
+def a_modified_release_code_is_not_a_plain_tablet() -> None:
+    """The dimension check, on its own.
+
+    Overlap is the wrong test: a CR tablet and a plain tablet are both "oral
+    solid", they intersect, and the conflict is never seen. Cimas publish
+    four codes for carbamazepine 200mg and one of them is CR.
+    """
+    said = offered("METFORMIN 500MG SR TABS 60S")
+    if said["codes"] != ["021262"]:
+        fault(f"an SR tablet was offered {said['codes']} rather than the SR "
+              f"code 021262")
+    plain = offered("METFORMIN 500MG TABS 60S")
+    if "021262" in plain["codes"]:
+        fault("a plain metformin tablet was given the SR code")
+
+
+def a_pack_size_decides_between_two_dressings() -> None:
+    """The only thing telling two codes apart is the thing `match_key` drops.
+
+    Both descriptions reduce to the two words "gauze swabs". The size is not
+    a strength to `strengths_in` either, whose units are mg, mcg, g, ml, iu
+    and %, so without `packs_in` these two are indistinguishable and one of
+    them is the right code.
+    """
+    said = offered("GAUZE SWABS 100MM X100MM 100S")
+    if said["codes"] != ["608390"]:
+        fault(f"the 100mm swabs were offered {said['codes']} rather than "
+              f"608390, the 100mm code")
+    other = offered("GAUZE SWABS 75MM X 75MM 100S")
+    if other["codes"] != ["605350"]:
+        fault(f"the 75mm swabs were offered {other['codes']} rather than "
+              f"605350")
+
+
+def a_name_match_with_no_dose_is_never_settled() -> None:
+    """THE CHECK THAT COST THE MOST TO LEARN.
+
+    `settle` was first offered the name tier as well, and in a sample of
+    sixteen live picks it produced a tablet with a syrup's code, one product
+    with another's, and one code standing for two strengths:
+
+        KETOCONAZOLE 200MG 1000S     -> 020402 KETOCONAZOLE SYRUP
+        SYNALAR N CREAM 15G          -> 013048 SYNALAR C CREAM
+        CIPROFLOXACIN 250MG 100S     -> 020790 CIPROFLOXACIN TABLETS
+        CIPROFLOXACIN 500MG 100S     -> 020790 CIPROFLOXACIN TABLETS
+
+    The candidates ARE all the same shape as each other, which is exactly
+    what `settle` asks - but the shape they share carries no dose, so
+    agreeing with each other is not agreeing with the medicine in the hand.
+    Two strengths cannot share one answer.
+    """
+    at_250 = offered("CIPROFLOXACIN 250MG 100S")
+    at_500 = offered("CIPROFLOXACIN 500MG 100S")
+    for dose, said in (("250mg", at_250), ("500mg", at_500)):
+        if said["confidence"] != cp.SEVERAL:
+            fault(f"ciprofloxacin {dose} came back {said['confidence']!r} on "
+                  f"a name match with no dose on either side; that is the "
+                  f"tier NAME_ONLY exists to hold back")
+    if (at_250["confidence"] == at_500["confidence"] == cp.SAME_MEDICINE
+            and at_250["codes"] == at_500["codes"]):
+        fault("250mg and 500mg ciprofloxacin were given the same code")
+
+
+def an_oral_record_refuses_a_cream() -> None:
+    """ORAL is not silence.
+
+    It is the commonest `dosage_form` at Care Xpress - 3,763 catalogue lines
+    - and `form_of` does not know the word, so the record read as having said
+    nothing and "ACYCLOVIR 200MG 25S" was offered three TOPICAL CREAM codes
+    and an EYE OINTMENT. ORAL does not say which oral form it is; it says
+    the thing is swallowed, which is enough to refuse all four.
+    """
+    said = offered("ACYCLOVIR 200MG 25S", form_column="ORAL")
+    if said["codes"]:
+        fault(f"a record whose dosage_form is ORAL was offered "
+              f"{said['codes']}, which the book publishes as a cream and an "
+              f"eye ointment")
+    silent = offered("ACYCLOVIR TOPICAL CREAM 5G", form_column="TOPICAL")
+    if "013242" not in silent["codes"] + (silent.get("instead_of") or []):
+        fault(f"a cream was not offered the cream's code: {silent}")
 
 
 def plant() -> int:
@@ -296,6 +446,27 @@ def plant() -> int:
         # the check below is for. Planting the FACT instead - Northern's line
         # removed from `WHOSE` - is the regression that would actually happen,
         # because that line is the only thing that knows it.
+        ("a duplicate set is picked between arbitrarily",
+         ROOT / "backend/app/services/code_proposals.py",
+         '            return min(codes), SAME_MEDICINE, "the book publishes it twice"',
+         '            return max(codes), SAME_MEDICINE, "planted: not the lowest"'),
+        ("modified release stops being a dimension",
+         ROOT / "backend/app/importers/drug_code_book.py",
+         "    if (RELEASE in ours) != (RELEASE in theirs):",
+         "    if False:   # planted: SR and plain are the same article"),
+        # The DUPLICATE rule let into the name tier, which is the state
+        # the live sample was taken in: a tablet with a syrup's code,
+        # one product with another's, and one code for two strengths.
+        # The pack rule is deliberately still allowed there, so the
+        # plant is the flag and not the call.
+        ("the name tier is settled by duplicates too",
+         ROOT / "backend/app/services/code_proposals.py",
+         "        return _one_of(loose, key, shapes, packs, our_pack, duplicates=False)",
+         "        return _one_of(loose, key, shapes, packs, our_pack, duplicates=True)"),
+        ("ORAL goes back to meaning nothing",
+         ROOT / "backend/app/importers/drug_code_book.py",
+         '    "oral": SWALLOWED,',
+         '    "oral": frozenset(),   # planted'),
         ("Northern stops being Alliance",
          ROOT / "backend/app/services/scheme_codes.py",
          '    ("NORTHERN", "ALLIANCE"),',

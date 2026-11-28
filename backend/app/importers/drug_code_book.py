@@ -216,6 +216,22 @@ FORM_CLASSES = {
     "drops": ("drops", "drop", "eye", "ear", "otic", "ophthalmic"),
     "patch": ("patch", "patches", "transdermal"),
     "sachet": ("sachet", "sachets", "powder", "granules", "effervescent"),
+    #: MODIFIED RELEASE IS A DIFFERENT ARTICLE AND A DIFFERENT CODE.
+    #: `FORM_WORDS` strips "sr", "cr", "mr", "xl" and "er" before matching,
+    #: so an immediate-release tablet and a sustained-release one reduce to
+    #: the same words at the same dose and the book's two codes for them
+    #: become one ambiguous set. Found on the live catalogue:
+    #:
+    #:     CARBAMAZEPINE CR 200MG 50'S   002383
+    #:     CARBAMAZEPINE 200MG TABS      002421
+    #:     METFORMIN 500MG SR            021262
+    #:     METFORMIN 500MG TABLETS       021272
+    #:
+    #: Two-letter abbreviations only where they are unambiguous: "la" and
+    #: "od" are left out, because they occur in ordinary words and in a
+    #: description split on punctuation they would mark half the book.
+    "modified release": ("sr", "cr", "mr", "xl", "er", "xr", "retard",
+                         "modified", "sustained", "prolonged", "slow"),
 }
 
 _FORM_OF_WORD = {word: group
@@ -256,7 +272,15 @@ def form_of(text: str) -> set[str]:
 #: A hundred tablets took the code for suppositories, because our label named
 #: no form at all and `form_conflict` needs both sides to speak. These are the
 #: forms where one side speaking is enough.
-UNMISTAKABLE = frozenset({"suppository", "patch", "inhaled"})
+RELEASE = "modified release"
+
+UNMISTAKABLE = frozenset({"suppository", "patch", "inhaled",
+                          #: And modified release, for the same reason: a
+                          #: pharmacy writes CR, SR or XL on the label when
+                          #: that is what the box says, and the price and the
+                          #: code both differ from the plain tablet. A
+                          #: description that says nothing is a plain tablet.
+                          "modified release"})
 
 
 def form_conflict(ours: set[str], theirs: set[str]) -> bool:
@@ -275,6 +299,26 @@ def form_conflict(ours: set[str], theirs: set[str]) -> bool:
         # a tablet and a suppository is not evidence about which this is, and
         # refusing it would lose the tablet too.
         return theirs <= UNMISTAKABLE
+    # MODIFIED RELEASE IS A DIMENSION AND NOT A MEMBER, so it is compared on
+    # its own. Overlap is the wrong test for it: a CR tablet and a plain
+    # tablet are both "oral solid", they intersect, and the conflict is never
+    # seen. Cimas publish four codes for carbamazepine 200mg -
+    #
+    #     002217  CARBAMAZEPINE TABLETS  200MG TABLETS
+    #     002310  CARBAMAZEPINE TABLETS  200MG TABLETS
+    #     002384  CARBAMAZEPINE TABLETS)  200MG CR
+    #     002385  CARBAMAZEPINE TABLETS  200MG TABLETS
+    #
+    # - and a plain 200mg tablet has to refuse the third. Asked this way the
+    # other three are left, which is one medicine under three codes and a
+    # question `settle` can answer.
+    if (RELEASE in ours) != (RELEASE in theirs):
+        return True
+    ours, theirs = ours - {RELEASE}, theirs - {RELEASE}
+    if not ours or not theirs:
+        # One of them said only how it releases. That is agreement about the
+        # release and silence about everything else, which is not a conflict.
+        return False
     return not (ours & theirs)
 
 
@@ -313,6 +357,114 @@ def head_words(text: str, count: int = HEAD_WORDS) -> set[str]:
             if len(out) >= count:
                 break
     return out
+
+
+def label_of(name: str, strength: str = "") -> str:
+    """The text to match a medicine on: its name, completed from its record.
+
+    A SHELF LABEL IS NOT THE WHOLE RECORD, and this product spent a long time
+    behaving as though it were. `match_key` and `strengths_in` read `name`,
+    and `name` is what a dispenser types to find something - so at Care Xpress
+    there are catalogue lines that read
+
+        IBUPROFEN            strength 400mg   dosage_form TABLET
+        CARVEDILOL           strength 12.5mg  dosage_form TABLET
+        OMEPRAZOLE           strength 20mg    dosage_form CAPSULE
+
+    and the matcher saw one word. The book answers with every strength the
+    molecule is published at - carvedilol at 25, 12.5, 6.25 and 3.125mg - the
+    set is ambiguous, and 1,257 pairs on the live estate were set aside as
+    undecidable while the deciding fact sat in the next column.
+
+    ONLY WHAT IS MISSING IS ADDED, and that is the whole safety of it. Where
+    the name already carries a dose figure, the column is NOT appended: if the
+    two disagree - "ATORVASTATIN 10MG" against a column reading 20mg - the
+    appended text would produce the dose set "10mg 20mg", which matches
+    nothing, and a medicine that used to match correctly would silently stop.
+    The name wins because it is what the dispenser reads off the shelf.
+
+    IT ALSO MAKES THE MATCHER REFUSE THINGS IT USED TO OFFER, which is the
+    other half of being right. "METFORMIN" with a column reading 850mg was
+    being offered the 500mg codes; completed, it matches none of them, which
+    is the true answer and leaves the line for a person.
+
+    THE STRENGTH ONLY, AND NEVER THE DOSAGE FORM. `match_key` keeps every word
+    over two letters that is not in `FORM_WORDS`, and it strips a dose figure
+    outright - so "400mg" appended to a name vanishes from the key and is read
+    by `strengths_in`, exactly as wanted, while "LIQUID" or "EACH" appended
+    from a `dosage_form` column becomes PART OF THE KEY and the medicine then
+    matches nothing at all. Measured: appending the form took Alliance from
+    454 proposals to 17, silently, because the key gained a word no published
+    description has. The form is a separate argument to `for_one`, where it
+    reaches `form_of` and nothing else.
+    """
+    text = str(name or "").strip()
+    if not strengths_in(text) and str(strength or "").strip():
+        text = f"{text} {str(strength).strip()}"
+    return text
+
+
+#: What a `dosage_form` column means where `form_of` does not know the word.
+#: Deliberately a set of several forms rather than one: ORAL is "swallowed,
+#: and not a cream, a vial or a drop", which is a real constraint and not a
+#: guess at which oral form it is.
+SWALLOWED = frozenset({"oral solid", "liquid", "sachet"})
+
+FORM_COLUMN = {
+    "oral": SWALLOWED,
+    "oral solid": SWALLOWED,
+    "topical": frozenset({"topical"}),
+}
+
+
+def packs_in(text: str) -> set[str]:
+    """The counts and the sizes a description carries, which `match_key` drops.
+
+    `match_key` deletes "30S", "1000`S" and "x30" on purpose: a pack is not
+    which medicine something is, and two pack sizes of one tablet have to
+    reduce to the same words or nothing matches at all. For an AMBIGUOUS set
+    the pack is the entire question - the funder has published a code per pack
+    of the same tablet - so the thing thrown away is the thing needed, and it
+    is read back here rather than by weakening the key.
+
+    Dimensions too, which are not strengths to `strengths_in` (its units are
+    mg, mcg, g, ml, iu and %) and so vanish completely:
+
+        GAUZE SWABS 100MM X100MM 100S   ours
+        GAUZE SWABS 75MM X 75MM         605350
+        GAUZE SWABS 100MM X 100MM       608390
+
+    two words each, indistinguishable, and one of them is the right code.
+    """
+    body = str(text or "").lower()
+    out = set()
+    for n in re.findall(r"\b(\d+)\s*['`\u2019]?s\b", body):
+        out.add(f"{int(n)}s")
+    for n in re.findall(r"\bx\s*(\d+)\b", body):
+        out.add(f"{int(n)}s")
+    for n, unit in re.findall(r"(\d+(?:[.,]\d+)?)\s*(mm|cm)\b", body):
+        out.add(f"{float(n.replace(',', '.')):g}{unit}")
+    return out
+
+
+def form_from(dosage_form: str, name: str = "") -> set[str]:
+    """The dose form a record states, where its name does not state one.
+
+    Same rule as `label_of`: the name wins. A line reading "AMOXIL SYRUP"
+    whose `dosage_form` column says CAPSULE is a syrup, because the name is
+    what the dispenser read off the shelf and the column is what somebody once
+    typed into a catalogue.
+
+    AND THE COLUMN'S OWN VOCABULARY IS NOT THE BOOK'S. The commonest value at
+    Care Xpress is ORAL, on 3,763 catalogue lines, and `form_of` does not know
+    the word - so the record read as silent and a cream was never refused
+    against a tablet. ORAL does not say which oral form it is, but it rules
+    out every form that is not swallowed, which is the whole of what is needed
+    here: "ACYCLOVIR 200MG 25S" was being offered three TOPICAL CREAM codes
+    and an EYE OINTMENT.
+    """
+    return (form_of(name) or form_of(dosage_form)
+            or FORM_COLUMN.get(str(dosage_form or "").strip().lower(), set()))
 
 
 def match_key(text: str) -> str:

@@ -95,6 +95,8 @@ from app import models as m                                      # noqa: E402,F4
 from app.database import job_session                             # noqa: E402
 
 from app.services import code_proposals as cp                    # noqa: E402
+from app.importers.drug_code_book import (form_from,     # noqa: E402
+                                           label_of)
 from app.services import scheme_codes                     # noqa: E402
 from app.services.scheme_codes import (FUNDERS, WHOSE,            # noqa: E402,F401
                                        whose_list)
@@ -175,7 +177,7 @@ def the_book_once(db) -> tuple[dict, dict]:
     moves the loading and not the deciding.
     """
     out: dict[str, tuple[dict, dict, dict, dict]] = {
-        funder: ({}, {}, {}, {}) for funder in FUNDERS}
+        funder: ({}, {}, {}, {}, {}, {}) for funder in FUNDERS}
     # KEYED ON (FUNDER, CODE), NOT ON THE CODE. `code_proposals.describe`
     # unions a code's descriptions across every funder that publishes it, and
     # for a review column that is actively misleading: FBC's 096932 came out
@@ -202,7 +204,7 @@ def the_book_once(db) -> tuple[dict, dict]:
             name = name.strip().upper()
             if name not in out:
                 continue
-            by_both, by_name, index, forms = out[name]
+            by_both, by_name, index, forms, shapes, packs = out[name]
             by_both.setdefault((key, dose), set()).add(code)
             by_name.setdefault(key, set()).add(code)
             for word in words:
@@ -214,10 +216,22 @@ def the_book_once(db) -> tuple[dict, dict]:
             # twenty-two live proposals. See `code_proposals._agrees_on_form`.
             if shape:
                 forms.setdefault(code, set()).update(shape)
+            # AND WHAT THE CODE IS, so two codes can be compared for being
+            # the same medicine. See `code_proposals.settle`: the funders
+            # publish one medicine under several codes - three for metformin
+            # 500mg at Cimas, five for ibuprofen 400mg - and an ambiguous set
+            # whose members all reduce to the same words, dose and form has
+            # no wrong answer in it about WHAT is being claimed for.
+            held = cp.packs_in(description or "")
+            shapes.setdefault(code, set()).add(
+                (key, dose, frozenset(shape), frozenset(held)))
+            if held:
+                packs.setdefault(code, set()).update(held)
     print(f"the book read once: {len(rows):,} rows")
     for funder in FUNDERS:
         print(f"   {funder:<14} {len(out[funder][1]):>6,} distinct names, "
-              f"{len(out[funder][3]):>5,} with a form")
+              f"{len(out[funder][3]):>5,} with a form, "
+              f"{len(out[funder][5]):>5,} with a pack")
     return out, said
 
 
@@ -230,7 +244,9 @@ def dispensed_at(db, pharmacy_id: int) -> list:
     is how "DOVE COTTON BUDS" came out as "essentiale capsules".
     """
     return db.execute(text(
-        "SELECT p.id, p.name, p.nappi_code FROM products p "
+        "SELECT p.id, p.name, p.nappi_code, p.pack_size, p.units_per_pack, "
+        "       p.strength, p.dosage_form "
+        "  FROM products p "
         " WHERE p.pharmacy_id = :p AND p.id IN "
         "       (SELECT DISTINCT product_id FROM sale_items "
         "         WHERE pharmacy_id = :p AND product_id IS NOT NULL) "
@@ -280,7 +296,9 @@ def everything_at(db, pharmacy_id: int) -> list:
     indexes are also in hand.
     """
     return db.execute(text(
-        "SELECT id, name, nappi_code FROM products "
+        "SELECT id, name, nappi_code, pack_size, units_per_pack, "
+        "       strength, dosage_form "
+        "  FROM products "
         " WHERE pharmacy_id = :p AND active IS NOT FALSE "
         "   AND coalesce(lower(category), '') <> 'airtime' "
         " ORDER BY id"), {"p": pharmacy_id}).all()
@@ -408,6 +426,8 @@ def main() -> int:
     whole = "--all" in sys.argv
     csv_at = next((a for i, a in enumerate(sys.argv)
                    if i and sys.argv[i - 1] == "--csv"), "")
+    amb_at = next((a for i, a in enumerate(sys.argv)
+                   if i and sys.argv[i - 1] == "--ambiguous"), "")
     only = next((int(a) for a in sys.argv[1:] if a.isdigit()), None)
 
     with job_session() as db:
@@ -430,6 +450,7 @@ def main() -> int:
             "SELECT id, name FROM pharmacies ORDER BY id")).mappings().all()
         book, described = the_book_once(db)
         review: list[str] = []
+        amb: list[str] = []
         padding_only = 0
         keep: set[tuple] = set()
 
@@ -448,15 +469,33 @@ def main() -> int:
                   f"{'on the shelf' if whole else 'dispensed'}")
 
             for funder, rows in mine.items():
-                by_both, by_name, index, forms = book[funder]
+                (by_both, by_name, index, forms, shapes,
+                 packs) = book[funder]
                 said = []
-                for product_id, product_name, product_code in products:
+                for (product_id, product_name, product_code,
+                     pack_size, per_pack, strength,
+                     dosage_form) in products:
                     had = (product_code or "").strip()
-                    guess = cp.for_one(product_name or "", by_both, by_name,
-                                       had, index, forms)
+                    # THE WHOLE RECORD. A catalogue line reading "CARVEDILOL"
+                    # with 12.5mg in its strength column is not a medicine
+                    # whose strength is unknown; see `label_of`.
+                    label = label_of(product_name or "", strength or "")
+                    guess = cp.for_one(label, by_both, by_name,
+                                       had, index, forms,
+                                       form_from(dosage_form or "",
+                                                 product_name or ""),
+                                       shapes, packs,
+                                       cp.our_pack(product_name or "",
+                                                   per_pack))
                     said.append({"product_id": product_id,
                                  "name": product_name,
+                                 "matched": (label if label != (product_name
+                                                                or "") else ""),
                                  "had": had,
+                                 "pack": pack_size,
+                                 "per_pack": per_pack,
+                                 "strength": strength,
+                                 "form": dosage_form,
                                  "confidence": guess["confidence"],
                                  "codes": guess["codes"]})
                     if (guess["confidence"] == cp.CONFIRMED
@@ -495,13 +534,33 @@ def main() -> int:
                 # see this module's docstring.
                 sure = [r for r in said
                         if r["confidence"] in (cp.NAME_AND_STRENGTH,
-                                               cp.MOLECULE_AND_STRENGTH)
+                                               cp.MOLECULE_AND_STRENGTH,
+                                               # Settled from the book's own
+                                               # words - `cp.settle`.
+                                               cp.SAME_MEDICINE,
+                                               cp.PACK_DECIDES)
                         or (r["confidence"] == cp.CONFIRMED and r["codes"]
                             and r["codes"][0] != r["had"])]
                 near = [r for r in said if r["confidence"] == cp.SEVERAL]
                 if not sure and not near:
                     continue
                 counted += len(near)
+                if amb_at:
+                    for r in near:
+                        for code in r["codes"]:
+                            amb.append(",".join([
+                                funder, str(r["product_id"]),
+                                '"' + (r["name"] or "").replace('"', "'")
+                                + '"',
+                                str(r["pack"] or ""), str(r["per_pack"] or ""),
+                                '"' + str(r["strength"] or "").replace('"', "'")
+                                + '"',
+                                '"' + str(r["form"] or "").replace('"', "'")
+                                + '"',
+                                str(len(r["codes"])), code,
+                                '"' + " / ".join(
+                                    described.get((funder, code), [])
+                                )[:120].replace('"', "'") + '"']))
                 if csv_at:
                     # THE BOOK'S OWN WORDS FOR THE CODE, BESIDE THE LABEL IT
                     # IS PROPOSED FOR. That pair is the only thing a person
@@ -515,6 +574,15 @@ def main() -> int:
                         review.append(",".join([
                             funder, str(r["product_id"]),
                             '"' + (r["name"] or "").replace('"', "'") + '"',
+                            # WHAT WAS MATCHED ON, where that is not the name.
+                            # A reviewer reading "DIAZEPAM -> 002340 DIAZEPAM
+                            # 5MG TABLETS" cannot tell a sound match from a
+                            # guess at the strength, and the difference is
+                            # the whole safety of this: the 5mg came from the
+                            # record's own strength column or it came from
+                            # nowhere. Blank where the name said it all.
+                            '"' + (r["matched"] or "").replace('"', "'")
+                            + '"',
                             r["confidence"], r["codes"][0],
                             '"' + words.replace('"', "'") + '"']))
                 print(f"   {funder:<14} {len(sure):>4} to write, "
@@ -557,9 +625,18 @@ def main() -> int:
                   f"medicine's own field and the field at the till are left "
                   f"exactly as they are.")
             print("")
+        if amb_at and amb:
+            pathlib.Path(amb_at).write_text(
+                "funder,product_id,shelf label,pack_size,units_per_pack,"
+                "strength,dosage_form,candidates,code,"
+                "what the book calls it\n"
+                + "\n".join(amb) + "\n", encoding="utf-8")
+            print(f"{len(amb):,} row(s) across the ambiguous sets, every "
+                  f"candidate with its own words: {amb_at}")
+            print("")
         if csv_at and review:
             pathlib.Path(csv_at).write_text(
-                "funder,product_id,shelf label,tier,code,"
+                "funder,product_id,shelf label,matched on,tier,code,"
                 "what the book calls that code\n" + "\n".join(review) + "\n",
                 encoding="utf-8")
             print(f"{len(review):,} proposal(s) to check, with the book's own "
