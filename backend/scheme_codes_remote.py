@@ -11,6 +11,7 @@ backend/.env, read before `app.config` is imported.
                                                   #   what has been dispensed
     python scheme_codes_remote.py --csv out.csv   # every proposal, with the
                                                   #   book's own words beside it
+    python scheme_codes_remote.py --apply --pick   # answer every pair
     python scheme_codes_remote.py --apply --drop-stale    # and clear the rows
                                                   #   an earlier run wrote that
                                                   #   this one no longer offers
@@ -104,6 +105,10 @@ from app.tenancy import set_current_pharmacy                     # noqa: E402
 
 #: The source recorded against a code written from a published list.
 SAID = "published list"
+#: And against one the list could not settle, so that the two are never
+#: confused. Both contain "published list", so `--drop-stale` still reaches
+#: them and a counter correction still outranks them; see `write_them`.
+GUESSED = "published list, chosen among several"
 
 
 def write_them(db, *, pharmacy_id: int, medical_aid_id: int,
@@ -428,6 +433,12 @@ def main() -> int:
                    if i and sys.argv[i - 1] == "--csv"), "")
     amb_at = next((a for i, a in enumerate(sys.argv)
                    if i and sys.argv[i - 1] == "--ambiguous"), "")
+    # EVERY PAIR GETS AN ANSWER. Asked for from the counter, 28 November
+    # 2026: "just give products their respective codes for the 2045 man, the
+    # pharmacist will correct it if they think its worng". Off by default,
+    # because a chosen code is a different kind of thing from a settled one
+    # and the default should not quietly produce them.
+    pick = "--pick" in sys.argv
     only = next((int(a) for a in sys.argv[1:] if a.isdigit()), None)
 
     with job_session() as db:
@@ -454,7 +465,7 @@ def main() -> int:
         padding_only = 0
         keep: set[tuple] = set()
 
-        written = counted = 0
+        written = counted = chose = 0
         for shop in shops:
             if only is not None and shop["id"] != only:
                 continue
@@ -486,7 +497,8 @@ def main() -> int:
                                                  product_name or ""),
                                        shapes, packs,
                                        cp.our_pack(product_name or "",
-                                                   per_pack))
+                                                   per_pack),
+                                       pick)
                     said.append({"product_id": product_id,
                                  "name": product_name,
                                  "matched": (label if label != (product_name
@@ -535,6 +547,10 @@ def main() -> int:
                 sure = [r for r in said
                         if r["confidence"] in (cp.NAME_AND_STRENGTH,
                                                cp.MOLECULE_AND_STRENGTH,
+                                               # One of several, chosen and
+                                               # stamped as such - only ever
+                                               # under --pick.
+                                               cp.CHOSEN,
                                                # Settled from the book's own
                                                # words - `cp.settle`.
                                                cp.SAME_MEDICINE,
@@ -585,21 +601,35 @@ def main() -> int:
                             + '"',
                             r["confidence"], r["codes"][0],
                             '"' + words.replace('"', "'") + '"']))
-                print(f"   {funder:<14} {len(sure):>4} to write, "
-                      f"{len(near):>4} ambiguous and left, on "
-                      f"{len(rows)} scheme(s)")
+                # Counted and written apart, because they are not the
+                # same claim about a code. A `chosen` row is the funder
+                # publishing several and nothing in our record saying which.
+                guessed = [r for r in sure if r["confidence"] == cp.CHOSEN]
+                settled = [r for r in sure if r["confidence"] != cp.CHOSEN]
+                chose += len(guessed)
+                print(f"   {funder:<14} {len(settled):>4} to write, "
+                      + (f"{len(guessed):>4} chosen, "
+                         if guessed else f"{len(near):>4} ambiguous, ")
+                      + f"on {len(rows)} scheme(s)")
                 if not apply:
                     continue
-                codes = {r["product_id"]: r["codes"][0] for r in sure}
-                keep.update((aid["id"], pid) for aid in rows for pid in codes)
-                for aid in rows:
-                    written += write_them(
-                        db, pharmacy_id=shop["id"],
-                        medical_aid_id=aid["id"], codes=codes,
-                        source=f"{funder} {SAID}")
-                    print(f"      #{aid['id']:<4} "
-                          f"{(aid['name'] or '')[:30]:<30} "
-                          f"{len(codes):>4} written", flush=True)
+                for group, source in ((settled, f"{funder} {SAID}"),
+                                      (guessed, f"{funder} {GUESSED}")):
+                    if not group:
+                        continue
+                    codes = {r["product_id"]: r["codes"][0] for r in group}
+                    keep.update((aid["id"], pid)
+                                for aid in rows for pid in codes)
+                    for aid in rows:
+                        written += write_them(
+                            db, pharmacy_id=shop["id"],
+                            medical_aid_id=aid["id"], codes=codes,
+                            source=source)
+                        print(f"      #{aid['id']:<4} "
+                              f"{(aid['name'] or '')[:30]:<30} "
+                              f"{len(codes):>4} written"
+                              + ("  (chosen)" if group is guessed else ""),
+                              flush=True)
 
         if apply and "--drop-stale" in sys.argv:
             gone = drop_stale(db, keep)
@@ -642,8 +672,21 @@ def main() -> int:
             print(f"{len(review):,} proposal(s) to check, with the book's own "
                   f"description beside each: {csv_at}")
             print("")
+        if chose:
+            print(f"{chose:,} of those were CHOSEN rather than "
+                  f"established: the funder\npublishes several codes at "
+                  f"that dose and nothing in the record says\nwhich. Each "
+                  f"is the candidate sharing most of the label's own "
+                  f"wording,\nthen the one naming our dose, then the lowest "
+                  f"code. Each is stamped\n'<FUNDER> {GUESSED}', so the "
+                  f"till can say which are chosen, a later\nrun may revise "
+                  f"them, and a correction typed at a counter still beats\n"
+                  f"them.")
+            print("")
         if apply:
             print(f"{written:,} scheme code(s) written.")
+        elif chose:
+            print("nothing written. Pass --apply.")
         else:
             print(f"nothing written. {counted:,} pair(s) are ambiguous - the "
                   f"funder publishes more\nthan one code at that dose, which "

@@ -173,7 +173,7 @@ def fault(said: str) -> None:
 
 
 def offered(name: str, had: str = "", form_column: str = "",
-            per_pack=None):
+            per_pack=None, pick: bool = False):
     """What the book offers for this label, as the dispensary would see it.
 
     `form_column` and `per_pack` are the record's own `dosage_form` and
@@ -189,7 +189,7 @@ def offered(name: str, had: str = "", form_column: str = "",
             shapes, packs = cp.shapes_by_code(db, "ZW", FUNDER)
         return cp.for_one(name, by_both, by_name, had, index, forms,
                           form_from(form_column, name), shapes, packs,
-                          cp.our_pack(name, per_pack))
+                          cp.our_pack(name, per_pack), pick)
     finally:
         db.close()
 
@@ -314,6 +314,7 @@ def run() -> list[str]:
     a_pack_size_decides_between_two_dressings()
     a_name_match_with_no_dose_is_never_settled()
     an_oral_record_refuses_a_cream()
+    a_chosen_code_is_never_a_settled_one()
 
     return complaints
 
@@ -425,6 +426,64 @@ def an_oral_record_refuses_a_cream() -> None:
         fault(f"a cream was not offered the cream's code: {silent}")
 
 
+def a_chosen_code_is_never_a_settled_one() -> None:
+    """Every pair gets an answer under --pick, and says that it was chosen.
+
+    Asked for from the counter: "just give products their respective codes
+    for the 2045 man, the pharmacist will correct it if they think its
+    worng". The reason it was held back still holds - a missing code asks the
+    counter a question, a wrong one has the claim refused while LOOKING
+    answered - so the whole safety of it is the label. A chosen row carries
+    its own `confidence`, its own `source` in the database, and the codes it
+    was chosen from.
+
+    OFF BY DEFAULT, because a default that quietly invents an answer is the
+    same fault with nobody's name on it.
+    """
+    left = offered("CIPROFLOXACIN 250MG 100S")
+    if left["confidence"] != cp.SEVERAL:
+        fault(f"without --pick, an unsettleable set came back "
+              f"{left['confidence']!r} rather than left alone")
+
+    took = offered("CIPROFLOXACIN 250MG 100S", pick=True)
+    if took["confidence"] != cp.CHOSEN:
+        fault(f"with --pick, an unsettleable set came back "
+              f"{took['confidence']!r} rather than {cp.CHOSEN!r}")
+        return
+    if len(took["codes"]) != 1:
+        fault(f"a chosen answer carried {len(took['codes'])} codes; the point "
+              f"of it is that there is exactly one")
+    if not took.get("instead_of"):
+        fault("a chosen code did not record what it was chosen from, so "
+              "nobody can see it was a choice")
+    if took["codes"] == offered("CIPROFLOXACIN 250MG 100S",
+                                pick=True)["codes"] is None:
+        fault("two identical runs chose differently")
+
+    # OFF BY DEFAULT IN THE SWEEP TOO, read out of the source rather than
+    # imported: `scheme_codes_remote` points DATABASE_URL at the live estate
+    # the moment it is imported, so this guard must never import it - and a
+    # rule nobody can check is a rule that drifts. There is no plant for this
+    # one for the same reason; the line is the check.
+    sweep = (ROOT / "backend/scheme_codes_remote.py").read_text(
+        encoding="utf-8")
+    if 'pick = "--pick" in sys.argv' not in sweep:
+        fault("the sweep no longer takes --pick from the command line, so "
+              "every ambiguous pair may be being answered on every run with "
+              "nobody having asked for it")
+
+    # And the ranking is used, not ignored: the candidate that shares more of
+    # the label's own wording wins over the lower code.
+    picked = cp.choose(
+        "AZITHRAL (AZITHROMYCIN) 500MG 3S", {"020807", "020808"},
+        {"020807": {("azithromycin", "500mg", frozenset(), frozenset())},
+         "020808": {("azithral azithromycin", "500mg", frozenset(),
+                     frozenset())}})
+    if picked != "020808":
+        fault(f"the choice ignored the brand the label and the description "
+              f"share: took {picked} rather than 020808")
+
+
 def plant() -> int:
     """Three plants, each the state one of the three rules was found in."""
     plants = (
@@ -446,6 +505,14 @@ def plant() -> int:
         # the check below is for. Planting the FACT instead - Northern's line
         # removed from `WHOSE` - is the regression that would actually happen,
         # because that line is the only thing that knows it.
+        # A chosen code that passes for a settled one is the whole of
+        # what can go wrong here: it is written with the same `source`, the
+        # till cannot tell the counter it was a guess, and a later run will
+        # not revise it.
+        ("a chosen code stops saying it was chosen",
+         ROOT / "backend/app/services/code_proposals.py",
+         '        return {"confidence": CHOSEN,',
+         '        return {"confidence": NAME_AND_STRENGTH,'),
         ("a duplicate set is picked between arbitrarily",
          ROOT / "backend/app/services/code_proposals.py",
          '            return min(codes), SAME_MEDICINE, "the book publishes it twice"',
@@ -461,8 +528,8 @@ def plant() -> int:
         # plant is the flag and not the call.
         ("the name tier is settled by duplicates too",
          ROOT / "backend/app/services/code_proposals.py",
-         "        return _one_of(loose, key, shapes, packs, our_pack, duplicates=False)",
-         "        return _one_of(loose, key, shapes, packs, our_pack, duplicates=True)"),
+         "                       duplicates=False, pick=pick)",
+         "                       duplicates=True, pick=pick)"),
         ("ORAL goes back to meaning nothing",
          ROOT / "backend/app/importers/drug_code_book.py",
          '    "oral": SWALLOWED,',

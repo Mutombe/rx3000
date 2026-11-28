@@ -108,6 +108,20 @@ SAME_MEDICINE = "the same medicine under several codes"
 #: The pack size or the dimension on our label matches exactly one candidate.
 #: `match_key` throws both away, which is right everywhere except here.
 PACK_DECIDES = "the pack decides it"
+#: ONE OF SEVERAL, CHOSEN RATHER THAN ESTABLISHED. The funder publishes more
+#: than one code at this dose and nothing in the database says which: an SR
+#: against a plain tablet, a cream against a lotion, a record with no dose
+#: against candidates that differ on it. The tier exists so that a chosen
+#: code never passes for a settled one - it is written with its own `source`,
+#: it is the only tier a later sweep may overturn, and a counter correction
+#: beats it like any other import.
+#:
+#: Asked for from the counter: "just give products their respective codes ...
+#: the pharmacist will correct it if they think its worng". Held back until
+#: then, and the reason it was held back is still true - a missing code asks
+#: the counter a question, while a wrong one has the claim refused while
+#: looking answered. What makes it bearable is that it is LABELLED.
+CHOSEN = "chosen among several"
 NOTHING = "nothing"
 
 
@@ -276,8 +290,37 @@ def padded(code: str) -> str:
     return text.zfill(6) if text.isdigit() and len(text) <= 6 else ""
 
 
+def choose(name: str, codes: set[str], shapes: dict | None) -> str:
+    """One of several, on the best evidence left, and the same one every run.
+
+    NOT ARBITRARY WHERE IT DOES NOT HAVE TO BE. Ranked by how much of our
+    label's own wording the candidate's description shares - which catches the
+    brand, the salt and the extra word that `match_key` keeps but that the
+    equality tiers could not use because they need the whole key to agree -
+    then by whether it names our dose, then by the lowest code so that two
+    runs never disagree.
+
+    It remains a choice. Where the candidates differ in a way our record does
+    not mention - "SYNALAR N CREAM 15G" against SYNALAR C, both sharing
+    exactly "synalar" and "cream" - nothing here can do better than be
+    consistent and say so. See `CHOSEN`.
+    """
+    mine = set(match_key(name).split())
+    dose = strengths_in(name)
+
+    def rank(code: str):
+        best = (0, 0)
+        for shape in (shapes or {}).get(code, ()):
+            key, their_dose = shape[0], shape[1]
+            best = max(best, (len(set(key.split()) & mine),
+                              1 if their_dose and their_dose == dose else 0))
+        return (-best[0], -best[1], code)
+
+    return sorted(codes, key=rank)[0]
+
+
 def _one_of(codes: set[str], on: str, shapes, packs, our_pack,
-            duplicates: bool = True) -> dict:
+            duplicates: bool = True, pick: bool = False) -> dict:
     """A settled pick where `settle` can make one, and `SEVERAL` otherwise.
 
     `duplicates` is False for the name tier, where the dose agreement that
@@ -288,6 +331,13 @@ def _one_of(codes: set[str], on: str, shapes, packs, our_pack,
     """
     picked, tier, why = settle(codes, shapes if duplicates else None,
                                packs, our_pack)
+    if not picked and pick:
+        # NOTHING ESTABLISHED IT, SO IT IS CHOSEN. Only when asked for: the
+        # default is still to leave the set for a person. See `CHOSEN`.
+        return {"confidence": CHOSEN,
+                "codes": [choose(on, codes, shapes)],
+                "on": f"{on}; one of {len(codes)}, chosen",
+                "instead_of": sorted(codes)}
     if picked:
         return {"confidence": tier, "codes": [picked], "on": f"{on}; {why}",
                 # The ones it was picked out of, so a reviewer can see the
@@ -407,7 +457,8 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
             our_form: set[str] | None = None,
             shapes: dict | None = None,
             packs: dict | None = None,
-            our_pack: set[str] | None = None) -> dict:
+            our_pack: set[str] | None = None,
+            pick: bool = False) -> dict:
     """What the book offers for one shelf label.
 
     `index` is `subsets()`, and passing it adds the
@@ -461,7 +512,8 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
         return {"confidence": NAME_AND_STRENGTH, "codes": sorted(exact),
                 "on": f"{key} at {strengths}" if strengths else key}
     if len(exact) > 1:
-        return _one_of(exact, f"{key} at {strengths}", shapes, packs, our_pack)
+        return _one_of(exact, f"{key} at {strengths}", shapes, packs, our_pack,
+                       pick=pick)
 
     # OUR LABEL SAYS MORE THAN THE BOOK DOES, which is not a disagreement.
     # Asked only once the equality tiers have found nothing, so no match
@@ -473,7 +525,7 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
                     "on": f"{key} at {strengths}, the book saying less"}
         if len(wider) > 1:
             return _one_of(wider, f"{key} at {strengths}, the book saying less",
-                           shapes, packs, our_pack)
+                           shapes, packs, our_pack, pick=pick)
     if len(loose) == 1:
         return {"confidence": NAME_ONLY, "codes": sorted(loose), "on": key}
     if len(loose) > 1:
@@ -500,7 +552,8 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
         # all. `GAUZE SWABS 100MM X100MM 100S` against 605350 (75mm) and
         # 608390 (100mm) is not a dose question and never reaches a tier
         # that asks about one. `duplicates=False` withholds the other rule.
-        return _one_of(loose, key, shapes, packs, our_pack, duplicates=False)
+        return _one_of(loose, key, shapes, packs, our_pack,
+                       duplicates=False, pick=pick)
     return {"confidence": NOTHING, "codes": [], "on": key}
 
 
