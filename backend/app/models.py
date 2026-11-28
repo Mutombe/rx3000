@@ -3871,6 +3871,26 @@ class RemittanceLine(Base, TenantMixin):
     # the two must not be mixed.
     resolution_note = Column(String(300), default="")
 
+    # ---- WHEN A PERSON HAD TO DECIDE SOMETHING ABOUT THIS LINE ------------
+    #
+    # A funder that settles in a currency we did not claim in has not told us
+    # how much we recovered: that depends on a rate, and choosing one is a
+    # judgement with money in it. So nothing converts by itself, and when
+    # somebody does convert, `amount_paid` becomes the figure credited while
+    # these two keep what the advice actually said. The funder will quote
+    # their own number back, and a reconciliation that cannot produce it has
+    # lost the argument before it starts.
+    amount_as_advised = Column(Float, nullable=True)
+    rate_used = Column(Float, nullable=True)
+
+    # Why this line left a decision queue without being matched. Somebody
+    # looked at it, said it is not ours, and it must not be at the top of the
+    # same list again tomorrow - it goes to the ordinary unallocated pool,
+    # where it is money waiting for its claim rather than a question waiting
+    # for an answer. Empty for the overwhelming majority, which never needed
+    # anybody to decide anything.
+    set_aside = Column(String(30), default="")
+
     remittance = relationship("Remittance", back_populates="lines")
     claim = relationship("Claim")
 

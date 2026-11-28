@@ -23,6 +23,19 @@ export const RECON_TABS: SectionTab[] = [
     hint: "The bank statement against the ledger" },
   { to: "/remittances", label: "Claims",
     hint: "What was claimed against what the funder paid" },
+  // THE THREE-WAY QUESTION, which the Claims tab cannot answer. "Claimed
+  // against paid" says there is a gap; only this says whose gap it is - a
+  // claim NH263 never received is ours to send, one they refused is ours to
+  // query, and one they said they would pay is theirs to explain.
+  { to: "/reconciliation/nh263", label: "NH263",
+    hint: "What the switch said about each claim, against what arrived" },
+  // Payments that have already found their claim and cannot be knocked off
+  // until a person says yes. Three queues on one page because a person
+  // clears all three in one sitting with the bank statement open.
+  { to: "/reconciliation/decisions", label: "Decisions",
+    hint: "Payments waiting on somebody to authorise, convert or confirm" },
+  { to: "/reconciliation/aging", label: "Aging",
+    hint: "How long each scheme has been holding our money" },
   { to: "/reconciliation/settlements", label: "Settlements",
     hint: "Is each funder paying us, in full, on time" },
   { to: "/shifts", label: "Cash",

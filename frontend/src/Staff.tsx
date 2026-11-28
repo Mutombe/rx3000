@@ -94,6 +94,9 @@ const CreditAccountDetail = lazy(() => import("./pages/CreditAccountDetail"));
 const Admin = lazy(() => import("./pages/Admin"));
 const Assistant = lazy(() => import("./pages/Assistant"));
 const CardReconciliation = lazy(() => import("./pages/CardReconciliation"));
+const ClaimNh263 = lazy(() => import("./pages/ClaimNh263"));
+const ClaimDecisions = lazy(() => import("./pages/ClaimDecisions"));
+const ClaimAging = lazy(() => import("./pages/ClaimAging"));
 const CaseDetail = lazy(() => import("./pages/CaseDetail"));
 const ContactDetail = lazy(() => import("./pages/ContactDetail"));
 const CrmReports = lazy(() => import("./pages/CrmReports"));
@@ -408,6 +411,9 @@ export default function Staff() {
                 <Route path="/reconciliation" element={<Reconciliation />} />
                 <Route path="/reconciliation/card" element={<CardReconciliation />} />
                 <Route path="/reconciliation/bank" element={<BankReconciliation />} />
+                <Route path="/reconciliation/nh263" element={<ClaimNh263 />} />
+                <Route path="/reconciliation/decisions" element={<ClaimDecisions />} />
+                <Route path="/reconciliation/aging" element={<ClaimAging />} />
                 <Route path="/leads" element={<Leads />} />
                 <Route path="/pipeline" element={<Pipeline />} />
                 <Route path="/deals/:id" element={<DealDetail />} />

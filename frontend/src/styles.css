@@ -25129,3 +25129,28 @@ textarea.qd-in {
   .qd-foot { grid-template-columns: 1fr; }
   .qd-number { font-size: 24px; }
 }
+
+/* ---- THE DECISION QUEUES ------------------------------------------------
+   Three groups on one page: a funder paid another scheme's claim, they
+   settled in a currency we did not claim in, the membership quoted is not
+   the one on the claim. One page because a person clears all three in one
+   sitting with the bank statement open beside them.
+
+   NO BORDER ROUND A GROUP. A box round one of three sibling lists claims
+   they are separate exercises, which is the opposite of why they share a
+   page; the heading and the gap do the separating. */
+.dec-group { margin-top: var(--s5); }
+.dec-group > h3 {
+  display: flex; align-items: center; gap: var(--s2);
+  margin: 0 0 var(--s2);
+}
+
+/* The rate, typed over. Sized for "35.0000" and no wider: an exchange rate
+   is six characters and a field built for a sentence invites one. The height
+   comes from the table's own control rule, not from here - one control, one
+   height, and a rate box taller than the button beside it is the sort of
+   thing that is noticed on every single row. */
+.dec-rate {
+  width: 8ch; min-width: 8ch;
+  margin-right: var(--s2);
+}

@@ -168,6 +168,22 @@ def for_nav(db: Session) -> dict[str, int]:
     count, _total = era.outstanding_totals(db)
     out["/remittances"] = count
 
+    # MONEY IN THE BANK WITH NO CLAIM AGAINST IT, as a standing number.
+    #
+    # An unallocated payment is the one backlog in this product that nobody
+    # ever meets by accident: it is not a shortfall, so it is not on the
+    # remittances badge, and it is not an error, so nothing raises it. It just
+    # sits, and a reconciliation that ignores it reports the pharmacy as owed
+    # money it has already been paid.
+    #
+    # A plain COUNT, per this module's rule - a badge that refreshes on every
+    # navigation may not build a page to measure it. The lines that need a
+    # DECISION rather than a match are counted on the decisions screen itself,
+    # from the pass that draws them.
+    from ..models import RemittanceLine
+    batch["/reconciliation/decisions"] = (
+        db.query(RemittanceLine).filter(RemittanceLine.claim_id.is_(None)))
+
     # --- business -----------------------------------------------------------
     batch["/helpdesk"] = (
         db.query(Ticket).filter(Ticket.status.in_(("open", "pending"))))

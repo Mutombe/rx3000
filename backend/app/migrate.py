@@ -524,6 +524,14 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     },
     "remittance_lines": {
         "resolution_note": "VARCHAR(300) DEFAULT ''",
+        # What the advice said before somebody converted it, and the rate
+        # they chose. `amount_paid` carries the figure credited to the claim;
+        # these carry what the funder will quote back at you.
+        "amount_as_advised": "FLOAT",
+        "rate_used": "FLOAT",
+        # Why this line left a decision queue without being matched, so it
+        # does not come back to the top of the same list tomorrow.
+        "set_aside": "VARCHAR(30) DEFAULT ''",
         # How this line found its claim. It was being written into the gateway
         # transaction id, which means the switch's own reference.
         "matched_by": "VARCHAR(40) DEFAULT ''",
