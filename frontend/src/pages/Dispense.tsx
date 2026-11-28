@@ -375,6 +375,38 @@ function lineEach(i: { product: Product; price?: number }): number {
 
 const DEFAULT_DIAGNOSIS = "Z76.9";
 
+/** The lines of a script somebody priced by hand.
+ *
+ *  ONE DEFINITION, BECAUSE THERE ARE FIVE WAYS BACK ONTO THIS CONSOLE and
+ *  each of them was free to forget. A script arrives here when a claim is
+ *  reversed, when a queued or draft script is opened, when a repeat is
+ *  dispensed, when its lines are copied onto somebody else's capture, and
+ *  when a block of them is pasted into the table. Four of those built their
+ *  own line mapping and only two carried the price, so the same script came
+ *  back at the shelf price depending on which door it came through - and the
+ *  dispenser found out from the total. Reported from the counter: "i dont
+ *  want our overidden prices to be lost ... all of them including the ones i
+ *  dont know should not lose their overidden prices".
+ *
+ *  THE FIGURE IS NOT THE AUTHORISATION. `unit_price_override` is read-only on
+ *  the way out and the server says why: "a price only becomes real again
+ *  behind a fresh authorisation". A browser that simply named a price would
+ *  have found the way round the code. So this collects what was charged and
+ *  hands it to `authoriseThePastedPrices`, which asks for ONE code covering
+ *  every line - cancel it and the lines are still there at the shelf price,
+ *  which is what losing them used to give you anyway.
+ */
+function handSetPrices(rx: any): { product: Product; each: number;
+                                   quantity: number }[] {
+  return (rx?.items ?? [])
+    .filter((i: any) => !i.not_dispensed && i.product
+                        && i.unit_price_override !== null
+                        && i.unit_price_override !== undefined)
+    .map((i: any) => ({ product: i.product as Product,
+                        each: Number(i.unit_price_override),
+                        quantity: i.quantity ?? 1 }));
+}
+
 /** What happens to the money at the moment of dispensing.
  *
  *  "Send to till" is the old behaviour and stays the default: the invoice is
@@ -2158,13 +2190,9 @@ export default function Dispense() {
       // at the shelf price and the dispenser found out from the total. They
       // are not simply carried: a price is real only behind a code, so they
       // go up for ONE authorisation below, exactly as a pasted block does.
-      const byHand = (rx.items ?? [])
-        .filter((i: any) => !i.not_dispensed && i.product
-                            && i.unit_price_override !== null
-                            && i.unit_price_override !== undefined)
-        .map((i: any) => ({ product: i.product as Product,
-                            each: Number(i.unit_price_override),
-                            quantity: i.quantity ?? 1 }));
+      // `handSetPrices` is shared with every other door onto this console,
+      // because this was the only one that had it.
+      const byHand = handSetPrices(rx);
       // The patient only needs fetching where this result was opened without
       // one on screen - from the claims list rather than straight off a
       // dispensing. Where they are already here, they are already right.
@@ -4897,6 +4925,15 @@ export default function Dispense() {
         const number = rx.rx_number || rx.draft_ref || `#${rx.id}`;
         toast.ok(`${copied.length} line${copied.length === 1 ? "" : "s"} copied `
                  + `from ${number}. Choose who it is for.`);
+        // AND WHAT THEY WERE PRICED AT. These lines are going to somebody
+        // else, so the approver is told whose script they came off - a price
+        // set for one patient is a decision about that patient, and the code
+        // being asked for is the place to say so. Cancel and the lines stay
+        // at the shelf price.
+        const byHand = handSetPrices(rx);
+        if (byHand.length) {
+          await authoriseThePastedPrices(byHand, `Copied from ${number}`);
+        }
         window.scrollTo({ top: 0, behavior: "smooth" });
         window.setTimeout(
           () => document.querySelector<HTMLElement>("[data-hk='patient']")?.focus(), 30);
@@ -5666,6 +5703,19 @@ export default function Dispense() {
       setFromRx({ id: rx.id, date: (rx as any).date_prescribed, number: rx.rx_number || rx.draft_ref || `#${rx.id}`,
                   draft: rx.status === "draft", patientId: (rx as any).patient_id });
       window.scrollTo({ top: 0, behavior: "smooth" });
+      // THE PRICE IS PART OF THE SCRIPT, and this is the door most of them
+      // come back through: a reversed claim, a draft reopened, a queued line
+      // taken off the worklist, a repeat. All four landed here at the shelf
+      // price. The script is the same script and the patient is the same
+      // patient, so the figure is simply the one already charged - but it
+      // still goes up for a code, because the server will not let a browser
+      // name a price and is right not to.
+      const byHand = handSetPrices(rx);
+      if (byHand.length) {
+        await authoriseThePastedPrices(
+          byHand, `Put back on reopening ${rx.rx_number || rx.draft_ref
+                                           || "this script"}`);
+      }
     } catch (e) {
       toast.error(errorText(e, "That queued line could not be opened."));
     }
