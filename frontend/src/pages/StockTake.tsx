@@ -41,14 +41,38 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import InfoHint from "../components/InfoHint";
-import { PencilSimple } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, PencilSimple,
+         Warning } from "@phosphor-icons/react";
+import { useSearchParams } from "react-router-dom";
+import SectionNav from "../components/SectionNav";
+import { COUNT_TABS } from "../countTabs";
 
-interface Scope { category: string; bin: string }
+interface Scope {
+  category: string; bin: string; schedule: string; stale_days: number;
+}
+/** One batch on the shelf, with its date. A count is the only occasion
+ *  anybody looks at every box, so it is when out-of-date stock is found. */
+interface SheetBatch {
+  batch: string; expires: string; left: number;
+  standing: string; days: number | null;
+}
+/** A difference big enough to be worth walking back to the shelf for. */
+interface Recount {
+  product_id: number; product: string; bin: string;
+  counted: number; expected: number; variance: number;
+  at_stake: number; says: string;
+}
 interface Take {
   id: number; reference: string; status: string; scope: Scope;
+  says: string;
   opened_at: string | null; closed_at: string | null;
   counted_lines: number; variance_units: number; variance_value: number;
   over_units: number; short_units: number;
+  /** Found out of date while counting. Not a variance - the boxes are on the
+   *  shelf and the system knows about them. A different job, for a different
+   *  person, and the count is the only time anybody looks at every box. */
+  expired_units: number;
+  awaiting_recount: number;
 }
 interface Line {
   product_id: number; product: string; counted: number; expected: number;
@@ -56,21 +80,49 @@ interface Line {
 }
 interface SheetLine {
   product_id: number; product: string; stock_code: string; bin: string;
-  pack_size: string; expected: number; counted: number | null;
+  pack_size: string;
+  /** Null unless somebody asked for it. Blind is the default: a counter who
+   *  can see 40 printed beside the box writes 40. */
+  expected: number | null;
+  counted: number | null;
   variance: number | null;
+  batches: SheetBatch[];
+  expiry_warning: string;
 }
 interface Sheet {
   reference: string;
-  scope: { category: string; bin: string };
+  scope: Scope;
+  /** The scope in words, written by the service that owns the wording, so
+   *  the screen and the top of the printed sheet cannot describe the same
+   *  count differently. */
+  says: string;
+  blind: boolean;
   lines: SheetLine[];
   expected_lines: number;
   counted_lines: number;
   outstanding: number;
+  expiring: number;
+  unbinned: number;
+  nothing: string;
 }
 interface Detail extends Take { lines: Line[] }
 interface CountReply {
   product: string; counted: number; expected: number;
-  variance: number; value: number; message: string;
+  variance: number; value: number;
+  expired_units?: number;
+  /** What the first pass said, where this was a recount. */
+  first_counted?: number | null;
+  /** Whether this difference is big enough to be worth walking back to the
+   *  shelf for. Asked AT THE SHELF, because whoever is standing there with
+   *  the box in their hand is the cheapest person in the building to ask,
+   *  and by the time a manager reads the variance report they have gone
+   *  home. */
+  recount?: boolean;
+  /** The fuller sentence, carrying the recount advice and the expiry
+   *  figure. `message` is the older, shorter wording and stays so a server
+   *  that has not been restarted still says something true. */
+  says?: string;
+  message: string;
 }
 
 
@@ -137,9 +189,30 @@ export default function StockTake() {
   /** The shelves with something still on them, fullest first. */
   const shelves = shelvesLeft(sheet);
 
-  // opening
-  const [category, setCategory] = useState("");
-  const [bin, setBin] = useState("");
+  // ---- planning a count -------------------------------------------------
+  //
+  // FOUR DIMENSIONS, NOT TWO. The department and the shelf were here; the
+  // schedule and "how long since" were not, and they are the two that decide
+  // whether a pharmacy keeps counting at all. A controlled cabinet is a
+  // weekly exercise where the front shop is quarterly, and a count scoped to
+  // "nothing counted in ninety days" always points at the shelf that has
+  // been ignored longest rather than the one nearest the door.
+  //
+  // READ OUT OF THE URL, so the coverage screen's "Count this" arrives with
+  // the scope already filled in - and so a scope somebody has set up is a
+  // link they can send to whoever is doing the counting.
+  const [params, setParams] = useSearchParams();
+  const [category, setCategory] = useState(params.get("category") || "");
+  const [bin, setBin] = useState(params.get("bin") || "");
+  const [schedule, setSchedule] = useState(params.get("schedule") || "");
+  const [stale, setStale] = useState(params.get("stale_days") || "");
+  /** How big the count would be, before anybody commits to it. A count
+   *  opened over a scope nobody sized is a count abandoned at four o'clock. */
+  const [planned, setPlanned] = useState<Sheet | null>(null);
+  const [sizing, setSizing] = useState(false);
+  /** The differences worth a second walk. */
+  const [recounts, setRecounts] = useState<
+    { threshold: number; rows: Recount[]; nothing: string } | null>(null);
   /* THE SHOP'S OWN SHELVES AND DEPARTMENTS, RATHER THAN TWO EMPTY BOXES.
      Scope was two free-text fields reading "e.g. medicine" and "e.g. A3", so
      starting a count began by remembering what this pharmacy calls its
@@ -181,6 +254,14 @@ export default function StockTake() {
   const [picked, setPicked] = useState<Product | null>(null);
   const [counted, setCounted] = useState("");
   const [note, setNote] = useState("");
+  /** How many of the units counted were out of date.
+   *
+   *  A stock take is the only occasion anybody looks at every box on a
+   *  shelf, so it is when expired stock is found - and a count that comes
+   *  back as one number throws that away. INSIDE the counted figure, never
+   *  beside it: the boxes are physically on the shelf and the count has to
+   *  agree with the shelf. */
+  const [expired, setExpired] = useState("");
   const [lastCount, setLastCount] = useState<CountReply | null>(null);
   const countBox = useRef<HTMLInputElement>(null);
 
@@ -240,6 +321,44 @@ export default function StockTake() {
     }
   }
 
+  /** The scope as query parameters, used for the sizing read and for the
+   *  sheet download, so the paper and the figure on screen cannot be about
+   *  different scopes. */
+  function scopeQuery(extra?: Record<string, string>) {
+    const q = new URLSearchParams();
+    if (category.trim()) q.set("category", category.trim());
+    if (bin.trim()) q.set("bin", bin.trim());
+    if (schedule.trim()) q.set("schedule", schedule.trim());
+    if (stale.trim()) q.set("stale_days", stale.trim());
+    for (const [k, v] of Object.entries(extra || {})) q.set(k, v);
+    return q;
+  }
+
+  /* HOW MANY LINES THIS WOULD BE, AS THE SCOPE IS BUILT.
+     "Open a stock take" used to be a leap: the scope said nothing about how
+     long the job was, so a count opened over the whole shop on a Tuesday
+     afternoon and was abandoned at four. Asked without a count open, which is
+     the whole point of the scoped sheet endpoint. */
+  useEffect(() => {
+    if (take) return;
+    setSizing(true);
+    const q = scopeQuery();
+    // `with_batches` is left on: the expiring figure below is the second
+    // reason to look at this card, and it is read off the same answer.
+    api.get<Sheet>(`/api/stock-takes/sheet?${q.toString()}`)
+      .then(setPlanned)
+      .catch(() => setPlanned(null))
+      .finally(() => setSizing(false));
+  }, [category, bin, schedule, stale, take]);
+
+  /* THE SCOPE STAYS IN THE URL. A count somebody is about to open is a thing
+     they may want to hand to the person who will actually walk it. */
+  useEffect(() => {
+    if (take) return;
+    const q = scopeQuery();
+    setParams(q, { replace: true });
+  }, [category, bin, schedule, stale, take]);
+
   const load = useCallback(() => {
     setSheet(null);
     api.get<Take | null>("/api/stock-takes/open")
@@ -251,6 +370,13 @@ export default function StockTake() {
           // much is left rather than only what has been done.
           api.get<Sheet>(`/api/stock-takes/${open.id}/sheet`)
             .then(setSheet).catch(() => undefined);
+          // The differences worth walking back to the shelf for. Asked here
+          // rather than computed on screen, because the threshold that
+          // decides is a setting and the screen must not hold a second
+          // opinion about it.
+          api.get<{ threshold: number; rows: Recount[]; nothing: string }>(
+            `/api/stock-takes/${open.id}/recounts`)
+            .then(setRecounts).catch(() => undefined);
         } else {
           setDetail(null);
         }
@@ -280,11 +406,14 @@ export default function StockTake() {
   async function open() {
     setBusy("open");
     try {
-      const made = await api.post<Take & { message: string }>("/api/stock-takes", {
-        scope_category: category.trim(), scope_bin: bin.trim(),
-      });
+      const made = await api.post<Take & { message: string }>(
+        "/api/stock-takes", {
+          scope_category: category.trim(), scope_bin: bin.trim(),
+          scope_schedule: schedule.trim(),
+          scope_stale_days: Number(stale.trim() || 0) || 0,
+        });
       toast.ok(made.message);
-      setCategory(""); setBin("");
+      setCategory(""); setBin(""); setSchedule(""); setStale("");
       load();
     } catch (e) {
       toast.error(errorText(e));
@@ -303,14 +432,18 @@ export default function StockTake() {
     }
     setBusy("count");
     try {
-      const reply = await api.post<CountReply>(`/api/stock-takes/${take.id}/count`, {
-        product_id: picked.id, counted: n, note: note.trim(),
-      });
+      const reply = await api.post<CountReply>(
+        `/api/stock-takes/${take.id}/count`, {
+          product_id: picked.id, counted: n,
+          expired_units: Number(expired.trim() || 0) || 0,
+          note: note.trim(),
+        });
       // Shown, not toasted away: the variance for the line just counted is the
       // only moment the counter learns what the system believed, and it is worth
       // reading before moving to the next shelf.
       setLastCount(reply);
-      setPicked(null); setCounted(""); setNote(""); setQuery("");
+      setPicked(null); setCounted(""); setNote(""); setExpired("");
+      setQuery("");
       load();
     } catch (err) {
       toast.error(errorText(err));
@@ -361,10 +494,44 @@ export default function StockTake() {
         });
         if (!asPartial) return;
       }
+
+      /* THE BIG DIFFERENCES, AND THE WAY ROUND THE HOLD.
+         A difference worth more than the threshold has been counted once,
+         and counting again catches almost every data-entry error there is.
+         But a pharmacy that has already walked back twice and knows the
+         difference is real must not be sent round the building for a third
+         opinion - a wall somebody cannot get past is a wall they go round,
+         which here means abandoning the count and adjusting the stock by
+         hand with no record of anything at all. So it is asked, and the
+         answer is written into the take's own notes either way. */
+      let overrule = false;
+      const waiting = recounts?.rows.length ?? 0;
+      if (waiting > 0) {
+        overrule = await confirm({
+          title: "Post without counting these again?",
+          body: <>
+            {waiting} difference{waiting === 1 ? "" : "s"} on this count
+            {" "}{waiting === 1 ? "is" : "are"} worth more than
+            {" "}{money(recounts!.threshold)} each and{" "}
+            {waiting === 1 ? "has" : "have"} only been counted once. Posting
+            them moves real stock, and a figure typed twice looks exactly like
+            shrinkage on the report afterwards. Shut this to go and count
+            them - the count is untouched, and the lines are listed below with
+            the shelf they are on.
+          </>,
+          confirmLabel: "I have checked, post them",
+          destructive: true,
+        });
+        if (!overrule) return;
+      }
+
+      const query = [asPartial ? "partial=true" : "",
+                     overrule ? "recounts=ignore" : ""]
+        .filter(Boolean).join("&");
       const res = await guarded(
         "stocktake.close",
         (token) => api.post<{ message: string }>(
-          `/api/stock-takes/${take.id}/close${asPartial ? "?partial=true" : ""}`,
+          `/api/stock-takes/${take.id}/close${query ? "?" + query : ""}`,
           {}, token),
         take.reference,
       );
@@ -433,8 +600,22 @@ export default function StockTake() {
            carries the bin, the medicine and an empty column to write the real
            number in, with what the system believes last so a manager can fold
            it out of sight and not influence the count. */
-        take={<ExportButton dataset="count-sheet" label="Count sheet" />}
+        /* THE COUNT SHEET, AND IT IS NOW THE SHEET FOR THIS COUNT.
+           Somebody is up a ladder with a pen, so whatever is on this screen
+           the count happens on paper - which makes the sheet the feature
+           rather than a convenience beside it. It was built from the product
+           table instead of from the count, and every consequence followed
+           from that: it covered the whole catalogue however narrow the scope,
+           listed it alphabetically when a shelf is not alphabetical, read the
+           group's quantity rather than this shop's, and printed that quantity
+           beside the blank box. It now carries the open count's own scope, or
+           the scope being built below when nothing is open. */
+        take={<ExportButton dataset="count-sheet" label="Count sheet"
+                            params={take
+                              ? { take_id: String(take.id) }
+                              : Object.fromEntries(scopeQuery())} />}
       />
+      <SectionNav tabs={COUNT_TABS} end="/stock-take" />
 
       {/* THREE STATES, AND "WE HAVE NOT LOOKED YET" IS ONE OF THEM.
           Before this, `!take` meant "no count is open" and was also what a
@@ -449,11 +630,15 @@ export default function StockTake() {
           sentence that asserts an absence. */}
       {!loading && !take ? (
         <div className="card">
-          <h3>Start a count
+          <h3>Plan a count
             <InfoHint>
-              Leave both boxes empty to count everything. A scope keeps a
-              count to one part of the shop, which is how a pharmacy counts
-              without closing: a shelf at a time, on a quiet afternoon.
+              Narrow it on any of these four, or none of them for the whole
+              shop. The schedule is here because the controlled cabinet is
+              counted on its own cycle - the register has to tie to the shelf,
+              and that is a weekly job where the front shop is quarterly. "Not
+              counted for" is cycle counting, and it is the only kind a busy
+              pharmacy keeps up: it always points at the shelf that has been
+              ignored longest instead of the one nearest the door.
             </InfoHint>
           </h3>
           <div className="form-row">
@@ -477,6 +662,70 @@ export default function StockTake() {
                           }))]} />
             </div>
           </div>
+          <div className="form-row">
+            <div className="field">
+              <label>Schedule</label>
+              <Select value={schedule} onChange={setSchedule}
+                options={[
+                  { value: "", label: "Every schedule" },
+                  { value: "controlled",
+                    label: "The controlled cabinet only" },
+                  { value: "0", label: "Unscheduled lines only" },
+                ]} />
+            </div>
+            <div className="field">
+              <label>Not counted for</label>
+              <Select value={stale} onChange={setStale}
+                options={[
+                  { value: "", label: "However recently it was counted" },
+                  { value: "30", label: "Over a month" },
+                  { value: "90", label: "Over three months" },
+                  { value: "180", label: "Over six months" },
+                  { value: "365", label: "Over a year" },
+                ]} />
+            </div>
+          </div>
+
+          {/* HOW BIG THIS IS, BEFORE ANYBODY COMMITS TO IT.
+              Opening a count used to be a leap: the scope said nothing about
+              the size of the job, so one opened over the whole shop on a
+              Tuesday afternoon and was abandoned at four. */}
+          <p className="muted">
+            <Figure ready={!sizing} w="6ch">
+              {!sizing && (planned ? planned.expected_lines : "no")}
+            </Figure>
+            {" "}line{planned?.expected_lines === 1 ? "" : "s"} to walk:{" "}
+            <Figure ready={!sizing} w="28ch">
+              {!sizing && (planned?.says || "nothing matches that scope")}
+            </Figure>
+          </p>
+
+          {/* THE BOXES WITH DATES ON THEM. A count is the only occasion
+              anybody looks at every box on a shelf, so it is when out-of-date
+              stock is found - said here so the counter knows to look before
+              they set off, not discovered on the report afterwards. */}
+          {planned && planned.expiring > 0 && (
+            <p data-said className="hint is-warn">
+              <b>{planned.expiring}</b> line{planned.expiring === 1 ? "" : "s"}
+              {" "}in this scope {planned.expiring === 1 ? "has" : "have"} a
+              batch that is out of date or close to it. The sheet names them,
+              and the count box takes how many of what you count are expired -
+              nothing is written off by counting them, because the boxes are
+              physically on the shelf and taking them off it is a separate
+              decision.
+            </p>
+          )}
+          {planned && planned.unbinned > 0 && (
+            <p data-said className="hint">
+              <b>{planned.unbinned}</b> of these have no shelf recorded, so
+              they cannot be walked to in order and land in a heap at the end
+              of the sheet. Setting a bin location on them turns that pile into
+              a round.
+            </p>
+          )}
+          {planned?.nothing && (
+            <p data-said className="hint is-warn">{planned.nothing}</p>
+          )}
           {scopeUnknown && (
             <p data-said className="hint is-warn">
               The departments and shelves could not be read, so both boxes are
@@ -485,7 +734,16 @@ export default function StockTake() {
             </p>
           )}
           <div className="cu-actions">
-            <button className="btn primary" disabled={busy === "open"} onClick={open}>
+            {/* THE SHEET COMES FIRST, AND BEFORE THE COUNT IS OPEN.
+                This is the order the job actually happens in: print it, walk
+                the shelf, then type it in. Being made to open a session in
+                order to get a piece of paper is the kind of thing that makes
+                people count from memory. */}
+            <ExportButton dataset="count-sheet" label="Print the sheet"
+                          className="btn secondary"
+                          params={Object.fromEntries(scopeQuery())} />
+            <button className="btn primary" disabled={busy === "open"}
+                    onClick={open}>
               {busy === "open" ? "Opening…" : "Open a stock take"}
             </button>
           </div>
@@ -576,6 +834,20 @@ export default function StockTake() {
                   </Figure>
                 </span>
               </div>
+              {/* FOUND OUT OF DATE, which is not a variance and is reported
+                  apart from one. The system knows about these boxes and they
+                  are on the shelf; what is wrong with them is their date.
+                  Netting them into the variance would say the shelf was
+                  short when it is not. */}
+              <div className="stat">
+                <span className="stat-label">Found out of date</span>
+                <span className={`stat-value${
+                  take?.expired_units ? " tone-warn" : ""}`}>
+                  <Figure ready={!!take} w="3ch">
+                    {take && (take.expired_units || "none")}
+                  </Figure>
+                </span>
+              </div>
             </div>
 
             <div className="cu-actions">
@@ -589,6 +861,86 @@ export default function StockTake() {
               </button>
             </div>
           </div>
+
+          {/* COUNT THE BIG ONES AGAIN BEFORE ANY OF THEM POST.
+              This was the missing control. A variance went from one person's
+              single count straight to a posted stock movement behind a
+              password - so a mistyped 400 for 40 moved the shelf by 360 units
+              and the only evidence of a decision was a step-up somebody had
+              already given. Counting again costs one walk and catches almost
+              every data-entry error there is.
+
+              The card is absent when there is nothing in it rather than
+              present and empty: a count with no large differences is the
+              normal case, and an empty card on every screen is furniture. */}
+          {recounts && recounts.rows.length > 0 && (
+            <div className="card">
+              <div className="card-head">
+                <div>
+                  <h3>
+                    <ArrowCounterClockwise size={16} weight="bold" />
+                    {" "}Count these again
+                  </h3>
+                  <span className="muted small">
+                    {recounts.rows.length} difference
+                    {recounts.rows.length === 1 ? "" : "s"} worth more than
+                    {" "}{money(recounts.threshold)} each, counted once.
+                  </span>
+                </div>
+              </div>
+              <p className="alert warn">
+                <Warning size={16} weight="fill" />
+                <span>
+                  Almost every difference this size is a box behind another
+                  box or a figure typed twice. Walking back costs one trip;
+                  posting it wrong moves real stock and looks exactly like
+                  shrinkage on the report afterwards. Closing is held until
+                  these are counted again, and can be overruled if you have
+                  already checked.
+                </span>
+              </p>
+              <div className="dt-scroll">
+                <table className="dt">
+                  <thead>
+                    <tr>
+                      <Th>Product</Th><Th>Shelf</Th>
+                      <Th className="num">Counted</Th>
+                      <Th className="num">System</Th>
+                      <Th className="num">At cost</Th>
+                      <th className="actions" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recounts.rows.map((r) => (
+                      <tr key={r.product_id} className="is-off">
+                        <td><b>{r.product}</b></td>
+                        <td>{r.bin || <span className="muted">
+                          no shelf recorded</span>}</td>
+                        <td className="num">{r.counted}</td>
+                        <td className="num">{r.expected}</td>
+                        <td className="num cu-diff">{money(r.at_stake)}</td>
+                        <td className="actions">
+                          <button className="btn small" onClick={() => {
+                            /* Straight into the count box with the product
+                               already chosen. Making somebody search for a
+                               line this table has just named is work the
+                               screen can do. */
+                            setPicked({
+                              id: r.product_id, name: r.product,
+                              bin_location: r.bin,
+                            } as unknown as Product);
+                            setLastCount(null); setCounted("");
+                            setNote(""); setExpired("");
+                            setTimeout(() => countBox.current?.focus(), 0);
+                          }}>Count again</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {/* WHAT IS LEFT, AND WHERE IT IS.
               The screen could say how many lines had been counted and could
@@ -659,7 +1011,8 @@ export default function StockTake() {
                                 pack_size: line.pack_size,
                                 bin_location: line.bin,
                               } as unknown as Product);
-                              setLastCount(null); setCounted(""); setNote("");
+                              setLastCount(null); setCounted("");
+                              setNote(""); setExpired("");
                               setTimeout(() => countBox.current?.focus(), 0);
                             }}>
                               <b>{line.product}</b>
@@ -701,6 +1054,36 @@ export default function StockTake() {
                     Change
                   </button>
                 </div>
+                {/* THE BOXES ON THIS SHELF AND THEIR DATES.
+                    Shown at the moment somebody is holding them, which is the
+                    only moment it is any use. A count is the one occasion
+                    anybody looks at every box, so an out-of-date batch found
+                    now is found; found on a report in three weeks it has been
+                    dispensed. */}
+                {(() => {
+                  const line = sheet?.lines.find(
+                    (l) => l.product_id === picked.id);
+                  if (!line || !line.batches.length) return null;
+                  return (
+                    <ul className="st-batches">
+                      {line.batches.map((b, i) => (
+                        <li key={i} className={
+                          b.standing === "EXPIRED" ? "is-bad"
+                          : b.standing === "short dated" ? "is-warn" : ""}>
+                          <b>{b.batch || "no batch number"}</b>
+                          <span className="muted">
+                            {b.expires ? ` · expires ${b.expires}`
+                                       : " · no expiry recorded"}
+                            {` · ${b.left} on the system`}
+                          </span>
+                          {b.standing && (
+                            <span className="badge">{b.standing}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  );
+                })()}
                 <div className="form-row">
                   <div className="field">
                     <label>Counted on the shelf</label>
@@ -708,6 +1091,22 @@ export default function StockTake() {
                       ref={countBox} type="number" min={0} step={1} autoFocus
                       value={counted} onChange={(e) => setCounted(e.target.value)}
                     />
+                  </div>
+                  <div className="field">
+                    <label>Of those, out of date{" "}
+                      <span className="muted">(optional)</span>
+                      <InfoHint label="What happens to expired units">
+                        Counted inside the figure on the left, not instead of
+                        it: the boxes are on the shelf and the count has to
+                        agree with the shelf. Nothing is written off by
+                        recording it. It is reported so somebody can take them
+                        off the shelf deliberately, which is a different
+                        decision by a different person.
+                      </InfoHint>
+                    </label>
+                    <input type="number" min={0} step={1} value={expired}
+                      onChange={(e) => setExpired(e.target.value)}
+                      placeholder="0" />
                   </div>
                   <div className="field">
                     <label>Note <span className="muted">(optional)</span></label>
@@ -774,9 +1173,16 @@ export default function StockTake() {
             )}
 
             {lastCount && (
-              <p className={`st-note ${lastCount.variance === 0 ? "is-ok" : "is-bad"}`}>
-                {lastCount.message}
-                {lastCount.variance !== 0 && ` ${money(Math.abs(lastCount.value))} at cost.`}
+              <p className={`st-note ${
+                lastCount.recount ? "is-bad"
+                : lastCount.variance === 0 ? "is-ok" : "is-bad"}`}>
+                {/* `says` carries the recount advice and the expiry figure;
+                    `message` is the older, shorter wording and is the
+                    fallback rather than the preference, so an API that has
+                    not been restarted still says something true. */}
+                {lastCount.says || lastCount.message}
+                {lastCount.variance !== 0
+                  && ` ${money(Math.abs(lastCount.value))} at cost.`}
               </p>
             )}
           </div>

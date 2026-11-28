@@ -25154,3 +25154,37 @@ textarea.qd-in {
   width: 8ch; min-width: 8ch;
   margin-right: var(--s2);
 }
+
+/* ---- THE BOXES ON THE SHELF, WHILE SOMEBODY IS HOLDING THEM -------------
+   A stock take is the only occasion anybody looks at every box on a shelf,
+   so it is when out-of-date stock is found - and only if the screen says so
+   at the moment the box is in somebody's hand. Found on a report three weeks
+   later it has already been dispensed.
+
+   NO BORDER ROUND THE LIST. A box round it would claim the batches are a
+   separate thing to read; they are the context for the field underneath, and
+   the gap says that without asserting anything. */
+.st-batches {
+  list-style: none;
+  margin: var(--s2) 0 var(--s3);
+  padding: 0;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.st-batches li {
+  display: flex; align-items: baseline; gap: var(--s2);
+  padding: 3px var(--s2);
+  border-radius: var(--r1);
+  font-size: 0.86rem;
+}
+/* The two states that are different ACTIONS, not two shades of the same
+   warning: an expired box comes off the shelf now, a short-dated one is a
+   reason to push it to the front. */
+.st-batches li.is-bad {
+  background: var(--danger-soft);
+  box-shadow: inset 2px 0 0 var(--danger-line);
+}
+.st-batches li.is-warn {
+  background: var(--warn-soft);
+  box-shadow: inset 2px 0 0 var(--warn-line);
+}
+.st-batches li .badge { margin-left: auto; }

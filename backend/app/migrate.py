@@ -326,6 +326,17 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "stock_take_lines": {
         # The shop the line was counted in.
         "branch_id": "INTEGER",
+        # A recount is evidence. Counting a line again overwrote the first
+        # figure, so a 400 corrected to 40 left no trace that anybody had
+        # been wrong - and that is the most interesting line on the count.
+        "first_counted": "INTEGER",
+        "recounted_at": "DATETIME",
+        "recounted_by_id": "INTEGER",
+        # Found out of date on the shelf. INSIDE the counted figure, because
+        # the boxes are physically there and the count has to agree with the
+        # shelf; taking them off it is somebody else's decision and nothing
+        # in the count takes it.
+        "expired_units": "INTEGER DEFAULT 0",
     },
     "price_overrides": {
         # Where the price was changed. Null on every row written before
@@ -535,6 +546,12 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # How this line found its claim. It was being written into the gateway
         # transaction id, which means the switch's own reference.
         "matched_by": "VARCHAR(40) DEFAULT ''",
+    },
+    "stock_takes": {
+        # Count the controlled cabinet on its own cycle, and count what has
+        # not been counted for three months rather than the easy aisle again.
+        "scope_schedule": "VARCHAR(20) DEFAULT ''",
+        "scope_stale_days": "INTEGER DEFAULT 0",
     },
     "medical_aids": {
         # The claiming agreement: when a month's claims are due in, and when

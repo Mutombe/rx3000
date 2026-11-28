@@ -6110,6 +6110,19 @@ class StockTake(Base, TenantMixin):
     # on a Tuesday rather than the whole shop on a Sunday.
     scope_category = Column(String(40), default="")
     scope_bin = Column(String(20), default="")
+
+    #: THE SCHEDULE, because a controlled drug is not on the same cycle as
+    #: paracetamol. The controlled register has to tie to the shelf, and that
+    #: count is weekly where the front shop is quarterly - so it is a scope
+    #: dimension rather than something a counter picks out by eye.
+    scope_schedule = Column(String(20), default="")
+
+    #: ONLY WHAT HAS NOT BEEN COUNTED FOR THIS LONG. A cycle count, and the
+    #: only kind a busy pharmacy keeps up: the real failure of stock taking
+    #: is not inaccuracy, it is that the same easy aisle is counted every
+    #: month while the back of the dispensary has not been counted since the
+    #: shop opened. Nought means "however recently it was counted".
+    scope_stale_days = Column(Integer, default=0)
     notes = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
@@ -6140,7 +6153,27 @@ class StockTakeLine(Base, TenantMixin):
     counted_at = Column(DateTime, default=datetime.utcnow)
     counted_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     note = Column(String(240), default="")
-    #: THE SHOP THE LINE WAS COUNTED IN. Carried on the line as well as
+
+    #: WHAT THE FIRST PASS SAID, kept when a line is counted again.
+    #:
+    #: Recounting already replaced the figure, which is the right behaviour
+    #: and threw away the only evidence that anybody had been wrong: a line
+    #: counted 40 and then 4 is a different conversation from a line counted
+    #: 4 first time, and after the overwrite they were the same record. Null
+    #: on a line nobody has had to count twice, which is almost all of them.
+    first_counted = Column(Integer, nullable=True)
+    recounted_at = Column(DateTime, nullable=True)
+    recounted_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    #: HOW MANY OF THE UNITS COUNTED WERE OUT OF DATE.
+    #:
+    #: A stock take is the only time anybody looks at every box on a shelf,
+    #: so it is when expired stock is found - and a count that comes back as
+    #: one number throws that away. Counted INSIDE the figure, not beside it:
+    #: the units are physically on the shelf and the count has to agree with
+    #: the shelf. Taking them off it is a separate decision by a separate
+    #: person, which is why nothing here writes them off.
+    expired_units = Column(Integer, default=0)
     #: the take, because a count is reconciled line by line and a line
     #: that has to join to its parent to say where it was counted is a
     #: line that gets reported without it.
@@ -6148,7 +6181,11 @@ class StockTakeLine(Base, TenantMixin):
 
     stock_take = relationship("StockTake", back_populates="lines")
     product = relationship("Product")
-    counted_by = relationship("User")
+    # BOTH NAMED, because there are now two people on a line: whoever counted
+    # it and whoever counted it again. Left implicit, the second foreign key
+    # made the first ambiguous and the whole model stopped mapping.
+    counted_by = relationship("User", foreign_keys=[counted_by_id])
+    recounted_by = relationship("User", foreign_keys=[recounted_by_id])
 
     @property
     def variance(self) -> int:

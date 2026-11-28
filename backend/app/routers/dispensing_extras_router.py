@@ -1287,6 +1287,19 @@ def export(
     # rather than by a pair of dates, because that is how they are read: a
     # month against the months before it, or the last thirty days.
     month: str = "", days: int = 30, branch_id: int | None = None,
+    # THE COUNT SHEET'S OWN SCOPE.
+    #
+    # This was the whole defect: the sheet somebody prints to go and count a
+    # shelf with ignored every one of these and handed over the entire active
+    # catalogue, in alphabetical order, with the system's figure printed
+    # against every line. Four dimensions, matching the ones a count is
+    # opened over, plus the take itself so the sheet for an open count is the
+    # count's own sheet rather than a second answer to the same question.
+    category: str = "", bin: str = "", schedule: str = "",
+    stale_days: int = 0, take_id: int = 0,
+    # Blind by default, and that is the right default. A counter who can see
+    # 40 printed beside the box writes 40.
+    blind: bool = True,
     db: Session = Depends(get_db),
 ):
     """Every grid leaves as a spreadsheet.
@@ -1635,18 +1648,56 @@ def export(
                 for s in db.query(SampleReceipt)
                            .order_by(SampleReceipt.received_at.desc()).all()]
     elif dataset == "count-sheet":
-        # A BLANK COLUMN, ON PURPOSE.
+        # THE SHEET IS THE PRODUCT, and this was the one thing it got wrong.
         #
-        # A stock take is counted on paper in every pharmacy that has ever done
-        # one, because somebody is up a ladder. The sheet therefore carries
-        # what the system believes and an empty column to write the real number
-        # in, and the expected figure is last so it can be folded out of sight
-        # by a manager who does not want the counter influenced by it.
-        rows = [{"code": p.nappi_code, "medicine": p.name, "strength": p.strength,
-                 "pack": p.pack_size, "where": p.bin_location,
-                 "counted": "", "system_says": p.quantity_on_hand}
-                for p in db.query(Product).filter(Product.active)
-                           .order_by(Product.name).all()]
+        # Somebody is up a ladder with a pen. Whatever is on the screen, the
+        # count happens on paper and is typed in afterwards - so the sheet is
+        # not a convenience, it is the feature. This one covered the whole
+        # catalogue however narrow the count, listed it in alphabetical order
+        # when the shelf is not in alphabetical order, read the global
+        # quantity rather than the shop's, and printed that quantity beside
+        # the blank box.
+        #
+        # All four are the same mistake: the sheet was built from the product
+        # table instead of from the count. It is now built by the same
+        # service that builds the screen's sheet, so the paper and the screen
+        # cannot disagree about what is in scope or what order to walk it in.
+        from ..models import StockTake
+        from ..services import stocktake as st_svc
+        take = db.query(StockTake).get(take_id) if take_id else None
+        built = st_svc.sheet(
+            db, take=take, category=category, bin_name=bin,
+            schedule=schedule, stale_days=stale_days,
+            branch_id=branch_id, blind=blind)
+        rows = []
+        for line in built["lines"]:
+            row = {
+                "where": line["bin"] or "no shelf recorded",
+                "medicine": line["product"],
+                "pack": line["pack_size"],
+                "code": line["nappi_code"] or line["stock_code"],
+                # THE COLUMN SOMEBODY WRITES IN, next to what they are
+                # counting rather than at the far right of the page past six
+                # columns they do not need.
+                "counted": "",
+                # The batches and their dates, because a count is the only
+                # occasion anybody looks at every box on a shelf - so it is
+                # when out-of-date stock is found, and a sheet asking for one
+                # number per product throws that away.
+                "batches": " | ".join(
+                    f"{b['batch'] or 'no batch number'}"
+                    f"{' exp ' + b['expires'] if b['expires'] else ''}"
+                    f"{' (' + b['standing'] + ')' if b['standing'] else ''}"
+                    for b in line["batches"]) or "no batch on record",
+                "check_dates": line["expiry_warning"] or "",
+            }
+            # LAST, AND ONLY IF ASKED FOR. Last so a manager who wants it for
+            # reconciling can fold the column out of sight before handing the
+            # sheet over; absent entirely by default, because a prefilled
+            # count is a count nobody did.
+            if not blind:
+                row["system_says"] = line["expected"]
+            rows.append(row)
     elif dataset == "branches":
         # The estate, with the responsible pharmacist against each shop. That
         # column is the reason this leaves as a sheet: it is what a group

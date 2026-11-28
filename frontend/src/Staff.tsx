@@ -94,6 +94,7 @@ const CreditAccountDetail = lazy(() => import("./pages/CreditAccountDetail"));
 const Admin = lazy(() => import("./pages/Admin"));
 const Assistant = lazy(() => import("./pages/Assistant"));
 const CardReconciliation = lazy(() => import("./pages/CardReconciliation"));
+const StockTakeCoverage = lazy(() => import("./pages/StockTakeCoverage"));
 const ClaimNh263 = lazy(() => import("./pages/ClaimNh263"));
 const ClaimDecisions = lazy(() => import("./pages/ClaimDecisions"));
 const ClaimAging = lazy(() => import("./pages/ClaimAging"));
@@ -394,6 +395,12 @@ export default function Staff() {
                 <Route path="/my-codes" element={<MyCodes />} />
                 <Route path="/claiming" element={<Claiming />} />
                 <Route path="/stock-take" element={<StockTake />} />
+                {/* WHICH PARTS OF THE SHOP HAVE NOT BEEN COUNTED.
+                    Under /stock-take rather than /stock-takes: the plural is
+                    the detail route for one past count, and splitting the
+                    counting screens across both spellings is how a tab strip
+                    comes to point at a page that is not there. */}
+                <Route path="/stock-take/coverage" element={<StockTakeCoverage />} />
                 <Route path="/laybys" element={<LayBys />} />
                 <Route path="/remittances" element={<Remittances />} />
                 <Route path="/authorisations" element={<Authorisations />} />

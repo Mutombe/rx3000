@@ -34,6 +34,7 @@ from ..database import get_db
 from ..models import Product, StockTake, StockTakeLine, User
 from ..services import branches as branch_svc
 from ..services import bins, config, paging, stepup
+from ..services import stocktake as st
 
 router = APIRouter(prefix="/api/stock-takes", tags=["stock take"],
                    dependencies=[Depends(get_current_user)])
@@ -42,6 +43,14 @@ router = APIRouter(prefix="/api/stock-takes", tags=["stock take"],
 class OpenIn(BaseModel):
     scope_category: str = ""
     scope_bin: str = ""
+    #: A controlled drug is not counted on the same cycle as paracetamol, and
+    #: the controlled register has to tie to the shelf. "controlled" takes
+    #: the whole cabinet; a number takes one rung.
+    scope_schedule: str = ""
+    #: Cycle counting: only what has not been counted for this long. The one
+    #: scope that always points at the shelf that has been ignored longest
+    #: rather than the one that is easiest to walk.
+    scope_stale_days: int = 0
     notes: str = ""
     branch_id: int | None = None
 
@@ -49,6 +58,11 @@ class OpenIn(BaseModel):
 class CountIn(BaseModel):
     product_id: int
     counted: int = Field(..., ge=0)
+    #: How many of those units were out of date. INSIDE the counted figure,
+    #: never beside it: the boxes are physically on the shelf and the count
+    #: has to agree with the shelf. Taking them off it is a separate decision
+    #: by a separate person, and nothing in this router takes it.
+    expired_units: int = Field(0, ge=0)
     note: str = ""
 
 
@@ -58,7 +72,14 @@ def _out(db: Session, take: StockTake) -> dict:
         "id": take.id,
         "reference": take.reference,
         "status": take.status,
-        "scope": {"category": take.scope_category or "", "bin": take.scope_bin or ""},
+        "scope": {"category": take.scope_category or "",
+                  "bin": take.scope_bin or "",
+                  "schedule": take.scope_schedule or "",
+                  "stale_days": take.scope_stale_days or 0},
+        # The scope in words, once, from the service that owns the wording,
+        # so the screen and the top of the printed sheet cannot describe the
+        # same count differently.
+        "says": st.says(st.scope_of(take)),
         "opened_at": take.created_at.isoformat() if take.created_at else None,
         "closed_at": take.closed_at.isoformat() if take.closed_at else None,
         "counted_lines": len(lines),
@@ -68,6 +89,17 @@ def _out(db: Session, take: StockTake) -> dict:
         # to zero and is not a clean count. It is two errors.
         "over_units": sum(l.variance for l in lines if l.variance > 0),
         "short_units": sum(-l.variance for l in lines if l.variance < 0),
+        # FOUND OUT OF DATE WHILE COUNTING. Reported separately because it is
+        # not a variance: the units are on the shelf and the system knows
+        # about them. It is a different job, for a different person, and the
+        # only time anybody looks at every box is during a count.
+        "expired_units": sum((l.expired_units or 0) for l in lines),
+        # How many differences are big enough to be worth walking back to the
+        # shelf for, and have not been.
+        "awaiting_recount": sum(
+            1 for l in lines
+            if st.needs_recount(l, config.number(
+                db, "stock.recount_threshold", 0.0))),
     }
 
 
@@ -102,6 +134,8 @@ def open_take(body: OpenIn, db: Session = Depends(get_db),
         status="open",
         scope_category=body.scope_category.strip(),
         scope_bin=body.scope_bin.strip(),
+        scope_schedule=body.scope_schedule.strip(),
+        scope_stale_days=max(0, int(body.scope_stale_days or 0)),
         notes=body.notes.strip(),
         created_by_id=user.id,
         created_at=datetime.utcnow(),
@@ -109,75 +143,80 @@ def open_take(body: OpenIn, db: Session = Depends(get_db),
     db.add(take)
     db.commit()
     db.refresh(take)
-    return {**_out(db, take), "message": f"{take.reference} open. Nothing is adjusted until it is closed."}
+    # HOW BIG THIS IS, SAID AT THE MOMENT SOMEBODY COMMITS TO IT. A count
+    # opened over a scope nobody sized is a count abandoned at four o'clock.
+    lines = _in_scope(db, take).count()
+    return {**_out(db, take),
+            "in_scope": lines,
+            "message": (
+                f"{take.reference} open over {lines} line(s): "
+                f"{st.says(st.scope_of(take))}. Nothing is adjusted until it "
+                f"is closed.")}
 
 
 def _in_scope(db: Session, take: StockTake):
     """The products this count is supposed to cover.
 
-    `scope_category` and `scope_bin` have been on the model since it was
-    written, with a comment explaining that they let a pharmacy "count one
-    aisle on a Tuesday rather than the whole shop on a Sunday". They were
-    stored, shown back on the screen, and used for NOTHING: no sheet was built
-    from them and no close was checked against them.
-
-    So a count of one line out of a thousand closed and posted, and the take
-    was recorded as done. Every uncounted line in that aisle kept its old
-    figure while the paperwork said the aisle had been counted, which is worse
-    than not counting it: nobody comes back to a shelf that has been signed
-    off.
-
-    An empty scope means the whole active catalogue, which is what a full
-    count is and what the screen already implies by leaving both boxes blank.
+    Four dimensions now, not two - the department and the shelf it always
+    had, plus the schedule and how long since it was last counted. The
+    thinking lives in `services/stocktake`, because the sheet, the coverage
+    screen and this all have to agree about what "in scope" means; three
+    copies of it is three answers to one question.
     """
-    query = db.query(Product).filter(Product.active)
-    if take.scope_bin:
-        query = query.filter(func.lower(func.trim(Product.bin_location))
-                             == take.scope_bin.strip().lower())
-    if take.scope_category:
-        wanted = take.scope_category.strip().lower()
-        query = query.filter(func.lower(Product.category) == wanted)
-    return query
+    return st.in_scope(db, branch_id=take.branch_id, **st.scope_of(take))
+
+
+@router.get("/sheet")
+def scoped_sheet(category: str = "", bin: str = "", schedule: str = "",
+                 stale_days: int = 0, branch_id: int | None = None,
+                 blind: bool = True, db: Session = Depends(get_db)):
+    """A sheet for a scope, WITH NO COUNT OPEN.
+
+    THE THING THIS SCREEN COULD NOT DO. A pharmacy decides to count the
+    antibiotics shelf, and to get a piece of paper to count it on it had to
+    open a session first - or press a button that handed over the entire
+    catalogue in alphabetical order with the system's own figure printed
+    beside every line. Both of those end the same way, with somebody
+    counting from memory.
+
+    So the sheet comes first and the count comes second, which is also the
+    order they happen in: print it, walk the shelf, then type it in.
+    """
+    return st.sheet(db, category=category, bin_name=bin, schedule=schedule,
+                    stale_days=stale_days, branch_id=branch_id, blind=blind)
+
+
+@router.get("/coverage")
+def coverage(by: str = "bin", branch_id: int | None = None,
+             db: Session = Depends(get_db)):
+    """Which parts of the shop have not been counted, oldest first.
+
+    Everything about stock taking in this product was about the count in
+    progress. Nothing said which shelves had been missed - so the easy aisle
+    was counted every month, the back of the dispensary was never counted,
+    and nobody could have known, because the evidence existed only as a list
+    of past takes nobody cross-referenced against the shelves.
+    """
+    return st.coverage(db, by=by if by in ("bin", "category") else "bin",
+                       branch_id=branch_id)
 
 
 @router.get("/{take_id}/sheet")
-def count_sheet(take_id: int, db: Session = Depends(get_db)):
-    """What to walk, in the order somebody walks it.
+def count_sheet(take_id: int, blind: bool = True,
+                db: Session = Depends(get_db)):
+    """What to walk for an open count, in the order somebody walks it.
 
-    Bin order, not product order. A sheet in product order is walked three
-    times; it is the same reason the bin report exists. The expected figure is
-    included because a counter who cannot see it cannot spot the one line that
-    is obviously wrong, and excluded from the printable column on purpose is a
-    different argument this pharmacy has not asked for.
+    Blind by default. A counter who can see 40 printed beside the box writes
+    40 - that is not cynicism about counters, it is what counting is, and the
+    eye finds the number it was given. The figure is one parameter away
+    because a manager reconciling afterwards needs it; it is a decision
+    somebody takes rather than the default.
     """
     take = db.query(StockTake).get(take_id)
     if not take:
-        raise HTTPException(status_code=404, detail="That stock take no longer exists.")
-
-    counted = {l.product_id: l for l in take.lines}
-    rows = []
-    for product in _in_scope(db, take).all():
-        line = counted.get(product.id)
-        rows.append({
-            "product_id": product.id,
-            "product": f"{product.name} {product.strength or ''}".strip(),
-            "stock_code": product.stock_code or "",
-            "bin": product.bin_location or "",
-            "pack_size": product.pack_size or "",
-            "expected": branch_svc.on_hand(db, product.id, take.branch_id),
-            "counted": line.counted if line else None,
-            "variance": line.variance if line else None,
-        })
-    rows.sort(key=lambda r: (bins.sort_key(r["bin"]), r["product"].upper()))
-    done = sum(1 for r in rows if r["counted"] is not None)
-    return {
-        "reference": take.reference,
-        "scope": {"category": take.scope_category or "", "bin": take.scope_bin or ""},
-        "lines": rows,
-        "expected_lines": len(rows),
-        "counted_lines": done,
-        "outstanding": len(rows) - done,
-    }
+        raise HTTPException(status_code=404,
+                            detail="That stock take no longer exists.")
+    return st.sheet(db, take=take, blind=blind)
 
 
 @router.get("")
@@ -243,9 +282,23 @@ def count_line(take_id: int, body: CountIn, db: Session = Depends(get_db),
     if line:
         # Recounting a line is normal. Somebody found another box. The later
         # count replaces the earlier one rather than adding to it.
+        #
+        # BUT THE FIRST FIGURE IS KEPT. It was simply overwritten, so a line
+        # counted 400 and corrected to 40 left no trace that anybody had been
+        # wrong - and a line that needed correcting by 360 units is the most
+        # interesting line on the whole count. Recorded once, on the first
+        # recount, so a third pass does not quietly become the "first".
+        if line.first_counted is None:
+            line.first_counted = line.counted
+            line.recounted_at = datetime.utcnow()
+            line.recounted_by_id = acting.id
+        else:
+            line.recounted_at = datetime.utcnow()
+            line.recounted_by_id = acting.id
         line.counted = body.counted
         line.expected = expected
-        line.unit_cost = product.cost_price or 0
+        line.unit_cost = product.unit_cost()
+        line.expired_units = min(int(body.expired_units or 0), body.counted)
         line.counted_at = datetime.utcnow()
         line.counted_by_id = acting.id
         line.note = body.note.strip()
@@ -257,6 +310,10 @@ def count_line(take_id: int, body: CountIn, db: Session = Depends(get_db),
             # `counted` is what somebody counted off the shelf, both in units,
             # so the variance they are priced at has to be a unit cost.
             unit_cost=product.unit_cost(),
+            # Capped at what was counted: more boxes out of date than there
+            # are boxes is a typing slip, and letting it through would make
+            # the expiry figure larger than the stock it describes.
+            expired_units=min(int(body.expired_units or 0), body.counted),
             counted_at=datetime.utcnow(), counted_by_id=acting.id,
             note=body.note.strip(),
         )
@@ -265,12 +322,34 @@ def count_line(take_id: int, body: CountIn, db: Session = Depends(get_db),
     db.refresh(line)
 
     variance = line.variance
+    threshold = config.number(db, "stock.recount_threshold", 0.0)
+    recount = st.needs_recount(line, threshold)
     return {
         "product": product.name,
         "counted": line.counted,
         "expected": line.expected,
         "variance": variance,
         "value": round(variance * (line.unit_cost or 0), 2),
+        "expired_units": line.expired_units or 0,
+        "first_counted": line.first_counted,
+        # ASKED FOR AT THE SHELF, not discovered at the close. Whoever is
+        # standing there with the box in their hand is the cheapest person in
+        # the building to ask, and by the time a manager is reviewing the
+        # variance report that person has gone home.
+        "recount": recount,
+        "says": (
+            f"{product.name}: counted {line.counted}, system says "
+            f"{line.expected}."
+            + ("" if variance == 0 else
+               f" {abs(variance)} {'over' if variance > 0 else 'short'}.")
+            + (f" That is {abs(variance) * (line.unit_cost or 0):,.2f} at "
+               f"cost - count it again before it is posted."
+               if recount else "")
+            + (f" {line.expired_units} of them out of date."
+               if line.expired_units else "")),
+        # Kept under the old name as well: this reply is read by a screen
+        # that has shipped, and renaming its only field would silence the
+        # toast rather than change it.
         "message": (
             f"{product.name}: counted {line.counted}, system says {line.expected}."
             + ("" if variance == 0 else
@@ -279,8 +358,62 @@ def count_line(take_id: int, body: CountIn, db: Session = Depends(get_db),
     }
 
 
+@router.get("/{take_id}/recounts")
+def recounts(take_id: int, db: Session = Depends(get_db)):
+    """The differences big enough to be worth walking back to the shelf for.
+
+    A RECOUNT IS THE CONTROL, AND THERE WAS NOT ONE. A variance went from one
+    person's single count straight to a posted stock movement behind a
+    password, so a mistyped 400 for 40 moved the shelf by 360 units and the
+    only evidence of a decision was a step-up somebody had already given.
+
+    Counting again costs one walk and catches almost every data-entry error
+    there is. Measured in money rather than units, because two units of one
+    thing and two units of another are not the same event.
+    """
+    take = db.query(StockTake).get(take_id)
+    if not take:
+        raise HTTPException(status_code=404,
+                            detail="That stock take no longer exists.")
+    threshold = config.number(db, "stock.recount_threshold", 0.0)
+    rows = []
+    for line in sorted(take.lines,
+                       key=lambda l: -abs(l.variance * (l.unit_cost or 0))):
+        at_stake = round(abs(line.variance) * (line.unit_cost or 0.0), 2)
+        if not st.needs_recount(line, threshold):
+            continue
+        product = db.query(Product).get(line.product_id)
+        rows.append({
+            "product_id": line.product_id,
+            "product": product.name if product else "that product has gone",
+            "bin": (product.bin_location or "") if product else "",
+            "counted": line.counted,
+            "expected": line.expected,
+            "variance": line.variance,
+            "at_stake": at_stake,
+            "says": (
+                f"Counted {line.counted} against {line.expected} on the "
+                f"system: {at_stake:,.2f} at cost. Walk back to "
+                f"{(product.bin_location if product else '') or 'the shelf'} "
+                f"and count it again - almost every difference this size is "
+                f"a box behind another box or a figure typed twice."),
+        })
+    return {
+        "threshold": threshold,
+        "rows": rows,
+        "nothing": "" if rows else (
+            "No difference on this count is big enough to be worth a second "
+            "walk."
+            if threshold > 0 else
+            "Recounts are switched off: `stock.recount_threshold` is nought, "
+            "so no difference is held for a second count. Name a figure in "
+            "settings and anything worth more than it will be queued here."),
+    }
+
+
 @router.post("/{take_id}/close")
 def close_take(take_id: int, partial: bool = False,
+               recounts: str = "",
                db: Session = Depends(get_db),
                user: User = Depends(get_current_user),
                acting: User = Depends(_auth.acting_user),
@@ -346,12 +479,40 @@ def close_take(take_id: int, partial: bool = False,
                         f"{len(outstanding) + len(counted_ids)} line(s) in "
                         "scope were never counted.").strip()
 
+    # THE DIFFERENCES WORTH A SECOND WALK, BEFORE ANY OF THEM POST.
+    #
+    # Held, not banned. `recounts=ignore` posts anyway and the reason goes
+    # into the take's own notes, because a pharmacy that has counted a shelf
+    # twice already and knows the difference is real should not be sent round
+    # the building for a third opinion - and a wall somebody cannot get past
+    # is a wall they go round, which here means abandoning the count and
+    # adjusting the stock by hand with no record at all.
+    threshold = config.number(db, "stock.recount_threshold", 0.0)
+    waiting = [l for l in take.lines if st.needs_recount(l, threshold)]
+    if waiting and recounts != "ignore":
+        worst = max(waiting, key=lambda l: abs(l.variance * (l.unit_cost or 0)))
+        product = db.query(Product).get(worst.product_id)
+        raise HTTPException(
+            status_code=409,
+            detail=(f"{len(waiting)} difference(s) on this count are worth "
+                    f"more than {threshold:,.2f} each and have only been "
+                    f"counted once - the largest is "
+                    f"{(product.name if product else 'one line')} at "
+                    f"{abs(worst.variance)} units. Count those again before "
+                    f"posting: a figure typed twice looks exactly like "
+                    f"shrinkage. Post anyway if the difference is real and "
+                    f"you have already checked."))
+    if waiting:
+        take.notes = ((take.notes or "") + (" " if take.notes else "")
+                      + f"Posted without recounting {len(waiting)} "
+                        f"difference(s) over {threshold:,.2f}.").strip()
+
     # Priced off the line's own captured cost, which is what the variance
     # report shows, so the figure that decides the gate is the figure the
     # person is looking at.
     at_stake = sum(abs(l.variance) * (l.unit_cost or 0.0) for l in take.lines)
-    threshold = config.number(db, "stock.variance_threshold", 0.0)
-    if threshold <= 0 or at_stake > threshold:
+    gate = config.number(db, "stock.variance_threshold", 0.0)
+    if gate <= 0 or at_stake > gate:
         # The person standing here, matching the grant they were just issued.
         stepup.demand(db, action_key="stocktake.close", token=x_step_up,
                       actor=acting)
