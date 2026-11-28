@@ -12226,7 +12226,7 @@ ${d.action}`}
                   </h2>
                   <div className="field">
                     <label htmlFor="new-doc-name">Name</label>
-                    <input id="new-doc-name" value={newDoctor.name} maxLength={120} autoFocus
+                    <input data-caps id="new-doc-name" value={newDoctor.name} maxLength={120} autoFocus
                            placeholder="As it appears on the script"
                            onChange={(e) => setNewDoctor({ ...newDoctor, name: e.target.value })} />
                   </div>

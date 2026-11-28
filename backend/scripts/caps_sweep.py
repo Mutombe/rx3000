@@ -143,30 +143,77 @@ def main() -> int:
                 first = columns[0]
                 before: dict = {}
                 after: dict = {}
-                for row in db.query(model).yield_per(BATCH):
-                    seen += 1
-                    head = getattr(row, first, None) if watch else None
-                    if isinstance(head, str) and head:
-                        before[head] = before.get(head, 0) + 1
-                        up = caps.upper(head)
-                        after[up] = after.get(up, 0) + 1
-                    touched = False
-                    for field in columns:
-                        was = getattr(row, field)
-                        now = caps.upper(was)
-                        if now is not was:
-                            if args.write:
-                                kept.append({"m": model_name, "id": row.id,
-                                             "f": field, "was": was})
-                            setattr(row, field, now)
-                            changed_fields += 1
-                            touched = True
-                    if touched:
-                        changed_rows += 1
-                        pending += 1
-                        if args.write and pending >= BATCH:
-                            db.commit()
-                            pending = 0
+                # PAGED BY PRIMARY KEY, NOT STREAMED.
+                #
+                # This was `db.query(model).yield_per(BATCH)` with a
+                # `db.commit()` inside the loop, and on SQLite that is fine -
+                # which is the whole problem, because SQLite is where it was
+                # tested. On Postgres `yield_per` opens a SERVER-SIDE CURSOR,
+                # the commit ends the transaction the cursor belongs to, and
+                # the next fetch dies:
+                #
+                #     psycopg.errors.InvalidCursorName:
+                #     cursor "c_18e46a6e9e0_1" does not exist
+                #
+                # It failed on the FIRST commit against 91,889 live rows, so
+                # nothing was written and no undo record was left - the one
+                # mercy in it. A green local run proved only that SQLite has
+                # no server cursors.
+                #
+                # Asking for the next page by `id >` holds no cursor across
+                # the commit, so each batch is its own self-contained
+                # transaction. It also makes the sweep RESUMABLE: a
+                # connection dropped at row 60,000 loses one batch, and
+                # running it again picks up the rest, because a name already
+                # in capitals is not a change.
+                last_id = None
+                while True:
+                    page = db.query(model).order_by(model.id)
+                    if last_id is not None:
+                        page = page.filter(model.id > last_id)
+                    rows = page.limit(BATCH).all()
+                    if not rows:
+                        break
+                    last_id = rows[-1].id
+                    for row in rows:
+                        seen += 1
+                        head = getattr(row, first, None) if watch else None
+                        if isinstance(head, str) and head:
+                            before[head] = before.get(head, 0) + 1
+                            up = caps.upper(head)
+                            after[up] = after.get(up, 0) + 1
+                        touched = False
+                        for field in columns:
+                            was = getattr(row, field)
+                            now = caps.upper(was)
+                            if now is not was:
+                                if args.write:
+                                    kept.append({"m": model_name,
+                                                 "id": row.id,
+                                                 "f": field, "was": was})
+                                setattr(row, field, now)
+                                changed_fields += 1
+                                touched = True
+                        if touched:
+                            changed_rows += 1
+                            pending += 1
+                    # ONE COMMIT PER PAGE, AFTER the page is exhausted and
+                    # with no cursor open. The undo record is flushed with it,
+                    # so a sweep that stops half way leaves a record of
+                    # exactly what it did and no more.
+                    if args.write and pending:
+                        db.commit()
+                        if args.record:
+                            pathlib.Path(args.record).write_text(
+                                json.dumps(kept), encoding="utf-8")
+                        pending = 0
+                    else:
+                        # A COUNTING RUN MUST NOT CARRY THE PAGE FORWARD.
+                        # Every row read was marked dirty by `setattr`, and
+                        # 105,684 dirty patients in the identity map is both
+                        # the memory and the risk that any later flush writes
+                        # them. Expired here, page by page.
+                        db.rollback()
                 if args.write and pending:
                     db.commit()
                 if not args.write:

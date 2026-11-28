@@ -1,4 +1,54 @@
-# One row height, one rail, and a button that looks like the point
+# One row height everywhere, one top bar, and names in capitals
+
+## Read this one first: the row height now reaches every screen
+
+The last release set the standard row height and **missed Will Call**, which
+is one of the screens a counter watches all day. Measured, its rows were
+**67 pixels** against the dispensary history table's 32.
+
+The reason is worth saying plainly, because it was the same mistake twice. The
+rule listed the names of the things it applied to - and Will Call's second
+lines are called something else. Counted properly there are **265** second
+lines and sub-values sitting inside table cells across this product, and that
+list of names reached 179 of them. The rest kept their tall rows, so the
+product disagreed with itself and the disagreement looked deliberate.
+
+The rule no longer asks what a thing is called. **Anything sitting under a
+value in a table cell is a continuation of that value**, whatever its name,
+and a cell written next week cannot escape it by being new. Eleven genuine
+structures are exempt - the ones that lay their contents out in a grid or a
+column, which inlining would destroy - and they were found by asking the
+stylesheet what each one does rather than by reading its name.
+
+Checked across the product: **no table outside this rule has the problem at
+all.** Every tall row in the software was one of the 265.
+
+## The top bar
+
+Eight things sit on it. They stood at **five different heights** - the search
+box at 40 pixels, the bell at 34, the three chips and your account menu at 32,
+the light/dark switch at 26 - inside a 56 pixel strip. Nothing was crooked,
+which is why it was easy to miss: the bar centres whatever it is given, so a
+short control just floats in the middle with its edges lining up with nothing.
+
+They are all one height now, on one centre line, with one gap between them.
+The thin rule before your account menu stays shorter on purpose: it divides
+the bar rather than standing on it.
+
+## Names in capitals
+
+The software has been storing product, patient, prescriber, medical aid,
+funder, company and supplier names in capitals on every save for a while, and
+showing capitals as you type them. **Five fields were not doing the second
+part** - dosage form, manufacturer, a supplier's contact, an account name and
+a prescriber added at the dispensing console. On those five you typed a name
+in normal case, saved it, and the software appeared to change it afterwards.
+They now show capitals as you type, like the other sixteen.
+
+**And every name already on file has been put into capitals**, which is the
+other half: the rows written before the rule existed.
+
+# Also in this release: the rail and the button
 
 ## Read this one first
 

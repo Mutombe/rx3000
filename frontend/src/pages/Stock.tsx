@@ -1263,7 +1263,7 @@ export default function Stock() {
               {kindOf(form.category).clinical && (
               <div className="form-row">
                 <div className="field"><label>Strength</label><input value={form.strength} onChange={set("strength")} /></div>
-                <div className="field"><label>Dosage form</label><input value={form.dosage_form} onChange={set("dosage_form")} /></div>
+                <div className="field"><label>Dosage form</label><input data-caps value={form.dosage_form} onChange={set("dosage_form")} /></div>
                 <div className="field"><label>Pack size</label><input value={form.pack_size} onChange={set("pack_size")} /></div>
               </div>
               )}
@@ -1363,7 +1363,8 @@ export default function Stock() {
                 </div>
                 <div className="field">
                   <label>Manufacturer</label>
-                  <input value={form.manufacturer} onChange={set("manufacturer")} />
+                  <input data-caps value={form.manufacturer}
+                             onChange={set("manufacturer")} />
                 </div>
               </div>
               )}

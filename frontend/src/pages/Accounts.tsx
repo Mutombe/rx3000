@@ -346,7 +346,7 @@ export default function Accounts() {
             <ModalClose onClose={() => setShowCo(false)} />
             <h2>{editingCo ? "Edit account" : "New account"}</h2>
             <form onSubmit={saveCompany}>
-              <div className="field"><label>Account name</label><input required value={coForm.name} onChange={setCo("name")} /></div>
+              <div className="field"><label>Account name</label><input data-caps required value={coForm.name} onChange={setCo("name")} /></div>
               <div className="form-row">
                 <div className="field">
                   <label>Type</label>

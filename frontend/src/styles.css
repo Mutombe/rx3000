@@ -3528,23 +3528,53 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
    on the second line, or `.wrap` on the cell, which some already carry. That
    is the opt-out, so "keep the important ones" is a decision a page states
    rather than a thing this rule has to guess. */
-/* A DESCENDANT, NOT A CHILD. Plenty of these sit one div further in - inside a
-   `.cell-stack`, inside a link - and a `>` here would set the row height on
-   exactly the cells that are hardest to find by reading. */
-.dt td :is(div, p):is(.muted.small, .small.muted, .cell-sub, .sub-line):not(.cell-own-line) {
+/* NAMED BY WHAT A THING IS, NOT BY WHAT IT IS CALLED.
+ *
+ * The first version of this rule listed the classes it applied to -
+ * `.muted.small`, `.cell-sub`, `.sub-line`. That was the fault it exists to
+ * fix, wearing the house style. Counted properly there are 265 block children
+ * sitting directly inside a `<td>` in this product, and a five-name list
+ * reached 179 of them.
+ *
+ * WILL CALL WAS ONE OF THE 86 IT MISSED, because its second lines are called
+ * `.wc-directions` and `.muted`. So the one screen a counter watches all day
+ * kept its tall rows while the rest of the product got short ones - which is
+ * worse than having left all of them alone, because now the product disagrees
+ * with itself and the disagreement looks deliberate.
+ *
+ * So the rule is structural: A BLOCK CHILD OF A DATA CELL IS A CONTINUATION
+ * OF THE VALUE BESIDE IT, whatever it is called, and a class invented next
+ * week cannot escape it by being new.
+ *
+ * WHAT IS EXEMPT, AND WHY IT IS A LIST OF ELEVEN AND NOT A CONVENTION.
+ * Eight of those 265 are genuine containers - classified by asking the
+ * stylesheet what each one DOES rather than by reading its name, and these
+ * are the ones whose rule declares `display: flex`, `display: grid` or
+ * `grid-template`. Laying a grid out inline destroys it. Three more are
+ * deliberate multi-line shapes: `.clamp-2` is `-webkit-line-clamp: 2`,
+ * `.cr-theirs` is a quoted block with a rule down its left edge, and `.clip`
+ * is itself `display: table-cell`.
+ *
+ * AND A PAGE CAN STILL SAY OTHERWISE. `.cell-own-line` on the child, or
+ * `.wrap` / `.clip-2` on the cell, is how "keep the important ones" is
+ * written - a decision a screen states rather than one this rule guesses. */
+.dt td:not(.wrap):not(.clip-2) > :is(div, p):not(.cell-own-line):not(
+  .form-row, .txn-bodies, .cr-row-acts, .cu-actions, .lb-cols,
+  .line-list, .count-cell, .disp-touched, .clamp-2, .cr-theirs, .clip
+) {
   display: inline;
+  /* A margin that used to push a block DOWN now pushes the line ALONG, which
+     on `.buy-why` and `.set-over` is a dozen pixels of nothing mid-sentence. */
+  margin: 0;
 }
-.dt td :is(div, p):is(.muted.small, .small.muted, .cell-sub, .sub-line):not(.cell-own-line)::before {
+/* The separator belongs to the continuation, so a cell carrying three of them
+   reads "value - one - two - three" rather than growing a stray dot. */
+.dt td:not(.wrap):not(.clip-2) > :is(div, p):not(.cell-own-line):not(
+  .form-row, .txn-bodies, .cr-row-acts, .cu-actions, .lb-cols,
+  .line-list, .count-cell, .disp-touched, .clamp-2, .cr-theirs, .clip
+)::before {
   content: " \00b7 ";
   opacity: 0.55;
-}
-/* A cell that was already told to wrap means it, and keeps its stacked
-   second line: `.wrap` is written where a cell genuinely holds a paragraph. */
-.dt td:is(.wrap, .clip-2) :is(div, p):is(.muted.small, .small.muted, .cell-sub, .sub-line) {
-  display: block;
-}
-.dt td:is(.wrap, .clip-2) :is(div, p):is(.muted.small, .small.muted, .cell-sub, .sub-line)::before {
-  content: none;
 }
 
 /* A CONTROL IN A CELL IS A CELL'S CONTROL, NOT A FORM'S.
@@ -8620,6 +8650,12 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--surface-sunk); color: var(--ink-soft);
 }
+/* ON THE BAR IT IS A BAR CONTROL, NOT A FORM FIELD. `--control` is 40 and
+   right for a search box in a page; on a 56px strip beside five 32px chips it
+   was the tallest thing there by eight pixels, and the one component whose
+   top and bottom edges lined up with nothing. Scoped to `.topbar` so the
+   same field used anywhere else keeps the form height. */
+.topbar .gs-field { height: var(--control-sm); }
 .gs-field:hover { border-color: var(--line-strong); }
 .gs-field:focus-within {
   background: var(--surface); border-color: var(--accent);
@@ -8972,7 +9008,13 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   /* Built to match .pill-tabs, which is how this application already shows a
      one-of-three choice. Copying that rather than inventing a second segmented
      control is the whole reason it looks like it belongs here. */
-  display: inline-flex; align-items: center;
+  display: inline-flex; align-items: stretch;
+  /* AND IT STANDS AT THE BAR'S CONTROL HEIGHT. It had no height of its own,
+     so it came out at whatever its contents added up to - 2px of padding
+     either side of a 20px segment plus a border, which is 26 against the 32
+     of everything beside it. The segments stretch to it rather than the strip
+     shrinking to them, so the inset tray still reads as a tray. */
+  height: var(--control-sm);
   padding: 2px; gap: 1px;
   background: var(--surface-sunk);
   border: 1px solid var(--line);
@@ -8983,7 +9025,12 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
      each one its own fill and border inside an already bordered track. Every
      property the global button rule sets is therefore reset here. */
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  height: 20px; min-width: 0; padding: 0 6px; margin: 0;
+  /* FILLS THE TRAY RATHER THAN SETTING ITS OWN HEIGHT. At 20px in a tray that
+     now stands at the bar's control height the segments sat against the top
+     edge, 3px above the centre line every other control on the bar shares -
+     and `align-items: stretch` on the tray cannot move a child that has
+     declared a height. */
+  height: auto; min-width: 0; padding: 0 6px; margin: 0;
   background: transparent; border: 1px solid transparent;
   border-radius: var(--r-xs);
   box-shadow: none;
@@ -22805,7 +22852,13 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 
 .bell {
   position: relative; display: grid; place-items: center;
-  width: 34px; height: 34px; padding: 0;
+  /* THE BAR'S ONE CONTROL HEIGHT, which `.ax-chip` above already states and
+     five of the eight components on this bar already are. This was a
+     hard-coded 34 - two pixels over the chips either side of it, which is the
+     same "too little to look deliberate and too much to look right" the chip
+     rule was written about. Measured across the bar before this: 40, 38, 34,
+     32 and 26, five heights in a 56px strip. */
+  width: var(--control-sm); height: var(--control-sm); padding: 0;
   background: transparent; border: 1px solid transparent;
   border-radius: var(--r-md); color: var(--ink-soft); cursor: pointer;
 }

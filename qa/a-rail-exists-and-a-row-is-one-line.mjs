@@ -105,6 +105,22 @@ const FIXTURE = `
               <div class="muted small">its date has passed</div></td></tr>
         <tr data-shape="opted-out"><td>QT-0004</td>
           <td>BULAWAYO<div class="muted small cell-own-line">kept on its own line</div></td></tr>
+        <!-- THE WILL CALL SHAPE, which the first version of the rule missed
+             because its second lines are not called 'muted small'. Three
+             continuations in one cell, one of them a bespoke class. -->
+        <tr data-shape="will-call"><td>ADAMS</td>
+          <td><b>AMOXICILLIN 500MG</b>
+            <div class="wc-directions">One three times a day after food</div>
+            <div class="muted small">RX261100295 &middot; V TOKONYAI</div>
+            <div class="muted small"><b>$4.10 to pay</b></div></td></tr>
+        <!-- A bare 'muted', and a 'cell-note': two more names the list missed. -->
+        <tr data-shape="bare-muted"><td>SMITH</td>
+          <td>CIPROFLOXACIN<div class="muted">not on the aid</div>
+            <div class="cell-note">asked for a quote first</div></td></tr>
+        <!-- AND A REAL CONTAINER, which must survive. A grid laid out inline
+             is destroyed, so the exemption list is load-bearing. -->
+        <tr data-shape="container"><td>JONES</td>
+          <td><div class="count-cell"><span>12</span><span>packs</span></div></td></tr>
       </tbody>
     </table>
     <div class="qt-add" id="rx-add-fixture">
@@ -409,6 +425,17 @@ export default async function run(page) {
         }
         continue;
       }
+      // A GRID LAID OUT INLINE IS DESTROYED, so the exemption list is checked
+      // from the other direction too: a real container must still stack.
+      if (r.shape === "container") {
+        if (r.h <= ONE_LINE) {
+          out.failures.push(
+            `a cell holding a \`.count-cell\` grid drew at ${r.h}px - one `
+            + `line. The rule has been applied to a container, which lays its `
+            + `children out in a row and loses the shape it existed for.`);
+        }
+        continue;
+      }
       if (r.over) {
         out.failures.push(
           `a \`${r.shape}\` row drew at ${r.h}px against a standard of `
@@ -418,16 +445,107 @@ export default async function run(page) {
     }
   }
 
+  // ---- check 6: the top bar is one height and one centre line --------
+  //
+  // "Design the top nav so that the height of components look the same and
+  // perfect, everything should look like it was meant to be where it is."
+  //
+  // Measured at 1500px before this, the eight components in a 56px strip
+  // stood at FIVE heights: the global search 40, its box 38, the bell 34, the
+  // three chips and the account menu 32, and the theme switch 26. Nothing was
+  // off its centre line - the bar is `align-items: center`, so a short
+  // control is centred and simply floats - which is why reading the source
+  // found nothing and why this is measured.
+  //
+  // `.topbar-sep` IS EXEMPT AND SAYS SO IN ITS OWN RULE: "two thirds of the
+  // control height it stands between, which is a proportion rather than a
+  // number somebody picked." A rule drawn the full height of what it divides
+  // is a column, not a separator.
+  if (PLANT) {
+    // PLANT 6 - the three heights the bar had before, put back.
+    await page.addStyleTag({ content: `
+      .topbar .gs-field { height: var(--control) !important; }
+      .bell { width: 34px !important; height: 34px !important; }
+      .theme-seg { height: auto !important; }
+      .theme-opt { height: 20px !important; }` });
+    await page.waitForTimeout(250);
+  }
+
+  const nav = await page.evaluate(() => {
+    const bar = document.querySelector(".topbar");
+    if (!bar) return null;
+    const px = (v) => Math.round(v * 10) / 10;
+    const box = bar.getBoundingClientRect();
+    const parts = [];
+    const walk = (el, depth) => {
+      for (const kid of el.children) {
+        const r = kid.getBoundingClientRect();
+        if (r.height === 0 || getComputedStyle(kid).display === "none") continue;
+        parts.push({
+          depth,
+          cls: (kid.className || kid.tagName).toString().slice(0, 28),
+          h: px(r.height), mid: px(r.top + r.height / 2),
+          x: px(r.left), r: px(r.right),
+        });
+        if (depth < 1) walk(kid, depth + 1);
+      }
+    };
+    walk(bar, 0);
+    return { barH: px(box.height), mid: px(box.top + box.height / 2), parts };
+  });
+
+  if (!nav) {
+    out.notReachable.push("there is no `.topbar` on this page, so the top "
+                          + "bar was not measured");
+  } else {
+    // A SEPARATOR IS NOT A COMPONENT. Nor is a bare glyph or a count badge:
+    // what is being compared is the things somebody can point at.
+    const SEP = /topbar-sep|bell-dot|badge|-count|svg/i;
+    const own = nav.parts.filter((p) => p.depth === 0 && !SEP.test(p.cls));
+    const heights = [...new Set(own.map((p) => p.h))].sort((a, b) => a - b);
+    out.nav = { barH: nav.barH, heights,
+                components: own.map((p) => `${p.cls} h=${p.h}`) };
+    if (own.length < 4) {
+      out.notReachable.push(`only ${own.length} components were found in the `
+                            + `top bar, so its heights prove nothing`);
+    } else if (heights.length > 1) {
+      out.failures.push(
+        `the top bar holds components at ${heights.join(", ")}px - `
+        + `${heights.length} different heights in a ${nav.barH}px strip: `
+        + `${own.map((p) => `${p.cls}=${p.h}`).join(", ")}. One bar, one `
+        + `control height.`);
+    }
+    // And every one of them on the bar's own centre line, separator included.
+    for (const p of nav.parts.filter((q) => q.depth === 0)) {
+      if (Math.abs(p.mid - nav.mid) > 1) {
+        out.failures.push(
+          `\`${p.cls}\` in the top bar is centred on ${p.mid}px against the `
+          + `bar's ${nav.mid}px. Everything on a bar sits on one line.`);
+      }
+    }
+    // Nothing on a bar may sit on top of anything else on it.
+    const row = nav.parts.filter((p) => p.depth === 0);
+    for (let i = 1; i < row.length; i += 1) {
+      const gap = Math.round((row[i].x - row[i - 1].r) * 10) / 10;
+      if (gap < 0) {
+        out.failures.push(
+          `\`${row[i].cls}\` overlaps \`${row[i - 1].cls}\` in the top bar `
+          + `by ${-gap}px.`);
+      }
+    }
+  }
+
   const clean = out.failures.length === 0;
 
   // NOTHING IS PROVED BY A PAGE THAT DID NOT LOAD. Signed out, every selector
   // here finds nothing and every set is empty, which looks exactly like
   // agreement - so the guard says how much it actually measured.
-  if (controlsSeen < 4 || railsSeen < 3 || !rows || !addRow) {
+  if (controlsSeen < 4 || railsSeen < 3 || !rows || !addRow || !out.nav) {
     out.ok = false;
     out.why = `only ${controlsSeen} filter controls, ${railsSeen} rails and `
             + `${rows ? rows.length : 0} fixture rows were measured`
-            + `${addRow ? "" : ", and the add row did not mount"}, so `
+            + `${addRow ? "" : ", and the add row did not mount"}`
+            + `${out.nav ? "" : ", and the top bar was not found"}, so `
             + `nothing was proved. Is the dev UI on 5180 signed in? `
             + [...out.failures, ...out.notReachable].join("; ");
     return out;
@@ -438,8 +556,9 @@ export default async function run(page) {
     out.plant = clean
       ? "PLANT MISSED: the rail was unwrapped, its spacing and hairlines "
         + "removed, the cell second lines put back on their own line and the "
-        + "add row put back on four tracks, and nothing objected."
-      : "PLANT CAUGHT: " + out.failures.slice(0, 5).join(" | ");
+        + "add row put back on four tracks and the top bar back to five "
+        + "heights, and nothing objected."
+      : "PLANT CAUGHT: " + out.failures.slice(0, 6).join(" | ");
     return out;
   }
   out.ok = clean;
@@ -452,7 +571,9 @@ export default async function run(page) {
              + `${rows.find((r) => r.shape === "second-line")?.h}px; the `
              + `quotation add row draws ${addRow.tracks} tracks with none at `
              + `0px, its two text fields at ${addRow.textWidths[0]}px each, `
-             + `and every control on one line.`;
+             + `and every control on one line; and the top bar's `
+             + `${out.nav.components.length} components all stand at `
+             + `${out.nav.heights[0]}px on one centre line.`;
   }
   return out;
 }

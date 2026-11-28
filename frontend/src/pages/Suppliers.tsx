@@ -410,7 +410,7 @@ function SupplierForm({ supplier, onClose, onSaved }: {
           </div>
           <div className="field span-5">
             <label htmlFor="sup-contact">Contact</label>
-            <input id="sup-contact" value={form.contact_person} maxLength={120}
+            <input data-caps id="sup-contact" value={form.contact_person} maxLength={120}
                    onChange={(e) => set("contact_person")(e.target.value)}
                    placeholder="who to ring" />
           </div>
