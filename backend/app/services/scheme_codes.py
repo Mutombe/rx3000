@@ -47,6 +47,72 @@ NONE = "none"
 NAPPI_DIGITS = range(6, 10)
 
 
+#: Which words at the FRONT of a medical aid's name say whose code list it
+#: adjudicates on.
+#:
+#: SPELLED OUT RATHER THAN MATCHED LOOSELY. A scheme whose funder cannot be
+#: named from its own row is reported as having no list, never guessed at: the
+#: nine funders who published are the nine, and PSMAS, Nyaradzo, Northern,
+#: Masca, Emerald, Budget Health, Ultra-Med, Quest, HMMAS and the Engineering
+#: fund are not among them.
+#:
+#: AND IT IS A PREFIX, NOT A SUBSTRING, WHICH IS A CORRECTNESS FIX AND NOT A
+#: TIDY-UP. This used to ask whether the word appeared anywhere in the name.
+#: The production estate holds 98 active schemes, and one of them is
+#:
+#:     NORTHERN, NORTHERN ALLIANCE (ZWG)
+#:
+#: which contains "alliance" and is not administered by Alliance Health. Under
+#: the old rule it was handed Alliance's published list and would have had
+#: Alliance's codes written against its claims - a wrong code, which this
+#: whole module exists to avoid, on a funder whose list we do not hold at all.
+#: Matched on the front of the name it falls through to "no published list"
+#: and the counter keeps typing, which is the right answer for that scheme.
+#:
+#: The same change drops "cmed" and "bonv" as free-standing markers: CELLMED
+#: CMED BIOMETRIC and BONVIE ZWL MANUAL both lead with the administrator, so
+#: nothing needs them, and as substrings they would match any name containing
+#: those four letters.
+#:
+#: Longest marker first, so "FIRST MUTUAL" is not reached by a shorter one.
+#: Checked across the whole estate with --schemes, which prints what every
+#: scheme resolves to; that listing is the review.
+WHOSE = (
+    ("FIDELITY LIFE", "FLIMAS"),
+    ("FIRST MUTUAL", "FIRST MUTUAL"),
+    ("GENERATION", "GENERATION"),
+    ("ALLIANCE", "ALLIANCE"),
+    ("CELLMED", "CELLMED"),
+    ("BONVIE", "BONVIE"),
+    ("MAISHA", "MAISHA"),
+    ("FLIMAS", "FLIMAS"),
+    ("CIMAS", "CIMAS"),
+    #: Alliance Health Super Select. Its own pay office, AHSSZWA, also holds
+    #: the scheme spelled out in full - "ALLIANCE SUPER SELECT BIOMETRIC
+    #: RTGS" - which is what settles whose list it reads.
+    ("AHSS", "ALLIANCE"),
+    ("FMH", "FIRST MUTUAL"),
+    ("FBC", "FBC"),
+)
+
+#: The nine lists, in the order they are reported.
+FUNDERS = ("ALLIANCE", "BONVIE", "CELLMED", "CIMAS", "FBC", "FIRST MUTUAL",
+           "FLIMAS", "GENERATION", "MAISHA")
+
+def whose_list(name: str) -> str:
+    """The funder whose published list this medical aid reads, or "".
+
+    Matched on the front of the name. See `WHOSE` for why that is not a
+    refinement of a substring test but the difference between coding Northern
+    Alliance correctly and coding it as Alliance Health.
+    """
+    head = " ".join(str(name or "").upper().replace(",", " ").split())
+    for marker, funder in WHOSE:
+        if head == marker or head.startswith(marker + " "):
+            return funder
+    return ""
+
+
 def nappi_shaped(code: str) -> bool:
     """Whether a code could be a NAPPI at all.
 

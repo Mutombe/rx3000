@@ -178,6 +178,143 @@ def strengths_in(text: str) -> str:
     return " ".join(sorted(found))[:120]
 
 
+#: What a description says the medicine IS, by the words that name a dose
+#: form. `FORM_WORDS` above throws all of these away before matching, which is
+#: right for telling two spellings of one medicine apart and WRONG as the last
+#: word on the subject:
+#:
+#:     NEXIUM(ESOMEPRAZOLE) 40MG INJ 10S   ->  011358
+#:     the book, for 011358:  "ESOZ 40MG (ESOMEPRAZOLE) TABLETS 10S"
+#:
+#: One is a vial and one is a box of tablets. Stripped of "inj" and "tablets"
+#: the two labels are the same medicine at the same dose, the match is perfect,
+#: and the funder is asked to pay for the wrong thing. Found in a sample of
+#: twenty-two proposals on the live catalogue, twice.
+#:
+#: Grouped coarsely and on purpose. The question this answers is not "which
+#: form is it" but "could these two possibly be the same package", and a rule
+#: fine enough to tell a caplet from a tablet would refuse correct matches all
+#: day - which is the failure that teaches a dispenser to click past a warning.
+FORM_CLASSES = {
+    "inject": ("inj", "injection", "injections", "injectable", "vial",
+               "vials", "ampoule", "ampoules", "amp", "amps", "iv", "im"),
+    "oral solid": ("tab", "tabs", "tablet", "tablets", "caplet", "caplets",
+                   "cap", "caps", "capsule", "capsules", "dispersible"),
+    "liquid": ("syrup", "syr", "suspension", "susp", "linctus", "elixir",
+               "solution", "soln", "liquid", "mixture", "emulsion"),
+    "topical": ("cream", "ointment", "oint", "gel", "lotion", "shampoo",
+                "paste", "liniment"),
+    # The abbreviations matter as much as the words here, because this is one
+    # of the `UNMISTAKABLE` forms: a label reading "SUPPOS" that this does not
+    # recognise counts as silent, and silence against a suppository is treated
+    # as a conflict - so a missing spelling turns a correct match into a
+    # refusal rather than into a wrong code.
+    "suppository": ("suppository", "suppositories", "suppos", "supp", "supps",
+                    "pessary", "pessaries", "pess", "enema", "enemas"),
+    "inhaled": ("inhaler", "inhalation", "nebules", "nebuliser", "puffs",
+                "mdi", "turbuhaler", "accuhaler", "evohaler"),
+    "drops": ("drops", "drop", "eye", "ear", "otic", "ophthalmic"),
+    "patch": ("patch", "patches", "transdermal"),
+    "sachet": ("sachet", "sachets", "powder", "granules", "effervescent"),
+}
+
+_FORM_OF_WORD = {word: group
+                 for group, words in FORM_CLASSES.items() for word in words}
+
+
+def form_of(text: str) -> set[str]:
+    """Which dose form(s) a description declares, or an empty set.
+
+    EMPTY IS NOT A DISAGREEMENT. Most published descriptions name no form at
+    all - "AMLODIPINE 10MG" - and most shelf labels do. A rule that demanded a
+    form on both sides would refuse the great majority of correct matches, so
+    this is only ever consulted to find a CONTRADICTION: see `form_conflict`.
+    """
+    body = re.sub(r"[()\[\]/,.]", " ", str(text or "").lower())
+    found = set()
+    for word in body.split():
+        group = _FORM_OF_WORD.get(word)
+        if group:
+            found.add(group)
+    return found
+
+
+#: Forms a pharmacy's own shelf label never leaves out.
+#:
+#: A LABEL IS ALLOWED TO BE SILENT ABOUT MOST FORMS AND NOT ABOUT THESE.
+#: "CEFACLOR 250MG/5ML [SUN]" says nothing about being a suspension and
+#: "NEOSTIGMINE 2.5MG/ML METHYLSULPHATE" says nothing about being an ampoule,
+#: because the dose figures already say it to anybody who dispenses - so
+#: silence about a liquid or an injection is normal and refusing it would
+#: refuse correct matches by the hundred.
+#:
+#: Nobody writes a pessary, a patch, an enema or a suppository without saying
+#: so. Found on the live catalogue:
+#:
+#:     PARACETAMOL (ANTALGIC) 500MG 100S  ->  "PARACETAMOL 500MG SUPPOSITORIES"
+#:
+#: A hundred tablets took the code for suppositories, because our label named
+#: no form at all and `form_conflict` needs both sides to speak. These are the
+#: forms where one side speaking is enough.
+UNMISTAKABLE = frozenset({"suppository", "patch", "inhaled"})
+
+
+def form_conflict(ours: set[str], theirs: set[str]) -> bool:
+    """Whether these two cannot be the same package.
+
+    True only when BOTH sides have said what they are and they share nothing.
+    A vial against a box of tablets is a conflict; a vial against a
+    description that says nothing is not, because the book routinely says
+    nothing and refusing those would be refusing the book.
+    """
+    if not theirs:
+        return False
+    if not ours:
+        # ONE SIDE IS ENOUGH FOR THESE. See `UNMISTAKABLE`. Only where the
+        # book says NOTHING BUT an unmistakable form: a code published as both
+        # a tablet and a suppository is not evidence about which this is, and
+        # refusing it would lose the tablet too.
+        return theirs <= UNMISTAKABLE
+    return not (ours & theirs)
+
+
+#: How many of a label's leading words have to be recognised by the book.
+#:
+#: TWO, AND IT IS NOT A ROUND NUMBER. One is too few: "APO-IMIPRAMINE 50MG
+#: 1000S" leads with the maker's prefix and the book says "IMIPRAMINE 50MG
+#: TABLETS", so a one-word rule refuses a correct match. Three starts reaching
+#: into the pack and the strength, where the book has no reason to agree.
+HEAD_WORDS = 2
+
+
+def head_words(text: str, count: int = HEAD_WORDS) -> set[str]:
+    """The opening words of a label - the ones that name the thing itself.
+
+    WHY THE FRONT IS SPECIAL, when `match_key` deliberately sorts the rest
+    into a set. A pharmacy's shelf label leads with the thing itself - the
+    molecule or the brand - and qualifies it afterwards with the pack, the
+    maker and the dose. The subset tier in `code_proposals` lets the book say
+    LESS than our label, which is what makes it work on "AMLODIPINE 10MG 100S
+    (AMLOVAR)", and it is also what let this through on the live catalogue:
+
+        HALF DARROWS H/C 5% DEXTROSE 1000ML  ->  "DEXTROSE 5% 1000ML"
+
+    The book's words are a subset of ours and every dose figure agrees. The
+    extra words are not a brand or a pack - they are the name of a DIFFERENT
+    FLUID, and half-strength Darrow's in 5% dextrose is not 5% dextrose. The
+    book's row has to share one of our opening words for the match to be about
+    the same medicine at all, and "DEXTROSE" is neither "HALF" nor "DARROWS".
+    """
+    body = re.sub(r"[()\[\]]", " ", str(text or "").lower())
+    out: set[str] = set()
+    for word in re.split(r"[^a-z]+", body):
+        if len(word) > 2 and word not in FORM_WORDS:
+            out.add(word)
+            if len(out) >= count:
+                break
+    return out
+
+
 def match_key(text: str) -> str:
     """The words that name the medicine, in a fixed order.
 

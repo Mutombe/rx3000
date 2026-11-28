@@ -56,7 +56,9 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from ..importers.drug_code_book import match_key, strengths_in
+from ..importers.drug_code_book import (form_conflict, form_of,
+                                        head_words, match_key,
+                                        strengths_in)
 from ..models import DrugCode, Product
 from . import scheme_codes
 
@@ -133,6 +135,65 @@ def _book(db: Session, country: str = "ZW",
     return by_both, by_name
 
 
+def forms_by_code(db: Session, country: str = "ZW",
+                  listed_by: str = "") -> dict[str, set[str]]:
+    """Which dose form(s) the book publishes each code as.
+
+    Per CODE and not per row, because the book describes one code several ways
+    and only some of its descriptions name a form: 011358 is "ESOZ 40MG
+    (ESOMEPRAZOLE) TABLETS 10S" at one funder and "NEXIUM(ESOMEPRAZOLE) 40MG"
+    at another, the second saying nothing. Asked row by row, a label reading
+    INJ matches the silent row and the conflict is never seen - which is
+    exactly how it was missed. Folded per code, the code is known to be
+    published as a tablet and a vial is refused against it.
+    """
+    out: dict[str, set[str]] = {}
+    query = (db.query(DrugCode.code, DrugCode.description, DrugCode.listed_by)
+             .filter(DrugCode.country == country, DrugCode.active.is_(True)))
+    if listed_by:
+        query = query.filter(DrugCode.listed_by.ilike(f"%{listed_by}%"))
+    for code, description, lists in query.all():
+        if listed_by and listed_by.strip().upper() not in [
+                part.strip().upper() for part in str(lists or "").split(",")]:
+            continue
+        found = form_of(description)
+        if found:
+            out.setdefault(code, set()).update(found)
+    return out
+
+
+def _agrees_on_form(name: str, codes: set[str],
+                    forms: dict[str, set[str]] | None) -> set[str]:
+    """Those of these codes that could be the same package as this label.
+
+    A WRONG CODE IS WORSE THAN A MISSING ONE, and this is the version of that
+    which survived every other check in this module. Measured on the live
+    catalogue, in a sample of twenty-two proposals from the subset tier, twice:
+
+        NEXIUM(ESOMEPRAZOLE) 40MG INJ 10S   ->  011358, published as TABLETS
+        ESOMEPRAZOLE 40MG INJECTION PCD     ->  011362, published as TABLETS
+
+    `FORM_WORDS` strips "inj" and "tablets" before anything is compared, which
+    is right for telling two spellings of one medicine apart and leaves the
+    matcher unable to tell a vial from a box. The funder is then asked to pay
+    for the wrong package of the right molecule, which they do, and the
+    pharmacy finds out in a remittance.
+
+    Silence is not disagreement - see `form_conflict`. A code the book names no
+    form for is left alone, which is most of them.
+    """
+    if not forms:
+        return codes
+    # NO EARLY RETURN WHEN OUR LABEL NAMES NO FORM. That is what this did
+    # first, and it left the half of the fault that matters: a shelf label is
+    # silent about the form far more often than the book is, so the silent
+    # side is exactly where a suppository takes a tablet's place. The rule for
+    # a one-sided answer lives in `form_conflict` - see `UNMISTAKABLE` - and
+    # it has to be asked rather than skipped.
+    ours = form_of(name)
+    return {c for c in codes if not form_conflict(ours, forms.get(c, set()))}
+
+
 def subsets(db: Session, country: str = "ZW",
             listed_by: str = "") -> dict[str, list[tuple]]:
     """The book indexed for the subset test, optionally one funder's only.
@@ -173,10 +234,16 @@ def _subset_codes(name: str, index: dict[str, list[tuple]]) -> set[str]:
     strengths = strengths_in(name)
     if not mine or not strengths:
         return set()
+    # THE BOOK'S ROW HAS TO BE ABOUT THE THING OUR LABEL LEADS WITH. See
+    # `head_words`: without this, "HALF DARROWS H/C 5% DEXTROSE 1000ML" takes
+    # the code for "DEXTROSE 5% 1000ML", because the book's words are a subset
+    # of ours and every dose figure agrees. The extra words are a different
+    # fluid, not a brand.
+    head = head_words(name)
     found = set()
     for word in mine:
         for words, theirs, code in index.get(word, ()):
-            if words <= mine and theirs == strengths:
+            if words <= mine and theirs == strengths and (words & head):
                 found.add(code)
     return found
 
@@ -192,7 +259,8 @@ def padded(code: str) -> str:
 
 
 def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
-            index: dict | None = None) -> dict:
+            index: dict | None = None,
+            forms: dict[str, set[str]] | None = None) -> dict:
     """What the book offers for one shelf label.
 
     `index` is `subsets()`, and passing it adds the
@@ -216,12 +284,23 @@ def for_one(name: str, by_both: dict, by_name: dict, has: str = "",
     # docstring has always said `name` means.
     exact = by_both.get((key, strengths), set()) if strengths else set()
     loose = by_name.get(key, set())
+    # EVERY TIER, NOT JUST THE SUBSET ONE. The equality keys compare two
+    # `match_key`s, and `match_key` has already thrown the form away, so
+    # "ESOMEPRAZOLE 40MG INJECTION" and "ESOMEPRAZOLE TABLETS 40MG" are the
+    # same key. Applied here, once, before the tiers are decided - a candidate
+    # that cannot be this package should not be able to reach the strongest
+    # tier in the module, and `confirmed` is not exempt: two routes agreeing on
+    # a tablet does not make the vial in the dispenser's hand a tablet.
+    exact = _agrees_on_form(name, exact, forms)
+    loose = _agrees_on_form(name, loose, forms)
     # Worked out before the tiers rather than inside one, because the
     # pharmacy's own code has to be checked against these too: a label the
     # equality keys miss is exactly the label whose brand is in brackets, and
     # refusing it the `CONFIRMED` tier would leave the strongest evidence in
     # the whole module unreachable for the labels it most applies to.
-    wider = _subset_codes(name, index) if index is not None else set()
+    wider = _agrees_on_form(
+        name, _subset_codes(name, index) if index is not None else set(),
+        forms)
 
     # THE TWO ROUTES AGREE. Checked against every candidate set, including the
     # ambiguous ones: where the book offers five codes for a molecule and one
@@ -291,10 +370,12 @@ def for_products(db: Session, products: list[Product],
     """
     by_both, by_name = _book(db, country, listed_by)
     index = subsets(db, country, listed_by) if listed_by else None
+    forms = forms_by_code(db, country, listed_by)
     out = []
     for product in products:
         had = (product.nappi_code or "").strip()
-        guess = for_one(product.name or "", by_both, by_name, had, index)
+        guess = for_one(product.name or "", by_both, by_name, had, index,
+                        forms)
         out.append({
             "product_id": product.id,
             "name": product.name,
