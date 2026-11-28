@@ -198,6 +198,20 @@ register(Action(
     approvers=("admin", "pharmacist"), self_approval=False))
 
 register(Action(
+    key="payroll.approve", name="Approve a payroll",
+    why="Approving a payroll fixes every figure on it and lets it leave the "
+        "building: it is the largest single payment the pharmacy makes each "
+        "month, it commits what is owed to ZIMRA and NSSA on top, and the "
+        "payslips become what people are told they earned. Exactly the shape "
+        "of action that should not rest on a session somebody left open.",
+    # SELF-APPROVAL ALLOWED, deliberately, unlike closing a stock take. In a
+    # pharmacy of this size the proprietor is often the only person who may
+    # see salaries at all, and a second approver who does not exist means
+    # payroll gets done outside the system instead. The password confirms the
+    # person at the keyboard; it does not pretend to be a second pair of eyes.
+    approvers=("admin",), self_approval=True))
+
+register(Action(
     key="layby.cancel", name="Cancel a lay-by",
     why="Cancelling returns goods to the shelf and decides what is refunded and "
         "what fee is kept. A customer's money is being handed back, or not, on "

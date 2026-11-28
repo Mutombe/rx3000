@@ -356,6 +356,25 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     ("supplier.pay", "Record a payment to a supplier",
      ("admin", "manager", "accountant")),
     ("staff.manage", "Add staff, change roles, stop a login", ("admin",)),
+    # ---- EMPLOYING PEOPLE, WHICH IS NOT THE SAME AS GIVING THEM A LOGIN ---
+    #
+    # `staff.manage` is about logins: who may sign in and as what. These two
+    # are about employment, and the people who do them are not always the
+    # same people - a practice manager keeps the staff file and does not
+    # touch permissions, and whoever runs payroll should not be able to
+    # change their own role.
+    #
+    # SPLIT IN TWO, because what somebody is paid is more sensitive than
+    # where their next of kin lives. A manager who needs to record a sick
+    # note, renew a certificate or approve leave does not need to see the
+    # salaries, and giving them one in order to do the other is how a wage
+    # bill ends up common knowledge.
+    ("hr.manage",
+     "Keep the staff file: contracts, certificates, leave, next of kin",
+     ("admin", "manager")),
+    ("hr.payroll",
+     "See and run payroll, salaries and payslips",
+     ("admin",)),
     ("branch.freeze", "Stop or restart a branch's trading", ("admin",)),
     ("hq.impersonate", "Sign in as another user to see what they see",
      ("admin",)),

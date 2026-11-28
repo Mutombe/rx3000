@@ -7821,3 +7821,519 @@ class Expense(Base, TenantMixin):
     branch = relationship("Branch")
     supplier = relationship("Supplier")
     created_by = relationship("User")
+
+
+# ===========================================================================
+#  THE PEOPLE
+#
+#  AN EMPLOYEE IS NOT A USER, and this is the first thing to get right. A
+#  `User` is a login: it has a password, a role and permissions, and it
+#  exists so somebody can operate the till. Half the people a pharmacy pays
+#  never touch the till - the cleaner, the driver, the security guard, the
+#  student on attachment - and some logins are not people at all.
+#
+#  Modelled as its own record with an OPTIONAL link to a login, so a person
+#  can be paid without being given a password, and a password can be taken
+#  away without deleting the person who was paid last month.
+# ===========================================================================
+
+class Employee(Base, TenantMixin):
+    """One person the pharmacy employs.
+
+    THE REGISTRATION FIELDS ARE NOT ADMINISTRATIVE DETAIL. A pharmacist whose
+    practising certificate has lapsed may not dispense, and the pharmacy -
+    not the pharmacist - is what the regulator closes. In Zimbabwe that is
+    the Pharmacists Council for pharmacists and technicians and the AHPCZ for
+    the allied professions, and the certificate runs to the calendar year. So
+    the expiry date is a field with a reminder against it rather than a note
+    in a drawer.
+
+    THE STATUTORY NUMBERS ARE EACH A DIFFERENT AUTHORITY. The NSSA number is
+    social security, the BP number is ZIMRA's taxpayer reference, and neither
+    can be derived from the other or from the national ID. A payroll that
+    cannot produce them cannot file a return.
+    """
+    __tablename__ = "employees"
+    id = Column(Integer, primary_key=True)
+    #: Per tenant, like every other human-facing number in this system.
+    employee_number = Column(String(30), nullable=False, index=True)
+
+    # ---- who they are ----------------------------------------------------
+    first_name = Column(String(60), nullable=False)
+    last_name = Column(String(60), nullable=False)
+    other_names = Column(String(60), default="")
+    #: As it appears on the ID, which is not always how the person is known.
+    #: Payroll and the bank both want the legal name; the shop floor wants
+    #: the other one, and a single `full_name` cannot be both.
+    known_as = Column(String(60), default="")
+    national_id = Column(String(30), default="", index=True)
+    date_of_birth = Column(Date, nullable=True)
+    gender = Column(String(12), default="")
+    marital_status = Column(String(20), default="")
+
+    # ---- how to reach them -----------------------------------------------
+    phone = Column(String(30), default="")
+    email = Column(String(120), default="")
+    address = Column(Text, default="")
+    town = Column(String(60), default="")
+    #: WHO TO TELEPHONE IF SOMETHING HAPPENS AT WORK. Not sentiment: a
+    #: pharmacy handles controlled substances and sharps, and the one time
+    #: this is needed is the one time nobody can go and look it up.
+    next_of_kin = Column(String(120), default="")
+    next_of_kin_phone = Column(String(30), default="")
+    next_of_kin_relationship = Column(String(40), default="")
+
+    # ---- the job ---------------------------------------------------------
+    job_title = Column(String(80), default="")
+    department = Column(String(60), default="")
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True,
+                       index=True)
+    reports_to_id = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    #: permanent | contract | casual | locum | attachment
+    #:
+    #: A locum is paid by the shift and a student on attachment may be paid
+    #: nothing at all; both are on the premises and both are the pharmacy's
+    #: responsibility, so both are employees here even though neither is on
+    #: the monthly payroll.
+    employment_type = Column(String(20), default="permanent")
+    engaged_on = Column(Date, nullable=True)
+    probation_ends_on = Column(Date, nullable=True)
+    #: Null on a permanent contract, which is the point: a contract with no
+    #: end date and a contract whose end date nobody recorded look the same
+    #: in a list, so `employment_type` carries the fact and this carries the
+    #: date.
+    contract_ends_on = Column(Date, nullable=True)
+    #: active | on_leave | suspended | resigned | dismissed | retired | died
+    status = Column(String(20), default="active", index=True)
+    left_on = Column(Date, nullable=True)
+    leaving_reason = Column(String(200), default="")
+
+    # ---- practising ------------------------------------------------------
+    #: PCZ | AHPCZ | MCAZ | none
+    registration_body = Column(String(20), default="")
+    registration_number = Column(String(40), default="")
+    registration_expires_on = Column(Date, nullable=True)
+    qualifications = Column(Text, default="")
+
+    # ---- being paid ------------------------------------------------------
+    bank_name = Column(String(80), default="")
+    bank_branch = Column(String(80), default="")
+    account_name = Column(String(120), default="")
+    account_number = Column(String(40), default="")
+    #: Social security. A separate authority from the tax number and not
+    #: derivable from it.
+    nssa_number = Column(String(30), default="")
+    #: ZIMRA's taxpayer reference, the "BP number".
+    tax_number = Column(String(30), default="")
+    pension_number = Column(String(40), default="")
+    medical_aid_number = Column(String(40), default="")
+    #: Whether PAYE is withheld at all. A student on attachment below the
+    #: threshold and a contractor who invoices are both "no", for completely
+    #: different reasons, so the reason is recorded beside the flag.
+    paye_applies = Column(Boolean, default=True)
+    nssa_applies = Column(Boolean, default=True)
+    tax_note = Column(String(200), default="")
+
+    # ---- the login, if they have one -------------------------------------
+    #: OPTIONAL, AND THAT IS THE DESIGN. Half the people a pharmacy pays
+    #: never touch a till. A person can be paid without being given a
+    #: password, and a password can be withdrawn without deleting the person
+    #: who was paid last month.
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True,
+                     index=True)
+
+    photo_url = Column(String(300), default="")
+    notes = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    branch = relationship("Branch", foreign_keys=[branch_id])
+    reports_to = relationship("Employee", remote_side=[id],
+                              foreign_keys=[reports_to_id])
+    user = relationship("User", foreign_keys=[user_id])
+    created_by = relationship("User", foreign_keys=[created_by_id])
+    pay = relationship("EmployeePay", back_populates="employee",
+                       cascade="all, delete-orphan")
+
+    @property
+    def name(self) -> str:
+        """What to call them on a screen: the known-as name if there is one."""
+        first = (self.known_as or self.first_name or "").strip()
+        return f"{first} {self.last_name or ''}".strip()
+
+    @property
+    def legal_name(self) -> str:
+        """What the bank and ZIMRA want, which is not always the above."""
+        bits = [self.first_name, self.other_names, self.last_name]
+        return " ".join(b.strip() for b in bits if (b or "").strip())
+
+
+class EmployeePay(Base, TenantMixin):
+    """What somebody is paid, from a date.
+
+    EFFECTIVE DATED, NEVER OVERWRITTEN, and this is the whole reason it is a
+    separate table. A payroll has to be reproducible: asked in March why
+    February's payslip said what it said, "the salary field currently reads
+    900" is not an answer. A raise is a new row.
+
+    It also means a back-dated payroll is correct by construction rather than
+    by somebody remembering to put the old figure back.
+    """
+    __tablename__ = "employee_pay"
+    id = Column(Integer, primary_key=True)
+    employee_id = Column(Integer, ForeignKey("employees.id"), nullable=False,
+                         index=True)
+    effective_from = Column(Date, nullable=False, index=True)
+
+    #: THE CURRENCY IS PART OF THE PAY, not a presentation choice. A
+    #: Zimbabwean pharmacy pays some people in USD and some in ZWG, the PAYE
+    #: tables are different for each, and converting one to the other to
+    #: compute tax is how a payroll overstates everybody's liability.
+    currency_code = Column(String(5), default="USD")
+    #: monthly | fortnightly | weekly | daily | hourly
+    frequency = Column(String(12), default="monthly")
+    basic = Column(Float, default=0.0)
+
+    #: Allowances kept apart rather than rolled into the basic, because they
+    #: are not all taxed the same way and a payslip has to show them. Which
+    #: of them is taxable is a question for the tax table, not for this row.
+    housing_allowance = Column(Float, default=0.0)
+    transport_allowance = Column(Float, default=0.0)
+    other_allowance = Column(Float, default=0.0)
+    other_allowance_label = Column(String(60), default="")
+
+    #: Standing deductions. A percentage for pension because that is how
+    #: pension schemes are written, and a figure for the rest because that is
+    #: how they are deducted.
+    pension_employee_pct = Column(Float, default=0.0)
+    pension_employer_pct = Column(Float, default=0.0)
+    union_dues = Column(Float, default=0.0)
+    medical_aid_employee = Column(Float, default=0.0)
+    medical_aid_employer = Column(Float, default=0.0)
+
+    #: WHY IT CHANGED. A salary history with no reasons is a list of numbers;
+    #: with them it answers the question anybody actually asks of it, which
+    #: is "when was she last reviewed".
+    reason = Column(String(200), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    employee = relationship("Employee", back_populates="pay",
+                            foreign_keys=[employee_id])
+    created_by = relationship("User", foreign_keys=[created_by_id])
+
+    @property
+    def gross(self) -> float:
+        return round((self.basic or 0) + (self.housing_allowance or 0)
+                     + (self.transport_allowance or 0)
+                     + (self.other_allowance or 0), 2)
+
+
+# ===========================================================================
+#  TAX
+#
+#  ZIMRA'S TABLES ARE DATA, NOT CODE. They change every year, they are
+#  different for USD and ZWG, and they are different again for a monthly
+#  payer and an annual one. A payroll with the bands written into a Python
+#  file is a payroll that is wrong every January and cannot reproduce last
+#  year's payslip at all.
+# ===========================================================================
+
+class TaxTable(Base, TenantMixin):
+    """One PAYE table: a currency, a period, and a date it came into force."""
+    __tablename__ = "tax_tables"
+    id = Column(Integer, primary_key=True)
+    name = Column(String(80), nullable=False)
+    currency_code = Column(String(5), default="USD", index=True)
+    #: monthly | annual. Zimbabwe publishes both and they are not a simple
+    #: multiple of each other, so the one that matches the pay frequency is
+    #: the one that must be used.
+    frequency = Column(String(12), default="monthly")
+    effective_from = Column(Date, nullable=False, index=True)
+    #: Null means "still current". A table with an end date is history and is
+    #: kept, because a payslip has to be reproducible years later.
+    effective_to = Column(Date, nullable=True)
+    #: The AIDS levy, charged on the PAYE itself rather than on income. Three
+    #: per cent at the time of writing, and a field because it has changed.
+    aids_levy_pct = Column(Float, default=3.0)
+    note = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    bands = relationship("TaxBand", back_populates="table",
+                         cascade="all, delete-orphan")
+
+
+class TaxBand(Base, TenantMixin):
+    """One row of a PAYE table.
+
+    Written the way ZIMRA publishes it - a rate and a deduction - rather than
+    as a cumulative calculation, so a clerk can check the table on the screen
+    against the one on the authority's own circular, line by line. A table
+    somebody cannot check is a table nobody trusts.
+    """
+    __tablename__ = "tax_bands"
+    id = Column(Integer, primary_key=True)
+    table_id = Column(Integer, ForeignKey("tax_tables.id"), nullable=False,
+                      index=True)
+    from_amount = Column(Float, default=0.0)
+    #: Null is the top band, which is open-ended.
+    to_amount = Column(Float, nullable=True)
+    rate_pct = Column(Float, default=0.0)
+    #: ZIMRA's tables are "multiply by the rate, then subtract this", which
+    #: is how the progressive bands below are credited back.
+    deduct = Column(Float, default=0.0)
+
+    table = relationship("TaxTable", back_populates="bands",
+                         foreign_keys=[table_id])
+
+
+# ===========================================================================
+#  PAYROLL
+# ===========================================================================
+
+class PayrollRun(Base, TenantMixin):
+    """One pay period, for one currency.
+
+    ONE CURRENCY PER RUN, deliberately. A pharmacy paying some people in USD
+    and some in ZWG runs payroll twice, because the PAYE table, the bank
+    transfer and the ZIMRA return are all per currency - and a single run
+    holding both would have to add them up somewhere to report a total,
+    which is the one thing it must never do.
+    """
+    __tablename__ = "payroll_runs"
+    id = Column(Integer, primary_key=True)
+    reference = Column(String(30), nullable=False, index=True)
+    period_start = Column(Date, nullable=False)
+    period_end = Column(Date, nullable=False, index=True)
+    pay_date = Column(Date, nullable=True)
+    currency_code = Column(String(5), default="USD")
+    frequency = Column(String(12), default="monthly")
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True,
+                       index=True)
+    #: draft | approved | paid | cancelled
+    #:
+    #: DRAFT IS WHERE EVERYTHING HAPPENS. A payroll is built, checked, sent
+    #: back, and built again; nothing leaves the building until somebody
+    #: approves it. A run that computed and paid in one step would be a
+    #: system nobody dares press.
+    status = Column(String(12), default="draft", index=True)
+    tax_table_id = Column(Integer, ForeignKey("tax_tables.id"), nullable=True)
+
+    employees = Column(Integer, default=0)
+    gross = Column(Float, default=0.0)
+    paye = Column(Float, default=0.0)
+    aids_levy = Column(Float, default=0.0)
+    nssa_employee = Column(Float, default=0.0)
+    nssa_employer = Column(Float, default=0.0)
+    pension_employee = Column(Float, default=0.0)
+    pension_employer = Column(Float, default=0.0)
+    other_deductions = Column(Float, default=0.0)
+    net = Column(Float, default=0.0)
+
+    notes = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    approved_at = Column(DateTime, nullable=True)
+    approved_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    paid_at = Column(DateTime, nullable=True)
+
+    branch = relationship("Branch", foreign_keys=[branch_id])
+    tax_table = relationship("TaxTable", foreign_keys=[tax_table_id])
+    created_by = relationship("User", foreign_keys=[created_by_id])
+    approved_by = relationship("User", foreign_keys=[approved_by_id])
+    payslips = relationship("Payslip", back_populates="run",
+                            cascade="all, delete-orphan")
+
+    @property
+    def cost_to_employer(self) -> float:
+        """What the month actually costs, which is not the gross.
+
+        The figure a proprietor plans around: gross plus the employer's own
+        social security and pension. A payroll that reports only the gross
+        understates the wage bill by a tenth or more, every month.
+        """
+        return round((self.gross or 0) + (self.nssa_employer or 0)
+                     + (self.pension_employer or 0), 2)
+
+
+class Payslip(Base, TenantMixin):
+    """One person, one period.
+
+    EVERY FIGURE IS STORED RATHER THAN RECOMPUTED. A payslip is a statement
+    the employee keeps and may produce two years later in front of a labour
+    officer, and recomputing it from today's salary, today's tax table and
+    today's allowances would quietly produce a different document. So the
+    numbers are written down, including which tax table was used.
+    """
+    __tablename__ = "payslips"
+    id = Column(Integer, primary_key=True)
+    run_id = Column(Integer, ForeignKey("payroll_runs.id"), nullable=False,
+                    index=True)
+    employee_id = Column(Integer, ForeignKey("employees.id"), nullable=False,
+                         index=True)
+    currency_code = Column(String(5), default="USD")
+
+    # ---- earnings --------------------------------------------------------
+    basic = Column(Float, default=0.0)
+    housing_allowance = Column(Float, default=0.0)
+    transport_allowance = Column(Float, default=0.0)
+    other_allowance = Column(Float, default=0.0)
+    overtime = Column(Float, default=0.0)
+    bonus = Column(Float, default=0.0)
+    commission = Column(Float, default=0.0)
+    #: Earnings added on this run that are not part of the standing salary.
+    extra_earnings = Column(Float, default=0.0)
+    gross = Column(Float, default=0.0)
+    #: WHAT PAYE WAS ACTUALLY COMPUTED ON. Not the gross: the pension
+    #: contribution comes off first and some allowances are exempt. Stored,
+    #: because it is the one figure an employee cannot derive from the others
+    #: and the one a dispute turns on.
+    taxable = Column(Float, default=0.0)
+
+    # ---- deductions ------------------------------------------------------
+    paye = Column(Float, default=0.0)
+    aids_levy = Column(Float, default=0.0)
+    nssa_employee = Column(Float, default=0.0)
+    pension_employee = Column(Float, default=0.0)
+    union_dues = Column(Float, default=0.0)
+    medical_aid_employee = Column(Float, default=0.0)
+    loan_repayment = Column(Float, default=0.0)
+    advance_recovered = Column(Float, default=0.0)
+    other_deductions = Column(Float, default=0.0)
+    net = Column(Float, default=0.0)
+
+    # ---- what it costs the pharmacy --------------------------------------
+    nssa_employer = Column(Float, default=0.0)
+    pension_employer = Column(Float, default=0.0)
+    medical_aid_employer = Column(Float, default=0.0)
+
+    # ---- the period they actually worked ---------------------------------
+    days_in_period = Column(Integer, default=0)
+    days_worked = Column(Integer, default=0)
+    days_unpaid_leave = Column(Integer, default=0)
+    days_paid_leave = Column(Integer, default=0)
+
+    #: A COPY, NOT A JOIN. The employee's name, number and bank details as
+    #: they were on the day. An employee who changes bank in April must not
+    #: silently change March's payslip, and a payslip for somebody who has
+    #: since left has to be printable after the record is archived.
+    employee_name = Column(String(160), default="")
+    employee_number_at_the_time = Column(String(30), default="")
+    job_title = Column(String(80), default="")
+    bank_name = Column(String(80), default="")
+    account_number = Column(String(40), default="")
+
+    note = Column(String(300), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    run = relationship("PayrollRun", back_populates="payslips",
+                       foreign_keys=[run_id])
+    employee = relationship("Employee", foreign_keys=[employee_id])
+
+
+class PayrollEntry(Base, TenantMixin):
+    """Something added to or taken off one payslip on one run.
+
+    Overtime, a bonus, a staff purchase, an advance being recovered, a
+    deduction a labour officer ordered. Kept as lines rather than as more
+    columns on the payslip because the list is open-ended and a pharmacy will
+    invent one next month - and because each line needs its own label on the
+    printed slip. "Other deductions: 47.50" is the figure people query.
+
+    `taxable` is on the line, since whether a bonus is taxed and whether a
+    reimbursement is taxed are different answers and neither is guessable
+    from the amount.
+    """
+    __tablename__ = "payroll_entries"
+    id = Column(Integer, primary_key=True)
+    run_id = Column(Integer, ForeignKey("payroll_runs.id"), nullable=False,
+                    index=True)
+    employee_id = Column(Integer, ForeignKey("employees.id"), nullable=False,
+                         index=True)
+    #: earning | deduction
+    kind = Column(String(12), default="earning")
+    code = Column(String(30), default="")
+    label = Column(String(80), default="")
+    amount = Column(Float, default=0.0)
+    taxable = Column(Boolean, default=True)
+    note = Column(String(200), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    employee = relationship("Employee", foreign_keys=[employee_id])
+    created_by = relationship("User", foreign_keys=[created_by_id])
+
+
+# ===========================================================================
+#  LEAVE
+# ===========================================================================
+
+class LeaveType(Base, TenantMixin):
+    """A kind of leave, and the rules that go with it.
+
+    Data rather than an enumeration, because Zimbabwe's statutory minima -
+    one month's annual leave, ninety days' sick on full pay and ninety on
+    half, ninety-eight days' maternity - are MINIMA, and a pharmacy's own
+    contracts and any works council agreement sit on top of them. A system
+    that hard-codes the statute cannot express the contract.
+    """
+    __tablename__ = "leave_types"
+    id = Column(Integer, primary_key=True)
+    name = Column(String(60), nullable=False)
+    code = Column(String(20), default="")
+    days_per_year = Column(Float, default=0.0)
+    #: Whether the days are paid at all. Unpaid leave still has to be
+    #: recorded, because it changes the payslip.
+    paid = Column(Boolean, default=True)
+    #: Half pay after the full-pay entitlement runs out, which is how sick
+    #: leave works here. Nought means there is no half-pay stage.
+    half_pay_days = Column(Float, default=0.0)
+    accrues_monthly = Column(Boolean, default=True)
+    carry_over_days = Column(Float, default=0.0)
+    #: Whether a certificate or other evidence is expected. A sick note is
+    #: the usual case and the reason a request can sit as "requested" without
+    #: anybody being obstructive.
+    needs_evidence = Column(Boolean, default=False)
+    active = Column(Boolean, default=True)
+    note = Column(Text, default="")
+
+    @property
+    def days_per_month(self) -> float:
+        return round((self.days_per_year or 0) / 12.0, 4)
+
+
+class LeaveRequest(Base, TenantMixin):
+    """Somebody asking to be away, and what was decided.
+
+    THE DECISION IS RECORDED WITH THE DECIDER. Leave is the commonest source
+    of a labour dispute in a small business, and "she said I could" against
+    "I never agreed to that" is unanswerable unless the system wrote it down
+    at the time.
+    """
+    __tablename__ = "leave_requests"
+    id = Column(Integer, primary_key=True)
+    employee_id = Column(Integer, ForeignKey("employees.id"), nullable=False,
+                         index=True)
+    leave_type_id = Column(Integer, ForeignKey("leave_types.id"),
+                           nullable=True, index=True)
+    from_date = Column(Date, nullable=False, index=True)
+    to_date = Column(Date, nullable=False)
+    #: Working days, which is not the span. Stored rather than derived
+    #: because which days a pharmacy counts as working days is a local fact
+    #: and it changes when a public holiday is declared at short notice -
+    #: which in Zimbabwe it is.
+    days = Column(Float, default=0.0)
+    reason = Column(String(300), default="")
+    #: requested | approved | declined | cancelled | taken
+    status = Column(String(12), default="requested", index=True)
+    decided_at = Column(DateTime, nullable=True)
+    decided_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    decision_note = Column(String(300), default="")
+    evidence_note = Column(String(200), default="")
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    employee = relationship("Employee", foreign_keys=[employee_id])
+    leave_type = relationship("LeaveType", foreign_keys=[leave_type_id])
+    decided_by = relationship("User", foreign_keys=[decided_by_id])
+    created_by = relationship("User", foreign_keys=[created_by_id])

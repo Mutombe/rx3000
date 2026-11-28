@@ -41,6 +41,8 @@ import {
   UserCircle,
   UserPlus,
   UsersThree,
+  IdentificationBadge,
+  Money,
   Users,
   Van,
   Vault,
@@ -598,6 +600,17 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // product at all, so a pharmacist who started on Monday could not sign
       // in on Monday, and a leaver could not be switched off.
       { to: "/staff", label: "Staff", icon: UsersThree, needs: "staff.manage" },
+      // EMPLOYING PEOPLE, beside the logins and not inside them. `/staff` is
+      // who may sign in; this is who the pharmacy employs, which is a longer
+      // list - half the people on a payroll never touch a till, so the
+      // cleaner, the driver and the locum had no record in this product at
+      // all and their contracts lived in a drawer.
+      { to: "/people", label: "Staff file", page: "Staff file",
+        icon: IdentificationBadge, needs: "hr.manage" },
+      // Its own item rather than a tab inside the above, because whoever runs
+      // payroll is often the only person who may see salaries and should not
+      // have to pass through the staff file to reach it.
+      { to: "/payroll", label: "Payroll", icon: Money, needs: "hr.payroll" },
       { to: "/admin", label: "Control Panel", icon: SlidersHorizontal, needs: "staff.manage" },
       { to: "/system", label: "Settings", page: "Settings", icon: Desktop },
       // Platform-level: creating pharmacies and deciding who belongs to which.

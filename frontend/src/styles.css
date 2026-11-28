@@ -25188,3 +25188,199 @@ textarea.qd-in {
   box-shadow: inset 2px 0 0 var(--warn-line);
 }
 .st-batches li .badge { margin-left: auto; }
+
+/* ===========================================================================
+   EMPLOYING PEOPLE
+   ---------------------------------------------------------------------------
+   Four new shapes, and each one is here because an existing class said
+   something false about the thing inside it rather than because the module
+   wanted a look of its own.
+
+   `.rec-grid`   one person's record is five or six groups of facts that are
+                 read in any order, not a form that is filled top to bottom.
+                 A single column would put the next of kin below the fold on
+                 every screen in the pharmacy.
+   `.rec-dl`     a label-and-value list where the VALUE can be a sentence -
+                 "no practising certificate recorded" - so the value column
+                 wraps and the label column does not.
+   `.diary-list` the rows of things about to go wrong. They are not a table:
+                 each one is a name and a paragraph, and a paragraph in a
+                 table cell either sets the row height for every other row or
+                 gets truncated.
+   `.approve-bar` the one control that commits money, with what it commits
+                 beside it. Separated from the table so it cannot be reached
+                 by tabbing out of the last cell by accident.
+   =========================================================================== */
+
+.rec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--s4);
+  margin-top: var(--s4);
+}
+/* A group that holds a table needs the full width whatever the grid would
+   otherwise give it: the pay history and the leave balances are tables, and a
+   table in a 260px column is a column of wrapped single words. */
+.rec-wide { grid-column: 1 / -1; }
+
+.rec-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s4);
+}
+.rec-card > h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0 0 var(--s3);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+/* A button in a heading is the action for that group, so it sits at the far
+   end rather than beside the words. */
+.rec-card > h3 > .btn { margin-left: auto; }
+
+.rec-dl {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) 1fr;
+  gap: var(--s2) var(--s3);
+  margin: 0;
+  align-items: baseline;
+}
+.rec-dl > dt {
+  color: var(--ink-soft);
+  font-size: var(--t-sm);
+}
+.rec-dl > dd {
+  margin: 0;
+  /* THE VALUE MAY BE A SENTENCE. Nothing here is ever a dash, so a value can
+     be "no practising certificate recorded" and must be allowed to wrap
+     rather than pushing the card wide. */
+  overflow-wrap: anywhere;
+}
+
+.diary-list { list-style: none; margin: 0; padding: 0; }
+.diary-list > li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) 1fr auto;
+  gap: var(--s3);
+  align-items: center;
+  padding: var(--s3);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.diary-list > li + li { margin-top: var(--s2); }
+/* The two urgencies, as a left edge rather than a wash over the words: a
+   coloured background behind a paragraph costs its contrast, and the
+   paragraph is the thing being read. */
+.diary-list > li.is-bad {
+  background: var(--danger-soft);
+  box-shadow: inset 2px 0 0 var(--danger-line);
+}
+.diary-list > li.is-warn {
+  background: var(--warn-soft);
+  box-shadow: inset 2px 0 0 var(--warn-line);
+}
+.diary-who { display: flex; flex-direction: column; gap: 2px; }
+.diary-says { margin: 0; font-size: var(--t-sm); line-height: 1.45; }
+
+/* At phone width the three columns become three rows: a name, a paragraph and
+   the control, in that reading order. */
+@media (max-width: 720px) {
+  .diary-list > li { grid-template-columns: 1fr; }
+  .rec-dl { grid-template-columns: 1fr; gap: 0 0; }
+  .rec-dl > dt { margin-top: var(--s2); }
+}
+
+.approve-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  margin-top: var(--s4);
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.approve-bar p { margin: var(--s1) 0 0; font-size: var(--t-sm); max-width: 62ch; }
+@media (max-width: 720px) {
+  .approve-bar { flex-direction: column; align-items: stretch; }
+}
+
+/* A heading inside a modal that groups fields. Not an <h2>: the dialog
+   already has one, and a second would make the form read as a new page. */
+.form-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s4) 0 var(--s2);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.form-head:first-child { margin-top: 0; }
+
+/* The staff form is five sections of three fields. At the default modal width
+   each row wraps to one field per line, which turns a form somebody finishes
+   into one they abandon. */
+.emp-modal { max-width: 56rem; }
+
+/* Who could not be paid, inside the alert that says so. */
+.skip-list { margin: var(--s2) 0 0; padding-left: var(--s4); }
+.skip-list > li + li { margin-top: var(--s1); }
+
+/* The workings behind one payslip, in the row below it. */
+.slip-why {
+  margin: 0 0 var(--s2);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.slip-extra {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) 1fr;
+  gap: var(--s1) var(--s3);
+  margin: 0 0 var(--s2);
+  font-size: var(--t-sm);
+}
+.slip-extra > dt { color: var(--ink-soft); }
+.slip-extra > dd { margin: 0; }
+
+/* Several switches in a row, each with a sentence rather than a word. */
+.check-stack { display: flex; flex-direction: column; gap: var(--s2); }
+
+/* A TABLE ROW THAT OPENS A RECORD.
+ *
+ * The product had no class for this, because every list before these opened
+ * its records from a link inside the first cell. That is right where a row has
+ * several destinations and wrong where it has exactly one: the staff file, the
+ * payroll runs and the payslips each have a single obvious thing a row leads
+ * to, and making somebody aim at the name is a smaller target for no gain.
+ *
+ * `.dt tbody tr:hover td` already tints the row, so all this adds is the
+ * pointer - without it the row looks inert and nobody discovers it is not. */
+.dt tbody tr.clickable { cursor: pointer; }
+
+/* THE ROW UNDER A ROW: one payslip's workings, opened in place.
+ *
+ * Not a nested table and not a modal. The question it answers - "why is mine
+ * less than last month" - is asked while reading down the net column, and
+ * taking somebody to another screen to answer it loses their place in the
+ * column they were reading. It is tinted away from the rows so the eye does
+ * not read it as another person's pay, and its own hover is cancelled because
+ * it is not a row anybody clicks. */
+.dt tbody tr.sub-row > td {
+  background: var(--surface-sunk, var(--hover));
+  padding-top: var(--s3);
+  padding-bottom: var(--s3);
+}
+.dt tbody tr.sub-row:hover > td {
+  background: var(--surface-sunk, var(--hover));
+}

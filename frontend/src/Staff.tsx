@@ -95,6 +95,16 @@ const Admin = lazy(() => import("./pages/Admin"));
 const Assistant = lazy(() => import("./pages/Assistant"));
 const CardReconciliation = lazy(() => import("./pages/CardReconciliation"));
 const StockTakeCoverage = lazy(() => import("./pages/StockTakeCoverage"));
+// EMPLOYING PEOPLE, which is not the same module as who may sign in. Six
+// screens on one strip: the staff file, the dates that bite, the payroll and
+// its runs, leave, and the PAYE tables the payroll reads from.
+const People = lazy(() => import("./pages/People"));
+const EmployeeRecord = lazy(() => import("./pages/EmployeeRecord"));
+const HrDiary = lazy(() => import("./pages/HrDiary"));
+const Payroll = lazy(() => import("./pages/Payroll"));
+const PayrollRun = lazy(() => import("./pages/PayrollRun"));
+const Leave = lazy(() => import("./pages/Leave"));
+const TaxTables = lazy(() => import("./pages/TaxTables"));
 const ClaimNh263 = lazy(() => import("./pages/ClaimNh263"));
 const ClaimDecisions = lazy(() => import("./pages/ClaimDecisions"));
 const ClaimAging = lazy(() => import("./pages/ClaimAging"));
@@ -401,6 +411,17 @@ export default function Staff() {
                     counting screens across both spellings is how a tab strip
                     comes to point at a page that is not there. */}
                 <Route path="/stock-take/coverage" element={<StockTakeCoverage />} />
+                {/* /people/diary and /people/leave sit above /people/:id
+                    because that is the reading order; the router ranks a
+                    static segment above a dynamic one itself, so "diary" is
+                    never matched as an employee id either way. */}
+                <Route path="/people" element={<People />} />
+                <Route path="/people/diary" element={<HrDiary />} />
+                <Route path="/people/leave" element={<Leave />} />
+                <Route path="/people/:id" element={<EmployeeRecord />} />
+                <Route path="/payroll" element={<Payroll />} />
+                <Route path="/payroll/tax-tables" element={<TaxTables />} />
+                <Route path="/payroll/:id" element={<PayrollRun />} />
                 <Route path="/laybys" element={<LayBys />} />
                 <Route path="/remittances" element={<Remittances />} />
                 <Route path="/authorisations" element={<Authorisations />} />
