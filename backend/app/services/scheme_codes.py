@@ -52,22 +52,28 @@ NAPPI_DIGITS = range(6, 10)
 #:
 #: SPELLED OUT RATHER THAN MATCHED LOOSELY. A scheme whose funder cannot be
 #: named from its own row is reported as having no list, never guessed at: the
-#: nine funders who published are the nine, and PSMAS, Nyaradzo, Northern,
-#: Masca, Emerald, Budget Health, Ultra-Med, Quest, HMMAS and the Engineering
-#: fund are not among them.
+#: nine funders who published are the nine, and PSMAS, Nyaradzo, Masca,
+#: Emerald, Budget Health, Ultra-Med, Quest, HMMAS and the Engineering fund
+#: are not among them.
 #:
-#: AND IT IS A PREFIX, NOT A SUBSTRING, WHICH IS A CORRECTNESS FIX AND NOT A
-#: TIDY-UP. This used to ask whether the word appeared anywhere in the name.
-#: The production estate holds 98 active schemes, and one of them is
+#: AND IT IS A PREFIX, NOT A SUBSTRING. This used to ask whether a funder's
+#: name appeared anywhere in a scheme's name, which got the right answer for
+#: the wrong reason and could not be checked. The case that showed it is
 #:
-#:     NORTHERN, NORTHERN ALLIANCE (ZWG)
+#:     NORTHERN, NORTHERN ALLIANCE (ZWG)        -> ALLIANCE
+#:     NORTHERN USD MANUAL / USD BIOMETRIC      -> ALLIANCE
 #:
-#: which contains "alliance" and is not administered by Alliance Health. Under
-#: the old rule it was handed Alliance's published list and would have had
-#: Alliance's codes written against its claims - a wrong code, which this
-#: whole module exists to avoid, on a funder whose list we do not hold at all.
-#: Matched on the front of the name it falls through to "no published list"
-#: and the counter keeps typing, which is the right answer for that scheme.
+#: Under the substring rule the first of those read Alliance's list because
+#: the word "alliance" happens to sit in the middle of its name, and the other
+#: two - the same funder, same codes - read no list at all. One scheme of
+#: three coded, by an accident of spelling. The answer is that Northern IS
+#: Alliance and uses Alliance's codes, which is a fact about the funder that
+#: no rule about letters could have produced; it is stated below, where it can
+#: be read and corrected, and all three schemes now get the same list.
+#:
+#: So the marker has to be the head of the name, and whose list each funder
+#: reads has to be written down. A substring that lands in the middle of a
+#: name is not evidence about who administers a scheme either way.
 #:
 #: The same change drops "cmed" and "bonv" as free-standing markers: CELLMED
 #: CMED BIOMETRIC and BONVIE ZWL MANUAL both lead with the administrator, so
@@ -91,6 +97,12 @@ WHOSE = (
     #: the scheme spelled out in full - "ALLIANCE SUPER SELECT BIOMETRIC
     #: RTGS" - which is what settles whose list it reads.
     ("AHSS", "ALLIANCE"),
+    #: Northern and Northern Alliance are Alliance and claim on Alliance's
+    #: codes. Confirmed from the counter, 28 November 2026: "Northen Alliance
+    #: == Alliance, they use the same code". Not derivable from the name -
+    #: "NORTHERN USD MANUAL" says nothing about Alliance at all - which is
+    #: why it is a line here rather than a rule.
+    ("NORTHERN", "ALLIANCE"),
     ("FMH", "FIRST MUTUAL"),
     ("FBC", "FBC"),
 )

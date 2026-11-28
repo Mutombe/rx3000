@@ -88,7 +88,10 @@ from sqlalchemy import text                                      # noqa: E402
 
 
 
-from app import models as m                                      # noqa: E402
+# `models` is imported for its side effect only: it registers every mapper,
+# which `job_session` and the tenancy filter both need. Nothing here maps a
+# row to an object any more - see `everything_at` for why.
+from app import models as m                                      # noqa: E402,F401
 from app.database import job_session                             # noqa: E402
 
 from app.services import code_proposals as cp                    # noqa: E402
@@ -115,20 +118,42 @@ def write_them(db, *, pharmacy_id: int, medical_aid_id: int,
     """
     if not codes:
         return 0
-    db.execute(text("""
-        INSERT INTO scheme_product_codes
-               (medical_aid_id, product_id, code, source, pharmacy_id,
-                updated_at)
-        VALUES (:aid, :product, :code, :source, :shop, now())
-        ON CONFLICT (medical_aid_id, product_id) DO UPDATE
-           SET code = EXCLUDED.code,
-               source = EXCLUDED.source,
-               updated_at = now()
-         WHERE scheme_product_codes.source NOT ILIKE '%counter%'
-        """), [{"aid": medical_aid_id, "product": product_id,
-                "code": (code or "").strip()[:24], "source": source,
-                "shop": pharmacy_id}
-               for product_id, code in codes.items()])
+    # ONE STATEMENT PER CHUNK, NOT ONE PER ROW.
+    #
+    # This passed a LIST of parameter sets to one `execute`, which reads like a
+    # batch and is not: psycopg sends an INSERT per set, and a round trip to
+    # the hosted database is about 95ms. 29,000 codes across 76 schemes is
+    # 29,000 round trips, which is three quarters of an hour of waiting, and
+    # it is the reason two earlier runs were killed partway - both after Cimas
+    # and before the other eight, which is the worst state this table can be
+    # in: it looks populated and every other funder still reads a code it does
+    # not publish.
+    #
+    # Built as one INSERT with many VALUES rows instead. 500 to a statement,
+    # so the whole estate is 60-odd round trips rather than 29,000, and the
+    # run finishes inside the time a hosted connection stays up. The ceiling
+    # is Postgres's 65,535 bind parameters per statement; 500 rows is 1,003 of
+    # them.
+    items = [(pid, (code or "").strip()[:24]) for pid, code in codes.items()]
+    for at in range(0, len(items), 500):
+        chunk = items[at:at + 500]
+        rows = ", ".join(f"(:aid, :p{i}, :c{i}, :source, :shop, now())"
+                         for i in range(len(chunk)))
+        args = {"aid": medical_aid_id, "source": source, "shop": pharmacy_id}
+        for i, (product_id, code) in enumerate(chunk):
+            args[f"p{i}"] = product_id
+            args[f"c{i}"] = code
+        db.execute(text(f"""
+            INSERT INTO scheme_product_codes
+                   (medical_aid_id, product_id, code, source, pharmacy_id,
+                    updated_at)
+            VALUES {rows}
+            ON CONFLICT (medical_aid_id, product_id) DO UPDATE
+               SET code = EXCLUDED.code,
+                   source = EXCLUDED.source,
+                   updated_at = now()
+             WHERE scheme_product_codes.source NOT ILIKE '%counter%'
+            """), args)
     db.commit()
     return len(codes)
 
@@ -203,13 +228,12 @@ def dispensed_at(db, pharmacy_id: int) -> list:
     medicine that leaves the shelf, and asking the book about a chocolate bar
     is how "DOVE COTTON BUDS" came out as "essentiale capsules".
     """
-    ids = [row[0] for row in db.execute(text(
-        "SELECT DISTINCT product_id FROM sale_items "
-        " WHERE pharmacy_id = :p AND product_id IS NOT NULL"),
-        {"p": pharmacy_id}).all()]
-    if not ids:
-        return []
-    return db.query(m.Product).filter(m.Product.id.in_(ids)).all()
+    return db.execute(text(
+        "SELECT p.id, p.name, p.nappi_code FROM products p "
+        " WHERE p.pharmacy_id = :p AND p.id IN "
+        "       (SELECT DISTINCT product_id FROM sale_items "
+        "         WHERE pharmacy_id = :p AND product_id IS NOT NULL) "
+        " ORDER BY p.id"), {"p": pharmacy_id}).all()
 
 
 def everything_at(db, pharmacy_id: int) -> list:
@@ -236,11 +260,29 @@ def everything_at(db, pharmacy_id: int) -> list:
     AIRTIME IS NOT A MEDICINE. `category == "airtime"` is what decides whether
     a line is stock at all elsewhere in this product, and a drug code against
     a voucher is exactly the plausible nonsense this module refuses.
+
+    THREE COLUMNS AS PLAIN ROWS, NOT ORM OBJECTS, AND THAT IS WHAT MAKES THIS
+    RUN AT ALL. `write_them` commits, and a commit EXPIRES every object in the
+    session - so the next funder's pass over the same shelf re-read all 18,106
+    medicines ONE ROW AT A TIME, with the whole row's forty columns, to get at
+    a name it had already had. Two runs died in it:
+
+        sqlalchemy.exc.OperationalError: consuming input failed: server closed
+        the connection unexpectedly
+        [SQL: SELECT products.id, products.name, ... FROM products
+         WHERE products.id = %(pk_1)s::INTEGER]
+
+    one lazy SELECT per medicine per funder against a hosted database, which
+    is where the connection went. Tuples cannot expire, so the shelf is read
+    once for the whole run. It is also most of the memory: 18,106 mapped
+    instances with forty loaded attributes each, held while nine funders'
+    indexes are also in hand.
     """
-    return (db.query(m.Product)
-            .filter(m.Product.active.is_(True),
-                    m.Product.pharmacy_id == pharmacy_id)
-            .all())
+    return db.execute(text(
+        "SELECT id, name, nappi_code FROM products "
+        " WHERE pharmacy_id = :p AND active IS NOT FALSE "
+        "   AND coalesce(lower(category), '') <> 'airtime' "
+        " ORDER BY id"), {"p": pharmacy_id}).all()
 
 
 def list_the_schemes(db) -> int:
@@ -292,12 +334,18 @@ def drop_stale(db, keep: set[tuple]) -> int:
         " WHERE source ILIKE '%published list%'")).all()
     stale = [(aid, product) for aid, product in rows
              if (aid, product) not in keep]
+    # One statement per chunk, for the reason in `write_them`.
     for at in range(0, len(stale), 500):
+        chunk = stale[at:at + 500]
+        pairs = ", ".join(f"(:a{i}, :p{i})" for i in range(len(chunk)))
+        args = {}
+        for i, (aid, product) in enumerate(chunk):
+            args[f"a{i}"] = aid
+            args[f"p{i}"] = product
         db.execute(text(
-            "DELETE FROM scheme_product_codes "
-            " WHERE source ILIKE '%published list%' "
-            "   AND medical_aid_id = :aid AND product_id = :product"),
-            [{"aid": a, "product": p} for a, p in stale[at:at + 500]])
+            f"DELETE FROM scheme_product_codes "
+            f" WHERE source ILIKE '%published list%' "
+            f"   AND (medical_aid_id, product_id) IN ({pairs})"), args)
         db.commit()
     return len(stale)
 
@@ -347,35 +395,54 @@ def main() -> int:
             for funder, rows in mine.items():
                 by_both, by_name, index, forms = book[funder]
                 said = []
-                for product in products:
-                    had = (product.nappi_code or "").strip()
-                    guess = cp.for_one(product.name or "", by_both, by_name,
+                for product_id, product_name, product_code in products:
+                    had = (product_code or "").strip()
+                    guess = cp.for_one(product_name or "", by_both, by_name,
                                        had, index, forms)
-                    said.append({"product_id": product.id,
-                                 "name": product.name,
+                    said.append({"product_id": product_id,
+                                 "name": product_name,
+                                 "had": had,
                                  "confidence": guess["confidence"],
                                  "codes": guess["codes"]})
                     if (guess["confidence"] == cp.CONFIRMED
                             and guess["codes"] and guess["codes"][0] != had):
-                        # CONFIRMED, BUT NOT THE SAME STRING. The two routes
-                        # agreed on the PADDED form and the medicine holds the
-                        # unpadded one - 7313 against 007313 - and nothing in
-                        # the claim path pads anything: `claim_switch` sends
+                        # CONFIRMED, BUT NOT THE SAME STRING, SO IT IS
+                        # WORTH WRITING. The two routes agreed on the PADDED
+                        # form and the medicine holds the unpadded one - 7313
+                        # against 007313 - and nothing in the claim path pads
+                        # anything: `claim_switch` sends
                         # `scheme_codes.for_products`' answer verbatim, which
                         # for an uncoded pair is the medicine's own field as
-                        # typed. Counted and not written, because which of the
-                        # two a funder wants is a question about the funder:
-                        # Alliance refused a four-digit code on 18 October
-                        # 2026, and four-digit codes are also in approved
-                        # claims 69% of the time. Reported so somebody can
-                        # decide rather than settled here.
+                        # typed. So the claim goes out short of its leading
+                        # zeros, and Alliance refused one of exactly that
+                        # shape on 18 October 2026 - "A21 Drug/Tariff
+                        # code/ICD not found".
+                        #
+                        # THIS IS THE ONE PART OF `confirmed` THAT CHANGES A
+                        # CLAIM, and the module's reason for skipping the tier
+                        # is precisely that the rest of it does not: a code
+                        # pinned per scheme that merely repeats the medicine's
+                        # own field outlives a correction to that field. A
+                        # code that differs from it does not repeat anything.
+                        #
+                        # AND IT IS NOT ASKED OF ANYBODY AT A TILL. Decided
+                        # from the counter, 28 November 2026: "you can put the
+                        # leading zeros for all if it works, but its not a
+                        # requirement in the Pay & Dispense for users" - so
+                        # the padded form is written here, where a sweep can
+                        # do it once, and the field in the dispensary still
+                        # takes whatever is read off the box. `nappi_shaped`
+                        # stays as it is, which is "a code is there or it is
+                        # not".
                         padding_only += 1
                 # A single code that does not agree with the record. The ones
                 # that DO agree are `confirmed` and are deliberately skipped;
                 # see this module's docstring.
                 sure = [r for r in said
                         if r["confidence"] in (cp.NAME_AND_STRENGTH,
-                                               cp.MOLECULE_AND_STRENGTH)]
+                                               cp.MOLECULE_AND_STRENGTH)
+                        or (r["confidence"] == cp.CONFIRMED and r["codes"]
+                            and r["codes"][0] != r["had"])]
                 near = [r for r in said if r["confidence"] == cp.SEVERAL]
                 if not sure and not near:
                     continue
@@ -428,11 +495,12 @@ def main() -> int:
         print("   " + ", ".join(f"#{a['id']} {a['name']}" for a in nobody))
         print("")
         if padding_only:
-            print(f"{padding_only:,} pair(s) are `confirmed` only once the "
+            print(f"{padding_only:,} of those are `confirmed` only once the "
                   f"leading zeros are put back - the medicine holds 7313 and "
                   f"the funder publishes 007313. Nothing pads a claim, so "
-                  f"those still go out short. Not written: see the note in "
-                  f"this file.")
+                  f"without this they go out short. Written per scheme; the "
+                  f"medicine's own field and the field at the till are left "
+                  f"exactly as they are.")
             print("")
         if csv_at and review:
             pathlib.Path(csv_at).write_text(

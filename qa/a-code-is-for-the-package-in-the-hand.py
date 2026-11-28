@@ -47,11 +47,19 @@ strength Darrow's in 5% dextrose is not 5% dextrose.
 
 AND THE THIRD, WHICH DECIDES WHOSE BOOK IS READ AT ALL
 
-`scheme_codes_remote.whose_list` asked whether a funder's name appeared
-ANYWHERE in a scheme's name. The production estate holds 98 active schemes,
-and one of them is "NORTHERN, NORTHERN ALLIANCE (ZWG)", which contains
-"alliance" and is not administered by Alliance Health. It would have been
-handed Alliance's published list.
+`whose_list` asked whether a funder's name appeared ANYWHERE in a scheme's
+name. On the live estate's 98 active schemes that produced this:
+
+    NORTHERN, NORTHERN ALLIANCE (ZWG)    read Alliance's list
+    NORTHERN USD MANUAL                  read no list at all
+    NORTHERN USD BIOMETRIC               read no list at all
+
+Three schemes of one funder, one of them coded, because the word "alliance"
+happens to sit in the middle of one name and not the other two. Northern IS
+Alliance and claims on Alliance's codes - confirmed from the counter on 28
+November 2026 - which is a fact about the funder that no rule about letters
+would have produced. It is written down in `scheme_codes.WHOSE` now, the
+marker has to be the head of the name, and all three read the same list.
 
 WHAT THIS HOLDS
 
@@ -236,8 +244,11 @@ def run() -> list[str]:
 
     # 8. A SCHEME READS ITS OWN ADMINISTRATOR'S LIST.
     for name, want in (
-            ("NORTHERN, NORTHERN ALLIANCE (ZWG)", ""),
-            ("NORTHERN USD BIOMETRIC", ""),
+            # ONE FUNDER, THREE SCHEME ROWS, ONE LIST. The substring rule gave
+            # the first of these Alliance and the other two nothing.
+            ("NORTHERN, NORTHERN ALLIANCE (ZWG)", "ALLIANCE"),
+            ("NORTHERN USD BIOMETRIC", "ALLIANCE"),
+            ("NORTHERN USD MANUAL", "ALLIANCE"),
             ("ALLIANCE HEALTH", "ALLIANCE"),
             ("ALLIANCE SUPER SELECT BIOMETRIC RTGS", "ALLIANCE"),
             ("AHSS ZIMBABWE", "ALLIANCE"),
@@ -245,7 +256,15 @@ def run() -> list[str]:
             ("FMH ZOU STAFF (ZWG)", "FIRST MUTUAL"),
             ("FIDELITY LIFE MEDICAL AID", "FLIMAS"),
             ("PSMAS ZWG", ""),
-            ("QUEST VITALITY (USD)", "")):
+            ("QUEST VITALITY (USD)", ""),
+            # A CONSTRUCTED NAME, and said so: no live scheme is spelled this
+            # way today. It is here because with Northern written down as
+            # Alliance the estate no longer contains a name the substring rule
+            # gets wrong, and the rule is worth keeping anyway - whose list a
+            # scheme reads has to be a fact somebody wrote in `WHOSE`, not a
+            # word that happens to sit in the middle of its name. A scheme
+            # that mentions another funder inherits nothing.
+            ("ZIMBABWE ASSURED HEALTH (ADMINISTERED BY CIMAS)", "")):
         got = scheme_codes.whose_list(name)
         if got != want:
             fault(f"{name!r} reads {got or 'no'} list, wanted "
@@ -271,10 +290,16 @@ def plant() -> int:
          ROOT / "backend/app/services/code_proposals.py",
          "            if words <= mine and theirs == strengths and (words & head):",
          "            if words <= mine and theirs == strengths:"),
-        ("whose_list goes back to matching a word anywhere in the name",
+        # Northern is deliberately NOT the plant any more: it reads
+        # Alliance's list either way now, so planting the substring rule has
+        # to be caught on a scheme the rule would get wrong, which is what
+        # the check below is for. Planting the FACT instead - Northern's line
+        # removed from `WHOSE` - is the regression that would actually happen,
+        # because that line is the only thing that knows it.
+        ("Northern stops being Alliance",
          ROOT / "backend/app/services/scheme_codes.py",
-         '        if head == marker or head.startswith(marker + " "):',
-         '        if marker in head:'),
+         '    ("NORTHERN", "ALLIANCE"),',
+         '    # ("NORTHERN", "ALLIANCE"),   planted'),
     )
 
     bad = 0
