@@ -28,6 +28,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+from .nexus_member import membership_stem
 from ..models import Claim, GatewayTransaction, Patient, Remittance, RemittanceLine
 
 #: A payment arriving in a currency the claim is not held in is withheld from
@@ -200,6 +201,32 @@ def classify(line: dict) -> tuple[str, str]:
     return status, code
 
 
+def _on_this_membership(query, policy: str):
+    """Narrow to claims whose member number could be this one.
+
+    Widened in SQL only - anything starting with the stem - because the
+    dependant code is a variable tail and the database cannot strip it. The
+    real comparison is `_same_membership`, in Python, with the splitter.
+    """
+    stem = membership_stem(policy)
+    if not stem:
+        # No stem means nothing to narrow on, and an unnarrowed query here
+        # would return the whole book. Match nothing instead.
+        return query.filter(Patient.id.is_(None))
+    return query.filter(
+        func.replace(func.lower(Patient.medical_aid_number), " ", "")
+        .like(f"{stem}%"))
+
+
+def _same_membership(db: Session, claim: Claim, policy: str) -> bool:
+    """Do these two numbers name one membership, dependant code aside?"""
+    patient = db.get(Patient, claim.patient_id)
+    if patient is None:
+        return False
+    return (membership_stem(patient.medical_aid_number or "")
+            == membership_stem(policy))
+
+
 def _match_line(db: Session, line: dict) -> tuple[Claim | None, str, str]:
     """Find the claim a remittance line refers to. Strongest evidence first."""
     reference = (line.get("claim_reference") or "").strip()
@@ -231,14 +258,21 @@ def _match_line(db: Session, line: dict) -> tuple[Claim | None, str, str]:
     policy = (line.get("policy_number") or "").strip()
     claimed = line.get("amount_claimed") or 0.0
     if policy and claimed:
-        candidates = (db.query(Claim)
-                      .join(Patient, Claim.patient_id == Patient.id)
-                      .filter(Claim.status.in_(("submitted", "approved", "partial")))
-                      .filter(func.replace(func.lower(Patient.medical_aid_number),
-                                           " ", "")
-                              == policy.lower().replace(" ", ""))
-                      .order_by(Claim.created_at.desc())
-                      .limit(500).all())
+        # THE DEPENDANT CODE IS NOT PART OF THE MEMBERSHIP, and either side
+        # may carry it: we hold "2015582351-04" and the advice says
+        # "2015582351", or the reverse. Compared as written, a quarter of this
+        # book cannot match - 958 of 3,950 numbers end in a dependant code.
+        #
+        # So the SQL widens to the stem and Python settles it with the real
+        # splitter, which is the same one the funder lookup uses. Widening is
+        # safe here only because every rung below declines the moment two
+        # claims fit; it finds the one the funder meant, it does not choose.
+        candidates = _on_this_membership(
+            db.query(Claim)
+              .join(Patient, Claim.patient_id == Patient.id)
+              .filter(Claim.status.in_(("submitted", "approved", "partial"))),
+            policy).order_by(Claim.created_at.desc()).limit(500).all()
+        candidates = [c for c in candidates if _same_membership(db, c, policy)]
         near = [c for c in candidates if abs((c.amount_claimed or 0) - claimed) <= TOLERANCE]
         if len(near) == 1:
             return near[0], "amount_and_member", ""
@@ -310,13 +344,14 @@ def _match_line(db: Session, line: dict) -> tuple[Claim | None, str, str]:
     served = _as_date(line.get("service_date"))
     if policy and served:
         window = [served + timedelta(days=d) for d in range(-NEAR_DAYS, NEAR_DAYS + 1)]
-        near = (db.query(Claim)
-                .join(Patient, Claim.patient_id == Patient.id)
-                .filter(~Claim.status.in_(("reversed", "rejected")))
-                .filter(func.replace(func.lower(Patient.medical_aid_number), " ", "")
-                        == policy.lower().replace(" ", ""))
-                .filter(func.date(Claim.created_at).in_([d.isoformat() for d in window]))
-                .limit(20).all())
+        near = _on_this_membership(
+            db.query(Claim)
+              .join(Patient, Claim.patient_id == Patient.id)
+              .filter(~Claim.status.in_(("reversed", "rejected")))
+              .filter(func.date(Claim.created_at)
+                      .in_([d.isoformat() for d in window])),
+            policy).limit(20).all()
+        near = [c for c in near if _same_membership(db, c, policy)]
         if len(near) == 1:
             return near[0], "member_and_near_date", ""
 

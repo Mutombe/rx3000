@@ -104,6 +104,27 @@ def split_membership(number: str) -> tuple[str, str]:
     # their platform answers on 00, 01, 02. A bare "4" is dependant 04.
     return hit.group("policy").strip(), hit.group("suffix").zfill(2)
 
+def membership_stem(number: str) -> str:
+    """A membership number reduced to what identifies the MEMBERSHIP.
+
+    Formatting off, dependant code off, lower case: "2015582351-04" and
+    "2015 582 351" both come back as "2015582351", so the two sides of a
+    reconciliation can be compared on the thing they actually share.
+
+    IT IS A WIDENING, NOT AN ANSWER. Two dependants on one membership
+    dispensed on one day collapse to the same stem, and every caller in the
+    matcher declines the moment two claims fit - so this finds the claim the
+    funder meant where there is only one, and hands the rest to a person. It
+    must never be used to decide that two records ARE the same patient.
+
+    Built on `split_membership` rather than a second regular expression,
+    because a second copy of this rule is how a lookup comes to find a
+    patient whose claim is then refused.
+    """
+    policy, _dependant = split_membership((number or "").strip())
+    return "".join(policy.split()).lower()
+
+
 #: Their section 3.1.
 LOOKUP_PATH = "/api/member/lookup"
 

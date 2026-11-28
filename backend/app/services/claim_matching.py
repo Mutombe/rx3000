@@ -39,6 +39,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from . import claim_recovery, claim_trail
+from .nexus_member import membership_stem
 from ..models import (Claim, MedicalAid, Patient, Remittance, RemittanceLine,
                       Sale)
 
@@ -78,6 +79,23 @@ def _tidy(value: str | None) -> str:
     typed is how a line that obviously belongs to somebody stays unmatched.
     """
     return "".join(ch for ch in (value or "").lower() if ch.isalnum())
+
+
+def _membership(value: str | None) -> str:
+    """A MEMBER number as a thing to compare - which is not the same job.
+
+    `_tidy` is right for a scheme code or a reference: take the punctuation
+    out and compare what is left. It is wrong for a membership number,
+    because the punctuation is sometimes carrying a dependant code -
+    "2015582351-04" tidies to "201558235104", which equals nothing the funder
+    will ever write.
+
+    The dependant code is not part of the membership and either side may
+    write it, so it comes off both. The same rule, and the same splitter, as
+    `era._match_line` uses - if these two disagree then the importer matches
+    a line that the queue tells a person could never match.
+    """
+    return membership_stem(value or "")
 
 
 @dataclass
@@ -147,7 +165,7 @@ def candidates_for(db: Session, line: RemittanceLine, *,
 
     remittance = (db.get(Remittance, line.remittance_id)
                   if line.remittance_id else None)
-    policy = _tidy(line.policy_number)
+    policy = _membership(line.policy_number)
     reference = (line.claim_reference or "").strip()
     paid = float(line.amount_paid or 0)
     claimed = float(line.amount_claimed or 0) or paid
@@ -179,7 +197,7 @@ def candidates_for(db: Session, line: RemittanceLine, *,
     found: list[Candidate] = []
     for claim in q.order_by(Claim.created_at.desc()).limit(400).all():
         patient = db.get(Patient, claim.patient_id) if claim.patient_id else None
-        member = _tidy(getattr(patient, "medical_aid_number", ""))
+        member = _membership(getattr(patient, "medical_aid_number", ""))
         evidence: list[Evidence] = []
 
         # THE REFERENCE THE FUNDER QUOTES, WHICH NOTHING HERE LOOKED AT.
@@ -787,7 +805,7 @@ def why_the_queue_is_stuck(db: Session, *, days: int = 365,
             claim_digits.add(digits)
     members = {m for (m,) in db.query(Patient.medical_aid_number).all()
                if (m or "").strip()}
-    members = {_tidy(m) for m in members}
+    members = {_membership(m) for m in members}
     surnames = {(s or "").lower() for (s,) in db.query(Patient.last_name).all()
                 if (s or "").strip()}
 
@@ -800,7 +818,7 @@ def why_the_queue_is_stuck(db: Session, *, days: int = 365,
         search to prove it is where the two hundred seconds went.
         """
         reference = (line.claim_reference or "").strip()
-        policy = _tidy(line.policy_number)
+        policy = _membership(line.policy_number)
         said = (line.member_name or "").strip()
 
         if not reference and not policy and not said and not line.service_date:
@@ -884,7 +902,7 @@ def _what_we_hold(db: Session) -> dict:
             digits.add(only)
     return {
         "claim_digits": digits,
-        "members": {_tidy(m) for (m,) in db.query(Patient.medical_aid_number)
+        "members": {_membership(m) for (m,) in db.query(Patient.medical_aid_number)
                     .all() if (m or "").strip()},
         "surnames": {(s or "").lower() for (s,)
                      in db.query(Patient.last_name).all() if (s or "").strip()},
@@ -898,7 +916,7 @@ def _could_match(line: RemittanceLine, known: dict) -> bool:
     the full search would find nothing and take a tenth of a second doing it.
     True only means it is worth looking.
     """
-    policy = _tidy(line.policy_number)
+    policy = _membership(line.policy_number)
     if policy and policy in known["members"]:
         return True
     said = (line.member_name or "").strip()
