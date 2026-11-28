@@ -95,6 +95,7 @@ from app import models as m                                      # noqa: E402,F4
 from app.database import job_session                             # noqa: E402
 
 from app.services import code_proposals as cp                    # noqa: E402
+from app.services import scheme_codes                     # noqa: E402
 from app.services.scheme_codes import (FUNDERS, WHOSE,            # noqa: E402,F401
                                        whose_list)
 from app.tenancy import set_current_pharmacy                     # noqa: E402
@@ -350,6 +351,58 @@ def drop_stale(db, keep: set[tuple]) -> int:
     return len(stale)
 
 
+def check(db) -> int:
+    """What is actually stored, read back THROUGH THE CLAIM PATH'S OWN CALL.
+
+    A write log says what a script believes it did. This asks the question the
+    claim asks - `scheme_codes.for_products`, which is what
+    `claim_switch` calls on every line of every script - so a row that was
+    written but is invisible to the thing that sends it would show up here as
+    an origin of "general" or "none". That has happened in this codebase
+    before: a `TenantMixin` row saved with the wrong pharmacy exists, belongs
+    to nobody, and reads as a failed save.
+    """
+    rows = db.execute(text(
+        "SELECT source, count(*) FROM scheme_product_codes "
+        " GROUP BY source ORDER BY count(*) DESC")).all()
+    total = sum(n for _, n in rows)
+    print(f"\n{total:,} (funder, medicine) code(s) stored\n")
+    for source, n in rows:
+        print(f"   {n:>7,}  {source or '(no source recorded)'}")
+
+    # Read back through the claim path, for one scheme of each list.
+    print("")
+    seen = db.execute(text(
+        "SELECT medical_aid_id, product_id FROM scheme_product_codes "
+        " WHERE source ILIKE '%published list%' "
+        " ORDER BY random() LIMIT 12")).all()
+    wrong = 0
+    for aid_id, product_id in seen:
+        shop = db.execute(text(
+            "SELECT pharmacy_id FROM products WHERE id = :p"),
+            {"p": product_id}).scalar()
+        set_current_pharmacy(shop)
+        known = scheme_codes.for_products(db, aid_id, [product_id])
+        row = known.get(product_id) or {}
+        name = db.execute(text("SELECT name FROM products WHERE id = :p"),
+                          {"p": product_id}).scalar()
+        aid = db.execute(text("SELECT name FROM medical_aids WHERE id = :a"),
+                         {"a": aid_id}).scalar()
+        ok = row.get("origin") == scheme_codes.SCHEME and row.get("code")
+        if not ok:
+            wrong += 1
+        print(f"   {'ok ' if ok else 'X  '} {(aid or '')[:26]:<26} "
+              f"{(name or '')[:34]:<34} {row.get('code', ''):<8} "
+              f"{row.get('origin', '')}")
+    if wrong:
+        print(f"\n{wrong} of those are not being read back as this scheme's "
+              f"own code, which is what a claim would send.")
+        return 1
+    print("\nEvery one read back as the scheme's own code, which is what the "
+          "claim sends.")
+    return 0
+
+
 def main() -> int:
     apply = "--apply" in sys.argv
     whole = "--all" in sys.argv
@@ -360,6 +413,8 @@ def main() -> int:
     with job_session() as db:
         if "--schemes" in sys.argv:
             return list_the_schemes(db)
+        if "--check" in sys.argv:
+            return check(db)
 
         aids = db.execute(text(
             "SELECT id, name FROM medical_aids "
