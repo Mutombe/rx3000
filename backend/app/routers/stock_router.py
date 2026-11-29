@@ -18,7 +18,12 @@ from ..services import grv
 from ..services import receiving
 from ..services import fefo
 from ..models import (
-    Dispensing, GoodsReceipt, PrescriptionItem, Product, PurchaseOrder,
+    # GOODSRECEIPTLINE WAS USED AND NEVER IMPORTED, so taking a line
+    # back off a delivery raised NameError and 500'd - on the same
+    # screen whose add-line was also broken. Both halves of booking
+    # in stock were down and the DELETE had never once been called.
+    Dispensing, GoodsReceipt, GoodsReceiptLine, PrescriptionItem,
+    Product, PurchaseOrder,
     PurchaseOrderItem,
     Branch, Sale, SaleItem, StockAlert, StockBatch, StockMovement, Supplier,
     SupplierReturn, User,

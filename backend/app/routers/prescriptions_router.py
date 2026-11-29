@@ -2383,11 +2383,46 @@ def give_back_the_number(rx_id: int, db: Session = Depends(get_db),
                    "stays with it.")
 
     ref = rx.rx_number or f"#{rx.id}"
+
+    # WHAT HANGS OFF A LINE, CLEARED FIRST.
+    #
+    # A price override points at a prescription item by foreign key, so
+    # deleting the line under it raised ForeignKeyViolation - the whole
+    # request rolled back and the dispenser was left holding the number this
+    # endpoint exists to give back, with "Something went wrong at our end"
+    # on the screen. Six times on production before anybody traced it.
+    #
+    # It happens on exactly the scripts most likely to need the number back:
+    # a dispenser prices a line by hand, the dispensing is then refused for
+    # some other reason, and the override is now the thing stopping the
+    # retry.
+    #
+    # DELETING THE OVERRIDE IS RIGHT HERE and would not be anywhere else. It
+    # records who authorised a price on a line that never went out, on a
+    # script being withdrawn as though it had never been written. Nothing
+    # was sold at that price and nothing was claimed at it - the checks above
+    # have already refused if either happened - so there is no decision left
+    # for it to account for. Every other route to removing a line keeps it.
+    from ..models import PriceOverride
+
+    line_ids = [line.id for line in rx.items]
+    cleared = 0
+    if line_ids:
+        cleared = (db.query(PriceOverride)
+                   .filter(PriceOverride.prescription_item_id.in_(line_ids))
+                   .delete(synchronize_session=False))
     for line in list(rx.items):
         db.delete(line)
     db.delete(rx)
     db.commit()
-    return {"given_back": ref}
+    # SAID, NOT SILENT. A hand-priced line disappearing is worth a word: the
+    # dispenser priced it deliberately and will have to do it again.
+    return {"given_back": ref, "prices_cleared": cleared,
+            "says": (f"{ref} is free to use again."
+                     + (f" {cleared} hand-set price"
+                        f"{'s' if cleared != 1 else ''} on it went with it, "
+                        f"so price those lines again."
+                        if cleared else ""))}
 
 
 @router.delete("/prescriptions/{rx_id}/draft")

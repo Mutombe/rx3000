@@ -20,7 +20,13 @@ from ..models import (
     Claim, ClaimDocumentLink, Dispensing, OTCSale, Patient, Prescription,
     PrescriptionItem,
     Product, ProductDirection, Sale,
-    SaleItem, StockBatch, User, Waybill, ScriptDocument, Doctor,)
+    SaleItem, StockBatch, User, Waybill, ScriptDocument, Doctor,
+    # MEDICALAID WAS IMPORTED INSIDE ONE FUNCTION AND USED IN ANOTHER.
+    # `history_views` joins and filters on it around line 1390 with nothing
+    # in scope, so every call raised NameError. 24 of them on production -
+    # the most frequent fault on the system, and the Dispensing history
+    # filter bar was simply dead for weeks.
+    MedicalAid,)
 from . import shifts_router
 
 router = APIRouter(prefix="/api/dispensing", tags=["dispensing"], dependencies=[Depends(get_current_user)])
