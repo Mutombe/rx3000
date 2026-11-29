@@ -1,4 +1,28 @@
-# Your shift history goes all the way back, and the corner shows who is at the till
+# Your shift history goes all the way back, and nothing sits on a border
+
+## Buttons stop touching the lines around them
+
+**"why is the 'new quotation' set like that in relation to its outerior
+border... its making me crazy, why cant we just be consitent with good design
+practices"** — about New quotation, and about *Work out the split* and *Carry
+last month forward* on Targets.
+
+Every filter rail was built so its contents meet its border exactly. That is
+invisible for a search box, which has no fill, and obvious for a filled
+button, whose own corners went into the rail's corners with nothing between
+them. Every bordered strip in the product now holds its contents two pixels
+clear, which is what the dispensing console's patient/prescriber/medicine box
+has always done.
+
+Three more turned up while measuring: the scan bar sat 13px from its left
+border and 9px from its right, the cash-up total hung its figure below centre,
+and the dispensing finish bar was lopsided for the same reason.
+
+## The day's work reads as one line
+
+The hours filter and the Today/Yesterday chips were on the same row but not on
+the same line — the rail sat nine pixels lower. They share a centre line now.
+
 
 ## The shift history has pages, and nothing is hidden behind the fiftieth
 
