@@ -1,6 +1,6 @@
 [package]
 name = "rx5000"
-version = "1.8.113"
+version = "1.8.114"
 description = "RX3000 Pharmacy Suite"
 authors = ["BitStudio"]
 edition = "2021"
