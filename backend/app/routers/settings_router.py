@@ -71,6 +71,28 @@ ELSEWHERE: dict[str, str] = {
 
 
 DECLARED: tuple[Declared, ...] = (
+    # ---- what this installation is licensed to do
+    #
+    # ENTERABLE, WHICH IT WAS NOT. `station.licence()` read the key from the
+    # environment alone, so licensing an installation meant a redeploy by
+    # whoever owns the server - and a live pharmacy had therefore been reading
+    # "unlicensed. It will run, and it will keep saying this" on its own
+    # settings page since the day it was installed, with nothing it could do
+    # about it. The environment still wins where it is set.
+    Declared("licence.key", "Licence key", "text", "", "Licence",
+             "The key issued for this installation. Until one is entered the "
+             "settings page keeps saying the installation is unlicensed; "
+             "nothing is switched off either way."),
+    Declared("licence.holder", "Licensed to", "text", "", "Licence",
+             "Whose licence this is, where that is not simply this pharmacy - "
+             "a holding company, or a group that bought several. Left empty, "
+             "the pharmacy's own name is used."),
+    Declared("licence.expires", "Expires on", "text", "", "Licence",
+             "The date the licence runs to, as 2027-03-31. Left empty, the "
+             "licence is treated as perpetual."),
+    Declared("licence.tills", "Tills licensed", "number", "0", "Licence",
+             "How many tills the licence covers. Zero means it does not say."),
+
     # ---- the pharmacy itself
     Declared("company.trading_name", "Trading name", "text", "", "Pharmacy",
              "Prints on every receipt, label, statement and report header."),

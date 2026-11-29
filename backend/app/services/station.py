@@ -63,12 +63,74 @@ def _parse(value: str) -> date | None:
         return None
 
 
-def licence() -> dict:
-    """What this installation is entitled to, and for how much longer."""
+def _this_pharmacy(db) -> str:
+    """The name of the pharmacy these settings belong to.
+
+    THE CURRENT TENANT, not the installation. `settings.PHARMACY_NAME` is one
+    value for a server that may be running several pharmacies, and reading it
+    here is what put one company's name on another's screen.
+    """
+    try:
+        from .. import tenancy
+        from ..models import Pharmacy
+        current = tenancy.current_pharmacy_id()
+        if current:
+            row = db.get(Pharmacy, current)
+            if row and (row.name or "").strip():
+                return row.name.strip()
+    except Exception:                                       # noqa: BLE001
+        pass
+    return ""
+
+
+def licence(db=None) -> dict:
+    """What this installation is entitled to, and for how much longer.
+
+    WHOSE NAME GOES ON IT, AND WHY IT WAS THE WRONG ONE.
+
+    `licensed_to` fell back to `settings.PHARMACY_NAME`, which is an
+    installation-wide environment variable. On a server running more than one
+    pharmacy that is one name for all of them - so CareXpress's own settings
+    page announced that it was "Licensed to RX3000 Demonstration Pharmacy",
+    which is a different company's name on a different company's screen.
+
+    The name now comes from the pharmacy whose settings are being looked at.
+    `LICENSED_TO` still wins where it is set, because a licence genuinely
+    issued to a holding company is not the branch's own name - but it is no
+    longer invented from an unrelated default.
+
+    AND THE KEY CAN NOW BE ENTERED. It was read from the environment alone, so
+    licensing an installation meant a redeploy by whoever owns the server -
+    which is why a live pharmacy had been reading "unlicensed. It will run,
+    and it will keep saying this" since the day it was installed. A key put in
+    on the settings screen is read here too.
+    """
     expires = _parse(env("LICENCE_EXPIRES", ""))
     key = env("LICENCE_KEY", "").strip()
-    licensed_to = env("LICENSED_TO", "").strip() or settings.PHARMACY_NAME
+    licensed_to = env("LICENSED_TO", "").strip()
     tills = int(env("LICENCE_TILLS", "0") or 0)
+
+    if db is not None:
+        from . import config
+        try:
+            key = key or (config.text(db, "licence.key", "") or "").strip()
+            licensed_to = licensed_to or (
+                config.text(db, "licence.holder", "") or "").strip()
+            said = (config.text(db, "licence.expires", "") or "").strip()
+            expires = expires or _parse(said)
+            tills = tills or int(config.text(db, "licence.tills", "0") or 0)
+        except Exception:                                   # noqa: BLE001
+            # A settings table that is not there yet, or a value somebody has
+            # typed a word into. The licence panel is not worth a 500 on the
+            # one screen somebody opens when something else is already wrong.
+            pass
+        if not licensed_to:
+            licensed_to = _this_pharmacy(db)
+
+    # Said rather than borrowed. See `never-a-dash-for-missing-data`: an empty
+    # name invites the next person to fill it with whatever is to hand, which
+    # is exactly how another company's name got here.
+    licensed_to = licensed_to or "this pharmacy - no holder has been recorded"
 
     if not key:
         return {
@@ -78,8 +140,9 @@ def licence() -> dict:
             "days_remaining": None,
             "tills_licensed": tills or None,
             "blocking": False,
-            "message": "This installation has no licence key. It will run, and it "
-                       "will keep saying this.",
+            "message": "No licence key has been entered for this installation. "
+                       "Nothing is switched off and nothing will be. Enter one "
+                       "under Settings to stop this saying so.",
         }
 
     today = date.today()
@@ -223,5 +286,7 @@ def info(db=None) -> dict:
         # server what time it is was told Harare time labelled UTC, which is
         # the one answer on this screen that has to be right.
         "server_time": datetime.utcnow(),
-        "licence": licence(),
+        # WITH THE SESSION, so the licence can name the pharmacy whose
+        # settings these are rather than an installation-wide default.
+        "licence": licence(db),
     }
