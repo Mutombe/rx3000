@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
+import Pagination from "../components/Pagination";
 import { useToast } from "../components/Toast";
 import ModalClose from "../components/ModalClose";
 import TillReading from "../components/TillReading";
@@ -89,6 +90,20 @@ export default function Shifts() {
   const [shiftKnown, setShiftKnown] = useState(false);
   const [history, setHistory] = useState<Shift[]>([]);
   const [historyUnknown, setHistoryUnknown] = useState(false);
+  /* WHICH PAGE OF THE HISTORY, AND HOW MANY THERE ARE.
+   *
+   *  The endpoint used to answer `?limit=50` with a flat list, which is the
+   *  failure `services/paging` was written about - "a list endpoint that
+   *  silently truncates is worse than one that refuses, because it returns
+   *  something that looks complete". Ten weeks of a single till, far less on
+   *  a busy one, and the shift before that could not be reached from this
+   *  screen at all. Nothing on screen said there was more. */
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPer, setHistoryPer] = useState(25);
+  const [historyMeta, setHistoryMeta] = useState<{
+    total: number; page: number; pages: number; per_page: number;
+    showing_from: number; showing_to: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [notes, setNotes] = useState("");
   const [takings, setTakings] = useState<ShiftTakings | null>(null);
@@ -148,15 +163,43 @@ export default function Shifts() {
     api.get<Standing>("/api/shifts/standing")
       .then(setStanding)
       .catch(() => setStanding(null));
-    api.get<Shift[]>("/api/shifts")
-      .then((r) => { setHistory(r); setHistoryUnknown(false); })
+    api.get<{
+      items: Shift[]; total: number; page: number; pages: number;
+      per_page: number; showing_from: number; showing_to: number;
+    }>(`/api/shifts?page=${historyPage}&per_page=${historyPer}`)
+      .then((r) => {
+        /* AN OLDER SERVER STILL ANSWERS WITH A FLAT LIST.
+           The app on a till and the API it talks to are updated by two
+           different things - the installer and a deploy - so for some
+           minutes one of them is newer. Reading `r.items` off an array gives
+           `undefined`, which this page would have shown as "No shifts
+           recorded yet": a cash-up history that has silently gone blank is
+           the worst possible way to be briefly out of step. */
+        if (Array.isArray(r)) {
+          setHistory(r as unknown as Shift[]);
+          setHistoryMeta(null);
+        } else {
+          setHistory(r.items ?? []);
+          setHistoryMeta({
+            total: r.total, page: r.page, pages: r.pages,
+            per_page: r.per_page, showing_from: r.showing_from,
+            showing_to: r.showing_to,
+          });
+        }
+        setHistoryUnknown(false);
+      })
       // A `.finally` is not a `.catch`: the skeleton went away and an empty
       // table took its place, saying this till has never been cashed up.
-      .catch(() => { setHistory([]); setHistoryUnknown(true); })
+      .catch(() => { setHistory([]); setHistoryMeta(null);
+                     setHistoryUnknown(true); })
       .finally(() => setLoading(false));
   }
 
-  useEffect(load, []);
+  /* RELOADED WHEN THE PAGE CHANGES, which is the whole point of the pager.
+     `[]` would have left the page number changing and the rows standing
+     still - a control that moves and nothing happens, which reads as broken
+     rather than as empty. */
+  useEffect(load, [historyPage, historyPer]);
 
   /* Summed from the per-currency takings, in base. The shift row carries a
      card total and a medical aid total and no equivalent for the two a teller
@@ -693,6 +736,18 @@ export default function Shifts() {
               Reload the page before checking a cash-up against it.
             </p>
           </div>
+        )}
+        {/* HOW MANY THERE ARE, AND A WAY TO THE REST.
+            Shown whenever there is more than one page: on a till with
+            twenty shifts the pager would be a control that does nothing, and
+            a dead control is worse than none. The count itself is in the
+            pager's own sentence, so this does not repeat it. */}
+        {historyMeta && historyMeta.pages > 1 && (
+          <Pagination
+            meta={historyMeta}
+            noun="shift"
+            onPage={setHistoryPage}
+            onPerPage={(n) => { setHistoryPer(n); setHistoryPage(1); }} />
         )}
         {!historyUnknown && history.length === 0 && !loading && (
           <div className="empty">

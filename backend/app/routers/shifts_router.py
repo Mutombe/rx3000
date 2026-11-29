@@ -8,7 +8,7 @@ from .. import auth, schemas
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import Branch, Sale, Shift, User
-from ..services import currency, till_report
+from ..services import currency, till_report, paging
 from .periods_router import require_step_up
 
 router = APIRouter(prefix="/api/shifts", tags=["shifts"])
@@ -338,9 +338,29 @@ def open_shift(body: schemas.ShiftOpen, db: Session = Depends(get_db),
 # eight extra singles, and the shallow one recorded neither.
 
 
-@router.get("", response_model=list[schemas.ShiftOut])
-def list_shifts(limit: int = 50, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
-    return db.query(Shift).order_by(Shift.opened_at.desc()).limit(limit).all()
+@router.get("")
+def list_shifts(page: int = 1, per_page: int = 25, limit: int = 0,
+                db: Session = Depends(get_db),
+                _: User = Depends(get_current_user)):
+    """The shift history, a page at a time.
+
+    IT USED TO BE `limit=50` AND A BARE LIST, which is the failure
+    `services/paging` was written about: "a list endpoint that silently
+    truncates is worse than one that refuses, because it returns something
+    that looks complete". The shift history is the record a cashier is held
+    to and the one an accountant goes back through, and the fifty-first shift
+    back - about ten weeks on a single till, far less on a busy one - could
+    not be reached from this screen at all. Nothing said so.
+
+    `limit` is still accepted so an older caller asking for a flat list gets
+    one, rather than a shape it cannot read.
+    """
+    rows = db.query(Shift).order_by(Shift.opened_at.desc())
+    if limit:
+        return rows.limit(limit).all()
+    got = paging.page(rows, page=page, per_page=per_page)
+    return got.envelope(
+        lambda s: schemas.ShiftOut.model_validate(s, from_attributes=True))
 
 
 @router.get("/standing")
