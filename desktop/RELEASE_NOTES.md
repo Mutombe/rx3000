@@ -1,4 +1,61 @@
-# Tables that fit, scripts you can correct, and nothing cut in half
+# Your shift history goes all the way back, and the corner shows who is at the till
+
+## The shift history has pages, and nothing is hidden behind the fiftieth
+
+Cash office showed the most recent fifty shifts and stopped. Not "fifty of
+111" — just fifty, with nothing on screen saying there was more. On this
+database that is about ten weeks on a single till, and the shift before it
+could not be reached from the screen at all.
+
+The history is now paged, with the count and a way to the rest underneath it.
+The pager appears only when there is more than one page.
+
+## Two faces in the corner instead of a chip in the bar
+
+When somebody puts their code in at a keyboard that is not theirs, the top bar
+used to grow a pill reading *"Vanessa recording"*. Her face now sits beside the
+corner's own face instead, half overlapping, the way a row of people is always
+drawn — the session's face behind, and the person every record from here on
+will be written against in front.
+
+The name under them becomes theirs, and the line below says whose till it is.
+Handing the till back has moved into that corner's menu.
+
+## The licence names your pharmacy, and you can enter a key
+
+A branch's settings page said **"Licensed to RX3000 Demonstration Pharmacy"**.
+That name came from one installation-wide setting shared by every pharmacy on
+the server, so it was another company's name on your screen under the word
+"Licensed". It now names the pharmacy whose settings you are looking at.
+
+The licence key could only ever be set on the server, which is why an
+installation that had been paid for kept saying it was unlicensed with nothing
+anyone could do about it. **Settings → Licence** now takes the key, who it is
+licensed to, when it expires and how many tills it covers.
+
+Nothing has ever been switched off over a licence and nothing is now.
+
+## A gap between a label and the chip beside it
+
+**"Environment development Simulators permitted"** — reported on a settings
+page, and seen "in a lot of areas where labels, metadata and chips don't have
+horizontal padding, especially in detail pages".
+
+Ten of them across thirty screens: a card heading and its count run together
+as "Orders3" and "What they supply14", a date and the chip marking it as
+tomorrow, a ledger line and its category. All of them now sit apart.
+
+## The top bar
+
+Eight components, and four different corner shapes between them. The
+notifications bell had squarer corners than the chips either side of it, and
+the scanner button was drawn as a circle — which means a *person* everywhere
+else in this product. They all match now, and the corner's own face no longer
+draws two pixels outside the ring around it.
+
+---
+
+## Also in this release: tables that fit, and nothing cut in half
 
 ## You can correct a script that has already been dispensed
 
@@ -61,7 +118,7 @@ It is now drawn inside the control, where nothing can cut it.
    says so; the spreadsheet still carries all twenty-one.
 4. The account ledger could not be exported from the reports sweep at all.
 
-# Earlier in this release
+## Earlier in this release
 
 ## The quotation preview, and every PDF button
 
@@ -124,7 +181,7 @@ Every Refresh button is now the same button, and it:
 - says why if it fails, instead of leaving old figures on screen looking
   current
 
-# Earlier in this release
+## Earlier in this release
 
 ## Your suppliers cannot be emailed, so now they can be messaged
 
@@ -197,7 +254,7 @@ eight say, where the chart would be, why there isn't one — amounts that run
 both ways, or every figure belonging to a single row. Those refusals are right,
 and drawing a chart anyway would make a claim the figures cannot support.
 
-# Earlier in this release
+## Earlier in this release
 
 ## Repeats: 128 patients the system could already see
 
