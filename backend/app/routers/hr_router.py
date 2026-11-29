@@ -359,15 +359,37 @@ def one_employee(employee_id: int, db: Session = Depends(get_db),
 def edit_employee(employee_id: int, body: EmployeeIn,
                   db: Session = Depends(get_db),
                   _may=Depends(_auth.requires("hr.manage"))):
+    """Change a record, touching only the fields that were sent.
+
+    GENUINELY PARTIAL, AND IT WAS NOT. This wrote every field of the model
+    over the row whether the caller sent it or not, so a request that set a
+    bank account blanked the practising certificate, the next of kin and the
+    thirty other fields it said nothing about. The end-to-end guard caught it
+    by adding an account and then finding the certificate gone from the
+    diary.
+
+    `exclude_unset` is the whole fix. The product's own api.ts already says
+    what this verb is for - "used where sending a whole object back would let
+    a stale screen overwrite a field it was not editing" - and the field most
+    likely to be left out of a request is the one nobody was thinking about,
+    which is exactly the one that closes a pharmacy when it lapses.
+
+    The staff form still sends the whole record, so nothing about it changes;
+    what changes is that a caller sending three fields now means three.
+    """
     row = db.get(Employee, employee_id)
     if not row:
         raise HTTPException(status_code=404,
                             detail="Nobody on file with that number.")
-    for key, value in body.model_dump().items():
+    sent = body.model_dump(exclude_unset=True)
+    for key, value in sent.items():
         setattr(row, key, value)
     db.commit()
     db.refresh(row)
-    return {**_person(db, row), "says": f"{row.name} updated."}
+    return {**_person(db, row),
+            "says": (f"{row.name} updated: "
+                     f"{len(sent)} field(s) changed, the rest left as they "
+                     f"were.")}
 
 
 @router.post("/employees/{employee_id}/pay")
@@ -676,6 +698,150 @@ def approve_run(run_id: int, db: Session = Depends(get_db),
                      f"{row.currency_code} "
                      f"{(row.paye or 0) + (row.aids_levy or 0):,.2f} to "
                      f"remit to ZIMRA. The figures are now fixed.")}
+
+
+@router.get("/payroll/{run_id}/bank-file")
+def bank_file(run_id: int, db: Session = Depends(get_db),
+              _may=Depends(_auth.requires("hr.payroll"))):
+    """The transfer list, as a file to hand the bank.
+
+    THE ONE THING THIS MUST NOT DO IS QUIETLY LEAVE SOMEBODY OUT.
+
+    A payslip with no account number on it cannot go into a transfer, and the
+    obvious implementation skips it - which produces a file the bank accepts,
+    a total that looks plausible, and one person who is not paid and finds out
+    on pay day. So anybody without an account is written into the file as a
+    commented line, counted in the trailer, and named in the download's own
+    file name. A file that is short says so, in three places.
+
+    NOT A BANK'S OWN FORMAT, and the first line of the file says so. Every
+    bank here takes a different layout and several take a fixed-width file
+    generated from their own portal; inventing one and labelling it with a
+    bank's name would be a file rejected at the counter with no way to tell
+    why. This is the six fields all of them need, as a CSV a clerk pastes into
+    whichever template their bank gave them - which is what they do today out
+    of a spreadsheet, except that these figures are the ones on the payslips.
+
+    APPROVED RUNS ONLY. A draft's figures change every time it is worked out
+    again, so a transfer file taken from one is a payment instruction for an
+    amount nobody has agreed to.
+    """
+    import csv
+    import io
+
+    from fastapi import Response
+
+    run = db.get(PayrollRun, run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="No such payroll run.")
+    if run.status not in ("approved", "paid"):
+        raise HTTPException(
+            status_code=409,
+            detail=(f"{run.reference} is {run.status}. A transfer file from a "
+                    f"draft is a payment instruction for figures that change "
+                    f"every time it is worked out again - approve it first."))
+
+    slips = sorted(run.payslips, key=lambda s: s.employee_name or "")
+
+    # THE ACCOUNT ON RECORD NOW, NOT THE ONE COPIED ONTO THE PAYSLIP.
+    #
+    # The payslip stores the bank as at the day the run was built, which is
+    # right for a payslip: an employee who changes bank in April must not
+    # silently change what March's payslip says. A transfer file is the
+    # opposite kind of document - an instruction to move money today - and
+    # paying a closed account because that is what a payslip printed in March
+    # says is a payment that bounces and a person not paid.
+    #
+    # It also means somebody whose account was missing when the run was built
+    # can be paid by simply putting it on their record, without reopening an
+    # approved payroll to do it.
+    people = {
+        row.id: row for row in db.query(Employee).filter(
+            Employee.id.in_([s.employee_id for s in slips] or [0])).all()
+    } if slips else {}
+
+    def account_for(slip) -> tuple[str, str]:
+        """The account to pay into, and the bank, preferring the record."""
+        person = people.get(slip.employee_id)
+        if person and (person.account_number or "").strip():
+            return ((person.account_number or "").strip(),
+                    person.bank_name or "")
+        return ((slip.account_number or "").strip(), slip.bank_name or "")
+
+    payable = [s for s in slips
+               if account_for(s)[0] and (s.net or 0) > 0.005]
+    no_account = [s for s in slips
+                  if not account_for(s)[0] and (s.net or 0) > 0.005]
+    nothing_owed = [s for s in slips if (s.net or 0) <= 0.005]
+
+    month = run.period_end.strftime("%B %Y")
+    buffer = io.StringIO()
+    buffer.write("# " + run.reference + " - transfer list for " + month
+                 + "\r\n")
+    buffer.write("# " + run.currency_code + ". These are the six fields every "
+                 "bank here needs. It is NOT any one bank's own format - "
+                 "paste it into the template your bank gave you.\r\n")
+    buffer.write("# The figures are the approved payslips and are not "
+                 "recomputed here. The bank details are each person's CURRENT "
+                 "record, not the copy on the payslip, because this is an "
+                 "instruction to pay today.\r\n")
+
+    writer = csv.DictWriter(
+        buffer,
+        fieldnames=["account_name", "account_number", "bank", "amount",
+                    "currency", "reference"],
+        extrasaction="ignore", lineterminator="\r\n")
+    writer.writeheader()
+    total = 0.0
+    for slip in payable:
+        total = round(total + (slip.net or 0), 2)
+        number, bank = account_for(slip)
+        person = people.get(slip.employee_id)
+        writer.writerow({
+            # THE NAME ON THE ACCOUNT, where it differs from the person's own.
+            # A bank rejects a transfer whose name does not match the account,
+            # and a spouse's or a parent's account is ordinary here.
+            "account_name": ((person.account_name or "").strip()
+                             if person and (person.account_name or "").strip()
+                             else (slip.employee_name or "")),
+            "account_number": number,
+            "bank": bank,
+            "amount": f"{slip.net:.2f}",
+            "currency": slip.currency_code or run.currency_code,
+            # WHAT THE EMPLOYEE SEES ON THEIR OWN STATEMENT: their number and
+            # the month, not the run reference, which means nothing to them.
+            "reference": (f"{slip.employee_number_at_the_time or ''} "
+                          f"{run.period_end.strftime('%b %Y')} salary").strip(),
+        })
+
+    buffer.write("# TOTAL," + f"{total:.2f}" + "," + run.currency_code + ","
+                 + str(len(payable)) + " payment(s)\r\n")
+    if no_account:
+        buffer.write("# NOT IN THIS FILE - " + str(len(no_account))
+                     + " person(s) have no bank account on their record and "
+                       "are NOT paid by this transfer:\r\n")
+        for slip in no_account:
+            buffer.write("#   " + (slip.employee_name or "") + ","
+                         + f"{slip.net:.2f}" + "," + run.currency_code
+                         + ",no account number on file\r\n")
+    if nothing_owed:
+        buffer.write("# " + str(len(nothing_owed)) + " payslip(s) come to "
+                     "nothing or less and are not in this file.\r\n")
+
+    short = "-" + str(len(no_account)) + "-UNPAID" if no_account else ""
+    filename = ("transfer-" + run.reference + "-"
+                + run.period_end.strftime("%Y-%m") + short + ".csv")
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="' + filename
+                                        + '"',
+                 # Read by the screen, so it can say that the file is short
+                 # and by how much BEFORE anybody opens it.
+                 "X-Payments": str(len(payable)),
+                 "X-Unpaid": str(len(no_account)),
+                 "X-Total": f"{total:.2f}"},
+    )
 
 
 @router.post("/payroll/{run_id}/paid")

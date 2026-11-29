@@ -21,7 +21,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
-  ArrowClockwise, CheckCircle, Lock, Plus, Trash, Warning,
+  ArrowClockwise, Bank, CheckCircle, Lock, Plus, Printer, Trash, Warning,
 } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
 import { Figure, GhostRows } from "../components/Skeleton";
@@ -38,6 +38,9 @@ import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
 import ModalClose from "../components/ModalClose";
 import { Run, STATE } from "./Payroll";
+import { letterhead } from "../letterhead";
+import { printPayslip } from "../payslipDoc";
+import type { PayslipRow } from "../payslipDoc";
 
 interface Slip {
   id: number; employee_id: number; name: string;
@@ -120,6 +123,98 @@ export default function PayrollRun() {
     }
   }
 
+  /** One payslip, on paper, for the person it is about.
+   *
+   *  THE STORED FIGURES, never recomputed. A payslip reprinted in March has
+   *  to say exactly what the one handed over in February said, and the run
+   *  already carries every figure for precisely that reason.
+   *
+   *  The letterhead is fetched rather than assumed: a payslip is the document
+   *  an employee takes to a bank or a landlord, and one without the
+   *  pharmacy's name on it is not evidence of anything.
+   */
+  async function printOne(slip: Slip) {
+    if (!d) return;
+    try {
+      const head = await letterhead();
+      printPayslip(head, slip as unknown as PayslipRow, {
+        reference: d.reference,
+        period_start: d.period_start,
+        period_end: d.period_end,
+        pay_date: d.pay_date,
+        currency_code: d.currency_code,
+        branch: d.branch,
+      });
+    } catch (e) {
+      toast.error(errorText(e, "That payslip could not be printed."));
+    }
+  }
+
+  /** Every payslip on the run, one after another.
+   *
+   *  SEQUENTIAL AND AWAITED, not a loop of fire-and-forget prints. Each one
+   *  claims a print view, and forty claimed at once is forty windows the
+   *  browser refuses as pop-ups - which looks exactly like a button that does
+   *  nothing.
+   */
+  async function printAll() {
+    if (!d) return;
+    const head = await letterhead();
+    for (const slip of d.payslips) {
+      printPayslip(head, slip as unknown as PayslipRow, {
+        reference: d.reference,
+        period_start: d.period_start,
+        period_end: d.period_end,
+        pay_date: d.pay_date,
+        currency_code: d.currency_code,
+        branch: d.branch,
+      });
+      await new Promise((done) => setTimeout(done, 350));
+    }
+    toast.ok(`${d.payslips.length} payslip(s) sent to print.`);
+  }
+
+  /** The transfer list, as a file for the bank.
+   *
+   *  THE COUNT OF WHO IS NOT IN IT IS READ OFF THE RESPONSE AND SAID, before
+   *  anybody opens the file. A transfer that silently omits somebody with no
+   *  account number is a person not paid, and the file itself is accepted by
+   *  the bank with a plausible total - so the screen says it here, where
+   *  there is still time.
+   */
+  async function bankFile() {
+    if (!d) return;
+    try {
+      const file = await api.blob(`/api/hr/payroll/${d.id}/bank-file`);
+      const url = URL.createObjectURL(file.body);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = file.filename || `transfer-${d.reference}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      /* COUNTED FROM WHAT IS ON THE SCREEN, not from a response header -
+         `api.blob` gives back the bytes and the file name and nothing else,
+         and widening it for one caller is a change to every download in the
+         product. The screen already holds every payslip and its account
+         number, so it can say the same thing without being told. The page
+         also warns about this above the table, before anybody presses the
+         button, which is where it is actually useful. */
+      const unpaid = d.payslips.filter(
+        (s) => !(s.account_number || "").trim() && s.net > 0.005).length;
+      const paid = d.payslips.length - unpaid;
+      if (unpaid > 0) {
+        toast.warn(`${paid} payment(s) in the file. ${unpaid} person(s) are `
+                   + `NOT in it, because they have no bank account on record `
+                   + `- they are listed at the foot of the file and this `
+                   + `transfer will not pay them.`);
+      } else {
+        toast.ok(`${paid} payment(s) ready for the bank.`);
+      }
+    } catch (e) {
+      toast.error(errorText(e, "That transfer file could not be produced."));
+    }
+  }
+
   const draft = d?.status === "draft";
   const slips = d?.payslips ?? [];
   const negative = slips.filter((s) => s.net < 0);
@@ -142,6 +237,26 @@ export default function PayrollRun() {
             ? `${d.employees} payslip(s)`
             : "nothing computed")}
         </Figure>}
+        /* `take` IS NAMED FOR "work leaving: export, print", and these are
+           exactly those two - the payslips on paper and the transfer list as
+           a file. The payslips first because the slots run quietest to
+           loudest and paper stays in the building; the bank file is the one
+           that moves money. */
+        take={d && d.payslips.length > 0 ? (
+          <>
+            <button className="btn" onClick={() => void printAll()}>
+              <Printer size={14} weight="bold" /> Print all payslips
+            </button>
+            {/* ONLY ONCE THE FIGURES ARE FIXED. A transfer file off a draft
+                is a payment instruction for an amount that changes the next
+                time the run is worked out. */}
+            {!draft && (
+              <button className="btn" onClick={() => void bankFile()}>
+                <Bank size={14} weight="bold" /> Bank file
+              </button>
+            )}
+          </>
+        ) : undefined}
         also={draft && (
           <button className="btn" onClick={() => setAdding(true)}>
             <Plus size={14} weight="bold" /> Add an earning or deduction
@@ -202,6 +317,41 @@ export default function PayrollRun() {
           </span>
         </p>
       )}
+
+      {/* WHO CANNOT BE PAID BY TRANSFER, said before the bank file is
+          asked for rather than after it has been handed over. A transfer that
+          omits somebody is accepted by the bank with a plausible total, so the
+          only moment this is worth saying is while there is still time to put
+          an account number on their record. */}
+      {d && d.payslips.length > 0 && (() => {
+        const none = d.payslips.filter(
+          (s) => !(s.account_number || "").trim() && s.net > 0.005);
+        if (!none.length) return null;
+        return (
+          <p className="alert warn">
+            <Warning size={16} weight="fill" />
+            <span>
+              <b>{none.length}</b>
+              {none.length === 1 ? " person has" : " people have"} no bank
+              account on their record, so a transfer file cannot pay
+              {" "}{none.length === 1 ? "them" : "them"}:{" "}
+              {none.map((s, i) => (
+                <span key={s.id}>
+                  {i > 0 && ", "}
+                  <button className="btn-link"
+                          onClick={() => go(`/people/${s.employee_id}`)}>
+                    {s.name}
+                  </button>
+                </span>
+              ))}
+              . They are still owed{" "}
+              {money(none.reduce((sum, s) => sum + s.net, 0),
+                     d.currency_code)} and are listed at the foot of the file
+              so the omission is on the record rather than silent.
+            </span>
+          </p>
+        );
+      })()}
 
       {d?.nothing && <p className="alert">{d.nothing}</p>}
 
@@ -283,12 +433,13 @@ export default function PayrollRun() {
               <Th className="num">Pension</Th>
               <Th className="num">Other</Th>
               <Th className="num">Net</Th>
+              <th className="actions" />
             </tr>
           </thead>
           <tbody>
-            {loading && !d && <GhostRows cols={10} rows={6} />}
+            {loading && !d && <GhostRows cols={11} rows={6} />}
             {!loading && slips.length === 0 && (
-              <EmptyRow cols={10} title="Nothing has been worked out yet">
+              <EmptyRow cols={11} title="Nothing has been worked out yet">
                 Press “Work out the pay”. It reads each person's salary as it
                 stood at the end of the period and the tax table in force
                 then, so the figures are reproducible later.
@@ -335,13 +486,32 @@ export default function PayrollRun() {
                       {money(s.net, s.currency_code)}
                     </b>
                   </td>
+                  {/* THE PAYSLIP, FROM THE ROW, because handing somebody
+                      their payslip should not require first discovering that
+                      the row expands. Icon only: the column heading above it
+                      is blank by house convention and the title says what it
+                      does, and a word here would cost the net column its
+                      width on a ten-column table. */}
+                  <td className="actions">
+                    <button
+                      className="btn ghost sm"
+                      title={`Print ${s.name}'s payslip`}
+                      aria-label={`Print ${s.name}'s payslip`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void printOne(s);
+                      }}
+                    >
+                      <Printer size={14} weight="bold" />
+                    </button>
+                  </td>
                 </tr>
                 {/* THE WORKINGS, one tap away. This is the answer to "why is
                     mine less than last month", which is most of what a
                     payroll clerk is asked. */}
                 {open === s.id && (
                   <tr key={`${s.id}-why`} className="sub-row">
-                    <td colSpan={10}>
+                    <td colSpan={11}>
                       <p className="slip-why">{s.workings}</p>
                       <dl className="slip-extra">
                         <dt>Days</dt>

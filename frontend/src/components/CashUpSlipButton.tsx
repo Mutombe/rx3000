@@ -24,6 +24,20 @@
  *  till with a roll must never be shown a Windows print dialog, and a browser
  *  with no hardware must still be able to produce the document. This follows
  *  that order rather than inventing a fourth answer.
+ *
+ *  AND THE SAME COMPONENT SITS IN THE SHIFT LIST, which is the second place
+ *  anybody wants it and the place it was missing.
+ *
+ *  The header prints TODAY. The question a cash office actually gets is "send
+ *  me Tuesday's", and Tuesday is a row in the history - which had a Z read
+ *  button and an A4 sheet and no way to put the slip on the roll. So the row
+ *  gets this control too, in `compact` form.
+ *
+ *  ONE COMPONENT, TWO SHAPES, AND DELIBERATELY NOT TWO COMPONENTS. The three
+ *  print routes above are the kind of cascade that gets fixed in one copy and
+ *  not the other, and then the row quietly shows a Windows dialog on a till
+ *  with a roll. A second button rendering the same function cannot drift from
+ *  it; a second implementation would.
  */
 import { useState } from "react";
 import { Receipt } from "@phosphor-icons/react";
@@ -37,19 +51,37 @@ import { useToast } from "./Toast";
 import * as roll from "../shellPrinter";
 import { printLinesHtml } from "../print";
 
-export default function CashUpSlipButton({ shiftId, says }: {
+export default function CashUpSlipButton({
+  shiftId, says, compact, label,
+}: {
   /** The shift to read. Null when there is none to read, which is a sentence
    *  rather than a disabled button with no explanation. */
   shiftId: number | null;
   /** Why there is nothing to print, where there is nothing. Shown as the
    *  button's title so the reason is one hover away instead of nowhere. */
   says?: string;
+  /** Row-sized, for the shift history.
+   *
+   *  Quiet rather than solid, because in a row the act worth doing first is
+   *  the solid one and a list of eight solid buttons has no first. It also
+   *  stops the click reaching the row, which is a link: without that, pressing
+   *  print navigates to the shift and prints at the same time. */
+  compact?: boolean;
+  /** Overrides the wording. A row says "Slip" because the column it sits in
+   *  is six characters wide and the heading above it already says what these
+   *  are. */
+  label?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const shop = usePharmacy();
   const toast = useToast();
 
-  async function run() {
+  async function run(event?: React.MouseEvent) {
+    // THE ROW IS A LINK. Without this, printing Tuesday's slip also navigates
+    // to Tuesday's shift, so the document is produced on a page nobody asked
+    // for and the list position is lost.
+    event?.preventDefault();
+    event?.stopPropagation();
     if (!shiftId || busy) return;
     setBusy(true);
     try {
@@ -99,14 +131,42 @@ export default function CashUpSlipButton({ shiftId, says }: {
     }
   }
 
+  const why = shiftId
+    ? (compact
+        // NOT "today's" IN A ROW. The row is a past shift and saying today
+        // would be a plain lie about which figures come off the roll.
+        ? "Print this shift's cash-up on the receipt roll"
+        : "Print today's cash-up on the receipt roll")
+    : (says || "There is no shift to cash up today");
+
+  if (compact) {
+    /* ICON ONLY, AND MEASURED RATHER THAN CHOSEN.
+       The history table is width:100% of its card and the sum of its declared
+       columns IS its min-width, so there is no slack to spend: a third
+       labelled button needs 223px in a column that renders 153px, and the
+       table then pushes past the card it sits in. Rendered and measured in
+       Inter, the words cost 31px that the icon does not, which is the
+       difference between fitting at 1280 and not.
+       So it carries a real name for a screen reader and for the hover, and
+       nothing for the eye but the icon it shares with every other receipt
+       control in the product. */
+    return (
+      <button className="btn ghost sm cu-slip-icon" onClick={run}
+              disabled={!shiftId || busy} title={why}
+              aria-label={shiftId
+                ? "Print this shift's cash-up slip on the receipt roll"
+                : (says || "There is no shift to cash up")}>
+        <Receipt size={14} weight="bold" />
+        {label ? <span>{busy ? "Printing" : label}</span> : null}
+      </button>
+    );
+  }
+
   return (
     <button className="btn secondary" onClick={run}
-            disabled={!shiftId || busy}
-            title={shiftId
-              ? "Print today's cash-up on the receipt roll"
-              : (says || "There is no shift to cash up today")}>
+            disabled={!shiftId || busy} title={why}>
       <Receipt size={16} weight="bold" />
-      {busy ? "Printing" : "Cash-up slip"}
+      {busy ? "Printing" : (label ?? "Cash-up slip")}
     </button>
   );
 }

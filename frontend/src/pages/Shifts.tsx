@@ -526,6 +526,13 @@ export default function Shifts() {
             knows its width says so; the cashier's name and the note take what
             is left, and the table carries a floor so the two of them are not
             squeezed to 45px each. */}
+        {/* AND A SCROLLPORT ROUND IT, which is the house idiom every other
+            wide table in the product uses and this one never had. Below its
+            own floor the table pushed out of the card and the last columns
+            were simply clipped, with nothing to say so. Scrolling inside the
+            card is the sanctioned answer, and it is what made room to measure
+            a third control into the actions column at all. */}
+        <div className="dt-scroll">
         <table className="sh-history">
           <thead>
             <tr>
@@ -619,6 +626,15 @@ export default function Shifts() {
                               e.preventDefault(); e.stopPropagation();
                               setReading({ id: s.id, kind: "z" });
                             }}>Z read</button>
+                    {/* THE SAME READ, ON THE ROLL, which is what somebody
+                        asking for "Tuesday's cash-up slip" means.
+
+                        Offered for every closed run rather than only a
+                        counted one, because the slip IS the Z read and the Z
+                        read beside it is offered on exactly that rule. The A4
+                        sheet below is the counted sheet and is a different
+                        document, which is why its condition is different. */}
+                    <CashUpSlipButton shiftId={s.id} compact />
                     {/* AND THE SHEET, for a run that was counted.
                         "Send me Tuesday's cash-up" was answerable only with
                         "log in and look", which is not something a bookkeeper
@@ -664,6 +680,7 @@ export default function Shifts() {
             ))}
           </tbody>
         </table>
+        </div>
         {historyUnknown && !loading && (
           <div className="empty">
             <b>The shift history could not be read</b>

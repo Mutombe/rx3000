@@ -77,6 +77,14 @@ export interface DocOptions {
   totals?: Record<string, unknown>;
   /** The ageing strip: label and amount, oldest first. */
   ageing?: { label: string; value: string; strong?: boolean }[];
+  /** What that strip is called.
+   *
+   *  It is a summary strip that happens to have been written for ageing, and
+   *  a payslip uses it for the net pay, the days worked and the account the
+   *  money went into - under which "Ageing" is not a heading, it is a word
+   *  about how overdue something is on a document where nothing is overdue.
+   *  Defaults to "Ageing", so every statement renders as it always has. */
+  ageingLabel?: string;
   /** A sentence under the table: terms, a note, what to do next. */
   note?: string;
   /**
@@ -396,7 +404,7 @@ export function renderDocument(head: Letterhead, o: DocOptions,
 
   const ageing = o.ageing?.length
     ? `<div class="age">
-         <div class="age-label">Ageing</div>
+         <div class="age-label">${esc(o.ageingLabel ?? "Ageing")}</div>
          <table>
            <tr>${o.ageing.map((a) => `<th>${esc(a.label)}</th>`).join("")}</tr>
            <tr>${o.ageing.map((a) =>

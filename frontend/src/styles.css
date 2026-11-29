@@ -23375,8 +23375,22 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
    `table.sh-history`, so the obvious one-liner lost silently and the column
    went on being 248px. The second line is the same value for the rows that
    carry a single button, which that `:has()` never matches. */
-table.sh-history:has(td.actions button + button) { --actions-w: 9rem; }
-table.sh-history { --actions-w: 9rem; }
+/* THREE CONTROLS NOW, AND THE WIDTH WAS MEASURED, NOT CHOSEN.
+   Rendered in Inter at the real `.btn.sm` metrics: "Z read" 62.6px, the
+   icon-only slip 38px, "Sheet" 59.3px, two 4px gaps and the cell's own 24px
+   of padding - 192px, which is 12rem. The slip carries no label precisely
+   because the words would have cost 31px the table does not have. */
+table.sh-history:has(td.actions button + button) { --actions-w: 12rem; }
+table.sh-history { --actions-w: 12rem; }
+/* The floor rises with it: this table's min-width IS the sum of its declared
+   columns (13 + 8 + 13 + 7 + 8.5 + 7 + 12), so leaving it at 65.5rem would
+   let the browser squeeze three nowrap buttons by shrinking the cashier's
+   name to nothing instead. */
+table.sh-history { min-width: 68.5rem; }
+/* An icon-only control still has to be the same height and hit area as the
+   labelled ones beside it, or the row has a short button in it that reads as
+   a different kind of thing. */
+.cu-slip-icon { padding-inline: var(--s2); }
 .sh-acts { white-space: nowrap; }
 td.sh-acts {
   display: table-cell; text-align: right;

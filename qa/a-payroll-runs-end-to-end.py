@@ -14,7 +14,8 @@ token on them:
 
     enter a PAYE table  ->  add somebody  ->  set their salary
     ->  open a run  ->  add overtime  ->  build  ->  read the payslips
-    ->  try to approve  ->  approve with a step-up  ->  mark it paid
+    ->  try to approve  ->  approve with a step-up  ->  take the bank file
+    ->  mark it paid
 
 AND THE REFUSALS ARE CHECKED AS CAREFULLY AS THE SUCCESSES, because they are
 the ones nobody tests and the ones a real month runs into:
@@ -26,6 +27,14 @@ the ones nobody tests and the ones a real month runs into:
   - somebody with `hr.manage` but not `hr.payroll` must be able to read the
     staff file and must NOT see a salary - and must be TOLD it was withheld,
     because a blank salary reads as an employee nobody has paid
+  - a bank file off a DRAFT must be refused, because a draft's figures change
+    every time it is built and a transfer file is a payment instruction
+  - somebody with no bank account must be NAMED in the file rather than
+    skipped: a transfer that omits a person is accepted by the bank with a
+    plausible total, and that person is simply not paid
+  - and putting the account on their record afterwards must get them into the
+    file WITHOUT reopening an approved payroll, because the transfer pays the
+    account on record now and not the copy taken when the run was built
 
 Run: python qa/a-payroll-runs-end-to-end.py [--plant]
 """
@@ -302,6 +311,17 @@ def walk(client, db, people) -> list[str]:
     else:
         ok("the payroll itself is closed to somebody without hr.payroll")
 
+    # ---- 8b. a bank file off a draft is a payment instruction nobody
+    #          has agreed to --------------------------------------------
+    r = client.get(f"/api/hr/payroll/{run['id']}/bank-file", headers=boss)
+    if r.status_code != 409:
+        fail(f"a transfer file was produced from a DRAFT run "
+             f"({r.status_code}). A draft's figures change every time it is "
+             f"worked out again, so that file is an instruction to pay an "
+             f"amount nobody has approved.")
+    else:
+        ok("a transfer file off a draft is refused")
+
     # ---- 9. approving ----------------------------------------------------
     bare = client.post(f"/api/hr/payroll/{run['id']}/approve", headers=boss)
     if bare.status_code not in (401, 428):
@@ -339,6 +359,82 @@ def walk(client, db, people) -> list[str]:
         fail(f"a line was added to an approved run ({r.status_code}).")
     else:
         ok("an approved run refuses a new line")
+
+    # ---- 10b. the transfer file ------------------------------------------
+    #
+    # Grace has no bank account on her record, and she is the only person on
+    # this run. So the file must carry NO payment rows and must still name
+    # her - the whole point being that a short file says so.
+    r = client.get(f"/api/hr/payroll/{run['id']}/bank-file", headers=boss)
+    if r.status_code != 200:
+        fail(f"the transfer file answered {r.status_code} on an approved run")
+    else:
+        body = r.text
+        if "NOT IN THIS FILE" not in body or "Grace" not in body:
+            fail("somebody with no bank account was left out of the transfer "
+                 "file in silence. The bank accepts the file, the total looks "
+                 "plausible, and that person is not paid.")
+        else:
+            ok("whoever has no bank account is named in the file, not dropped")
+        if r.headers.get("X-Unpaid") != "1":
+            fail(f"the file reports X-Unpaid={r.headers.get('X-Unpaid')} and "
+                 f"one person cannot be paid. The screen reads that header to "
+                 f"warn before anybody opens it.")
+        else:
+            ok("the file counts who is not in it, in a header the screen reads")
+        if "UNPAID" not in (r.headers.get("Content-Disposition") or ""):
+            fail("the file name does not say the file is short. A transfer "
+                 "list that quietly omits somebody should not be openable "
+                 "without noticing.")
+        else:
+            ok("the file name itself says the transfer is short")
+
+    # ---- 10c. an account added afterwards gets them paid ----------------
+    #
+    # WITHOUT REOPENING AN APPROVED PAYROLL. The payslip keeps the bank it
+    # copied at build time, because a reprint has to stay faithful; the
+    # transfer pays the account on record now, because it is an instruction to
+    # move money today. Paying a closed account because a payslip printed in
+    # March says so is a payment that bounces.
+    r = client.patch(f"/api/hr/employees/{grace['id']}", headers=boss, json={
+        "first_name": "Grace", "last_name": "Mutasa",
+        "job_title": "Pharmacist", "employment_type": "permanent",
+        "engaged_on": "2024-03-01", "registration_body": "PCZ",
+        "registration_number": "P1234",
+        "bank_name": "CBZ", "account_number": "01234567890",
+        "account_name": "G Mutasa"})
+    if r.status_code != 200:
+        fail(f"adding a bank account to an employee answered {r.status_code}")
+    else:
+        r = client.get(f"/api/hr/payroll/{run['id']}/bank-file", headers=boss)
+        body = r.text if r.status_code == 200 else ""
+        if r.headers.get("X-Unpaid") != "0":
+            fail(f"after putting an account on her record the file still "
+                 f"reports X-Unpaid={r.headers.get('X-Unpaid')}. The transfer "
+                 f"is reading the payslip's copy of the bank instead of the "
+                 f"record, so the only way to pay her would be to reopen an "
+                 f"approved payroll.")
+        elif "01234567890" not in body:
+            fail("the account number on her record is not in the transfer "
+                 "file.")
+        elif "G Mutasa" not in body:
+            fail("the account NAME on her record is not in the file. A bank "
+                 "rejects a transfer whose name does not match the account, "
+                 "and a spouse's or parent's account is ordinary here.")
+        else:
+            ok("an account added after approval gets somebody into the "
+               "transfer without reopening the payroll")
+        # AND THE PAYSLIP IS UNCHANGED, which is the other half of the rule.
+        r = client.get(f"/api/hr/payroll/{run['id']}", headers=boss)
+        if r.status_code == 200:
+            issued = r.json().get("payslips", [{}])[0]
+            if (issued.get("account_number") or ""):
+                fail("the issued payslip changed when her record changed. A "
+                     "payslip is a copy as at the day: an employee who moves "
+                     "bank in April must not silently alter what March's "
+                     "payslip said.")
+            else:
+                ok("the issued payslip is unchanged by the record changing")
 
     r = client.post(f"/api/hr/payroll/{run['id']}/paid", headers=boss)
     if r.status_code != 200 or r.json().get("status") != "paid":
