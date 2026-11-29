@@ -223,6 +223,20 @@ def walk(client, db, boss_id, supplier_id, unplaced_id, placed_id):
     else:
         ok(f"a delivery note cannot overwrite a schedule the catalogue "
            f"already holds: the dangerous drug stayed at {before}")
+        # AND IT IS STILL NAMED. This medicine was classified before the
+        # letter column existed, so its letter is blank and the category has
+        # to be resolved from the rank. It is the case that breaks if anyone
+        # reads the column raw - which is most of the catalogue, and it fails
+        # silently, as a category that is simply not there.
+        said_code = (r.json().get("product") or {}).get("schedule_code")
+        if said_code != "DD":
+            fail(f"a medicine classified before the letter column existed "
+                 f"came back as {said_code!r} rather than 'DD'. Its letter is "
+                 f"blank and nothing derived it from the rank, so every "
+                 f"medicine already on file reads as having no category.")
+        else:
+            ok("a medicine with no stored letter is still named from its "
+               "rank: DD")
 
     # ---- 6. a category this country does not have ------------------------
     r = client.post(f"/api/goods-receipts/{receipt_id}/lines", headers=boss,
@@ -340,8 +354,12 @@ def plant() -> int:
     target = ROOT / "backend" / "app" / "routers" / "stock_router.py"
     src = target.read_text(encoding="utf-8")
     broken = src.replace(
-        '"schedule_code": _schedule_policy.code_for(\n'
-        '                            product.schedule)},',
+        '"schedule_code": _schedule_policy.code_of(product)},',
+        # Reading the category straight off the row instead of
+        # resolving it. This WAS an AttributeError and a 500; now that
+        # the column is real it is quieter and worse - it returns blank
+        # for every medicine filed before the column existed, so the
+        # category disappears off the whole catalogue without an error.
         '"schedule_code": product.schedule_code},', 1)
     if broken == src:
         print("FAIL  could not plant: the schedule_code line in the add-line "
@@ -358,8 +376,9 @@ def plant() -> int:
     finally:
         target.write_text(src, encoding="utf-8")
     if caught:
-        print("ok  planted fault caught: reading a column that does not "
-              "exist, which is what 500'd every delivery line in production")
+        print("ok  planted fault caught: the category read straight off "
+              "the row, which renders blank for every medicine filed "
+              "before the column existed")
         return 0
     print("FAIL  the planted fault went unreported")
     return 1
