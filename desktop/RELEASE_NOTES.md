@@ -1,79 +1,104 @@
-# Payslips, a bank file, and a cash-up slip from the shift list
+# People is its own section, with a holiday calendar — and claims stop hiding rows
 
-Last release built a payroll that works the tax out correctly. This one adds
-the two things a payroll is actually *for*: **a payslip to hand the employee,
-and a file to give the bank.** Until now the figures were right and stayed on
-the screen.
+Three things in this release, and the third one is the reason to read it:
+**two screens have been showing you part of your claims and saying nothing
+about it.**
 
-## A payslip for each person
+## Read this one first: your claims lists were short
 
-**Payroll → open a run → the printer beside any row.** One sheet, on your
-letterhead, with the earnings on the left and the deductions on the right.
-There is a **Print all payslips** button in the header for the whole run.
+**Reconciliation → NH263** reads your claims against what NH263 said about
+each one. It was reading the most recent 400 and showing them as though they
+were all of them.
 
-The sheet says in plain words what was taxed and why:
+On the test database there are **422 claims in range**. The screen showed
+400. There was no message, no count and no second page — so "did they pay us
+for everything" was being answered off part of the evidence, confidently.
 
-> Taxed on USD 1,250.00 — the gross of USD 1,300.00 less USD 50.00 pension,
-> which is deductible. NSSA is not deductible and has not been taken off
-> before tax.
+Both that screen and **Reconciliation → Aging** now page properly, and NH263
+says plainly when the cap has bitten:
 
-That sentence is on the payslip because it is the question every employee
-asks, and the one a spreadsheet payslip never answers. It also states what the
-pharmacy paid on top — the employer's NSSA and pension — and says those are
-**not** deductions and **not** part of the net.
+> 422 claims are in range and this reads the most recent 400. The figures
+> above describe those 400 — narrow the period or the funder to bring the
+> whole set inside the limit.
 
-A payslip is a **copy as at the day it was issued.** If somebody changes bank
-in April, March's payslip still says what March's payslip said. Reprint one in
-a year's time and it comes out identical.
+**The figures above the table have not changed.** The ageing buckets, the
+by-scheme matrix and the NH263 state tally are still worked out over every
+claim in range, not over the page you are looking at. Only the long list
+underneath them is paged.
 
-## A file for the bank
+**The Aging export still carries every claim.** It is built by walking all
+the pages, not from what is on screen — a claims export goes to a funder,
+and a short one loses money.
 
-**Bank file**, in the header of any run that has been approved.
+## People is its own section now
 
-It is a CSV with the six fields every bank here asks for — account name,
-account number, bank, amount, currency, reference — which you paste into
-whichever template your bank gave you. **It is deliberately not any one bank's
-own layout.** Every bank in Zimbabwe wants something different, several want a
-fixed-width file generated from their own portal, and a file labelled with a
-bank's name that the bank then rejects is worse than no file.
+The staff file and the payroll were two items buried under **Administration**,
+which is where you go occasionally to change a setting. Employing people is
+daily work, so it has its own section in the sidebar: **Staff file, Needs
+attention, Payroll, Leave, Holidays.**
 
-The reference on each line is what the *employee* sees on their statement:
-their employee number and the month, not an internal run number.
+### Holidays, and why it matters more than it sounds
 
-### The part that matters most
+**People → Holidays** is new, and it fixes a figure on another screen.
 
-**Anybody with no bank account on record is named in the file, not skipped.**
+A leave request was counted as the span between two dates. Somebody taking
+**22 to 28 December off was charged seven days** of a thirty-day entitlement
+— when Unity Day, Christmas, Boxing Day and the weekend mean **three** were
+owed. No error, no warning: just a leave balance that ran out in November,
+every year, for everybody, by a different amount depending on when they took
+their leave.
 
-This is the failure the whole feature is built around. A transfer list that
-quietly leaves somebody out is accepted by the bank, totals up plausibly, and
-one person is simply not paid — and nobody finds out until pay day. So:
+Press **Add the Zimbabwean holidays** and the year is filled in. Then:
 
-1. The screen warns you **before** you ask for the file, and names them, and
-   each name is a link straight to their record.
-2. They are written into the file itself, commented, at the foot.
-3. The downloaded file is **named** `…-1-UNPAID.csv`, so it cannot be opened
-   without noticing.
+- **Easter is worked out, not looked up**, so Good Friday and Easter Monday
+  are right for any year.
+- **The dates that move are marked.** Heroes' Day, Defence Forces Day and a
+  fixed holiday falling on a Sunday are conventions a government notice
+  overrides — the screen tells you which ones to check against this year's
+  notice rather than presenting them as settled.
+- **Correct one and it stays corrected.** Pressing the button again next
+  January adds what is missing and never overwrites what you fixed.
+- **A holiday you trade through still belongs on the calendar.** Mark it
+  *Open* and it keeps costing a working day of leave — because nobody had
+  the day off. It changes pay, not attendance.
 
-And the transfer pays **the account on the person's record now**, not the one
-copied onto the payslip when the run was built. So if somebody's account was
-missing at the time, you add it to their record and take the file again — you
-do not have to reopen an approved payroll.
+When somebody asks for leave, the days are now counted off this calendar and
+the screen names what it took off, so the number can be checked rather than
+argued with. A figure you type in yourself still wins — a half day and a
+shift swap are real and are not on any calendar.
 
-## The cash-up slip, from the list of shifts
+## Pagination where lists were being cut off
 
-**Cash office → any closed shift → the printer button in its row.**
+**Staff file**, **Payroll** and **Leave** were each showing one page and
+counting it as the whole list — 50 employees, 25 payroll runs, 50 leave
+requests, with nothing on screen to say there was more. All three have
+pagers now.
 
-The cash-up slip could already be printed, but only for the shift you had just
-closed. Reprinting last Tuesday's meant finding another way round. It is now
-beside the Z read on every closed shift in the history.
+While fixing that: the Staff file's **employment type filter** was narrowing
+the page rather than the list, so picking "Locum" on a large staff could tell
+you there were none when there were four on page three.
+
+## Every table in the product now has the same row height
+
+Measured off **Dispensing history** — the busiest table here — and applied
+everywhere: **72 pixels**.
+
+More usefully, **the loading rows are now the same height as the real ones.**
+They were not. Skeleton rows defaulted to 41px and thirty-five screens
+overrode that to twenty different numbers between 38 and 84, so almost every
+table in the product jumped the moment its data arrived, by a different
+amount on each screen. That is the movement a loading state exists to
+prevent.
 
 ## Smaller things
 
-- **Editing a staff record now changes only what you changed.** It previously
-  wrote every field back, so saving a bank account could blank the practising
-  certificate expiry on the same record. If you have edited anybody since the
-  last release, it is worth checking their **Needs attention** entries.
-- The summary strip on a payslip is headed **Summary** rather than *Ageing* —
-  a word about overdue debts, on a document where nothing is overdue.
-- The shift history table now scrolls inside its card on a narrow window
-  instead of running past the edge of it.
+- **Leave decisions land immediately.** Approving eleven requests in a
+  sitting no longer means waiting for the screen between each one. If the
+  server refuses — someone else answered it in another window — the row comes
+  back and says so.
+- The same for marking a holiday open or closed.
+- **Editing a staff record changes only what you changed** (from the last
+  release) — if you have edited anybody since, check their **Needs attention**
+  entries.
+- The open-drawers table in the Cash office had no styling at all and drew
+  short rows. It matches everything else now.
