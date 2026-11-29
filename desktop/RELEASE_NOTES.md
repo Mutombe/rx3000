@@ -81,14 +81,20 @@ you there were none when there were four on page three.
 ## Every table in the product now has the same row height
 
 Measured off **Dispensing history** — the busiest table here — and applied
-everywhere: **72 pixels**.
+everywhere: **45 pixels**. Nothing has got taller; the tables that were
+drawing short rows have come up to match.
 
-More usefully, **the loading rows are now the same height as the real ones.**
-They were not. Skeleton rows defaulted to 41px and thirty-five screens
+More usefully, **the loading rows are now exactly the same height as the real
+ones.** They were not. Skeleton rows defaulted to 41px and thirty-five screens
 overrode that to twenty different numbers between 38 and 84, so almost every
 table in the product jumped the moment its data arrived, by a different
 amount on each screen. That is the movement a loading state exists to
 prevent.
+
+A row still grows past 45px where a cell genuinely runs to a second line — a
+long medicine name on the Stock screen, for instance. Holding those to one
+line would cut the strength off a drug name, which is worse than an uneven
+table.
 
 ## Smaller things
 
