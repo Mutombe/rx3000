@@ -1,4 +1,67 @@
-# An order a supplier can actually be sent, and four things taken away
+# Saving a file works again, and Refresh tells you it did
+
+## The quotation preview, and every PDF button
+
+**Preview the PDF said "This content is blocked".** That was our own security
+policy in the desktop app refusing to show a generated file. Fixed. The same
+rule was hiding the PDF thumbnail on filed documents.
+
+**The PDF and Word buttons did nothing at all.** They were saving the file the
+way a web page does, which in the desktop app saves nothing and reports
+nothing — the press lands, the file is built, and no one is told. Five more
+places had exactly the same fault:
+
+- the quotation PDF and Word
+- the debtor statement
+- **the payroll bank file**
+- **the database backup**
+- the claims aging export
+- every "export the ticked rows" button on every table
+
+All six now go through the same route as the working export buttons: a job on
+the download list with its progress, and a message saying where the file
+landed.
+
+## The preview sits beside the quotation now
+
+It used to be the last thing on the page, so pressing Preview put the real
+document a scroll and a half below the quotation it is a preview of. They are
+now level with each other — the sheet you edit on the left, the file the
+customer receives on the right.
+
+## New quotation opens straight away
+
+It was making two requests before it could open the new quotation, so the
+button sat there working while you waited. Now it opens immediately and the
+editor fills itself in.
+
+## Every filter bar is square
+
+A filter bar held its controls 1 pixel from the top and bottom and **13 from
+each end**, so every button in one looked like it had half fallen out. You
+named New quotation, Work out the split and Carry last month forward, and
+said it was happening on a lot of pages — it was happening on all of them,
+from one rule. Every control now sits the same distance from all four edges,
+and a check runs over ten screens to keep it that way.
+
+## Refresh buttons actually respond
+
+**No Refresh button in this product has ever spun.** Nineteen of them asked
+for a turning icon and the stylesheet had no such rule, so a refresh that
+answered in a twentieth of a second moved nothing on screen — which is
+indistinguishable from a dead button.
+
+Every Refresh button is now the same button, and it:
+
+- turns the moment you press it, and says **Reloading…**
+- refuses a second press while the first is still going
+- stays visible long enough to be seen, even on a fast answer
+- **tells you it reloaded** — every time, including when nothing changed,
+  because "nothing changed" is usually the answer you were looking for
+- says why if it fails, instead of leaving old figures on screen looking
+  current
+
+# Earlier in this release
 
 ## Your suppliers cannot be emailed, so now they can be messaged
 
