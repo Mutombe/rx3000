@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useOptimisticList, rowClass } from "../hooks/useOptimisticList";
+import RefreshButton from "../components/RefreshButton";
 import ModalClose from "../components/ModalClose";
 import { ArrowClockwise, Buildings, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
@@ -220,9 +221,8 @@ export default function Pharmacies() {
         hint="Every business on this deployment, and who belongs to which"
         count={<><Figure ready={!list.loading} w="3ch">{!list.loading && rows.length}</Figure>{" "}on this deployment</>}
         also={
-          <button className="btn secondary" onClick={load}>
-            <ArrowClockwise size={15} className={spinning ? "spin" : ""} /> Refresh
-          </button>
+          <RefreshButton onRefresh={load}
+                         what="the pharmacy list" />
         }
         primary={
           <button className="btn primary" onClick={() => setAdding(true)}>

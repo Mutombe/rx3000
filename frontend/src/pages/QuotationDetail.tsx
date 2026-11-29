@@ -27,6 +27,7 @@
  *  and it is how a forty-line quotation stays readable. A heading carries no
  *  quantity and no price and spans the table on the paper.
  */
+import { useDownloads } from "../downloads";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -130,6 +131,7 @@ export default function QuotationDetail() {
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+  const { fetchFile } = useDownloads();
   const confirm = useConfirm();
   const navigate = useNavigate();
   const mayQuote = useCan("stock.price");
@@ -244,22 +246,19 @@ export default function QuotationDetail() {
    *  Parirenyatwa.pdf" — because this lands in a Downloads folder beside
    *  thirty others and `quotation.pdf` is indistinguishable from all of them. */
   async function download(kind: "pdf" | "docx") {
-    try {
-      const got = await api.blob(`/api/quotations/${quoteId}/${kind}`);
-      const url = URL.createObjectURL(got.body);
-      const a = document.createElement("a");
-      a.href = url;
-      // THE SERVER'S NAME, not one built here. It already puts the customer
-      // in it, and two places naming the same file is two places to drift.
-      a.download = got.filename
-        || `${q?.number || "Quotation"}.${kind}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-    } catch (e) {
-      toast.error(errorText(e));
-    }
+    /* THROUGH THE SHELL, NOT AN ANCHOR. This built its own `<a download>`
+       and clicked it, which in the desktop app does nothing at all - no
+       downloads folder, no download manager, no error. The button was dead
+       on every till and alive in a browser, which is why it read as "the
+       PDF buttons don't work like the other export buttons": the other ones
+       go through `fetchFile`, and this did not.
+
+       `fetchFile` also puts the job on the download list with its progress
+       and says where the file landed, which is the feedback a desktop app
+       owes somebody who just pressed a button. */
+    await fetchFile(`/api/quotations/${quoteId}/${kind}`,
+                    `${q?.number || "Quotation"} as ${kind.toUpperCase()}`,
+                    `${q?.number || "Quotation"}.${kind}`);
   }
 
   const companyOptions: Option[] = useMemo(
@@ -497,7 +496,7 @@ export default function QuotationDetail() {
           renderer, and the honest property of the old screen - that what you
           are looking at IS what goes out - belongs to the actual file. It is
           one press away rather than always underneath. */}
-      <div className="qd-sheet-wrap">
+      <div className={`qd-sheet-wrap${preview ? " is-previewing" : ""}`}>
       <article className="qd-sheet" aria-label={`Quotation ${q.number}`}>
 
         {/* ---- the letterhead ---- */}
@@ -794,6 +793,27 @@ export default function QuotationDetail() {
           </div>
         )}
       </article>
+
+      {/* ---- BESIDE THE SHEET, NOT UNDERNEATH IT ----
+          It used to be the last block on the page, so pressing Preview put
+          the real document a scroll and a half below the editor it is a
+          preview OF. The two are the same quotation twice and belong level
+          with each other: the sheet you change on the left, the file the
+          customer receives on the right, tops aligned, so a change and its
+          effect are in one glance.
+
+          Below 1200px the wrap stacks them, because two 860px columns do not
+          fit and a 400px-wide A4 page is not a preview of anything. */}
+      {preview && (
+        <Panel
+          className="qd-preview-panel"
+          title="What the customer will get"
+          hint="The actual file, not a rendering of it. The sheet beside it is
+                a faithful likeness; this is the thing itself."
+        >
+          <iframe className="qt-preview" src={preview} title="Quotation preview" />
+        </Panel>
+      )}
       </div>
 
       {/* ---- adding to it: below the sheet, because it is not on it ---- */}
@@ -853,15 +873,6 @@ export default function QuotationDetail() {
         </div>
       )}
 
-      {preview && (
-        <Panel
-          title="What the customer will get"
-          hint="The actual file, not a rendering of it. The sheet above is a
-                faithful likeness; this is the thing itself."
-        >
-          <iframe className="qt-preview" src={preview} title="Quotation preview" />
-        </Panel>
-      )}
     </div>
   );
 }

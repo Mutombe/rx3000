@@ -107,12 +107,26 @@ export default function Quotations() {
   async function startOne() {
     setStarting(true);
     try {
-      const made = await api.post<{ number: string }>("/api/quotations", {});
-      const fresh = await api.get<{ quotations: Row[] }>(
-        `/api/quotations?q=${encodeURIComponent(made.number)}`);
-      const id = fresh.quotations?.[0]?.id;
-      if (id) navigate(`/quotations/${id}`);
-      else { toast.error("The quotation was made but could not be opened."); load(); }
+      /* ONE ROUND TRIP, THEN STRAIGHT TO THE EDITOR.
+         This used to post, get a number back, and then search the list for
+         that number to find the id - so pressing New quotation meant waiting
+         on two requests while the button spun on this page. The editor
+         already draws itself as skeletons with the furniture in place
+         (`QuotationDetail` does it properly), so the right thing is to get
+         there and let it fill, not to hold somebody here. */
+      const made = await api.post<{ id?: number; number: string }>(
+        "/api/quotations", {});
+      if (made.id) navigate(`/quotations/${made.id}`);
+      else {
+        /* An older server that does not send the id back. Said rather than
+           silently falling into the old two-request path, because a
+           quotation that exists and cannot be opened is worth knowing
+           about. */
+        toast.error("The quotation was made but this server did not say "
+                    + "which one, so it could not be opened. It is on the "
+                    + "list below.");
+        load();
+      }
     } catch (e) {
       toast.error(errorText(e));
     } finally {

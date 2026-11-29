@@ -17,6 +17,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, PencilSimpleLine, Plus } from "@phosphor-icons/react";
+import RefreshButton from "../components/RefreshButton";
 import { api, errorText, fmtDate, prefetchRoute } from "../api";
 import AlterScript from "../components/AlterScript";
 import ClaimFormButton from "../components/ClaimFormButton";
@@ -184,10 +185,8 @@ export default function Scripts() {
         // — and this list reloads itself whenever a filter changes anyway. It
         // keeps its place as the quieter of the two.
         also={
-          <button className="btn secondary" onClick={load}>
-            <ArrowClockwise size={15} className={spinning ? "spin" : ""} />
-            Refresh
-          </button>
+          <RefreshButton onRefresh={load}
+                         what="the submitted scripts" />
         }
         // WHAT SOMEBODY ARRIVING HERE IN A HURRY IS ACTUALLY DOING.
         //

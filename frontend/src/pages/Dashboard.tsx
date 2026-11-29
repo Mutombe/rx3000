@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowClockwise, ArrowDown, ArrowRight, ArrowUp, Minus, Plus } from "@phosphor-icons/react";
+import RefreshButton from "../components/RefreshButton";
 import { api, errorText, fmtDate, money } from "../api";
 import { ColumnChart, Donut, Legend, useSeries } from "../components/charts";
 import { EntityLink } from "../components/Filters";
@@ -130,9 +131,8 @@ export default function Dashboard() {
         sub={<>The last <Figure ready={!!data} w="2ch">{data?.days}</Figure> days,
           to <Figure ready={!!data} w="11ch">{data && fmtDate(data.as_at)}</Figure></>}
         also={
-          <button className="btn secondary" onClick={load}>
-            <ArrowClockwise size={15} className={spinning ? "spin" : ""} /> Refresh
-          </button>
+          <RefreshButton onRefresh={load}
+                         what="the dashboard" />
         }
         primary={<Link to="/pos" className="btn primary"><Plus size={14} weight="bold" /> New sale</Link>}
       />

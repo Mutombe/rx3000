@@ -66,6 +66,8 @@ interface Api {
    *  things, so most callers ignore it.
    */
   fetchFile: (path: string, what: string, fallback?: string) => Promise<boolean>;
+  /** Save bytes this page already built, by the same route. */
+  saveBlob: (body: Blob, named: string, what: string) => Promise<boolean>;
   /** The jobs still worth showing. */
   jobs: Job[];
 }
@@ -149,8 +151,54 @@ export function DownloadProvider({ children }: { children: ReactNode }) {
     }
   }, [forget]);
 
+  /** Save bytes this page already has, by the same route as `fetchFile`.
+   *
+   *  WHY IT HAS TO EXIST. `fetchFile` takes a server path, so anything built
+   *  in the browser - a CSV assembled from the rows on screen, an aging
+   *  matrix - could not use it and fell back to the anchor-click trick on its
+   *  own. In the desktop shell that trick does nothing at all: a WebView has
+   *  no downloads folder and no download manager, so the press lands, the
+   *  file is built, and nothing whatever happens. Six places did this.
+   *
+   *  Same shell save, same job on the list, same toast. The only difference
+   *  is where the bytes came from. */
+  const saveBlob = useCallback(async (body: Blob, named: string,
+                                      what: string) => {
+    const id = ++seq.current;
+    setJobs((all) => [...all, { id, what, state: "working", share: 1,
+                                bytes: body.size, startedAt: Date.now() }]);
+    try {
+      const saved = await roll.saveToDownloads(named, body).catch(() => null);
+      if (saved) {
+        setJobs((all) => all.map((j) => j.id === id
+          ? { ...j, state: "arrived" as State, share: 1,
+              filename: saved.filename, saved } : j));
+        setTimeout(() => forget(id), SETTLE_MS);
+        return true;
+      }
+      const url = URL.createObjectURL(body);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = named;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setJobs((all) => all.map((j) => j.id === id
+        ? { ...j, state: "arrived" as State, share: 1,
+            filename: named } : j));
+      setTimeout(() => forget(id), SETTLE_MS);
+      return true;
+    } catch (e) {
+      setJobs((all) => all.map((j) => j.id === id
+        ? { ...j, state: "failed" as State,
+            said: errorText(e, "It could not be saved.") } : j));
+      return false;
+    }
+  }, [forget]);
+
   return (
-    <Ctx.Provider value={{ fetchFile, jobs }}>
+    <Ctx.Provider value={{ fetchFile, saveBlob, jobs }}>
       {children}
       {jobs.length > 0 && (
         <div className="dl-stack" role="status" aria-live="polite">
@@ -230,6 +278,19 @@ export function useDownloads(): Api {
   if (ctx) return ctx;
   return {
     jobs: [],
+    /* THE SAME FALLBACK AS `fetchFile` BELOW: used when a page calls this
+       outside the provider, which should not happen and must not throw. */
+    saveBlob: async (body, named) => {
+      const url = URL.createObjectURL(body);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = named;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      return true;
+    },
     fetchFile: async (path, what, fallback) => {
       const file = await api.blob(path);
       const url = URL.createObjectURL(file.body);

@@ -17,6 +17,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Archive, ArrowClockwise, Check, PencilSimple, Plus, Printer, X } from "@phosphor-icons/react";
+import RefreshButton from "./RefreshButton";
 import { api, errorText, money } from "../api";
 import ModalClose from "./ModalClose";
 import { printDocument } from "../document";
@@ -166,9 +167,8 @@ export default function ChartOfAccounts() {
           <Checkbox checked={inactive} onChange={setInactive}>
             Show retired
           </Checkbox>
-          <button className="btn secondary" onClick={() => load()}>
-            <ArrowClockwise size={15} className={spinning ? "spin" : ""} /> Refresh
-          </button>
+          <RefreshButton onRefresh={() => load()}
+                         what="the chart of accounts" />
           <button className="btn secondary" onClick={print} disabled={!chart}
                   aria-label="Print the chart of accounts" title="Print the chart of accounts">
             <Printer size={15} /></button>

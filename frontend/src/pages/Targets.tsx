@@ -34,6 +34,7 @@ import {
   FloppyDisk, Trash, Warning,
 } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
+import RefreshButton from "../components/RefreshButton";
 import { Figure, GhostRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import ExportButton from "../components/ExportButton";
@@ -235,10 +236,8 @@ export default function Targets() {
             <Select value={period} onChange={setPeriod} options={months} />
             <ExportButton dataset="branch-targets" params={{ month: period }}
                           title="Every shop's target this month, as a file" />
-            <button className="btn secondary" onClick={load}>
-              <ArrowClockwise size={15} className={spinning ? "spin" : ""} />
-              {" "}Refresh
-            </button>
+            <RefreshButton onRefresh={load}
+                           what="this month's targets" />
           </>
         }
       />

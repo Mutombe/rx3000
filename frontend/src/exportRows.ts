@@ -68,16 +68,34 @@ export function fileNameFor(what: string, count: number): string {
  */
 export function exportRows<T>(
   rows: T[], columns: ExportColumn<T>[], what: string,
+  /** How to put the bytes on the machine.
+   *
+   *  THE DESKTOP SHELL HAS TO DO IT. The anchor click below works in a
+   *  browser and does nothing at all in a WebView - no downloads folder, no
+   *  download manager, no error - so every ticked-rows export was a dead
+   *  button on every till. `downloads.tsx` already knew this and said so in
+   *  a comment; this function was written without it.
+   *
+   *  Optional, and the anchor stays as the fallback, because this is also
+   *  called from places that are not inside the provider and a CSV must not
+   *  depend on one. A caller that has `useDownloads()` passes its `saveBlob`
+   *  and gets the shell save, the job on the list and the toast. */
+  save?: (body: Blob, named: string, what: string) => Promise<boolean>,
 ): number {
   if (!rows.length) return 0;
   // The byte order mark. Without it Excel reads the file as the machine's
   // code page and a patient called Mugwagwa‑Ncube comes out mangled.
   const blob = new Blob(["﻿" + toCsv(rows, columns)],
                         { type: "text/csv;charset=utf-8" });
+  const named = fileNameFor(what, rows.length);
+  if (save) {
+    void save(blob, named, what);
+    return rows.length;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = fileNameFor(what, rows.length);
+  a.download = named;
   document.body.appendChild(a);
   a.click();
   a.remove();

@@ -26,6 +26,7 @@ import {
   ArrowClockwise, ArrowSquareOut, ChartBar, ChartLineUp, Clock, Package,
   Receipt, Scales, Target, Users, Vault,
 } from "@phosphor-icons/react";
+import RefreshButton from "../components/RefreshButton";
 import { api, errorText, money } from "../api";
 import ExportButton, { Dataset } from "../components/ExportButton";
 import { Figure } from "../components/Skeleton";
@@ -236,10 +237,8 @@ export default function Performance() {
         also={
           <>
             <Select value={days} onChange={setDays} options={WINDOWS} />
-            <button className="btn secondary" onClick={load}>
-              <ArrowClockwise size={15} className={spinning ? "spin" : ""} />
-              {" "}Refresh
-            </button>
+            <RefreshButton onRefresh={load}
+                           what="the performance figures" />
           </>
         }
       />

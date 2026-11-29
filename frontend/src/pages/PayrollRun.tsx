@@ -18,6 +18,7 @@
  *  on record is the single likeliest way for a person to be left off a
  *  payroll, and they find out on pay day.
  */
+import { useDownloads } from "../downloads";
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
@@ -75,6 +76,7 @@ export default function PayrollRun() {
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const toast = useToast();
+  const { fetchFile } = useDownloads();
   const go = useNavigate();
   const { guarded, prompt } = useStepUp();
 
@@ -185,13 +187,12 @@ export default function PayrollRun() {
   async function bankFile() {
     if (!d) return;
     try {
-      const file = await api.blob(`/api/hr/payroll/${d.id}/bank-file`);
-      const url = URL.createObjectURL(file.body);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = file.filename || `transfer-${d.reference}.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      // Through the shell: an anchor click saves nothing in a WebView,
+      // and a bank file that silently never arrives is the worst one of
+      // these to lose - payday is a date, not a preference.
+      await fetchFile(`/api/hr/payroll/${d.id}/bank-file`,
+                      `Bank transfer file ${d.reference}`,
+                      `transfer-${d.reference}.csv`);
       /* COUNTED FROM WHAT IS ON THE SCREEN, not from a response header -
          `api.blob` gives back the bytes and the file name and nothing else,
          and widening it for one caller is a change to every download in the

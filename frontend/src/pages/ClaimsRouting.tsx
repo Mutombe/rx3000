@@ -33,6 +33,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowClockwise, CheckCircle, DownloadSimple, MagnifyingGlass,
   Warning, X } from "@phosphor-icons/react";
 
+import RefreshButton from "../components/RefreshButton";
 import { api, errorText } from "../api";
 import ModalClose from "../components/ModalClose";
 import { EntityLink } from "../components/Filters";
@@ -351,10 +352,8 @@ export default function ClaimsRouting() {
           </BusyButton>
         }
         also={
-          <button className="btn secondary" onClick={load}>
-            <ArrowClockwise size={15} className={spinning ? "spin" : ""} />
-            Refresh
-          </button>
+          <RefreshButton onRefresh={load}
+                         what="the routing table" />
         }
       />
 

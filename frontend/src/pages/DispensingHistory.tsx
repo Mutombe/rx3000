@@ -11,6 +11,7 @@
  *  click away. Every name on the row opens the thing it names.
  */
 import { useCallback, useEffect, useState } from "react";
+import RefreshButton from "../components/RefreshButton";
 import { scheduleCode, useScheduleCodes } from "../schedules";
 import { ArrowClockwise, ArrowUUpLeft, Basket, Paperclip,
   ChartLineUp,
@@ -596,10 +597,8 @@ export default function DispensingHistory() {
             <Link className="btn secondary" to="/dispensary-performance">
               <ChartLineUp size={15} weight="bold" /> Reports
             </Link>
-            <button className="btn secondary" onClick={load}>
-              <ArrowClockwise size={15} className={spinning ? "spin" : ""} />
-              Refresh
-            </button>
+            <RefreshButton onRefresh={load}
+                           what="the dispensing history" />
           </>
         }
         reports={

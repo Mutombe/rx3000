@@ -17,6 +17,7 @@
  *  makes four small columns out of one big problem, and the four get read as
  *  less serious than the one.
  */
+import { useDownloads } from "../downloads";
 import { useEffect, useState } from "react";
 import Pagination from "../components/Pagination";
 import {
@@ -59,6 +60,7 @@ export default function ClaimAging() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(100);
   const toast = useToast();
+  const { saveBlob } = useDownloads();
 
   useEffect(() => {
     setLoading(true);
@@ -124,12 +126,12 @@ export default function ClaimAging() {
                   "", "Claim detail",
                   ...detail.map((r) => r.map(esc).join(","))].join("\n");
     const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `claims-aging-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    toast.ok("Downloaded: the aging matrix, then every claim behind it.");
+    // Through the shell, which is the only thing that saves a file in the
+    // desktop app. It also says where it landed, so the toast here would be
+    // a second, quieter claim about the same event.
+    void saveBlob(blob,
+                  `claims-aging-${new Date().toISOString().slice(0, 10)}.csv`,
+                  "The aging matrix, and every claim behind it");
   }
 
   const worst = data?.matrix[0];

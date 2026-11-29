@@ -1,3 +1,4 @@
+import { useDownloads } from "../downloads";
 import { ChangeEvent, Fragment, useEffect, useMemo, useState } from "react";
 import { Archive, ArrowSquareOut, Check, Pause, Plus, Trash } from "@phosphor-icons/react";
 import { useToast } from "../components/Toast";
@@ -184,6 +185,7 @@ export default function Admin() {
     name: "", category: "campaign", channel: "sms", subject: "", body: "",
   });
   const toast = useToast();
+  const { saveBlob } = useDownloads();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   /** Whether the open tab's own request is still in the air. `busy` above is a
@@ -508,10 +510,11 @@ export default function Admin() {
       return;
     }
     const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = filename; a.click();
-    URL.revokeObjectURL(url);
+    /* THROUGH THE SHELL. An anchor click saves nothing in the desktop app,
+       and a backup somebody believes they have downloaded and have not is
+       the single worst file in this product to lose silently. The job also
+       goes on the download list, which names where it landed. */
+    await saveBlob(blob, filename, `Backup ${filename}`);
   }
 
   /* Ticks, the bar and the export. The rows passed are the ones ON

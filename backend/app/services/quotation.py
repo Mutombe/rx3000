@@ -262,6 +262,15 @@ def facts(db: Session, row: Quotation) -> dict:
            if tax_pct not in (None, "") else None)
     due = round(total + (tax or 0), 2)
     return {
+        #: THE ROW'S OWN ID, which this did not carry and should have.
+        #:
+        #: Without it, creating a quotation could not open it: the console
+        #: posted, got back a number, and then had to SEARCH for that number
+        #: to find the id - a second round trip on the critical path of a
+        #: button somebody presses to start typing. So "New quotation" sat
+        #: there spinning on the list page instead of landing on the editor,
+        #: which already draws itself as skeletons while it loads.
+        "id": row.id,
         "number": row.number,
         "status": row.status,
         "quoted_on": row.quoted_on.isoformat() if row.quoted_on else "",

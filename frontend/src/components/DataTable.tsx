@@ -16,6 +16,7 @@ import { CaretDown, CaretUp, CaretUpDown, DownloadSimple, List, Rows, SquaresFou
 import { TableSkeleton, type CellShape } from "./Skeleton";
 import BulkBar, { SelectAll, SelectRow } from "./BulkBar";
 import { exportRows } from "../exportRows";
+import { useDownloads } from "../downloads";
 import { useSelection, type RowKey } from "../hooks/useSelection";
 import JitValue from "./JitValue";
 import { useFacts, type Change } from "../editable";
@@ -557,6 +558,7 @@ export default function DataTable<T>({
   const [sort, setSort] = useState(initialSort ?? null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);
+  const { saveBlob } = useDownloads();
   const [density, setDensity] = useState<Density>(() => {
     if (dense) return "compact";
     try { return (readStored("density") as Density) || "comfortable"; }
@@ -965,7 +967,10 @@ export default function DataTable<T>({
                           ? c.value(row)
                           : defaultValue(row, c.key)),
                       })),
-                      exportName || (select && select.noun) || "rows");
+                      exportName || (select && select.noun) || "rows",
+                      // THE SHELL SAVES IT. Without this the ticked-rows
+                      // export was a dead button in the desktop app.
+                      saveBlob);
                     if (n) picked.clear();
                   }}>
             <DownloadSimple size={14} weight="bold" /> Export

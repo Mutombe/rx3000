@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowClockwise, Bank, Plus, Prohibit, Receipt, Scales, Warning,
 } from "@phosphor-icons/react";
+import RefreshButton from "../components/RefreshButton";
 import { api, errorText, fmtDate, money } from "../api";
 import { Figure, GhostRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
@@ -219,10 +220,8 @@ export default function Expenses() {
             <Select value={days} onChange={setDays} options={WINDOWS} />
             <ExportButton dataset="expenses-vs-sales" params={{ days }}
                           title="Spent against taken, as a file" />
-            <button className="btn secondary" onClick={load}>
-              <ArrowClockwise size={15} className={spinning ? "spin" : ""} />
-              {" "}Refresh
-            </button>
+            <RefreshButton onRefresh={load}
+                           what="spending against sales" />
           </>
         }
         primary={

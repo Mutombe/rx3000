@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowClockwise } from "@phosphor-icons/react";
+import RefreshButton from "../components/RefreshButton";
 import { api, errorText, money } from "../api";
 import ExportButton from "../components/ExportButton";
 import Breadcrumbs from "../components/Breadcrumbs";
@@ -176,9 +177,8 @@ export default function BranchPerformance() {
           <ExportButton dataset="branch-scorecard" label="Export all branches"
                         params={{ days }}
                         title="Every branch over this window, this one among them" />
-          <button className="btn secondary" onClick={load}>
-            <ArrowClockwise size={15} className={spinning ? "spin" : ""} /> Refresh
-          </button>
+          <RefreshButton onRefresh={load}
+                         what="this branch's figures" />
           <EntityLink to="/scorecard">
             <button className="btn secondary">
               <ArrowLeft size={13} weight="bold" /> All branches

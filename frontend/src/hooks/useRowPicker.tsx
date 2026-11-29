@@ -39,6 +39,7 @@ import BulkBar, { SelectAll, SelectRow } from "../components/BulkBar";
 import { BulkExport } from "../components/BulkAction";
 import { useSelection, type RowKey } from "./useSelection";
 import { exportRows, fieldsOf, type ExportColumn } from "../exportRows";
+import { useDownloads } from "../downloads";
 
 export interface RowPicker<T> {
   /** The header tick. Goes first in the `<tr>`. */
@@ -96,6 +97,7 @@ export function useRowPicker<T>(
   },
 ): RowPicker<T> {
   const picked = useSelection(rows, id);
+  const { saveBlob } = useDownloads();
 
   return {
     head: <SelectAll checked={picked.allChosen} onChange={picked.all} />,
@@ -120,7 +122,9 @@ export function useRowPicker<T>(
           const columns = options.columns
             ?? fieldsOf(picked.rows as Record<string, unknown>[]);
           if (exportRows(picked.rows, columns as ExportColumn<T>[],
-                         options.noun)) {
+                         options.noun,
+                         // The shell saves it; an anchor click does not.
+                         saveBlob)) {
             picked.clear();
           }
         }} />

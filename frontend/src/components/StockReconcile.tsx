@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowClockwise, ClipboardText, ListNumbers, Warning } from "@phosphor-icons/react";
+import RefreshButton from "./RefreshButton";
 import { api, errorText, money } from "../api";
 import { EntityLink, FilterToggle } from "./Filters";
 import { Figure, GhostRows } from "./Skeleton";
@@ -92,9 +93,8 @@ export default function StockReconcile() {
           <Link to="/stock-take" className="btn primary">
             <ClipboardText size={14} weight="bold" /> Start a stock take
           </Link>
-          <button className="btn secondary" onClick={load}>
-            <ArrowClockwise size={15} className={spinning ? "spin" : ""} /> Refresh
-          </button>
+          <RefreshButton onRefresh={load}
+                         what="the stock figures" />
         </div>
       </div>
 

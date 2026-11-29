@@ -22,6 +22,7 @@
  *  of this page the first time a bill was settled at the till rather than
  *  against the account. Each event states only what is true of it alone.
  */
+import { useDownloads } from "../downloads";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowDown, ArrowUp, Coins, DownloadSimple, PencilSimple, Printer,
@@ -103,6 +104,7 @@ export default function CreditAccountDetail() {
   const { id } = useParams();
   const session = useSession();
   const toast = useToast();
+  const { fetchFile } = useDownloads();
 
   const [statement, setStatement] = useState<Statement | null>(null);
   const [history, setHistory] = useState<History | null>(null);
@@ -159,17 +161,10 @@ export default function CreditAccountDetail() {
     if (!account) return;
     setMaking(true);
     try {
-      const file = await api.blob(`/api/accounts/${account.id}/statement.pdf`);
-      const url = URL.createObjectURL(file.body);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.filename
-        || `statement-${account.account_number}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      toast.ok(`${link.download} saved.`);
+      // Through the shell: an anchor click saves nothing in a WebView.
+      await fetchFile(`/api/accounts/${account.id}/statement.pdf`,
+                      `Statement for ${account.account_number}`,
+                      `statement-${account.account_number}.pdf`);
     } catch (e) {
       toast.error(errorText(e, "That statement could not be produced."));
     } finally { setMaking(false); }

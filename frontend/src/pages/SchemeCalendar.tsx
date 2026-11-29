@@ -11,6 +11,7 @@
  *  one with a date on it is the one to act on today.
  */
 import { useCallback, useEffect, useState } from "react";
+import RefreshButton from "../components/RefreshButton";
 import SectionNav from "../components/SectionNav";
 import ModalClose from "../components/ModalClose";
 import { CLAIMING_TABS } from "../reconTabs";
@@ -178,10 +179,8 @@ export default function SchemeCalendar() {
         title="Claiming calendar"
         hint="When each funder wants its claims, and when it settles"
         also={
-          <button className="btn secondary" onClick={load}>
-            <ArrowClockwise size={15} className={spinning ? "spin" : ""} />
-            Refresh
-          </button>
+          <RefreshButton onRefresh={load}
+                         what="the funder calendar" />
         }
       />
 

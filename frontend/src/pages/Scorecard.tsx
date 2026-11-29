@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, ArrowSquareOut, Warning } from "@phosphor-icons/react";
+import RefreshButton from "../components/RefreshButton";
 import { api, errorText, money } from "../api";
 import ExportButton from "../components/ExportButton";
 import { EntityLink } from "../components/Filters";
@@ -109,9 +110,8 @@ export default function Scorecard() {
                 spreadsheet of "the last quarter" is the last quarter. */}
             <ExportButton dataset="branch-scorecard" params={{ days }}
                           title="Every branch, measured, as a file" />
-            <button className="btn secondary" onClick={load}>
-              <ArrowClockwise size={15} className={spinning ? "spin" : ""} /> Refresh
-            </button>
+            <RefreshButton onRefresh={load}
+                           what="the branch scorecard" />
           </>
         }
       />

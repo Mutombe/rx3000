@@ -16,6 +16,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, Eye, Plus, Warning, X } from "@phosphor-icons/react";
+import RefreshButton from "../components/RefreshButton";
 import { api, money } from "../api";
 import ModalClose from "../components/ModalClose";
 import BusyButton from "../components/BusyButton";
@@ -128,9 +129,8 @@ export default function StockCategories() {
            it waits, so the title does not move when the departments land. */
         count={<><Figure ready={!list.loading} w="3ch">{!list.loading && rows.length}</Figure>{" "}departments</>}
         also={
-          <button className="btn secondary" onClick={refresh}>
-            <ArrowClockwise size={15} className={spinning ? "spin" : ""} /> Refresh
-          </button>
+          <RefreshButton onRefresh={refresh}
+                         what="the departments" />
         }
         primary={
           <button className="btn primary" onClick={() => setAdding(true)}><Plus size={14} weight="bold" /> 

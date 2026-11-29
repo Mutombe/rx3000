@@ -30,6 +30,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowClockwise, Target } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
+import RefreshButton from "../components/RefreshButton";
 import DateField, { HOURS } from "../components/DateField";
 import ExportButton from "../components/ExportButton";
 import PageHead from "../components/PageHead";
@@ -369,11 +370,8 @@ export default function DispensaryPerformance() {
                     disabled={!data}>
               <Target size={15} weight="bold" /> Targets
             </button>
-            <button type="button" className="btn secondary" onClick={load}
-                    disabled={loading}>
-              <ArrowClockwise size={15} className={loading ? "spin" : ""} />
-              Refresh
-            </button>
+            <RefreshButton onRefresh={load}
+                           what="the dispensary figures" />
           </>
         }
       />

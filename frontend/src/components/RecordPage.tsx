@@ -196,7 +196,8 @@ export default function RecordPage({
 }
 
 /** A card with a heading and, when there is nothing in it, a reason. */
-export function Panel({ title, hint, count, empty, children, aside, slim }: {
+export function Panel({ title, hint, count, empty, children, aside, slim,
+                        className = "" }: {
   title: string;
   /** What this section is, one hover away rather than a standing paragraph
    *  under the heading. See components/InfoHint for what does NOT go here:
@@ -216,10 +217,14 @@ export function Panel({ title, hint, count, empty, children, aside, slim }: {
    *  white holding two sentences, and the page read as broken rather than as
    *  quiet. With this the sentence takes the height of a sentence. */
   slim?: boolean;
+  /** An extra class on the card, for a caller that has to place
+   *  the panel in a layout of its own - the quotation preview sits
+   *  beside the editor rather than under it. */
+  className?: string;
 }) {
   const bare = count === 0;
   return (
-    <div className="card">
+    <div className={`card${className ? " " + className : ""}`}>
       <div className="card-head">
         <h3>{title}
           {hint ? <InfoHint label={`What "${title}" is`}>{hint}</InfoHint> : null}

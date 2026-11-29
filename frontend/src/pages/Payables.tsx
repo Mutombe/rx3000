@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import RefreshButton from "../components/RefreshButton";
 import Select from "../components/Select";
 import { ArrowClockwise, ArrowSquareOut, Check, CheckCircle, CurrencyDollar, Printer, Question, Receipt, Warning, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money, prefetchRoute } from "../api";
@@ -383,10 +384,8 @@ export default function Payables() {
                 { value: "goods_received_not_invoiced", label: "Delivered and not billed" },
               ]}
             />
-            <button className="btn secondary" onClick={load}>
-              <ArrowClockwise size={15} className={spinning ? "spin" : ""} />
-              Refresh
-            </button>
+            <RefreshButton onRefresh={load}
+                           what="what is owed to suppliers" />
           </>
         }
       />

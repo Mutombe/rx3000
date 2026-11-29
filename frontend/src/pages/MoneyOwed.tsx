@@ -16,6 +16,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, Phone } from "@phosphor-icons/react";
+import RefreshButton from "../components/RefreshButton";
 import { api, errorText, fmtDate, money } from "../api";
 import BusyButton from "../components/BusyButton";
 import { currencyWorld } from "../components/Tenders";
@@ -212,10 +213,8 @@ export default function MoneyOwed() {
         // reconciled in a spreadsheet whatever the software offers.
         take={<ExportButton dataset="money-owed" />}
         also={
-          <button className="btn secondary" onClick={load}>
-            <ArrowClockwise size={15} className={spinning ? "spin" : ""} />
-            Refresh
-          </button>
+          <RefreshButton onRefresh={load}
+                         what="the debts" />
         }
         /* The loudest thing on a debtors' screen should be collecting the debt.
            Whoever is in view is who gets asked, so narrowing the list above

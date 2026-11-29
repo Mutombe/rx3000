@@ -11212,10 +11212,27 @@ table.dt.sub th { font-size: var(--t-xs); }
      rails across the product, every one of them had its last segment's
      letters sitting on the border, and six had the first one there too.
 
-     On the rail rather than on the segments, because a segment can be a bare
-     span or a button with a box of its own, and padding added to a button
-     makes the button wider instead of moving it off the edge. */
-  padding-inline: var(--s3);
+     ON THE SEGMENTS, NOT ON THE RAIL - AND THIS USED TO BE THE OTHER WAY.
+
+     It was `padding-inline: var(--s3)` on the rail itself, which held the
+     words off the border and broke the rail for everything that is not a
+     word. Measured: a 42px rail, every control inside it 40px tall, sitting
+     1px from the top, 1px from the bottom and THIRTEEN from each end. So a
+     search box, a date range, a dropdown and the New quotation button each
+     looked like they were bursting out of the rail vertically while politely
+     inset horizontally - which is exactly the complaint, and it was true of
+     every rail in the product, not one screen.
+
+     The rail is a compound control with hairlines between its segments, and
+     the corner-radius rules further down this sheet say so: they round a
+     segment's outer corners to `calc(var(--r-md) - 1px)` so it meets the
+     rail's own border cleanly. A segment cannot meet a border it is held
+     12px away from.
+
+     So the rail gives up its end padding and the segments keep theirs. Bare
+     text still carries `padding-inline` from the rule below - what changed
+     is that it is no longer cancelled at the two ends, because there is no
+     longer a rail padding there doing the job. */
 }
 /* A hairline between segments, and none before the first. `:first-child` is
    not enough on a row that wraps, so the rule is drawn on the left of each
@@ -11248,12 +11265,12 @@ table.dt.sub th { font-size: var(--t-xs); }
   > :is(span, label, p, em, small, .fd, .cbx) {
   padding-inline: var(--s3);
 }
-/* The ends of the rail are already held off by its own `padding-inline`, so a
-   segment there would otherwise sit 24px in while its neighbours sit 12. */
-:is(.filter-bar, .dt-filters, .toolbar)
-  > :is(span, label, p, em, small, .fd, .cbx):first-child { padding-left: 0; }
-:is(.filter-bar, .dt-filters, .toolbar)
-  > :is(span, label, p, em, small, .fd, .cbx):last-child { padding-right: 0; }
+/* THESE TWO ARE GONE, AND THEY WERE THE OTHER HALF OF THE SAME MISTAKE.
+   They cancelled a text segment's padding at the ends of the rail, because
+   the rail's own `padding-inline` was holding it off there and 12 + 12 read
+   as 24. With the rail's padding removed, cancelling these would put a
+   word's letters back on the border - the exact fault the comment above
+   records being found on ten rails. */
 /* Controls inside the rail are part of the rail. They keep their size and
    their behaviour and give up their own box, which is the whole difference
    between a rail and a row of boxes. */
@@ -11308,7 +11325,18 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* The buttons at the end of the rail sit against it rather than inside it:
    an action is not a filter, and drawing it as one is how a rail stops
    reading as a set of narrowings. */
-.filter-bar > .btn, .dt-filters > .btn, .toolbar > .btn { margin: 0 var(--s2); border-left: none; }
+/* A BUTTON IS A SEGMENT LIKE ANY OTHER: held off its neighbours, and meeting
+   the rail's own border at the ends exactly as an input does.
+ *
+ * THE TWO `margin: 0` RULES BELOW ARE LOAD-BEARING AND I REMOVED THEM ONCE.
+ * Measured without them: an end button sat 9px from the rail's edge while the
+ * input at the other end sat 1px - so taking them out replaced a symmetrical
+ * rail with a lopsided one. The margin separates a button from its NEIGHBOUR;
+ * at an end there is no neighbour, only the rail's border, and a segment
+ * meets that. */
+.filter-bar > .btn, .dt-filters > .btn, .toolbar > .btn {
+  margin: 0 var(--s2); border-left: none;
+}
 :is(.filter-bar, .dt-filters, .toolbar) > .btn:first-child { margin-left: 0; }
 :is(.filter-bar, .dt-filters, .toolbar) > .btn:last-child { margin-right: 0; }
 /* The search takes the room; everything else takes what it needs.
@@ -25529,4 +25557,74 @@ tbody[aria-busy="true"] td {
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+}
+
+/* ------------------------------------------------------------------ *
+   A TURNING ICON, WHICH NINETEEN PLACES ASKED FOR AND NONE EVER GOT.
+
+   `className={working ? "spin" : ""}` is written on nineteen icons across the
+   product - every Refresh button, and a few others. There was no `.spin` rule
+   in this sheet at all: the only match was `.ed-price-row .spin`, which sets
+   `flex` on one row and animates nothing.
+
+   So every one of those buttons added a class that did nothing, and a refresh
+   that returns in 40ms moved not one pixel on screen. That is the whole of
+   "I click Refresh and it doesn't do anything" - the click worked, the reload
+   worked, and the screen never admitted either had happened.
+
+   `prefers-reduced-motion` is honoured by holding the icon still rather than
+   by removing the feedback: `RefreshButton` also changes the word to
+   "Reloading…" and disables itself, so the press is still visibly registered
+   without anything moving.
+ * ------------------------------------------------------------------ */
+@keyframes spin-round { to { transform: rotate(360deg); } }
+
+.spin {
+  animation: spin-round 820ms linear infinite;
+  /* An icon inside a button is an inline box; a transform on an inline box is
+     undefined, and Chromium simply ignores it. */
+  display: inline-block;
+  transform-origin: 50% 50%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+}
+
+/* ------------------------------------------------------------------ *
+   THE QUOTATION AND ITS PREVIEW, LEVEL WITH EACH OTHER.
+
+   The preview was the last block on the page, so pressing Preview the PDF
+   put the real document a scroll and a half below the editor it is a preview
+   of. They are the same quotation twice; a change and its effect belong in
+   one glance.
+
+   `align-items: flex-start` is the whole of "vertically aligned": without it
+   the two columns stretch to the taller one and the preview's own 78vh frame
+   decides where the sheet's top edge lands.
+ * ------------------------------------------------------------------ */
+.qd-sheet-wrap.is-previewing {
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: var(--s5);
+}
+
+/* The sheet keeps its own width and stops growing; the preview takes what is
+   left. Without `min-width: 0` the iframe's intrinsic width wins and pushes
+   the sheet off the side. */
+.qd-sheet-wrap.is-previewing > .qd-sheet { flex: 0 1 860px; min-width: 0; }
+.qd-sheet-wrap.is-previewing > .qd-preview-panel {
+  flex: 1 1 520px;
+  min-width: 0;
+  /* Level with the sheet's first line, not with the page. */
+  margin-top: 0;
+}
+.qd-preview-panel .qt-preview { height: calc(78vh - 3rem); }
+
+/* TWO COLUMNS NEED THE ROOM FOR TWO COLUMNS. An A4 page rendered 400px wide
+   is not a preview of anything, so below this they stack and the preview
+   keeps its full width under the sheet. */
+@media (max-width: 1200px) {
+  .qd-sheet-wrap.is-previewing { flex-wrap: wrap; justify-content: center; }
+  .qd-sheet-wrap.is-previewing > .qd-preview-panel { flex: 1 1 100%; }
 }
