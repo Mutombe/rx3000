@@ -26,7 +26,8 @@ from ..services import supply_facts
 from ..importers import drug_code_book
 from ..services import (code_proposals, pricing, branches, churn,
                         deliveries as delivery_svc,
-                        price_history, repeat_performance,
+                        price_history, repeat_habit,
+                        repeat_performance,
                         scheme_codes as scheme_codes_svc)
 
 router = APIRouter(prefix="/api", tags=["dispensing-extras"],
@@ -2606,6 +2607,24 @@ def repeats_performance(days: int = 30, db: Session = Depends(get_db)):
     next month and the line stops appearing.
     """
     return repeat_performance.performance(db, days=days)
+
+
+@router.get("/repeats/overdue")
+def repeats_overdue(limit: int = 200, late_by: int = 3,
+                    db: Session = Depends(get_db)):
+    """Who is late on a medicine they collect regularly, repeat recorded or not.
+
+    THE SCREEN THAT HAD NOTHING TO SHOW. Everything else on this page is fed
+    by `repeats_allowed`, a number typed at the counter on four script lines
+    in every thousand - so the repeat book was truthfully, permanently empty
+    while a quarter of a million dispensings sat in the same database saying
+    exactly who collects what and how often.
+
+    Read rather than recorded, and said so on the row: this is worth a phone
+    call, not a fact. Nothing here writes a repeat or texts a patient.
+    """
+    return {"rows": repeat_habit.overdue(db, limit=limit, late_by=late_by),
+            **repeat_habit.summary(db)}
 
 
 @router.get("/repeats/churn")

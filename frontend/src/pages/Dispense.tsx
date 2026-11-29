@@ -6466,10 +6466,61 @@ export default function Dispense() {
       // An ordinary dispensing never sees the dialog: with no lot named, or
       // one naming the lot the rotation would have taken anyway, the server
       // does not ask.
+      /* WHAT THIS BRANCH CAN ACTUALLY HAND OVER.
+       *
+       *  THE SERVER HAS ALWAYS BEEN ABLE TO DO THE RIGHT THING HERE AND WAS
+       *  NEVER TOLD. `dispense` reads `body.supply` per line and falls back
+       *  to the full quantity when it is absent - and this screen has never
+       *  sent it. So the branch of that handler which hands over what there
+       *  is, records the balance as a to-follow and gives the patient a
+       *  promise has been unreachable code since the day it was written.
+       *  Four to-follows exist at the live pharmacy against twenty thousand
+       *  dispensed lines, and those four came from a button inside a drawer
+       *  nobody pulls.
+       *
+       *  What happened instead: the whole script was refused with the
+       *  patient standing there, because the shelf could not cover one line
+       *  of four.
+       *
+       *  KEYED OFF `rx.items`, EXACTLY AS `selected` IS, and for the reason
+       *  given there - a row's own `item_id` is only trustworthy in the
+       *  instant after the server handed it over, and a stale one here would
+       *  name a line the server does not recognise. Matching by product is
+       *  the same join `selected` makes, so the two cannot disagree.
+       *
+       *  Capped at the line quantity and never below nought, so this can
+       *  only ever REDUCE what is asked for: a wrong shelf figure cannot
+       *  dispense more than was written. Lines the shelf covers are left out
+       *  of the map entirely, so an ordinary script sends `{}` and behaves
+       *  exactly as it always has.
+       */
+      const wantByProduct = new Map<number, { want: number; have: number;
+                                              name: string }>();
+      for (const it of items) {
+        wantByProduct.set(it.product.id, {
+          want: Number(it.quantity || 0),
+          have: Number((it.product as any).here
+                       ?? (it.product as any).quantity_on_hand ?? 0),
+          name: it.product.name,
+        });
+      }
+      const canSupply: Record<number, number> = {};
+      const owedNow: { name: string; short: number }[] = [];
+      for (const line of (rx.items ?? []) as any[]) {
+        const asked = wantByProduct.get(line.product_id);
+        if (!asked) continue;
+        if (asked.want > asked.have) {
+          const give = Math.max(0, Math.min(asked.have, asked.want));
+          canSupply[line.id] = give;
+          owedNow.push({ name: asked.name, short: asked.want - give });
+        }
+      }
+
       const dispensed = await guarded<Sale>(
         "stock.batch_override",
         (token) => api.post<Sale>(`/api/prescriptions/${rx.id}/dispense`, {
         item_ids: selected,
+        supply: canSupply,
         not_on_aid: notOnAid,
         receipt_private: receiptPrivate,
         // THE PHOTOGRAPH GOES WITH THE DISPENSING, NOT AFTER IT.
@@ -6557,6 +6608,26 @@ export default function Dispense() {
         // script is untouched, so there is nothing to undo.
         toast.warn("Nothing was dispensed. That lot needs a supervisor.");
         return;
+      }
+      /* WHAT WAS OWED, SAID OUT LOUD AND IMMEDIATELY.
+       *
+       *  The server has just recorded a to-follow for each short line, and
+       *  that is a promise made to the patient standing at the counter. It
+       *  must not be something they discover from a screen later: the
+       *  dispenser has to know, now, that they handed over less than the
+       *  script says and that the balance is written down - because they
+       *  are the one who has to say so to the patient.
+       *
+       *  A warn rather than an ok. Nothing went wrong, but a part-filled
+       *  script is not the ordinary outcome and should not read as one. */
+      if (owedNow.length) {
+        const each = owedNow
+          .map((o) => `${o.short} ${o.name}`)
+          .join(", ");
+        toast.warn(
+          `Handed over what there was. ${each} ` +
+          `${owedNow.length === 1 ? "is" : "are"} owed and on the To ` +
+          `follows list — tell the patient when to come back.`);
       }
       const sale = dispensed;
       // Take the money here when that is what was asked for. The sale is

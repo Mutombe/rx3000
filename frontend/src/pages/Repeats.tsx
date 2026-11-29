@@ -32,6 +32,7 @@ import { EntityLink } from "../components/Filters";
 import { overdueTone, rateTone } from "../tone";
 import { BEFORE_THE_CLAIM, PATIENT_BEFORE_CLAIM } from "../terms";
 import Person from "../components/Person";
+import { EmptyRow } from "../components/Empty";
 import PageHead from "../components/PageHead";
 import ReportsPicker from "../components/ReportsPicker";
 import ExportButton from "../components/ExportButton";
@@ -128,11 +129,35 @@ export default function Repeats() {
       hint: "What will this cost on my scheme?" },
   ];
   const [tab, setTab] = usePageTabs<Tab>(TABS, "due");
+  /* WHAT THE HISTORY SAYS, as against what anybody typed.
+   *
+   *  Everything else on this tab is fed by `repeats_allowed`, a number a
+   *  dispenser types at the counter - and at the live pharmacy it is typed
+   *  on four script lines in every thousand. So the repeat book was
+   *  truthfully, permanently empty while a quarter of a million dispensings
+   *  sat in the same database saying exactly who collects what, how often,
+   *  and who is late.
+   *
+   *  This reads that. 165 overdue collections across 128 patients, where the
+   *  recorded path had none. */
+  const [habit, setHabit] = useState<any>(null);
   const [perf, setPerf] = useState<any>(null);
   const [daily, setDaily] = useState<any[]>([]);
   const [weekly, setWeekly] = useState<any[]>([]);
   const [perfDays, setPerfDays] = useState("30");
   const [valueUnknown, setValueUnknown] = useState(false);
+
+  useEffect(() => {
+    /* Quiet, and only on the tab that shows it. The screen is useful
+     * without it - the recorded list is the one with a Dispense button on
+     * it - so a failure here must not put an error over a working page. */
+    if (tab !== "due") return;
+    let live = true;
+    api.quiet<any>("/api/dispensing/repeats/overdue?limit=200")
+      .then((got) => { if (live) setHabit(got ?? { rows: [] }); })
+      .catch(() => { if (live) setHabit({ rows: [], lines: 0, patients: 0 }); });
+    return () => { live = false; };
+  }, [tab]);
 
   useEffect(() => {
     if (tab !== "value") return;
@@ -510,6 +535,104 @@ export default function Repeats() {
               )}
             </div>
             </Refreshable>
+          </div>
+
+          {/* READ FROM HISTORY, NOT RECORDED - and it has to look different
+              from the table above it, because the table above is a list of
+              decisions somebody made and this is a list of guesses. Same
+              columns would read as the same kind of thing.
+
+              It sits under the recorded list rather than over it: a repeat
+              a pharmacist wrote down outranks one a computer noticed, and
+              the one with a Dispense button belongs at the top. */}
+          <div className="card">
+            <div className="card-head">
+              <div>
+                <h3>
+                  Looks overdue, going on how they collect
+                  <InfoHint label="How this list is worked out">
+                    Nobody recorded a repeat for these. They are read from
+                    dispensing history: a patient who has collected the same
+                    medicine at least three times, at a steady interval, and
+                    is now past when the next one was due.
+                    <br /><br />
+                    It is an observation and not a record. A patient may have
+                    been told to stop, changed to another medicine, moved
+                    away or died, and none of that is visible from here —
+                    which is why nothing on this list is sent automatically
+                    and nothing here writes a repeat against a script.
+                    <br /><br />
+                    Three collections is the minimum, because two give one
+                    gap and one gap is a coincidence. Gaps that disagree with
+                    each other are treated as somebody collecting when they
+                    remember rather than on a cycle, and a gap of more than
+                    six months ends a habit instead of extending it.
+                  </InfoHint>
+                </h3>
+                <span className="muted small">
+                  {habit?.says
+                    ?? "Reading dispensing history…"}
+                </span>
+              </div>
+            </div>
+
+            <div className="dt-scroll">
+              <table className="dt">
+                <thead>
+                  <tr>
+                    <Th className="rp-who">Patient</Th>
+                    <Th className="rp-what">Medicine</Th>
+                    <Th>Collects</Th>
+                    <Th>Last</Th>
+                    <Th>Was due</Th>
+                    <Th className="num">Late by</Th>
+                    <Th>How sure</Th>
+                  </tr>
+                </thead>
+                {!habit ? (
+                  <GhostRows cols={7} rows={6} />
+                ) : !habit.rows?.length ? (
+                  <tbody>
+                    <EmptyRow cols={7}
+                              title="Nobody looks overdue">
+                      No patient with a regular collection pattern is past
+                      their usual interval. This reads dispensing history, so
+                      it says nothing about repeats nobody has collected yet.
+                    </EmptyRow>
+                  </tbody>
+                ) : (
+                  <tbody>
+                    {habit.rows.map((r: any) => (
+                      <tr key={`${r.patient_id}-${r.product_id}`}>
+                        <td className="rp-who">
+                          <a href={`/patients/${r.patient_id}`}
+                             onClick={(e) => {
+                               e.preventDefault();
+                               navigate(`/patients/${r.patient_id}`);
+                             }}>{r.patient_name}</a>
+                          {/* The number is why the list exists: it is
+                              telephoned from. Said plainly when it is
+                              missing, never a dash. */}
+                          <span className="cell-sub">
+                            {r.phone || "no telephone number on file"}
+                          </span>
+                        </td>
+                        <td className="rp-what">{r.product_name}</td>
+                        <td>every {r.every_days} days</td>
+                        <td>{r.last_on}</td>
+                        <td>{r.due_on}</td>
+                        <td className="num">{r.days_late} days</td>
+                        <td>
+                          <span className="muted small">
+                            {r.collections} collections, {r.confidence}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                )}
+              </table>
+            </div>
           </div>
         </>
       )}

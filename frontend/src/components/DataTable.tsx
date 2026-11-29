@@ -799,10 +799,17 @@ export default function DataTable<T>({
         // line and lifted the table when it landed. The shapes are declared
         // on the columns a few lines from the rows they describe, so there is
         // no second array to keep in step. See `CellShape`.
+        /* NO `rowHeight`, DELIBERATELY. It used to pass 44, 59 or 72 by
+           density - the three numbers that predate `--dt-row-h` - so every
+           screen built on DataTable ghosted its rows at a height no real
+           row has had since. Stock drew a 59px skeleton over a 51px table.
+
+           Unset, `TableSkeleton` takes the token, which is the same number
+           the real rows are laid out on. Density still changes what a row
+           CONTAINS and how much air is around the text; it no longer
+           disagrees with the table underneath about how tall a row is. */
         <TableSkeleton cols={columns.length} rows={10}
                        headers={columns.map((c) => c.header)}
-                       rowHeight={density === "compact" ? 44
-                                  : density === "comfortable" ? 59 : 72}
                        shapes={columns.map(shapeOf)} />
       ) : (
       <div ref={scroll}

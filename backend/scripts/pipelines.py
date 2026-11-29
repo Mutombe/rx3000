@@ -119,6 +119,21 @@ def main() -> int:
                                    PrescriptionItem.repeats_used
                                    < PrescriptionItem.repeats_allowed)
                            .count())
+                # IMPORTED HISTORY IS NOT A MISSED REPEAT. A quarter of a
+                # million script lines came off the old system's export and
+                # were never going to carry a repeat date; counting them
+                # against the feed makes a working capture look broken.
+                # What matters is the lines RX5000 itself wrote.
+                from app.models import Prescription
+                since = today - timedelta(days=90)
+                mine = (db.query(PrescriptionItem)
+                        .join(Prescription,
+                              PrescriptionItem.prescription_id
+                              == Prescription.id)
+                        .filter(Prescription.created_at >= since))
+                mine_n = mine.count()
+                mine_rep = mine.filter(
+                    PrescriptionItem.repeats_allowed > 0).count()
                 with_dob = (db.query(Patient)
                             .filter(Patient.date_of_birth.isnot(None))
                             .count())
@@ -150,6 +165,8 @@ def main() -> int:
                 print(f"       of the dated: {spent:,} have used every "
                       f"repeat, {overdue:,} are PAST their date with repeats "
                       f"left")
+                print(f"    lines RX5000 wrote in 90 days ... {mine_n:,}  "
+                      f"(with repeats {mine_rep:,})")
                 print(f"    patients with a date of birth ... {with_dob:,}")
                 print(f"    messages queued, all time ....... {msgs:,}  "
                       f"(repeat {repeats_queued:,}, birthday "
@@ -161,6 +178,69 @@ def main() -> int:
                           f"{when} [{newest.message_type}]")
                 print(f"    will call, uncollected .......... {shelf:,}")
                 print(f"    to follow, outstanding .......... {owed:,}")
+
+                # ---- AND WHETHER ANY OF IT GOES ANYWHERE ---------------
+                #
+                # Counting what a feed PRODUCES is half the question. A
+                # message queued and never sent, a bag that is never marked
+                # collected, an owed line nobody settles - each of those
+                # leaves a growing number on a screen that looks like
+                # business rather than like a broken step.
+                from sqlalchemy import func
+                by_status = dict(db.query(Message.status,
+                                          func.count(Message.id))
+                                 .group_by(Message.status).all())
+                if by_status:
+                    print("      messages by status: "
+                          + ", ".join(f"{k or '(none)'} {v:,}"
+                                      for k, v in sorted(by_status.items())))
+                    unsent = sum(v for k, v in by_status.items()
+                                 if (k or "") in ("pending", "queued", ""))
+                    if unsent:
+                        print(f"      ^^ {unsent:,} message(s) queued and "
+                              f"never delivered. The sender runs every five "
+                              f"minutes, so these are not waiting - they are "
+                              f"stuck.")
+
+                collected = (db.query(Dispensing)
+                             .filter(Dispensing.collected_at.isnot(None))
+                             .count())
+                dispensings = db.query(Dispensing).count()
+                print(f"      collected ever: {collected:,} of "
+                      f"{dispensings:,} dispensings")
+                if dispensings and not collected:
+                    print(f"      ^^ NOTHING has ever been marked collected "
+                          f"here, so the will-call shelf only ever grows. "
+                          f"The page is a list of every dispensing, not of "
+                          f"what is waiting.")
+
+                stale = (db.query(Dispensing)
+                         .filter(Dispensing.collected_at.is_(None),
+                                 Dispensing.reversed_at.is_(None),
+                                 Dispensing.dispensed_at
+                                 < datetime.utcnow() - timedelta(days=90))
+                         .count())
+                if stale:
+                    print(f"      {stale:,} bag(s) have been on the shelf "
+                          f"over 90 days")
+
+                # WHAT THE HISTORY SAYS, as against what was recorded.
+                # The whole case for reading the habit instead of asking for
+                # the intention is in the gap between these two numbers.
+                from app.services import repeat_habit
+                habit = repeat_habit.summary(db)
+                print(f"      inferred from history: {habit['lines']:,} "
+                      f"overdue collection(s) across {habit['patients']:,} "
+                      f"patient(s), worst {habit['worst_days_late']:,} days "
+                      f"late")
+
+                owed_states = dict(db.query(OwedItem.status,
+                                            func.count(OwedItem.id))
+                                   .group_by(OwedItem.status).all())
+                if owed_states:
+                    print("      to follow by state: "
+                          + ", ".join(f"{k or '(none)'} {v:,}"
+                                      for k, v in sorted(owed_states.items())))
 
                 # THE ONE CONCLUSION WORTH DRAWING, drawn here rather than
                 # left to whoever reads the numbers: input with no output is

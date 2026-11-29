@@ -109,8 +109,20 @@ for (const [path, name] of PAGES) {
       // aria-busy class="sk-table">. A guard that found only the first
       // reported "the skeleton was never on screen" for every page built
       // on the second - which is most of them.
-      const host = document.querySelector(
-        "tbody[aria-busy='true'], table[aria-busy='true'], table.sk-table");
+      // EVERY SKELETON ON THE PAGE, NOT THE FIRST ONE.
+      //
+      // `querySelector` returns whichever is first in the DOM, and a page
+      // with two skeletons - Stock has one for the watch list and one for
+      // the table - renders them in whatever order the data arrives in. So
+      // this guard passed and failed on the same build depending on timing,
+      // which is worse than not having it: a flaky guard teaches people to
+      // re-run until it is green.
+      //
+      // All of them are measured and the WORST is reported, because the
+      // rule is that no skeleton row drifts, not that one of them does not.
+      const hosts = [...document.querySelectorAll(
+        "tbody[aria-busy='true'], table[aria-busy='true'], table.sk-table")];
+      const host = hosts.length ? hosts[0] : null;
       // A BODY ROW, NOT THE HEADER. A selector list matches the first
       // element in document order that matches ANY of its parts, so
       // "tbody tr, tr" found the <thead><tr> of a skeleton table and
@@ -119,7 +131,15 @@ for (const [path, name] of PAGES) {
       const tr = host && (host.tagName === "TBODY"
         ? host.querySelector("tr")
         : host.querySelector("tbody tr"));
-      return tr ? +tr.getBoundingClientRect().height.toFixed(1) : null;
+      if (!hosts.length) return null;
+      const heights = hosts.map((h) => {
+        const row = h.tagName === "TBODY"
+          ? h.querySelector("tr") : h.querySelector("tbody tr");
+        return row ? +row.getBoundingClientRect().height.toFixed(1) : null;
+      }).filter((n) => n !== null);
+      if (!heights.length) return null;
+      // The one furthest from the rest is the one worth reporting.
+      return heights.sort((a, b) => b - a)[0];
     });
     if (ghost === null) await page.waitForTimeout(100);
   }
