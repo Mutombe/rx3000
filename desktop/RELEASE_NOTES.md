@@ -1,7 +1,77 @@
-# Repeats you never recorded, and short supplies that now write themselves down
+# An order a supplier can actually be sent, and four things taken away
 
-Four screens in this product are fed automatically. Three of them were being
-fed almost nothing, and the reasons were different in each case.
+## Your suppliers cannot be emailed, so now they can be messaged
+
+**190 of your 190 suppliers have no email address and no telephone number on
+file.** The Send button emails the order to the address on the supplier and
+refuses without one — so it can reach none of them, and no purchase order has
+ever actually been transmitted from RX5000.
+
+Every order now carries **Send it yourself**: the same order written out three
+ways, ready to paste, with one tap to copy.
+
+- **WhatsApp** — one line per item, no columns. Where a telephone number is on
+  file, Open WhatsApp carries the message with it.
+- **Email** — exactly the document the Send button would have sent, so the two
+  cannot drift apart.
+- **SMS** — the order number, the line count, the total, and that the list
+  follows. An SMS cannot carry fourteen medicines, and pretending it can sends
+  half an order.
+
+**Copying does not mark the order sent.** Only the Send button does that. An
+order log that says "transmitted" because some text reached a clipboard is
+worse than one that says nothing — you stop chasing an order that never left,
+and the stock does not arrive.
+
+Where a supplier cannot be reached at all the card says so, and says to put
+their details on the supplier record so the next one can just be sent.
+
+## Who approves a purchase order: nobody, and that is a setting
+
+Asked and answered. The control is **built and enforced** — above a value you
+set, an order needs a second person, the person who raised it cannot approve
+their own, and the order's value is kept so that approving a small order and
+then adding lines to it does not get anything signed off.
+
+It is **switched off**, which is the default, and no order has ever been
+approved at any pharmacy. Turn it on in Control Panel → Global settings:
+*Orders needing approval over*. Nought means off.
+
+**An unapproved order cannot be sent to a supplier** — Send refuses and says
+why. So nothing reaches a wholesaler before it is signed off locally.
+
+## Lay-bys have been removed
+
+Both screens, the reports, the settings and the menu entry. Nothing real was
+lost: no pharmacy had a single lay-by with a deposit on it.
+
+## Money owed is now called Debts
+
+Same screen, same list. Not to be confused with **Debtor accounts** below it —
+those are the companies and schemes you bill; Debts is a patient who paid part
+and took the medicine.
+
+## Labels printed again has moved
+
+Off the Controlled register, where it sat as a second table under a statutory
+record, and into **Control Panel → Label reprints**, beside the audit log and
+the switch log. Nothing about it changed.
+
+## Reports read like reports now, not essays
+
+Twenty reports opened their exported document with three or four sentences of
+explanation above the figures. The longest ran to 379 characters. Each is now
+one sentence saying what you are holding.
+
+Nothing was thrown away — the explanations are kept in the code for whoever
+changes the report next. They were in the wrong place, not wrong.
+
+**On charts:** 31 of the 39 reports that have data already draw one. The other
+eight say, where the chart would be, why there isn't one — amounts that run
+both ways, or every figure belonging to a single row. Those refusals are right,
+and drawing a chart anyway would make a claim the figures cannot support.
+
+# Earlier in this release
 
 ## Repeats: 128 patients the system could already see
 
