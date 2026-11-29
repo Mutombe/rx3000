@@ -488,8 +488,45 @@ def nh263_owed(db: Session) -> dict:
                                 key=lambda b: -b["value"])}
 
 
+def _page_of(whole: list, page: int, per_page: int,
+             scanned: int, limit: int) -> dict:
+    """One page of a detail list, plus everything the pager needs.
+
+    THE HOUSE ENVELOPE'S OWN FIELD NAMES, because `Pagination` reads exactly
+    these and a second spelling of the same idea is how a product ends up
+    with three different pagers.
+
+    `scanned` and `capped` are the pair that matter here. These two
+    reconciliations summarise a set that is capped at `limit`, so the total
+    below is the number of DETAIL rows the page can offer - and if the cap
+    bit, the summary above the table is standing on part of the evidence.
+    A screen that cannot say that is a screen that answers "did they pay us
+    for everything" confidently and wrongly.
+    """
+    total = len(whole)
+    per_page = max(1, min(int(per_page or 100), 200))
+    pages = max(1, -(-total // per_page))
+    page = max(1, min(int(page or 1), pages))
+    start = (page - 1) * per_page
+    return {
+        "page_rows": whole[start:start + per_page],
+        "total": total,
+        "page": page,
+        "pages": pages,
+        "per_page": per_page,
+        "has_more": page < pages,
+        "showing_from": 0 if not total else start + 1,
+        "showing_to": min(start + per_page, total),
+        # How many claims were in range altogether, and whether the cap bit.
+        "scanned": scanned,
+        "capped": scanned > limit,
+        "cap": limit,
+    }
+
+
 def nh263(db: Session, *, days: int = 180, scheme_id: int | None = None,
-          state: str = "", limit: int = 400) -> dict:
+          state: str = "", limit: int = 400,
+          page: int = 1, per_page: int = 100) -> dict:
     """Every claim against what NH263 said about it, and what the money says.
 
     Three records of one fact: what we asked for, what NH263 answered, and
@@ -503,7 +540,22 @@ def nh263(db: Session, *, days: int = 180, scheme_id: int | None = None,
              .filter(func.date(Claim.created_at) >= since.isoformat()))
     if scheme_id:
         query = query.filter(Claim.medical_aid_id == scheme_id)
-    rows = query.order_by(Claim.created_at.desc()).limit(limit).all()
+    # THE SUMMARY IS BUILT FROM THIS SET, so this set is not paged.
+    #
+    # The loop below walks `rows` twice over: once to build the detail the
+    # table shows, and once to build the summary above it - the state tally
+    # here, the buckets and the by-scheme matrix in `aging`. Slicing the
+    # query would therefore have made the summary describe one page, so the
+    # ageing buckets on page two would have been the buckets of page two.
+    #
+    # `scanned` is the honest part. `limit` still caps what the summary
+    # stands on, and before this nothing said so: measured against the
+    # development database, nh263 came back with exactly 400 rows - its cap
+    # - and no field on the response hinted that there were more. Now the
+    # screen can say it.
+    query = query.order_by(Claim.created_at.desc())
+    scanned = query.order_by(None).count()
+    rows = query.limit(limit).all()
 
     paid = _paid_on(db, [c.id for c in rows])
     schemes = {a.id: a.name for a in db.query(MedicalAid).all()}
@@ -547,9 +599,14 @@ def nh263(db: Session, *, days: int = 180, scheme_id: int | None = None,
             continue
         out.append(row)
 
+    paged = _page_of(out, page, per_page, scanned, limit)
     return {
         "since": since.isoformat(),
-        "rows": out,
+        # STILL `rows`, so nothing on the screen has to be renamed - it is
+        # now one page of them rather than all of them, and every figure
+        # beside it still describes the whole set.
+        "rows": paged.pop("page_rows"),
+        **paged,
         "states": [{"state": k, "claims": v}
                    for k, v in sorted(tally.items(), key=lambda kv: -kv[1])],
         "owed": nh263_owed(db),
@@ -567,7 +624,8 @@ def nh263(db: Session, *, days: int = 180, scheme_id: int | None = None,
 # ---------------------------------------------------------------------------
 
 def aging(db: Session, *, currency: str = "", scheme_id: int | None = None,
-          limit: int = 2000) -> dict:
+          limit: int = 2000,
+          page: int = 1, per_page: int = 100) -> dict:
     """What is outstanding, by how long it has been outstanding.
 
     A pharmacy carries a funder for sixty days without noticing because each
@@ -585,7 +643,22 @@ def aging(db: Session, *, currency: str = "", scheme_id: int | None = None,
         query = query.filter(Claim.medical_aid_id == scheme_id)
     if currency:
         query = query.filter(Claim.currency_code == currency)
-    rows = query.order_by(Claim.created_at.desc()).limit(limit).all()
+    # THE SUMMARY IS BUILT FROM THIS SET, so this set is not paged.
+    #
+    # The loop below walks `rows` twice over: once to build the detail the
+    # table shows, and once to build the summary above it - the state tally
+    # here, the buckets and the by-scheme matrix in `aging`. Slicing the
+    # query would therefore have made the summary describe one page, so the
+    # ageing buckets on page two would have been the buckets of page two.
+    #
+    # `scanned` is the honest part. `limit` still caps what the summary
+    # stands on, and before this nothing said so: measured against the
+    # development database, nh263 came back with exactly 400 rows - its cap
+    # - and no field on the response hinted that there were more. Now the
+    # screen can say it.
+    query = query.order_by(Claim.created_at.desc())
+    scanned = query.order_by(None).count()
+    rows = query.limit(limit).all()
 
     paid = _paid_on(db, [c.id for c in rows])
     schemes = {a.id: a.name for a in db.query(MedicalAid).all()}
@@ -626,10 +699,19 @@ def aging(db: Session, *, currency: str = "", scheme_id: int | None = None,
         cell[slot] = round(cell.get(slot, 0.0) + short, 2)
         cell["total"] = round(cell["total"] + short, 2)
 
+    # SORTED BEFORE IT IS PAGED. Oldest first is the whole point of an
+    # ageing report, and paging an unsorted list would put an arbitrary
+    # hundred on page one.
+    paged = _page_of(sorted(detail, key=lambda d: -(d["age_days"] or 0)),
+                     page, per_page, scanned, limit)
     return {
+        **{k: v for k, v in paged.items() if k != "page_rows"},
+        # The buckets and the matrix are built from every row in range, not
+        # from this page. They are the answer; the detail below is the
+        # evidence for it.
         "buckets": [bucket_of(low) for low, _ in BUCKETS],
         "matrix": sorted(matrix.values(), key=lambda c: -c["total"]),
-        "detail": sorted(detail, key=lambda d: -(d["age_days"] or 0)),
+        "detail": paged["page_rows"],
         "nothing": "" if detail else (
             "Nothing is outstanding on these filters. Every claim that has "
             "been answered has been settled for what was allowed."),

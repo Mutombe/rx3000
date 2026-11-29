@@ -18,7 +18,11 @@
  *  less serious than the one.
  */
 import { useEffect, useState } from "react";
-import { DownloadSimple } from "@phosphor-icons/react";
+import Pagination from "../components/Pagination";
+import {
+  DownloadSimple,
+  Warning,
+} from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import { Figure, GhostRows } from "../components/Skeleton";
 import SectionNav from "../components/SectionNav";
@@ -41,22 +45,32 @@ interface Detail {
 }
 interface Answer {
   buckets: string[]; matrix: Cell[]; detail: Detail[]; nothing: string;
+  /** Paging covers the DETAIL only. `buckets` and `matrix` are built from
+   *  every claim in range and do not change from page to page. */
+  total: number; page: number; pages: number; per_page: number;
+  showing_from: number; showing_to: number; has_more: boolean;
+  scanned: number; capped: boolean; cap: number;
 }
 
 export default function ClaimAging() {
   const [data, setData] = useState<Answer | null>(null);
   const [loading, setLoading] = useState(true);
   const [code, setCode] = useState("");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(100);
   const toast = useToast();
 
   useEffect(() => {
     setLoading(true);
-    api.get<Answer>("/api/claim-recon/aging"
-                    + (code ? `?currency=${encodeURIComponent(code)}` : ""))
+    api.get<Answer>(`/api/claim-recon/aging?page=${page}`
+                    + `&per_page=${perPage}`
+                    + (code ? `&currency=${encodeURIComponent(code)}` : ""))
       .then(setData)
       .catch((e) => toast.error(errorText(e)))
       .finally(() => setLoading(false));
-  }, [code]);
+  }, [code, page, perPage]);
+
+  useEffect(() => { setPage(1); }, [code]);
 
   /** Two sheets in one file, because they answer different questions.
    *
@@ -69,7 +83,7 @@ export default function ClaimAging() {
    *  would be a second query, and two queries are two chances to disagree
    *  with the page the operator is looking at.
    */
-  function download() {
+  async function download() {
     if (!data) return;
     const esc = (v: unknown) => {
       const s = String(v ?? "");
@@ -82,10 +96,25 @@ export default function ClaimAging() {
         ...data.buckets.map((b) => c[b] ?? 0), c.total,
       ]),
     ];
+    // EVERY ROW, NOT THIS PAGE. The note under the table has always
+    // promised that "the export carries every one of them", and the
+    // moment the table started showing a hundred at a time, building the
+    // file out of `data.detail` would have quietly made that false - a
+    // claims export is taken to a funder, and a short one loses money.
+    const whole = await api.get<Answer>(
+      `/api/claim-recon/aging?page=1&per_page=200`
+      + (code ? `&currency=${encodeURIComponent(code)}` : ""));
+    const every: Detail[] = [...whole.detail];
+    for (let p = 2; p <= whole.pages; p += 1) {
+      const more = await api.get<Answer>(
+        `/api/claim-recon/aging?page=${p}&per_page=200`
+        + (code ? `&currency=${encodeURIComponent(code)}` : ""));
+      every.push(...more.detail);
+    }
     const detail = [
       ["Claim", "Rx date", "Days", "Bucket", "Scheme", "Currency",
        "Surname", "Membership", "Outstanding"],
-      ...data.detail.map((d) => [
+      ...every.map((d) => [
         d.claim_number, d.rx_date, d.age_days ?? "no date on the claim",
         d.bucket, d.scheme, d.currency, d.surname,
         d.member || "not recorded", d.outstanding,
@@ -125,7 +154,7 @@ export default function ClaimAging() {
           />
         </span>
         <span className="muted dt-count">
-          <Figure ready={!!data} w="3ch">{data?.detail.length}</Figure>
+          <Figure ready={!!data} w="3ch">{data?.total}</Figure>
           {" "}claims outstanding
           {" "}
           <InfoHint label="What outstanding means on this page">
@@ -221,7 +250,7 @@ export default function ClaimAging() {
           </thead>
           <tbody>
             {loading && !data && <GhostRows cols={5} rows={6} />}
-            {data?.detail.slice(0, 200).map((d) => (
+            {data?.detail.map((d) => (
               <tr key={d.claim_number}>
                 <td>
                   <b>{d.claim_number}</b>
@@ -251,10 +280,31 @@ export default function ClaimAging() {
         </table>
       </div>
 
-      {data && data.detail.length > 200 && (
-        <p className="muted">
-          Oldest first, showing 200 of {data.detail.length}. The export
-          carries every one of them.
+      {/* A REAL PAGER, replacing a hand-written note that said "showing
+          200 of N" over a list the browser had cut down itself. */}
+      {data && (
+        <Pagination
+          meta={data}
+          noun="claim"
+          onPage={setPage}
+          onPerPage={(n) => { setPerPage(n); setPage(1); }}
+        />
+      )}
+      {/* THE SUMMARY IS STANDING ON PART OF THE EVIDENCE, said out loud.
+          Measured on the development database: 422 claims in range against
+          a cap of 400, and the screen showed 400 of them with nothing to
+          suggest there were more. "Did they pay us for everything" is the
+          question this page exists to answer, and it was being answered
+          confidently and wrongly. */}
+      {data?.capped && (
+        <p className="alert warn">
+          <Warning size={16} weight="fill" />
+          <span>
+            {data.scanned.toLocaleString()} claims are in range and this
+            reads the most recent {data.cap.toLocaleString()}. The figures
+            above describe those {data.cap.toLocaleString()} — narrow the
+            period or the funder to bring the whole set inside the limit.
+          </span>
         </p>
       )}
       {data?.nothing && <p className="alert">{data.nothing}</p>}

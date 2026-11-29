@@ -27,6 +27,7 @@
  *  headline and it is a filter, not a row somebody has to notice.
  */
 import { useEffect, useState } from "react";
+import Pagination from "../components/Pagination";
 import { useSearchParams } from "react-router-dom";
 import { Warning } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
@@ -62,6 +63,11 @@ interface Owed {
 }
 interface Answer {
   since: string; rows: Row[];
+  /** The house paging fields, plus the two that say whether the SUMMARY
+   *  above the table is itself standing on a capped set. */
+  total: number; page: number; pages: number; per_page: number;
+  showing_from: number; showing_to: number; has_more: boolean;
+  scanned: number; capped: boolean; cap: number;
   states: { state: string; claims: number }[];
   owed: Owed; nothing: string;
 }
@@ -85,6 +91,8 @@ function toneOf(r: Row): string {
 export default function ClaimNh263() {
   const [data, setData] = useState<Answer | null>(null);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(100);
   const toast = useToast();
   /* IN THE URL, so a filtered view is a link somebody can send to the person
      who has to make the telephone call. */
@@ -102,11 +110,17 @@ export default function ClaimNh263() {
   useEffect(() => {
     setLoading(true);
     api.get<Answer>(`/api/claim-recon/nh263?days=${days}`
+                    + `&page=${page}&per_page=${perPage}`
                     + (state ? `&state=${encodeURIComponent(state)}` : ""))
       .then(setData)
       .catch((e) => toast.error(errorText(e)))
       .finally(() => setLoading(false));
-  }, [days, state]);
+  }, [days, state, page, perPage]);
+
+  /* BACK TO PAGE ONE WHEN THE QUESTION CHANGES, or narrowing to one state
+     while standing on page four asks for page four of a shorter list and
+     answers with nothing - which reads as "none of those". */
+  useEffect(() => { setPage(1); }, [days, state]);
 
   const owed = data?.owed;
 
@@ -275,6 +289,32 @@ export default function ClaimNh263() {
         </table>
       </div>
 
+      {data && (
+        <Pagination
+          meta={data}
+          noun="claim"
+          onPage={setPage}
+          onPerPage={(n) => { setPerPage(n); setPage(1); }}
+        />
+      )}
+
+      {/* THE SUMMARY IS STANDING ON PART OF THE EVIDENCE, said out loud.
+          Measured on the development database: 422 claims in range against
+          a cap of 400, and the screen showed 400 of them with nothing to
+          suggest there were more. "Did they pay us for everything" is the
+          question this page exists to answer, and it was being answered
+          confidently and wrongly. */}
+      {data?.capped && (
+        <p className="alert warn">
+          <Warning size={16} weight="fill" />
+          <span>
+            {data.scanned.toLocaleString()} claims are in range and this
+            reads the most recent {data.cap.toLocaleString()}. The figures
+            above describe those {data.cap.toLocaleString()} — narrow the
+            period or the funder to bring the whole set inside the limit.
+          </span>
+        </p>
+      )}
       {data?.nothing && <p className="alert">{data.nothing}</p>}
     </div>
   );

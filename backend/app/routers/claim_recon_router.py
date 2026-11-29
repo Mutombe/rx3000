@@ -124,6 +124,7 @@ def set_aside(line_id: int, why: str = Body("", embed=True),
 
 @router.get("/nh263")
 def nh263(days: int = 180, scheme_id: int | None = None, state: str = "",
+          page: int = 1, per_page: int = 100,
           db: Session = Depends(get_db)):
     """What NH263 said about each claim, beside what the money says.
 
@@ -133,10 +134,13 @@ def nh263(days: int = 180, scheme_id: int | None = None, state: str = "",
     uploaded report back to a schedule is a read here, and better evidence:
     it is what NH263 told us about THIS claim.
     """
-    return claim_recon.nh263(db, days=days, scheme_id=scheme_id, state=state)
+    return claim_recon.nh263(db, days=days, scheme_id=scheme_id,
+                             state=state, page=page, per_page=per_page)
 
 
 @router.get("/aging")
 def aging(currency: str = "", scheme_id: int | None = None,
+          page: int = 1, per_page: int = 100,
           db: Session = Depends(get_db)):
-    return claim_recon.aging(db, currency=currency, scheme_id=scheme_id)
+    return claim_recon.aging(db, currency=currency, scheme_id=scheme_id,
+                             page=page, per_page=per_page)
