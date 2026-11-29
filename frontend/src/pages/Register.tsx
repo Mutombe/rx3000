@@ -20,12 +20,6 @@ import { CANCELLED, useStepUp } from "../components/StepUp";
 import DateField from "../components/DateField";
 
 /** One label or script printed a second time. */
-interface Reprint {
-  id: number; kind: string; prescription_id: number | null;
-  rx_number: string; sale_id: number | null; reason: string;
-  printed_by: string; printed_at: string;
-}
-
 export default function Register() {
   /* The code this country writes, not the ordinal the database stores. A
      register printed for an inspector in Harare said "S5" where the law, the
@@ -63,12 +57,6 @@ export default function Register() {
   const [meta, setMeta] = useState<Paged<RegisterEntry> | null>(null);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(50);
-  const [reprints, setReprints] = useState<Reprint[]>([]);
-  const [reprintsUnknown, setReprintsUnknown] = useState(false);
-  /** The reprint log has its own request, so it needs its own answer. Sharing
-   *  the register's flag would have said "nothing reprinted" while the register
-   *  had loaded and this had not. */
-  const [reprintsLoading, setReprintsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
   /* Taking the register out as a document asks for a code. Reading down the
@@ -98,18 +86,6 @@ export default function Register() {
   // end of a set that just got smaller.
   useEffect(() => setPage(1), [schedule, dateFrom, dateTo]);
 
-  // The reprint log, which belongs beside the register rather than in a
-  // settings screen: its own endpoint says to read it "when a count does not
-  // add up", and the count that does not add up is the one on this page.
-  useEffect(() => {
-    api.get<Reprint[]>("/api/reprints?kind=label&limit=50")
-      .then((r) => { setReprints(r); setReprintsUnknown(false); })
-      // The reprint trail is read when a balance disagrees with the shelf.
-      // "Every dispensing was labelled once" is the answer that ends that
-      // enquiry, and it was being given without being established.
-      .catch(() => { setReprints([]); setReprintsUnknown(true); })
-      .finally(() => setReprintsLoading(false));
-  }, []);
 
   /** The register as a document, because an inspector may ask for it on paper.
    *
@@ -305,61 +281,6 @@ export default function Register() {
         </Refreshable>
       </div>
 
-      {/* A second label for a controlled substance is the easiest way to make
-          one dispensing look like two. The register above counts dispensings;
-          this says which of them had a sticker run twice, and why. */}
-      <div className="card no-print">
-        <div className="card-head">
-          <h3>Labels printed again</h3>
-          <span className="muted small">
-            Read this when a balance above does not agree with the shelf
-          </span>
-        </div>
-        {reprintsLoading ? (
-          <TableSkeleton cols={4}
-                         headers={["When", "Script", "By", "Why"]}
-                         widths={["14ch", "12ch", "12ch", "24ch"]} />
-        ) : reprintsUnknown ? (
-          <div className="empty">
-            The reprints could not be read, so this is not a statement that
-            every dispensing was labelled once. Reload before settling a
-            disagreement with it.
-          </div>
-        ) : reprints.length === 0 ? (
-          <div className="empty">
-            No label has been reprinted. Every dispensing on the register was
-            labelled once.
-          </div>
-        ) : (
-          <table className="dt">
-            <thead>
-              <tr>
-                <Th>When</Th><Th>Script</Th><Th>By</Th><Th>Why</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {reprints.map((r) => (
-                <tr key={r.id}>
-                  <td className="small">{fmtDateTime(r.printed_at)}</td>
-                  <td className="mono">
-                    {r.prescription_id ? (
-                      <EntityLink kind="prescription" id={r.prescription_id}>
-                        {r.rx_number || `#${r.prescription_id}`}
-                      </EntityLink>
-                    ) : "none"}
-                  </td>
-                  <td>{r.printed_by}</td>
-                  <td className="wrap">
-                    {r.reason || (
-                      <span className="muted">No reason given</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
     </>
   );
 }

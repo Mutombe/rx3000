@@ -1564,19 +1564,6 @@ def export(
                  "notes": o.notes}
                 for o in db.query(PurchaseOrder)
                            .order_by(PurchaseOrder.created_at.desc()).limit(5000).all()]
-    elif dataset == "lay-bys":
-        from ..models import LayBy
-        rows = [{"lay_by": l.layby_number, "status": l.status,
-                 "customer": (f"{l.patient.first_name} {l.patient.last_name}"
-                              if l.patient else ""),
-                 "total": l.total,
-                 "paid": round(sum(p.amount for p in l.payments), 2),
-                 "outstanding": round((l.total or 0)
-                                      - sum(p.amount for p in l.payments), 2),
-                 "due_date": l.due_date, "raised": l.created_at,
-                 "completed": l.completed_at}
-                for l in db.query(LayBy)
-                           .order_by(LayBy.created_at.desc()).limit(5000).all()]
     elif dataset == "drivers":
         from ..models import Driver
         rows = [{"code": d.code, "name": d.full_name, "phone": d.phone,

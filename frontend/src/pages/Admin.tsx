@@ -3,6 +3,7 @@ import { Archive, ArrowSquareOut, Check, Pause, Plus, Trash } from "@phosphor-ic
 import { useToast } from "../components/Toast";
 import FileDrop from "../components/FileDrop";
 import CurrencyRates from "../components/CurrencyRates";
+import LabelReprints from "../components/LabelReprints";
 import WholesalerFormats from "../components/WholesalerFormats";
 import GlobalSettings from "../components/GlobalSettings";
 import { Link, useSearchParams } from "react-router-dom";
@@ -35,7 +36,7 @@ const RULE_TYPES = [
   ["deal_task", "Deal task creation"],
 ];
 
-type Tab = "prices" | "wholesalers" | "currency" | "tenders" | "settings" | "scripts" | "audit" | "approvals" | "switch" | "notices" | "backups" | "automation" | "templates";
+type Tab = "prices" | "wholesalers" | "currency" | "tenders" | "settings" | "scripts" | "audit" | "approvals" | "switch" | "reprints" | "notices" | "backups" | "automation" | "templates";
 
 const TABS: [Tab, string][] = [
   ["prices", "Price file import"],
@@ -49,7 +50,12 @@ const TABS: [Tab, string][] = [
   ["scripts", "Prescriber scripts"],
   ["audit", "Audit log"],
   ["approvals", "Approvals & refusals"],
-  ["switch", "Switch log"], ["notices", "Counter notices"],
+  ["switch", "Switch log"],
+  // MOVED OFF THE CONTROLLED REGISTER, where it was a second table under a
+  // statutory record and read as part of it. It is a log, and the logs are
+  // here.
+  ["reprints", "Label reprints"],
+  ["notices", "Counter notices"],
   ["backups", "Backups"], ["automation", "CRM automation"],
   ["templates", "Templates"],
 ];
@@ -763,6 +769,7 @@ export default function Admin() {
         </>
       )}
 
+      {tab === "reprints" && <LabelReprints />}
       {tab === "wholesalers" && <WholesalerFormats />}
       {tab === "currency" && <CurrencyRates />}
       {/* The one list the till and the cash-up both read. */}

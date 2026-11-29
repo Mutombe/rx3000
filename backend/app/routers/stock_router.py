@@ -11,7 +11,7 @@ from ..auth import get_current_user, require_role
 from ..database import get_db
 from ..services import bins, demand, order_approval, order_send, sold, sourcing, spreadsheet, stock_watch, paging, price_history
 from ..services import (config, levels, quarantine, stepup, stock_reasons,
-                        supplier_returns, valuation)
+                        supplier_returns, valuation, order_messages)
 from ..services import permissions
 from ..services import posting
 from ..services import grv
@@ -1556,6 +1556,29 @@ def order_document(order_id: int, db: Session = Depends(get_db),
     return {"order_number": order.order_number,
             "document": order_send.document(
                 db, order, pharmacy_name=_pharmacy_name(db))}
+
+
+@router.get("/orders/{order_id}/messages")
+def order_messages_for(order_id: int, db: Session = Depends(get_db),
+                       _: User = Depends(get_current_user)):
+    """The order written out ready to paste into WhatsApp, email or an SMS.
+
+    BESIDE `/document` RATHER THAN INSTEAD OF IT. That one is the order as a
+    wholesaler's order desk reads it, in columns. This one is the same order
+    in three shapes, because the supplier a Zimbabwean pharmacy actually
+    buys from is on WhatsApp: at the live pharmacy 190 suppliers have no
+    email address and no telephone number between them, so the Send button
+    can reach none of them, and no order has ever been transmitted from any
+    pharmacy on the estate.
+
+    Nothing is sent and nothing is recorded by reading this. See
+    `order_messages` for why pressing Copy must not write `sent_at`.
+    """
+    order = db.get(PurchaseOrder, order_id)
+    if not order:
+        raise HTTPException(404, "Order not found")
+    return order_messages.for_order(db, order,
+                                    pharmacy_name=_pharmacy_name(db))
 
 
 @router.post("/orders/{order_id}/send")

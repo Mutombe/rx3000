@@ -212,13 +212,6 @@ register(Action(
     approvers=("admin",), self_approval=True))
 
 register(Action(
-    key="layby.cancel", name="Cancel a lay-by",
-    why="Cancelling returns goods to the shelf and decides what is refunded and "
-        "what fee is kept. A customer's money is being handed back, or not, on "
-        "somebody's judgement.",
-    approvers=("admin", "pharmacist"), self_approval=True))
-
-register(Action(
     key="script.alter", name="Alter a captured script",
     why="A script is the one record here that carries clinical weight. Changing "
         "a dose or directions after capture is a clinical act, and the trail is "

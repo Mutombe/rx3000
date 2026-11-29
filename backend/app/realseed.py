@@ -2227,66 +2227,6 @@ def _outreach(db: Session, patients, products, staff) -> dict[str, int]:
     return dict(made)
 
 
-def _laybys(db: Session, patients, products, staff) -> dict[str, int]:
-    """Lay-bys, which is how a $45 blood pressure monitor gets bought here.
-
-    Not a fringe feature. A monitor is more than a week's grocery money, so it is
-    paid off over a month and collected when it is clear. A pharmacy evaluating
-    this looks for it early, and an empty lay-by screen reads as "not supported"
-    rather than "none open today".
-    """
-    made = collections.Counter()
-    dear = [p for p in products if (p.unit_price or 0) >= 6]
-    if not (patients and dear and staff):
-        return dict(made)
-
-    for n in range(14):
-        patient = RNG.choice(patients)
-        lines = RNG.sample(dear, RNG.choice([1, 1, 2]))
-        total = round(sum((p.unit_price or 0) * 1 for p in lines), 2)
-        opened = datetime.now() - timedelta(days=RNG.randint(3, 70))
-        status = RNG.choices(["open", "completed", "cancelled"],
-                             weights=[0.55, 0.35, 0.10])[0]
-        layby = LayBy(
-            layby_number=f"LB{4200 + n}",
-            patient_id=patient.id,
-            status=status,
-            total=total,
-            minimum_deposit=round(total * 0.25, 2),
-            due_date=(opened + timedelta(days=60)).date(),
-            created_at=opened,
-            created_by_id=RNG.choice(staff).id,
-            completed_at=opened + timedelta(days=RNG.randint(20, 55)) if status == "completed" else None,
-            cancelled_at=opened + timedelta(days=RNG.randint(30, 80)) if status == "cancelled" else None,
-            cancellation_fee=round(total * 0.10, 2) if status == "cancelled" else 0,
-        )
-        db.add(layby)
-        db.flush()
-        for product in lines:
-            db.add(LayByItem(layby_id=layby.id, product_id=product.id,
-                             quantity=1, unit_price=product.unit_price))
-        # Payments in the amounts people actually pay: a deposit, then whatever
-        # is spare that week. Round figures, because that is what cash is.
-        paid, when = 0.0, opened
-        target = total if status == "completed" else round(total * RNG.uniform(0.25, 0.8), 2)
-        while paid < target - 0.01:
-            when = when + timedelta(days=RNG.randint(3, 14))
-            if when > datetime.now():
-                break
-            amount = min(round(RNG.choice([5, 5, 10, 10, 20])), round(target - paid, 2))
-            if amount <= 0:
-                break
-            db.add(LayByPayment(layby_id=layby.id, amount=amount, created_at=when,
-                                method=RNG.choice(["cash", "ecocash"]),
-                                currency_code="USD",
-                                user_id=RNG.choice(staff).id))
-            paid += amount
-            made["layby payments"] += 1
-        made["lay-bys"] += 1
-    db.commit()
-    return dict(made)
-
-
 def _shifts(db: Session, staff, days: int) -> dict[str, int]:
     """A cash-up a day, with the variances a real drawer has.
 
@@ -2438,7 +2378,6 @@ def run_if_thin(db: Session, *, days: int = 60) -> dict[str, int]:
     made.update(_dispensary(db, days, products, patients, doctors, cashiers))
     made.update(_stock_and_supply(db, products, cashiers))
     made.update(_outreach(db, patients, products, cashiers))
-    made.update(_laybys(db, patients, products, cashiers))
     made.update(_shifts(db, cashiers, days))
     made.update(_crm(db, cashiers))
 
@@ -2568,11 +2507,6 @@ def run(wipe_all: bool = False, days: int = 60) -> None:
         if db.query(Message).count() < 50:
             print("writing reminders and campaigns…")
             for k, v in _outreach(db, patients, products, cashiers).items():
-                print(f"  {v} {k}")
-
-        if db.query(LayBy).count() < 5:
-            print("opening lay-bys…")
-            for k, v in _laybys(db, patients, products, cashiers).items():
                 print(f"  {v} {k}")
 
         if db.query(Shift).count() < 10:

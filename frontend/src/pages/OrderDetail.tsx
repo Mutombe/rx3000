@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Figure } from "../components/Skeleton";
+import OrderMessages from "../components/OrderMessages";
 import ModalClose from "../components/ModalClose";
 import RecordPage from "../components/RecordPage";
 import { Link, useParams } from "react-router-dom";
@@ -262,6 +263,15 @@ export default function OrderDetail() {
           )}
         </div>
       </div>
+
+      {/* READY TO PASTE, for the suppliers the Send button cannot reach.
+          Drawn for a draft and for one already sent: an order that went by
+          email still gets chased on WhatsApp, and the message is the same
+          message. Not for a received or cancelled order, where there is
+          nothing left to ask anybody. */}
+      {order && (order.status === "draft" || order.status === "sent") && (
+        <OrderMessages orderId={id!} />
+      )}
 
       {/* WHAT WILL ACTUALLY BE SENT.
           Nobody should have to send a document to somebody else's order desk

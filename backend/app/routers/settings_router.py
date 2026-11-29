@@ -174,13 +174,6 @@ DECLARED: tuple[Declared, ...] = (
              "is one more interaction per hand-over, and whether that is "
              "worth it depends on how busy the counter is: try it in one "
              "branch before an estate."),
-    Declared("layby.minimum_deposit_pct", "Minimum lay-by deposit", "percent", "20",
-             "Counter",
-             "Below this a lay-by is refused. Set it low and the pharmacy stores "
-             "stock for free that it could have sold from the shelf.", "%"),
-    Declared("layby.max_weeks", "Lay-by term", "number", "12", "Counter",
-             "How long a lay-by may run before it is chased. Goods held longer "
-             "than this are stock that earned nothing.", "weeks"),
     Declared("cashup.variance_threshold", "Cash-up variance needing approval", "money",
              "20", "Counter",
              "A drawer out by more than this needs a manager before the shift can "

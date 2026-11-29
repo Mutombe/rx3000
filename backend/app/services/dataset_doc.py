@@ -122,10 +122,6 @@ CATALOGUE: dict[str, tuple[str, str]] = {
         "Purchase orders",
         "Orders placed, what state each is in and how long it has been "
         "waiting. An order nobody chased is a line that goes out of stock."),
-    "lay-bys": (
-        "Lay-bys",
-        "Goods set aside and part paid, with what is still to come. Each one "
-        "is stock the pharmacy is holding and cannot sell."),
     "deliveries": (
         "Deliveries",
         "Waybills with the address, the telephone number and what is to be "
@@ -261,7 +257,7 @@ DOMAIN: dict[str, str] = {
     "money-owed": "Accounts", "journal": "Accounts",
     "trial-balance": "Accounts", "accounts": "Accounts",
     "account-ledger": "Accounts",
-    "payables": "Accounts", "lay-bys": "Accounts",
+    "payables": "Accounts",
     "suppliers": "Purchasing", "orders": "Purchasing",
     "deliveries": "Deliveries", "drivers": "Deliveries",
     "shifts": "Till", "register": "Till", "till-register": "Till",

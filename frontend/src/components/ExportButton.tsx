@@ -23,7 +23,7 @@ export type Dataset =
   | "money-owed" | "deliveries"
   | "journal" | "trial-balance" | "accounts" | "account-ledger"
   | "scripts" | "dispensings" | "will-call" | "repeats-due"
-  | "suppliers" | "orders" | "lay-bys" | "drivers" | "shifts"
+  | "suppliers" | "orders" | "drivers" | "shifts"
   | "payables" | "compliance" | "register" | "samples" | "count-sheet"
   | "leads" | "deals" | "tickets" | "branches" | "till-register"
   | "dispensary-day" | "dispensary-today" | "script-by-dispenser"

@@ -64,7 +64,6 @@ const ShiftDetail = lazy(() => import("./pages/ShiftDetail"));
 const MessageDetail = lazy(() => import("./pages/MessageDetail"));
 const CampaignDetail = lazy(() => import("./pages/CampaignDetail"));
 const InvoiceDetail = lazy(() => import("./pages/InvoiceDetail"));
-const LayByDetail = lazy(() => import("./pages/LayByDetail"));
 const LeadDetail = lazy(() => import("./pages/LeadDetail"));
 const Welcome = lazy(() => import("./pages/Welcome"));
 const Training = lazy(() => import("./pages/Training"));
@@ -161,7 +160,6 @@ const SaleDetail = lazy(() => import("./pages/SaleDetail"));
 const Shifts = lazy(() => import("./pages/Shifts"));
 const Claiming = lazy(() => import("./pages/Claiming"));
 const StockTake = lazy(() => import("./pages/StockTake"));
-const LayBys = lazy(() => import("./pages/LayBys"));
 const Remittances = lazy(() => import("./pages/Remittances"));
 const Authorisations = lazy(() => import("./pages/Authorisations"));
 const Compounding = lazy(() => import("./pages/Compounding"));
@@ -327,7 +325,6 @@ export default function Staff() {
                 <Route path="/messages/:id" element={<MessageDetail />} />
                 <Route path="/campaigns/:id" element={<CampaignDetail />} />
                 <Route path="/payables/invoices/:id" element={<InvoiceDetail />} />
-                <Route path="/laybys/:id" element={<LayByDetail />} />
                 <Route path="/leads/:id" element={<LeadDetail />} />
                 <Route path="/periods" element={<Periods />} />
                 <Route path="/system" element={<System />} />
@@ -424,7 +421,6 @@ export default function Staff() {
                 <Route path="/payroll" element={<Payroll />} />
                 <Route path="/payroll/tax-tables" element={<TaxTables />} />
                 <Route path="/payroll/:id" element={<PayrollRun />} />
-                <Route path="/laybys" element={<LayBys />} />
                 <Route path="/remittances" element={<Remittances />} />
                 <Route path="/authorisations" element={<Authorisations />} />
                 <Route path="/compounding" element={<Compounding />} />

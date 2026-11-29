@@ -1,4 +1,10 @@
-/** Medicine that has gone out and money that has not come in.
+/** Debts: medicine that has gone out and money that has not come in.
+ *
+ *  CALLED "DEBTS" ON THE MENU AND HERE. Not to be confused with Debtor
+ *  accounts, four rows below it in the same section: those are the
+ *  companies and schemes the pharmacy BILLS rather than charges, and who
+ *  may run a balance. These are patients who paid part of a sale and took
+ *  the medicine.
  *
  *  A work list, not a report. Every row is a patient who took their medicine
  *  and paid part of it, and it stays here until somebody collects the rest —
@@ -199,7 +205,7 @@ export default function MoneyOwed() {
   return (
     <>
       <PageHead
-        title="Money owed"
+        title="Debts"
         hint="Medicine that has gone out and has not been paid for in full"
         // The debtors' list is worked from a sheet as often as from a screen:
         // it is what a morning of follow-up calls is read off, and it is

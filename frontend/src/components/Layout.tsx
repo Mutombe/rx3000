@@ -300,10 +300,10 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // decision, and the person who makes it works at this end of the shop.
       { to: "/price-rules", label: "Price rules", icon: Tag,
         needs: "reports.money" },
-      { to: "/laybys", label: "Lay-bys", icon: HandCoins },
-      // Medicine that has gone out unpaid for. Beside the lay-bys
-      // because both are money the shop is waiting on.
-      { to: "/money-owed", label: "Money owed", icon: Coins },
+      // MEDICINE THAT HAS GONE OUT UNPAID FOR - a patient who paid part
+      // and took it. Not the Debtor accounts below, which are the
+      // companies and schemes the pharmacy bills rather than charges.
+      { to: "/money-owed", label: "Debts", icon: Coins },
       // WHO THE PHARMACY BILLS RATHER THAN CHARGES. Beside Money owed
       // because they are two halves of one question: the accounts are
       // who may run a balance, and Money owed is what is on them now.

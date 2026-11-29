@@ -93,7 +93,6 @@ export const FAMILY: Record<EntityKind, Family> = {
 
   // What is owed, taken, claimed or banked
   sale: "money",
-  layby: "money",
   invoice: "money",
   journal: "money",
   account: "money",
@@ -173,7 +172,7 @@ export const LABEL_FAMILY: Record<string, Family> = {
   "Audit entry": "script",
 
   // Money
-  Sale: "money", "Lay-by": "money", "Supplier invoice": "money",
+  Sale: "money", "Supplier invoice": "money",
   Account: "money", "Till session": "money", Claim: "money",
   "Claim batch": "money", "Remittance advice": "money",
   Opportunity: "money", Waybill: "money", "Owed to a patient": "money",
@@ -204,7 +203,7 @@ export const ROUTE_FAMILY: Record<string, Family> = {
   "/reminders": "person",
 
   "/pos": "money", "/shifts": "money",
-  "/laybys": "money", "/money-owed": "money",
+  "/money-owed": "money",
   // A price rule decides what money changes hands, so it is money — not
   // medicine, even though it is aimed at products.
   "/price-rules": "money",

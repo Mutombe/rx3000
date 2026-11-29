@@ -36,7 +36,6 @@ export const ENTITY_ROUTES = {
   // reader who assumes they misclicked. Guarded by
   // qa/an-entity-link-has-somewhere-to-go.py.
   journal: (id: Id) => `/ledger/entries/${id}`,
-  layby: (id: Id) => `/laybys/${id}`,
   lead: (id: Id) => `/leads/${id}`,
   message: (id: Id) => `/messages/${id}`,
   order: (id: Id) => `/orders/${id}`,

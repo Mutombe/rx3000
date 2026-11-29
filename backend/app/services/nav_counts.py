@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from ..models import (
     Dispensing,
-    Authorisation, Claim, LayBy, MedicalAid, Message, OwedItem, Product,
+    Authorisation, Claim, MedicalAid, Message, OwedItem, Product,
     PurchaseOrder, Ticket, Waybill,
 )
 from . import era, to_follows, worklist
@@ -135,10 +135,6 @@ def for_nav(db: Session) -> dict[str, int]:
     out["/claims-routing"] = claim_switch.count_that_cannot_claim(db)
 
     # --- front shop ---------------------------------------------------------
-    batch["/laybys"] = (
-        db.query(LayBy).filter(LayBy.status == "active",
-                               LayBy.due_date.isnot(None),
-                               LayBy.due_date < date.today()))
 
     # --- stock --------------------------------------------------------------
     batch["/stock"] = (

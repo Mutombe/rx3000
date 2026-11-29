@@ -59,7 +59,7 @@ const ACTIVITY = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
  *  A pharmacy whose back-office machine IS a shared counter turns
  *  `lock_everywhere` on in settings and gets the old behaviour deliberately. */
 const SHARED_ROUTES = [
-  "/register", "/pos", "/dispense", "/shifts", "/laybys",
+  "/register", "/pos", "/dispense", "/shifts",
   "/compounding", "/to-follows", "/will-call",
 ];
 

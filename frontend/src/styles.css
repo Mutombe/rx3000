@@ -25494,3 +25494,39 @@ table.sk-table tbody td,
 tbody[aria-busy="true"] td {
   overflow: hidden;
 }
+
+/* The order written out ready to paste — see components/OrderMessages.tsx.
+ *
+ *  The body is a <pre> because the email form is laid out in fixed-width
+ *  columns for an order desk, and reflowing it would destroy the alignment
+ *  that makes it readable. It scrolls rather than wraps for the same reason:
+ *  a wrapped column is worse than a scrolled one.
+ */
+.om-pick { margin-bottom: 0.75rem; }
+
+.om-field { margin-bottom: 0.6rem; }
+
+.om-subject {
+  font-weight: 600;
+  margin-top: 0.15rem;
+}
+
+.om-body {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  background: var(--surface-2, rgba(0, 0, 0, 0.03));
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.7rem 0.85rem;
+  margin: 0 0 0.75rem;
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre;
+}
+
+.om-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}

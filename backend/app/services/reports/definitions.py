@@ -638,10 +638,17 @@ register(Report(
     key="voids_and_refunds",
     title="Voids and refunds",
     module="Till",
-    purpose="Every cancelled sale, with who cancelled it and which way. A "
-            "void cancels a sale before the money is banked; a refund gives it "
-            "back afterwards. Both are ways to take money out of a till, so "
-            "the report exists whether or not anyone is suspected.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Every cancelled sale, with who cancelled it and which way. A void
+    #  cancels a sale before the money is banked; a refund gives it back
+    #  afterwards. Both are ways to take money out of a till, so the report
+    #  exists whether or not anyone is suspected.
+    purpose="Every cancelled sale, with who cancelled it and whether the "
+            "money had already been banked.",
     params=[DATE_FROM, DATE_TO],
     step_up=True,
     columns=[
@@ -953,10 +960,17 @@ register(Report(
     key="fast_movers",
     title="Fast movers",
     module="Stock",
-    purpose="The lines this pharmacy actually turns over, and whether there is "
-            "enough of them on the shelf. The mirror of Slow movers, and the "
-            "one people ask for first: a shop knows what it sells and wants to "
-            "see it ranked, with the ones about to run out marked.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  The lines this pharmacy actually turns over, and whether there is
+    #  enough of them on the shelf. The mirror of Slow movers, and the one
+    #  people ask for first: a shop knows what it sells and wants to see it
+    #  ranked, with the ones about to run out marked.
+    purpose="The lines this pharmacy turns over fastest, and whether there "
+            "is enough of them on the shelf.",
     params=[
         Param("days", "Over the last (days)", "text", default="90"),
         Param("min_turns", "More turns per year than", "text", default="6"),
@@ -2374,11 +2388,18 @@ register(Report(
     key="stock_transfers",
     title="Stock moved between branches",
     module="Stock",
-    purpose="Every transfer from one shop to another: what left, what arrived, "
-            "who despatched it and who booked it in. A transfer is the one "
-            "stock movement with two people and two shelves in it, and until "
-            "now it appeared on no report at all, so stock could cross the "
-            "estate and leave nothing anybody would look at.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Every transfer from one shop to another: what left, what arrived, who
+    #  despatched it and who booked it in. A transfer is the one stock
+    #  movement with two people and two shelves in it, and until now it
+    #  appeared on no report at all, so stock could cross the estate and
+    #  leave nothing anybody would look at.
+    purpose="Every transfer between shops: what left, what arrived, and who "
+            "handled each end.",
     params=[DATE_FROM, DATE_TO],
     step_up=True,
     columns=[
@@ -2460,11 +2481,18 @@ register(Report(
     key="hand_adjustments_on_scripts",
     title="Changed by hand while dispensing",
     module="Dispensary",
-    purpose="Prices set by hand and shelf counts corrected with a script on "
-            "screen, against the script they were done on. The two acts are "
-            "recorded in different tables and are the same question to a "
-            "manager: what about this dispensing did somebody decide rather "
-            "than the system compute, and who was it.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Prices set by hand and shelf counts corrected with a script on
+    #  screen, against the script they were done on. The two acts are
+    #  recorded in different tables and are the same question to a manager:
+    #  what about this dispensing did somebody decide rather than the system
+    #  compute, and who was it.
+    purpose="Prices set by hand and shelf counts corrected on a script, "
+            "against the script they were done on.",
     params=[DATE_FROM, DATE_TO],
     step_up=True,
     columns=[
@@ -2944,10 +2972,15 @@ register(Report(
     key="price_overrides",
     title="Price overrides",
     module="Till",
-    purpose="Where a price was set by hand instead of taken off the shelf, who "
-            "typed it and who signed for it. Discounting is only visible if "
-            "somebody looks. Including the ones that were authorised and then "
-            "never reached a sale.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Discounting is only visible if somebody looks. Including the ones
+    #  that were authorised and then never reached a sale.
+    purpose="Where a price was set by hand instead of taken off the shelf, "
+            "who typed it and who signed for it.",
     params=[DATE_FROM, DATE_TO],
     step_up=True,
     columns=[
@@ -3101,10 +3134,17 @@ register(Report(
     key="no_sales",
     title="No-sales (drawer opened without a sale)",
     module="Till",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Every time a drawer came open with no sale behind it: which till, who
+    #  asked, and what they said it was for. The oldest hole in retail is
+    #  open the drawer, take a note, close it - and this is the only record
+    #  that it happened.
     purpose="Every time a drawer came open with no sale behind it: which "
-            "till, who asked, and what they said it was for. The oldest hole "
-            "in retail is open the drawer, take a note, close it - and this "
-            "is the only record that it happened.",
+            "till, who asked, and what for.",
     params=[DATE_FROM, DATE_TO],
     # A shrinkage control is read by somebody checking up on a counter, which
     # is the same reason the voids report asks for a second person.
@@ -4272,121 +4312,10 @@ register(Report(
 ))
 
 
-register(Report(
-    key="laybys_outstanding",
-    title="Outstanding lay-bys",
-    module="Till",
-    purpose="Goods held in the back with money still owed on them. Stock that "
-            "cannot be sold and cash that has not arrived, at the same time.",
-    params=[],
-    columns=[
-        Column("layby_number", "Lay-by", "code"),
-        Column("customer", "Customer", "text"),
-        Column("phone", "Phone", "text"),
-        Column("total", "Total", "money", total=True),
-        Column("paid", "Paid", "money", total=True),
-        Column("balance", "Outstanding", "money", total=True),
-        Column("due", "Due", "date"),
-        Column("age", "Days held", "number"),
-    ],
-    rows=lambda db, p: _laybys(db, p, "open"),
-))
-
-
-register(Report(
-    key="laybys_settled",
-    title="Lay-bys completed and cancelled",
-    module="Till",
-    purpose="What became of them. A high cancellation rate is stock that sat "
-            "in the back for weeks and earned nothing.",
-    params=[DATE_FROM, DATE_TO],
-    columns=[
-        Column("layby_number", "Lay-by", "code"),
-        Column("customer", "Customer", "text"),
-        Column("status", "Outcome", "text"),
-        Column("total", "Total", "money", total=True),
-        Column("paid", "Paid", "money", total=True),
-        Column("fee", "Fee kept", "money", total=True),
-        Column("age", "Days held", "number"),
-    ],
-    rows=lambda db, p: _laybys_closed(db, p),
-))
-
-
-def _layby_people(db, rows):
-    return {
-        pt.id: pt for pt in
-        db.query(Patient).filter(
-            Patient.id.in_({r.patient_id for r in rows if r.patient_id})).all()
-    }
-
-
-def _laybys(db: Session, p: dict, status: str):
-    from ...models import LayBy
-
-    rows = (db.query(LayBy).filter(LayBy.status == status)
-            .order_by(LayBy.created_at.asc()).all())
-    if not rows:
-        return []
-    people = _layby_people(db, rows)
-    today_ = date.today()
-    out = []
-    for r in rows:
-        person = people.get(r.patient_id)
-        out.append({
-            "layby_number": r.layby_number,
-            "customer": ((person.first_name + " " + person.last_name).strip()
-                         if person else "walk in"),
-            "phone": (person.phone or "") if person else "",
-            "total": round(r.total or 0, 2),
-            "paid": r.paid,
-            "balance": r.balance,
-            "due": r.due_date.isoformat() if r.due_date else "",
-            # Oldest first: stock held longest is the stock to chase.
-            "age": (today_ - r.created_at.date()).days if r.created_at else 0,
-        })
-    return out
-
-
-def _laybys_closed(db: Session, p: dict):
-    from ...models import LayBy
-
-    rows = (
-        db.query(LayBy)
-        .filter(LayBy.status.in_(("completed", "cancelled")))
-        .filter(func.date(LayBy.created_at) >= p["date_from"])
-        .filter(func.date(LayBy.created_at) <= p["date_to"])
-        .order_by(LayBy.created_at.desc())
-        .all()
-    )
-    if not rows:
-        return []
-    people = _layby_people(db, rows)
-    out = []
-    for r in rows:
-        person = people.get(r.patient_id)
-        closed = r.completed_at or r.cancelled_at
-        out.append({
-            "layby_number": r.layby_number,
-            "customer": ((person.first_name + " " + person.last_name).strip()
-                         if person else "walk in"),
-            "status": r.status,
-            "total": round(r.total or 0, 2),
-            "paid": r.paid,
-            "fee": round(r.cancellation_fee or 0, 2),
-            "age": ((closed.date() - r.created_at.date()).days
-                    if closed and r.created_at else 0),
-        })
-    return out
-
-
-# ------------------------------------------------------------------ claims
-#
-# The NH263 *integration* is not built. These are not that: they read the claims
-# already in the system, and I spent a day repeating that they were blocked
-# without checking whether the data existed. It did — 449 claims, 132
-# remittances, 3,482 remittance lines.
-
+# PUT BACK AFTER BEING REMOVED BY ACCIDENT. It was defined among the lay-by
+# row-builders, so cutting that block took it with it - and two reports below
+# call it. The undefined-name guard caught it; nothing else would have, because
+# the module still imported and the break was a 500 on two report screens.
 def _schemes(db):
     from ...models import MedicalAid
 
@@ -5105,9 +5034,15 @@ register(Report(
     key="deliveries",
     title="Deliveries",
     module="Dispensary",
-    purpose="Medicine that left the shop for somewhere other than the counter, "
-            "and whether it arrived. The one point where dispensed medicine is "
-            "out of the pharmacy's hands and not yet in the patient's.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  The one point where dispensed medicine is out of the pharmacy's hands
+    #  and not yet in the patient's.
+    purpose="Medicine that left the shop for somewhere other than the "
+            "counter, and whether it arrived.",
     params=[DATE_FROM, DATE_TO],
     columns=[
         Column("date", "Raised", "datetime"),
@@ -5782,10 +5717,15 @@ register(Report(
     key="price_ceiling_breaches",
     title="Prices above the published maximum",
     module="Stock",
-    purpose="Every product being sold for more than its published ceiling. An "
-            "empty list here means one of two things, nothing is overpriced, or "
-            "no ceilings have been imported. So read it next to 'Published "
-            "price coverage'.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  An empty list here means one of two things, nothing is overpriced, or
+    #  no ceilings have been imported. So read it next to 'Published price
+    #  coverage'.
+    purpose="Every product being sold for more than its published ceiling.",
     params=[
         Param("basis", "Compare against", "select", default="sep", options=lambda db: [
             {"value": "sep", "label": "Published maximum (SEP)"},
@@ -5840,9 +5780,15 @@ register(Report(
     key="published_price_coverage",
     title="Published price coverage",
     module="Stock",
-    purpose="How much of the catalogue has a published maximum and a reference "
-            "price at all. This is the report that tells you whether a clean "
-            "compliance check means compliance or means an empty column.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  This is the report that tells you whether a clean compliance check
+    #  means compliance or means an empty column.
+    purpose="How much of the catalogue has a published maximum and a "
+            "reference price at all.",
     columns=[
         Column("measure", "Measure", "text"),
         # No footer total. Each row counts the same catalogue a different way and
@@ -5902,12 +5848,18 @@ register(Report(
     key="scheme_exposure",
     title="Scheme exposure against credit limit",
     module="Claims",
-    purpose="What each scheme owes, against what the pharmacy agreed to carry. "
-            "A limit of zero means none has been set, it is not a limit of "
-            "nothing, and those rows are marked rather than treated as breaches. "
-            "Counted from the claims themselves; 'Debtors' counts the same "
-            "money from the posted ledger, so the two answer slightly differently "
-            "whenever a claim has been raised but not yet posted.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  A limit of zero means none has been set, it is not a limit of
+    #  nothing, and those rows are marked rather than treated as breaches.
+    #  Counted from the claims themselves; 'Debtors' counts the same money
+    #  from the posted ledger, so the two answer slightly differently
+    #  whenever a claim has been raised but not yet posted.
+    purpose="What each scheme owes, against what the pharmacy agreed to "
+            "carry.",
     columns=[
         Column("scheme", "Scheme", "text"),
         Column("outstanding", "Outstanding", "money", total=True),
@@ -5996,9 +5948,16 @@ register(Report(
     key="tariff_usage",
     title="Tariff usage",
     module="Claims",
-    purpose="Which AHFoZ tariff codes the pharmacy actually bills, how much they "
-            "brought in, and any line priced outside the band published for it. "
-            "Read from submitted claims, so it covers what was really sent.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Which AHFoZ tariff codes the pharmacy actually bills, how much they
+    #  brought in, and any line priced outside the band published for it.
+    #  Read from submitted claims, so it covers what was really sent.
+    purpose="Which AHFoZ tariff codes the pharmacy bills, what they brought "
+            "in, and any line priced outside its band.",
     params=[DATE_FROM, DATE_TO],
     columns=[
         Column("tariff_code", "Code", "code"),
@@ -6099,10 +6058,16 @@ register(Report(
     key="write_off_reasons",
     title="What stock was written off for",
     module="Stock",
-    purpose="Where stock goes when it does not go to a patient. Damage, "
-            "expiry, recall and theft are four different problems with four "
-            "different answers, and until the reason was recorded as a code "
-            "they could only be told apart by reading notes.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Where stock goes when it does not go to a patient. Damage, expiry,
+    #  recall and theft are four different problems with four different
+    #  answers, and until the reason was recorded as a code they could only
+    #  be told apart by reading notes.
+    purpose="Where stock went when it did not go to a patient, by reason.",
     params=[DATE_FROM, DATE_TO],
     columns=[
         Column("why", "Reason", "text"),
@@ -6161,10 +6126,15 @@ register(Report(
     key="sep_compliance",
     title="Against the published maximum",
     module="Stock",
-    purpose="Lines bought or sold above the published Single Exit Price. The "
-            "blueprint asks for this at goods receipt; it is also worth asking "
-            "of the shelf, because a price loaded once from a supplier file "
-            "stays wrong until somebody looks.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  The blueprint asks for this at goods receipt; it is also worth asking
+    #  of the shelf, because a price loaded once from a supplier file stays
+    #  wrong until somebody looks.
+    purpose="Lines bought or sold above the published Single Exit Price.",
     params=[Param("what", "Compare", "text", default="cost",
                   help="cost, retail or both")],
     columns=[
@@ -6399,11 +6369,17 @@ register(Report(
     key="shelf_performance",
     title="What the shelves are earning",
     module="Stock",
-    purpose="Which lines earn the money tied up in them. Gross profit per "
-            "dollar of stock held is the column a buying decision turns on, "
-            "and it is the one a units-sold report cannot show: a line with a "
-            "lovely margin that sells twice a year looks healthy by every "
-            "other measure on this page.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Which lines earn the money tied up in them. Gross profit per dollar
+    #  of stock held is the column a buying decision turns on, and it is the
+    #  one a units-sold report cannot show: a line with a lovely margin that
+    #  sells twice a year looks healthy by every other measure on this page.
+    purpose="Which lines earn the money tied up in them, as gross profit "
+            "per dollar of stock held.",
     params=[
         Param("days", "Over the last (days)", "text", default="90"),
         BRANCH,
@@ -6446,10 +6422,16 @@ register(Report(
     key="dead_money",
     title="Money that is not moving",
     module="Stock",
-    purpose="Stock that has not left the shelf in the period, valued at what "
-            "it cost. This is cash the pharmacy has already spent and cannot "
-            "spend again, and it is the single most expensive thing in a "
-            "dispensary that nobody is looking at.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  This is cash the pharmacy has already spent and cannot spend again,
+    #  and it is the single most expensive thing in a dispensary that nobody
+    #  is looking at.
+    purpose="Stock that has not left the shelf in the period, valued at "
+            "what it cost.",
     params=[
         Param("days", "No movement for (days)", "text", default="90"),
         BRANCH,
@@ -6502,9 +6484,15 @@ register(Report(
     key="stock_in_transit",
     title="Stock on the road",
     module="Stock",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  This is stock the group owns and nobody can sell, and every line on
+    #  it is either still in a van or lost.
     purpose="Lines despatched from one branch and not yet counted in at the "
-            "other. This is stock the group owns and nobody can sell, and "
-            "every line on it is either still in a van or lost.",
+            "other.",
     params=[BRANCH],
     columns=[
         Column("reference", "Note", "text"),
@@ -6570,9 +6558,15 @@ register(Report(
     key="branch_transfers",
     title="Stock moved between branches",
     module="Stock",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Read when a shop's stock figure does not match what it bought and
+    #  sold, because the rest of it went next door.
     purpose="Every line that left one branch for another in the period, and "
-            "what arrived. Read when a shop's stock figure does not match "
-            "what it bought and sold, because the rest of it went next door.",
+            "what arrived.",
     params=[DATE_FROM, DATE_TO, BRANCH],
     columns=[
         Column("reference", "Note", "text"),
@@ -6643,11 +6637,18 @@ register(Report(
     key="transfer_disagreements",
     title="Counts that disagree",
     module="Stock",
-    purpose="Lines where the branch that sent the stock and the branch that "
-            "counted it in do not agree about how much there was. Neither "
-            "branch is accused of anything by this report: two counts "
-            "disagree, and until somebody settles it the difference is a "
-            "stocktake variance waiting to happen.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Lines where the branch that sent the stock and the branch that
+    #  counted it in do not agree about how much there was. Neither branch
+    #  is accused of anything by this report: two counts disagree, and until
+    #  somebody settles it the difference is a stocktake variance waiting to
+    #  happen.
+    purpose="Transfers where the branch that sent the stock and the branch "
+            "that counted it in do not agree.",
     params=[DATE_FROM, DATE_TO],
     columns=[
         Column("raised", "Raised", "date"),
@@ -6863,10 +6864,17 @@ register(Report(
     key="dispensary_against_stock",
     title="What the dispensary is using, and what is left",
     module="Dispensary",
-    purpose="Each medicine the dispensary handed over in the period, what it "
-            "earned and cost, and what is still on the shelf. Answers whether "
-            "the fastest-moving line is about to run out, which is otherwise "
-            "two reports read side by side.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Each medicine the dispensary handed over in the period, what it
+    #  earned and cost, and what is still on the shelf. Answers whether the
+    #  fastest-moving line is about to run out, which is otherwise two
+    #  reports read side by side.
+    purpose="Each medicine the dispensary handed over, what it earned and "
+            "cost, and what is still on the shelf.",
     params=[DATE_FROM, DATE_TO],
     columns=[
         Column("product", "Medicine", "text"),
@@ -7009,11 +7017,17 @@ register(Report(
     key="counter_and_bench",
     title="The counter against the bench",
     module="Till",
-    purpose="Every product that moved anywhere in the period, with what the "
-            "till sold, what the dispensary handed over, what each of them "
-            "earned, and what is still on the shelf. The one row that holds "
-            "all three facts, for the argument about which half of the shop "
-            "is paying for itself.",
+    # WHY IT EXISTS AND WHAT IT MUST NOT BE READ AS - moved off the printed
+    # page, where it was three sentences of reasoning above the figures the
+    # reader opened the document for. Kept here, because it is all true and
+    # the next person to change this report needs it:
+    #
+    #  Every product that moved anywhere in the period, with what the till
+    #  sold, what the dispensary handed over, what each of them earned, and
+    #  what is still on the shelf. The one row that holds all three facts,
+    #  for the argument about which half of the shop is paying for itself.
+    purpose="Every product that moved anywhere: what the till sold, what "
+            "the dispensary handed over, and what each earned.",
     params=[DATE_FROM, DATE_TO],
     columns=[
         Column("product", "Product", "text"),
