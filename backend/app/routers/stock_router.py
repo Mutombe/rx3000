@@ -5,6 +5,7 @@ from fastapi import (APIRouter, Body, Depends, File, Form, Header,
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from .. import schedule_policy as _schedule_policy
 from .. import auth, helpers, schemas
 from ..auth import get_current_user, require_role
 from ..database import get_db
@@ -2611,7 +2612,10 @@ def add_receipt_line(receipt_id: int, body: dict = Body(...),
                         "per_pack": product.per_pack,
                         "pack_price": product.unit_price,
                         "pack_cost": product.cost_price,
-                        "schedule_code": product.schedule_code},
+                        # DERIVED, never read off the row: there is no
+                        # such column, and asking for one 500'd every line.
+                        "schedule_code": _schedule_policy.code_for(
+                            product.schedule)},
             "says": done["says"],
             "standing": receiving.standing(db, receipt)}
 

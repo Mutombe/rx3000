@@ -51,6 +51,7 @@ from datetime import date, datetime
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from .. import schedule_policy
 from .. import helpers
 from ..models import (GoodsReceipt, GoodsReceiptLine, Product, StockBatch,
                       Supplier)
@@ -235,11 +236,28 @@ def add_line(db: Session, *, user, receipt: GoodsReceipt, product: Product,
     if price is not None:
         product.unit_price = price
     wanted = (schedule or "").strip().upper()
-    if wanted and not (product.schedule_code or "").strip():
+    # WHAT THIS USED TO DO, AND WHY IT 500'd.
+    #
+    # It read and wrote `product.schedule_code`, which is not a column on
+    # `Product` - the schedule is stored as an integer ordinal and the letter
+    # is DERIVED from it by `schedule_policy.code_for`. So every delivery line
+    # raised AttributeError and the counter was told "Something went wrong at
+    # our end" with a reference number, on every line, with no way to book in
+    # stock at all.
+    #
+    # Now it resolves the letter to the ordinal the rest of the product
+    # actually reads - `>= 3` is prescribable, `>= 5` needs identity checked -
+    # and refuses a letter this jurisdiction does not have rather than storing
+    # something no screen can render.
+    as_number = schedule_policy.schedule_for_code(wanted) if wanted else None
+    if wanted and as_number is None:
+        says.append(f"{wanted} is not a category this pharmacy files against, "
+                    f"so the schedule was left as the catalogue has it.")
+    elif as_number is not None and not (product.schedule or 0):
         # ONLY WHERE THE CATALOGUE IS SILENT. Overwriting a schedule from a
         # delivery note would let a keying slip unschedule a controlled
         # medicine, and a pharmacist is the one who decides that.
-        product.schedule_code = wanted[:10]
+        product.schedule = as_number
     helpers.record_register_entry(db, product, packs, "receive", user.id,
                                   reference=receipt.grv_number)
     db.flush()

@@ -101,28 +101,43 @@ interface Standing {
   says: string;
 }
 
-/** The schedules a Zimbabwean pharmacy actually files against.
+/** The categories this pharmacy files against, FROM THE SERVER.
  *
- *  Laid out and tapped once rather than typed: `the-till-operator-is-the-
- *  constraint`. Only offered where the catalogue is silent — the server
- *  refuses to overwrite a schedule it already holds, because a keying slip
- *  must not be able to unschedule a controlled medicine.
+ *  WHAT WAS HERE, AND WHY A HARD-CODED LIST WAS THE WRONG SHAPE.
+ *
+ *  This file carried its own list, under a comment claiming it was "the
+ *  schedules a Zimbabwean pharmacy actually files against". It offered GSL,
+ *  P, PP, S1, S2, S3 and S4 — South African schedule numbers, none of which
+ *  exist in Zimbabwean law — and it labelled PP "pharmacist prescribed",
+ *  which is a different thing from prescription preparation, the category PP
+ *  actually names. A dispenser booking in a delivery was choosing from
+ *  another country's classification and the screen was telling them it was
+ *  theirs.
+ *
+ *  The jurisdiction pack has held the real categories all along; nothing
+ *  asked it. It is one fetch, and it means the day a category changes, or
+ *  this product opens in a second country, no screen has to be found and
+ *  edited. `least-ui-most-abstraction`: if the system can work it out, it
+ *  works it out.
+ *
+ *  Only offered where the catalogue is silent — the server refuses to
+ *  overwrite a schedule it already holds, because a keying slip must not be
+ *  able to unschedule a controlled medicine.
  */
-const SCHEDULES: Option[] = [
-  { value: "", label: "As the catalogue has it" },
-  { value: "GSL", label: "GSL — general sale" },
-  { value: "P", label: "P — pharmacy only" },
-  { value: "PP", label: "PP — pharmacist prescribed" },
-  { value: "S1", label: "S1 — prescription" },
-  { value: "S2", label: "S2 — prescription" },
-  { value: "S3", label: "S3 — prescription, recorded" },
-  { value: "S4", label: "S4 — controlled" },
-];
+type ScheduleOption = {
+  code: string;
+  label: string;
+  schedule: number;
+  requires_prescription: boolean;
+};
+
+const AS_FILED: Option = { value: "", label: "As the catalogue has it" };
 
 export default function ReceiveStock() {
   const toast = useToast();
   const mayReceive = useCan("stock.count_in");
 
+  const [schedules, setSchedules] = useState<ScheduleOption[] | null>(null);
   const [suppliers, setSuppliers] = useState<Supplier[] | null>(null);
   const [supplierId, setSupplierId] = useState("");
   const [invoiceNumber, setInvoiceNumber] = useState("");
@@ -148,6 +163,21 @@ export default function ReceiveStock() {
   const [schedule, setSchedule] = useState("");
   const [adding, setAdding] = useState(false);
   const scanBox = useRef<HTMLInputElement>(null);
+
+  /* The categories, once, from the jurisdiction pack.
+   *
+   *  A quiet GET: the screen works without it - the schedule is optional and
+   *  the catalogue usually already knows - so a failure here must not put an
+   *  error in front of somebody booking in a delivery. The field simply does
+   *  not offer a choice, which is the honest rendering of "we could not ask".
+   */
+  useEffect(() => {
+    let live = true;
+    api.quiet<{ schedule_options?: ScheduleOption[] }>("/api/jurisdiction")
+      .then((got) => { if (live) setSchedules(got?.schedule_options ?? []); })
+      .catch(() => { if (live) setSchedules([]); });
+    return () => { live = false; };
+  }, []);
 
   useEffect(() => {
     api.get<Supplier[]>("/api/suppliers")
@@ -318,6 +348,17 @@ export default function ReceiveStock() {
       setPackPrice((cost * (1 + pct / 100)).toFixed(2));
     }
   }
+
+  /* "As the catalogue has it" is always first and always available, because
+   * leaving the schedule alone is the right answer for almost every line and
+   * must not depend on a fetch having come back. */
+  const scheduleChoices: Option[] = useMemo(() => [
+    AS_FILED,
+    ...(schedules ?? []).map((o) => ({
+      value: o.code,
+      label: `${o.code} — ${o.label.toLowerCase()}`,
+    })),
+  ], [schedules]);
 
   async function addLine() {
     if (!receiptId || !picked) return;
@@ -577,7 +618,7 @@ export default function ReceiveStock() {
                   <Field label="Schedule" span={4}
                     hint="The catalogue has none for this one.">
                     <Select value={schedule} onChange={setSchedule}
-                      options={SCHEDULES} ariaLabel="Schedule" />
+                      options={scheduleChoices} ariaLabel="Schedule" />
                   </Field>
                 )}
               </FormRow>

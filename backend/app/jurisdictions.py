@@ -188,7 +188,7 @@ SOUTH_AFRICA = Jurisdiction(
 #   2     PIM   Pharmacist-initiated - no script, pharmacist assesses
 #   3, 4  PP    Prescription preparations
 #   5     PP10  Prescription preparation, Tenth Schedule - statutory records
-#   6     N     Narcotics / dangerous drugs
+#   6     DD    Dangerous drugs (controlled drugs)
 #   7, 8  SR    Specially restricted - state and central hospital pharmacies
 # --------------------------------------------------------------------------
 
@@ -257,7 +257,12 @@ ZW_SCHEDULES = {
                     "verification and script sighting enforced. Repeats "
                     "permitted, up to five within six months, as the "
                     "prescription directs."),
-    6: _sched(6, "Narcotic / dangerous drug", "controlled", code="N",
+    # DD, NOT N. The code is what a pharmacist says out loud and what an
+    # inspector asks about, and in Zimbabwe that is DD - dangerous drugs, the
+    # Dangerous Drugs Act (Chapter 15:02) the category is named for. "N" was
+    # this pack's own invention, carried over from modelling the tier as a
+    # narcotic class. Corrected from the dispensary, 29 November 2026.
+    6: _sched(6, "Dangerous drug", "controlled", code="DD",
               script=True, pharmacist=True, register=True, max_repeats=0, months=0,
               verify_id=True, sight_script=True, verify_prescriber=True, witness=True,
               counsel=True,

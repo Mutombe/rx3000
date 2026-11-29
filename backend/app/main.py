@@ -679,6 +679,14 @@ def jurisdiction(db: Session = Depends(get_db)):
         # not by number, so a caller that renders the ordinal would show a South
         # African schedule number that does not exist in Zimbabwean law.
         "schedule_codes": {s: p.code for s, p in sorted(j.schedules.items())},
+        # THE SAME CATEGORIES, SHAPED FOR A DROPDOWN. `schedule_codes` is keyed
+        # by ordinal, so a screen rendering it offers PP twice and SR twice -
+        # correct about the table and wrong to the person reading it. This is
+        # one entry per category, loosest first, with the label and whether it
+        # needs a script, so no screen has to keep its own list. One did, and
+        # it had drifted to South African schedules - GSL, S1, S2, S3, S4 -
+        # none of which exist in Zimbabwean law.
+        "schedule_options": schedule_policy.codes_on_offer(),
         "classification": ("MCAZ distribution category" if j.code == "ZW"
                            else "Schedule"),
         "verified": j.verified,

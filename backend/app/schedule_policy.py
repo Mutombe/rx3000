@@ -11,7 +11,7 @@ from .jurisdictions import SchedulePolicy  # re-exported for type hints
 
 __all__ = ["SchedulePolicy", "policy_for", "route_for", "all_policies",
            "schedules_for_route", "effective_max_repeats", "all_policies_raw",
-           "code_for", "range_for"]
+           "code_for", "range_for", "schedule_for_code", "codes_on_offer"]
 
 
 def schedules_for_route(route: str) -> list[int]:
@@ -40,6 +40,52 @@ def code_for(schedule: int | None) -> str:
     wrong about the single thing the column exists to say.
     """
     return policy_for(schedule).code or f"S{int(schedule or 0)}"
+
+
+def schedule_for_code(code: str) -> int | None:
+    """The ordinal to store for a category letter, or None if it is not one.
+
+    THE WAY BACK, which did not exist. `code_for` turned a stored ordinal into
+    the letter on the box, and forty callers needed it; nothing went the other
+    way, so the one place that accepts a letter from a human - booking in a
+    delivery - invented a `product.schedule_code` attribute that is not a
+    column on any model. Reading it raised AttributeError, which arrived at the
+    counter as "Something went wrong at our end", on every single line added to
+    a goods receipt.
+
+    THE STRICTEST ORDINAL WINS where a code has more than one. PP is stored as
+    3 or 4 and SR as 7 or 8, so a letter does not name a single number. Both
+    pairs happen to carry identical policies, so today it makes no difference -
+    but the rule has to be decided rather than left to dict ordering, and for a
+    field that decides whether a medicine needs a prescription, the safe
+    direction is the strict one. Being too careful with a schedule is a
+    nuisance; being too loose is a medicine handed over that should not have
+    been.
+    """
+    wanted = (code or "").strip().upper()
+    if not wanted:
+        return None
+    hits = [s for s, p in settings.jurisdiction.schedules.items()
+            if (p.code or "").strip().upper() == wanted]
+    return max(hits) if hits else None
+
+
+def codes_on_offer() -> list[dict]:
+    """Every category in this pack, loosest first, for a screen to offer.
+
+    One entry per CODE rather than per ordinal, because PP appearing twice in
+    a dropdown is a bug to the person reading it even though it is correct
+    about the table underneath.
+    """
+    seen: dict[str, dict] = {}
+    for ordinal, policy in sorted(settings.jurisdiction.schedules.items()):
+        code = (policy.code or "").strip().upper()
+        if not code or code in seen:
+            continue
+        seen[code] = {"code": code, "label": policy.label,
+                      "schedule": ordinal, "route": policy.route,
+                      "requires_prescription": policy.requires_prescription}
+    return list(seen.values())
 
 
 def range_for(low: int, high: int, joiner: str = "and") -> str:
