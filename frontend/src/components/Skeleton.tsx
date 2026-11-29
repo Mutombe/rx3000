@@ -123,8 +123,10 @@ const SHAPES: Record<CellShape, {
  *  measure. The two are checked against each other by
  *  qa/a-skeleton-row-is-as-tall-as-a-real-row.mjs, so they cannot drift.
  *
- *  Measured off Dispensing history, the busiest table here. */
-export const DT_ROW_H = 72;
+ *  Measured off Dispensing history, the busiest table here: 24 of its
+ *  25 rows are 45px. An earlier reading of 72 was taken from the wrong
+ *  table and made every list in the product a third taller. */
+export const DT_ROW_H = 45;
 
 export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
                                shapes, head = true, rowHeight, headers,

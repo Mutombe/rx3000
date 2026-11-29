@@ -102,8 +102,23 @@ for (const [path, name] of PAGES) {
   let ghost = null;
   for (let i = 0; i < 40 && ghost === null; i += 1) {
     ghost = await page.evaluate(() => {
-      const tb = document.querySelector("tbody[aria-busy='true']");
-      const tr = tb && tb.querySelector("tr");
+      // BOTH SKELETONS, because they mark themselves differently and
+      // looking for only one of them silently skipped four screens.
+      // `GhostRows` returns a <tbody aria-busy>, since it stands inside
+      // the caller's own table; `TableSkeleton` is a whole <table
+      // aria-busy class="sk-table">. A guard that found only the first
+      // reported "the skeleton was never on screen" for every page built
+      // on the second - which is most of them.
+      const host = document.querySelector(
+        "tbody[aria-busy='true'], table[aria-busy='true'], table.sk-table");
+      // A BODY ROW, NOT THE HEADER. A selector list matches the first
+      // element in document order that matches ANY of its parts, so
+      // "tbody tr, tr" found the <thead><tr> of a skeleton table and
+      // reported the height of its column heads - 28px - as the row
+      // height. Asked for separately, in order.
+      const tr = host && (host.tagName === "TBODY"
+        ? host.querySelector("tr")
+        : host.querySelector("tbody tr"));
       return tr ? +tr.getBoundingClientRect().height.toFixed(1) : null;
     });
     if (ghost === null) await page.waitForTimeout(100);
@@ -111,45 +126,93 @@ for (const [path, name] of PAGES) {
   slow = false;
 
   await page.waitForFunction(() => {
-    const tb = [...document.querySelectorAll("tbody:not([aria-busy='true'])")];
+    // A SKELETON'S TBODY IS NOT A REAL TBODY, and this missed it.
+    // `GhostRows` marks the tbody, so excluding `tbody[aria-busy]` caught
+    // it; `TableSkeleton` marks the whole TABLE, so its tbody is plain and
+    // sailed through - the guard then measured a ghost table and reported
+    // its rows as the loaded ones. On Stock, whose data never arrives
+    // against a stale dev API, that read 59px of skeleton as 59px of data.
+    const real = (b) => !b.closest("[aria-busy='true'], table.sk-table");
+    const tb = [...document.querySelectorAll("tbody:not([aria-busy='true'])")]
+      .filter(real);
     return tb.some((b) => [...b.querySelectorAll("tr")]
       .filter((r) => r.querySelectorAll("td").length > 1).length > 1);
   }, { timeout: 20000 }).catch(() => {});
   await page.waitForTimeout(400);
 
   const real = await page.evaluate(() => {
-    for (const tb of document.querySelectorAll("tbody:not([aria-busy='true'])")) {
+    const notGhost = (b) =>
+      !b.closest("[aria-busy='true'], table.sk-table");
+    for (const tb of [...document.querySelectorAll(
+        "tbody:not([aria-busy='true'])")].filter(notGhost)) {
       const rows = [...tb.querySelectorAll("tr")]
         .filter((r) => r.querySelectorAll("td").length > 1);
       if (rows.length > 1) {
-        return [...new Set(rows.slice(0, 10)
-          .map((r) => +r.getBoundingClientRect().height.toFixed(1)))];
+        // WHY a row is tall, not only that it is.
+        //
+        // The token is a floor, and a row is allowed above it for exactly
+        // one reason: a cell whose text genuinely runs to a second line.
+        // On Stock that is a medicine name - "ACTRAPID 100IU/ml INJEC..."
+        // wraps, and holding that row to one line would clip the strength
+        // off a drug name, which is worse than an uneven table.
+        //
+        // A row that is tall for any OTHER reason - a padding somebody set
+        // on one table, an oversized control in a cell - is the drift this
+        // guard exists to catch, and it looks identical from the outside.
+        // So the line box is measured: anything over one line is a wrap.
+        const look = rows.slice(0, 10).map((r) => {
+          const line = parseFloat(getComputedStyle(r).lineHeight) || 19;
+          const wraps = [...r.querySelectorAll("td")].some((td) => {
+            const inner = td.firstElementChild || td;
+            return inner.getBoundingClientRect().height > line * 1.6;
+          });
+          return { h: +r.getBoundingClientRect().height.toFixed(1), wraps };
+        });
+        return {
+          heights: [...new Set(look.map((l) => l.h))],
+          wrapped: [...new Set(look.filter((l) => l.wraps).map((l) => l.h))],
+        };
       }
     }
     return null;
   });
 
-  if (real === null) {
+  if (real === null || !real.heights.length) {
     // NOT A PASS AND NOT A FAILURE OF THE RULE. Said plainly rather than
     // counted either way: a screen with nothing on it cannot answer this.
     console.log(`      ${name}: no table with rows to measure - not checked`);
     continue;
   }
-  const off = real.filter((h) => h < want - 0.6);
+  // TALLER COUNTS AS WRONG TOO, and at first it did not: a table whose
+  // rows come out at 59 against a 45px skeleton was reported "ok ... 45
+  // waiting and 59 filled", which is the jump this guard exists to catch
+  // printed as a pass. Short is always wrong. Tall is wrong unless the
+  // row is tall because a cell wrapped.
+  const heights = real.heights;
+  const off = heights.filter(
+    (h) => h < want - 0.6
+        || (h > want + 0.6 && !real.wrapped.includes(h)));
+  const wrapped = heights.filter((h) => real.wrapped.includes(h)
+                                        && h > want + 0.6);
   if (off.length) {
     fail(`${name} draws rows at ${off.join(", ")}px against a common `
          + `${want}px. Moving between this screen and another changes the `
          + `pace of the page for no reason the reader can name.`);
   } else if (ghost === null) {
-    console.log(`      ${name}: real rows ${real.join("/")}px, but the `
+    console.log(`      ${name}: real rows ${heights.join("/")}px, but the `
                 + `skeleton was never on screen long enough to measure`);
   } else if (Math.abs(ghost - want) > 0.6) {
     fail(`${name} draws loading rows at ${ghost}px and real rows at `
-         + `${real.join("/")}px. The table grows the moment the data lands `
+         + `${heights.join("/")}px. The table grows the moment the data lands `
          + `and everything below it moves - which is the one thing a `
          + `skeleton is there to stop.`);
   } else {
-    ok(`${name}: the row is ${ghost}px waiting and ${real.join("/")}px filled`);
+    ok(`${name}: the row is ${ghost}px waiting and `
+       + `${heights.join("/")}px filled`
+       + (wrapped.length
+          ? ` (${wrapped.join("/")}px where a cell wraps to a second line, `
+            + `which is allowed - clipping it would cut a name in half)`
+          : ""));
   }
 }
 

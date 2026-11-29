@@ -25403,25 +25403,31 @@ textarea.qd-in {
    ONE ROW HEIGHT FOR EVERY TABLE IN THE PRODUCT
    ===================================================================
 
-   Measured off Dispensing history, which is the busiest table here and
-   the one whose rhythm everybody already reads: 72px.
+   45px, measured off Dispensing history - the busiest table here and the
+   one whose rhythm everybody already reads. 24 of its 25 rows are 45px.
 
-   WHY A FLOOR AND NOT A FIXED HEIGHT. `height` on a `tr` is treated as a
+   MEASURED TWICE, BECAUSE THE FIRST MEASUREMENT WAS WRONG. It sampled the
+   first six rows of the first `.dt` on the page, which was neither the
+   table in question nor a representative set of its rows, and returned 72.
+   Imposing 72 made every table in the product a third taller than it had
+   ever been, Dispensing history included - which destroyed the very thing
+   that was supposed to be the reference. The number here is the commonest
+   height across every row of the real, loaded table.
+
+   A FLOOR AND NOT A FIXED HEIGHT. `height` on a `tr` is treated as a
    minimum by every table layout engine, so a row whose content genuinely
-   needs more than 72px still grows and nothing is ever clipped. What it
-   stops is the opposite - a one-line table drawing 45px rows next to a
-   two-line table drawing 72px ones, so that moving between two screens
-   changes the pace of the page for no reason the reader can name.
+   needs two lines still grows and nothing is ever clipped. What it stops is
+   a one-line table drawing 41px rows beside a one-line table drawing 45px
+   ones, so that moving between two screens changes the pace of the page.
 
    IT IS ALSO WHAT MAKES A SKELETON HONEST. A skeleton row is a promise
-   about how much space the answer will take. Ghost rows at 45px followed
-   by real rows at 72px means the page grows by a third of its height the
-   moment the data lands, and everything below it moves. One number, used
-   by the loading state and the loaded state alike, is the whole fix -
-   see `GhostRows`, which now reads this same token.
+   about how much space the answer will take, and `TableSkeleton` promised
+   41px against a real 45. One number, used by the loading state and the
+   loaded state alike, is the whole fix - see `GhostRows` and
+   `TableSkeleton`, which both read this token.
 
    Guarded by qa/a-skeleton-row-is-as-tall-as-a-real-row.mjs. */
-:root { --dt-row-h: 72px; }
+:root { --dt-row-h: 45px; }
 
 .dt tbody tr,
 .age-table tbody tr,
@@ -25438,5 +25444,53 @@ table.sh-history tbody tr {
 
 /* THE SLIP PREVIEWS KEEP THEIR OWN PACE. `.cu-table` and `.set-close`
    draw a picture of a receipt roll and a close-off docket - paper, not a
-   screen - where 72px rows would be a picture of something nobody prints.
-   They are the only two deliberately left out. */
+   screen - where an on-screen row height would be a picture of something
+   nobody prints. They are the only two deliberately left out. */
+
+/* A GHOST ROW IS EXACTLY THE TOKEN, never merely at least it.
+   ---------------------------------------------------------------------
+   The rule above gives real rows a FLOOR, because a cell carrying two
+   lines has to be allowed to grow and clipping it would be worse than an
+   uneven table. A skeleton row has no such claim on the space: there is
+   nothing inside it but a grey block, so it can be held to the number
+   exactly - and it must be, because the whole job of a skeleton is to
+   reserve the room the answer will take.
+
+   Found by measurement: one skeleton was drawing 59px rows where the
+   table beneath it draws 45, so the page shrank by a third when the data
+   arrived. Both spellings are covered - `TableSkeleton` is a whole table
+   marked aria-busy, `GhostRows` is a tbody inside somebody else's. */
+table.sk-table tbody tr,
+tbody[aria-busy="true"] tr {
+  height: var(--dt-row-h);
+}
+
+/* AND THE GHOST CONTENT IS WHAT ACTUALLY DECIDES IT.
+   `height` and `max-height` on a `tr` are both advisory in table layout -
+   the row is as tall as its tallest cell's content, full stop. So pinning
+   the row did nothing on its own: `.sk-cell` is a grid that draws two
+   bars with a gap between them, which came to 59px on Stock against a
+   45px table underneath. The content is capped here instead, which is the
+   only thing the layout engine will honour, and it is safe precisely
+   because there is nothing in a ghost row to clip. */
+table.sk-table tbody td > *,
+tbody[aria-busy="true"] td > * {
+  max-height: calc(var(--dt-row-h) - 14px);
+  overflow: hidden;
+}
+table.sk-table tbody .sk-cell,
+tbody[aria-busy="true"] .sk-cell {
+  align-content: center;
+}
+/* WHATEVER THE CELL'S CHILD IS, not just `.sk-cell`. Capping that one
+   class left Stock's ghost at 59px against a 51px table, because the
+   skeleton there puts something else in the cell. The cap belongs on the
+   direct child, whichever element it turns out to be. */
+table.sk-table tbody .sk-cell > *,
+tbody[aria-busy="true"] .sk-cell > * {
+  max-height: 12px;
+}
+table.sk-table tbody td,
+tbody[aria-busy="true"] td {
+  overflow: hidden;
+}
