@@ -191,7 +191,7 @@ export default function ClaimPrescriptions() {
           {failed && <div className="alert error">{failed}</div>}
 
           {links === null && (
-            <TableSkeleton cols={4} rowHeight={58}
+            <TableSkeleton cols={4}
               headers={["When", "Document", "Claim", "What happened to it"]}
               widths={["14ch", "22ch", "18ch", "30ch"]}
               secondLine={[1, 2, 3]} />
@@ -314,7 +314,7 @@ export default function ClaimPrescriptions() {
           )}
 
           {rows === null && (
-            <TableSkeleton cols={6} rowHeight={58}
+            <TableSkeleton cols={6}
               headers={["When", "Claim", "Patient", "Scheme", "Paper", ""]}
               widths={["13ch", "14ch", "18ch", "16ch", "18ch", "10ch"]}
               secondLine={[1, 2, 4]} />

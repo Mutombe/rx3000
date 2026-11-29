@@ -244,7 +244,7 @@ export default function Scripts() {
           <Refreshable
             loading={loading}
             hasData={!!data?.items?.length}
-            skeleton={<TableSkeleton pageSize={50} cols={COLUMNS.length} rowHeight={49}
+            skeleton={<TableSkeleton pageSize={50} cols={COLUMNS.length}
               // The same headings the table declares below: waiting on the
               // answer should not mean waiting to learn the question. The
               // leading blank is the column of ticks, which the ghost used

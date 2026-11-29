@@ -1112,7 +1112,7 @@ export default function Admin() {
             </tbody>
           </table>
           {tabLoading && txns.length === 0
-            ? <TableSkeleton cols={8} rowHeight={63}
+            ? <TableSkeleton cols={8}
                 widths={["14ch", "16ch", "10ch", "9ch", "8ch", "8ch", "6ch",
                          "10ch"]} />
             : txns.length === 0 && <div className="empty">Nothing has been sent to a switch yet</div>}
@@ -1394,7 +1394,7 @@ export default function Admin() {
             </tbody>
           </table>
           {tabLoading && audit.length === 0
-            ? <TableSkeleton cols={6} rowHeight={49}
+            ? <TableSkeleton cols={6}
                 widths={["14ch", "12ch", "8ch", "26ch", "5ch", "11ch"]} />
             : audit.length === 0 && <div className="empty">No activity recorded</div>}
           {auditMeta && (

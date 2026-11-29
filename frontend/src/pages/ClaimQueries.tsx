@@ -147,7 +147,7 @@ export default function ClaimQueries() {
           the ones the real rows will carry. */}
       {data === null && !failed && (
         <div className="card" ref={waiting.anchor}>
-          <TableSkeleton cols={4} rows={waiting.rows} rowHeight={72}
+          <TableSkeleton cols={4} rows={waiting.rows}
             widths={["22ch", "9ch", "13ch", "10ch"]}
             headers={["Scheme", "Scripts", "Outstanding", ""]} />
         </div>

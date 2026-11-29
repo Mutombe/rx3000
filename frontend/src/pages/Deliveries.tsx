@@ -302,7 +302,7 @@ export default function Deliveries() {
       <Refreshable
         loading={loading}
         hasData={list.length > 0}
-        skeleton={<TableSkeleton cols={9} rowHeight={65}
+        skeleton={<TableSkeleton cols={9}
           headers={["", "Waybill", "Journey", "Recipient", "Address", "Driver",
                     "To collect", "Raised", ""]}
           widths={["3ch", "12ch", "10ch", "18ch", "26ch", "12ch", "9ch",

@@ -332,7 +332,7 @@ export default function CrmReports() {
                 <table>
                   <thead><tr><Th>Month</Th><Th className="num">Deals</Th><Th className="num">Open</Th>
                     <Th className="num">Weighted</Th><Th className="num">Won</Th><Th className="num">Coverage</Th></tr></thead>
-                  <GhostRows cols={6} rows={6} rowHeight={45}
+                  <GhostRows cols={6} rows={6}
                              widths={["10ch", "4ch", "9ch", "9ch", "9ch", "5ch"]} />
                 </table>
               </>

@@ -388,7 +388,7 @@ export default function Repeats() {
                      medicine its quantity and days of supply, so both ghost
                      with a second line and the rows measure what they will
                      measure when they land. */
-                  <GhostRows cols={7} rows={8} rowHeight={69} secondLine={[1, 2]}
+                  <GhostRows cols={7} rows={8} secondLine={[1, 2]}
                     widths={["1.25rem", "16ch", "20ch", "9ch", "8ch", "9ch",
                              "9ch"]} />
                 ) : (

@@ -229,7 +229,7 @@ export default function Patients() {
           loading={loading}
           hasData={patients.length > 0}
           skeleton={
-            <TableSkeleton pageSize={50} cols={COLUMNS.length} rowHeight={70}
+            <TableSkeleton pageSize={50} cols={COLUMNS.length}
               headers={HEADERS} widths={COLUMNS} />
           }
         >

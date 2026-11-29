@@ -352,7 +352,7 @@ export default function ToFollows() {
         skeleton={
           /* Seven columns, six rows — the same footprint the real table takes,
              so nothing moves when the data lands. */
-          <TableSkeleton cols={COLUMNS.length} rowHeight={69}
+          <TableSkeleton cols={COLUMNS.length}
             headers={["", "Reference", "Patient", "Medicine", "Owed",
                       "In stock", "Promised", ""]}
             widths={COLUMNS} />

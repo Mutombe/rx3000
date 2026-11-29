@@ -25398,3 +25398,45 @@ textarea.qd-in {
 .dt tbody tr.sub-row:hover > td {
   background: var(--surface-sunk, var(--hover));
 }
+
+/* ===================================================================
+   ONE ROW HEIGHT FOR EVERY TABLE IN THE PRODUCT
+   ===================================================================
+
+   Measured off Dispensing history, which is the busiest table here and
+   the one whose rhythm everybody already reads: 72px.
+
+   WHY A FLOOR AND NOT A FIXED HEIGHT. `height` on a `tr` is treated as a
+   minimum by every table layout engine, so a row whose content genuinely
+   needs more than 72px still grows and nothing is ever clipped. What it
+   stops is the opposite - a one-line table drawing 45px rows next to a
+   two-line table drawing 72px ones, so that moving between two screens
+   changes the pace of the page for no reason the reader can name.
+
+   IT IS ALSO WHAT MAKES A SKELETON HONEST. A skeleton row is a promise
+   about how much space the answer will take. Ghost rows at 45px followed
+   by real rows at 72px means the page grows by a third of its height the
+   moment the data lands, and everything below it moves. One number, used
+   by the loading state and the loaded state alike, is the whole fix -
+   see `GhostRows`, which now reads this same token.
+
+   Guarded by qa/a-skeleton-row-is-as-tall-as-a-real-row.mjs. */
+:root { --dt-row-h: 72px; }
+
+.dt tbody tr,
+.age-table tbody tr,
+.pt-table tbody tr,
+.st-table tbody tr,
+.rr-table tbody tr,
+.ops-table tbody tr,
+.reg-table tbody tr,
+.lb-lines tbody tr,
+.fm-tiers tbody tr,
+table.sh-history tbody tr {
+  height: var(--dt-row-h);
+}
+
+/* THE SLIP PREVIEWS KEEP THEIR OWN PACE. `.cu-table` and `.set-close`
+   draw a picture of a receipt roll and a close-off docket - paper, not a
+   screen - where 72px rows would be a picture of something nobody prints.
+   They are the only two deliberately left out. */

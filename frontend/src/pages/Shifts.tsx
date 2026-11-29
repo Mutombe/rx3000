@@ -390,7 +390,11 @@ export default function Shifts() {
                 holds what was counted into it.
               </div>
             ) : (
-              <table>
+              /* `dt`, which it never had. A bare table is styled by nothing,
+                 so this one drew 41px rows beside the 72px rows of every
+                 other table in the product - caught by the row-height
+                 guard, which is the only way anybody was going to notice. */
+              <table className="dt">
                 <thead>
                   <tr>
               {pick.head}<Th>Currency</Th><Th className="num">Opening float</Th><Th className="num">Cash (net)</Th>

@@ -721,7 +721,7 @@ export default function DispensingHistory() {
           <Refreshable
             loading={loading}
             hasData={!!undispensed?.items?.length}
-            skeleton={<TableSkeleton cols={UNDISPENSED.length} rowHeight={56}
+            skeleton={<TableSkeleton cols={UNDISPENSED.length}
               headers={["Script", "When", "Patient", "Medicine", "Qty",
                         "Why not", ""]}
               widths={UNDISPENSED} />}
@@ -813,7 +813,7 @@ export default function DispensingHistory() {
           <Refreshable
             loading={loading}
             hasData={!!reversed?.items?.length}
-            skeleton={<TableSkeleton cols={REVERSED_W.length} rowHeight={56}
+            skeleton={<TableSkeleton cols={REVERSED_W.length}
               headers={["Claim", "Medical aid", "Patient", "Asked for",
                         "They agreed", "Why it went back", "Paper"]}
               widths={REVERSED_W} />}
@@ -953,7 +953,7 @@ export default function DispensingHistory() {
               // and every cell in it sat one column to the left of where its
               // data was about to arrive. Taken from `DISPENSED.length`
               // rather than typed, so losing Collected could not reopen it.
-              skeleton={<TableSkeleton cols={DISPENSED.length} rowHeight={72}
+              skeleton={<TableSkeleton cols={DISPENSED.length}
                 className="dt-widest"
                 headers={["", "When", "Script", "Patient", "Medicine", "Qty",
                           "Checked by", "Money", ""]}

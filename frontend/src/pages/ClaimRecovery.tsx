@@ -279,7 +279,7 @@ export default function ClaimRecovery() {
             <div className="cr-part-head">
               <h4>Every scheme in this book</h4>
             </div>
-            <TableSkeleton cols={6} rows={10} rowHeight={41}
+            <TableSkeleton cols={6} rows={10}
               widths={["22ch", "9ch", "12ch", "12ch", "13ch", "12ch"]}
               headers={["Medical aid", "Scripts", "Claimed", "Paid",
                         "Outstanding", "Standing"]} />

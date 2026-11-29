@@ -114,8 +114,20 @@ const SHAPES: Record<CellShape, {
 
 /** A table that will have `cols` columns and `rows` rows. Match both to the real
  *  table or the swap will shift the page. */
+/** The height of one table row, everywhere in the product.
+ *
+ *  THE SOURCE OF TRUTH IS CSS - `--dt-row-h` in styles.css, which is what
+ *  both the real rows and these skeletons are actually laid out on. This
+ *  constant exists only for the arithmetic below, which has to decide how
+ *  many ghost rows reach the fold before anything has been rendered to
+ *  measure. The two are checked against each other by
+ *  qa/a-skeleton-row-is-as-tall-as-a-real-row.mjs, so they cannot drift.
+ *
+ *  Measured off Dispensing history, the busiest table here. */
+export const DT_ROW_H = 72;
+
 export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
-                               shapes, head = true, rowHeight = 41, headers,
+                               shapes, head = true, rowHeight, headers,
                                className }: {
   cols: number;
   /** Whatever the real table also carries, where that changes its width.
@@ -137,6 +149,18 @@ export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
    *  old grey head is drawn, because a few tables really are shaped by their
    *  answer and inventing names for those would be worse. */
   headers?: string[];
+  /** How tall a ghost row is. Normally left alone.
+   *
+   *  IT DEFAULTED TO 41px AND THE REAL ROWS ARE 72. Thirty-five callers then
+   *  hand-set it to twenty different numbers between 38 and 84 - two of them
+   *  on the same page - and not one of them matched the table it stood in
+   *  for. So every table in the product grew or shrank the moment its answer
+   *  arrived, by a different amount on each screen, which is precisely the
+   *  movement a skeleton is there to prevent.
+   *
+   *  Unset, it is `--dt-row-h`: the one token the real rows are laid out on,
+   *  read from CSS rather than copied here. Pass a number only for a table
+   *  that genuinely is not on the common rhythm, and say why. */
   /** How many placeholder rows, when the caller knows the answer cannot be
    *  longer than that.
    *
@@ -246,9 +270,12 @@ export function TableSkeleton({ cols, rows, pageSize, widths, secondLine,
       const top = self.current?.getBoundingClientRect().top ?? 0;
       // A little past the fold rather than exactly to it: a row half off the
       // screen reads as a list that continues, which is what a long one does.
-      const room = window.innerHeight - top + rowHeight * 2;
+      // `rowHeight` is normally unset, because the row height lives in CSS.
+      // The estimate still needs a number, and it is the same number.
+      const tall = rowHeight ?? DT_ROW_H;
+      const room = window.innerHeight - top + tall * 2;
       setFilled(Math.max(4, Math.min(60,
-        Math.ceil(room / Math.max(18, rowHeight)))));
+        Math.ceil(room / Math.max(18, tall)))));
     };
     measure();
     window.addEventListener("resize", measure);
@@ -347,7 +374,25 @@ export function GhostRows({ cols, rows = 6, widths, secondLine, rowHeight }: {
   return (
     <tbody aria-busy="true">
       {Array.from({ length: rows }).map((_, r) => (
-        <tr key={r} style={rowHeight ? { height: `${rowHeight}px` } : undefined}>
+        /* THE HEIGHT OF A REAL ROW, WITHOUT BEING TOLD.
+         *
+         * A skeleton row is a promise about how much room the answer is
+         * going to need. 157 of these are rendered across the product and
+         * six of them were ever passed a `rowHeight`, so the other 151 drew
+         * short rows and the page jumped by a third of its height the moment
+         * the data arrived - every heading, button and total below the table
+         * moving at once, which is the thing a skeleton exists to prevent.
+         *
+         * So the default is no longer "whatever the content happens to be".
+         * It is `--dt-row-h`, the same token every real table row is laid out
+         * on, read from CSS rather than repeated here - one number, in one
+         * place, for the loading state and the loaded state alike.
+         *
+         * An explicit `rowHeight` still wins, for the handful of tables that
+         * genuinely are not on the common rhythm. */
+        <tr key={r}
+            style={rowHeight ? { height: `${rowHeight}px` }
+                             : { height: "var(--dt-row-h)" }}>
           {Array.from({ length: cols }).map((_, c) => (
             <td key={c}>
               <Block w={widths?.[c] ?? "80%"} />

@@ -511,7 +511,7 @@ export default function Payables() {
                  Typing eight would be right until the server names a sixth
                  ageing band, so the list is built from the same slots the
                  header above is built from. */
-              <GhostRows cols={AGEING.length} rows={6} rowHeight={58}
+              <GhostRows cols={AGEING.length} rows={6}
                          secondLine={[1]} widths={AGEING} />
             ) : (
             <tbody>

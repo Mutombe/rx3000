@@ -134,7 +134,7 @@ export default function Reminders() {
         <Refreshable
           loading={loading}
           hasData={messages.length > 0}
-          skeleton={<TableSkeleton cols={COLUMNS.length} rowHeight={49}
+          skeleton={<TableSkeleton cols={COLUMNS.length}
             headers={["", "Patient", "Type", "Channel", "Message", "Status",
                       "When"]}
             widths={COLUMNS} />}

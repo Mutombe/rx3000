@@ -167,7 +167,7 @@ export default function ClaimReceivables() {
 
       {data === null && !failed && (
         <div className="card">
-          <TableSkeleton cols={7} rowHeight={44}
+          <TableSkeleton cols={7}
             headers={["Funder", "Scripts", "Submitted", "Paid", "Still owed",
                       "Past 90 days", "Oldest"]} />
         </div>

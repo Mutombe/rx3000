@@ -252,7 +252,7 @@ export default function MyCodes() {
 
       {!data && !error && (
         <div className="card">
-          <TableSkeleton cols={3} rowHeight={38}
+          <TableSkeleton cols={3}
             headers={["Code", "Prints", "Change"]} />
         </div>
       )}

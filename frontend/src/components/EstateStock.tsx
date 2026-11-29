@@ -203,7 +203,7 @@ export default function EstateStock() {
                     <Th className="num">After this move</Th></tr>
                 </thead>
                 {shelves === null ? (
-                  <GhostRows cols={3} rows={4} rowHeight={44}
+                  <GhostRows cols={3} rows={4}
                              widths={["60%", "40%", "50%"]} />
                 ) : (
                 <tbody>
@@ -325,7 +325,7 @@ export default function EstateStock() {
                   <th className="actions" /></tr>
               </thead>
               {transit === null ? (
-                <GhostRows cols={7} rows={3} rowHeight={48}
+                <GhostRows cols={7} rows={3}
                            widths={["60%", "70%", "30%", "60%", "60%", "30%", "50%"]} />
               ) : (
               <tbody>

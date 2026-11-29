@@ -236,7 +236,7 @@ export default function Register() {
         <Refreshable
           loading={loading}
           hasData={entries.length > 0}
-          skeleton={<TableSkeleton cols={9} rowHeight={49}
+          skeleton={<TableSkeleton cols={9}
             headers={["Date & time", "Substance", "Sched.", "Entry", "Qty",
                       "Balance", "Patient", "Prescriber", "Reference"]}
             widths={["16ch", "18ch", "6ch", "8ch", "6ch", "8ch", "16ch", "14ch", "10ch"]} />}
@@ -316,7 +316,7 @@ export default function Register() {
           </span>
         </div>
         {reprintsLoading ? (
-          <TableSkeleton cols={4} rowHeight={49}
+          <TableSkeleton cols={4}
                          headers={["When", "Script", "By", "Why"]}
                          widths={["14ch", "12ch", "12ch", "24ch"]} />
         ) : reprintsUnknown ? (

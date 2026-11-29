@@ -187,7 +187,7 @@ export default function PriceRules() {
 
       {rules === null && !failed && (
         <div className="card">
-          <TableSkeleton cols={6} rowHeight={54}
+          <TableSkeleton cols={6}
             headers={["Rule", "Who pays it", "On what", "What it does",
                       "When", ""]} />
         </div>

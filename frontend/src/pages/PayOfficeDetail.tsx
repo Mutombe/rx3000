@@ -135,7 +135,7 @@ export default function PayOfficeDetail() {
 
       {!data && !error && (
         <div className="card">
-          <TableSkeleton cols={6} rowHeight={40}
+          <TableSkeleton cols={6}
             headers={["Funder", "Scripts", "Claimed", "Paid", "Still owed",
                       "Not yet batched"]} />
         </div>

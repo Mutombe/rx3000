@@ -451,7 +451,7 @@ export default function ClaimsRouting() {
           <Refreshable
             loading={loading}
             hasData={stuck.length > 0}
-            skeleton={<TableSkeleton pageSize={12} cols={4} rowHeight={56}
+            skeleton={<TableSkeleton pageSize={12} cols={4}
               headers={["Scheme", "Insured", "Currency", "Which fund"]}
               widths={["22ch", "7ch", "8ch", "30ch"]} secondLine={[0, 3]} />}
           >
@@ -591,7 +591,7 @@ export default function ClaimsRouting() {
           <Refreshable
             loading={loading}
             hasData={going.length > 0}
-            skeleton={<TableSkeleton pageSize={12} cols={4} rowHeight={56}
+            skeleton={<TableSkeleton pageSize={12} cols={4}
               headers={["Scheme", "Insured", "Fund at NH263", "Codes"]}
               widths={["22ch", "7ch", "24ch", "16ch"]} secondLine={[0, 2]} />}
           >

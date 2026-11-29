@@ -557,7 +557,7 @@ export default function Claiming() {
         <>
           <div className="card">
             <h3>Waiting to be batched</h3>
-            {!unbatched ? <TableSkeleton cols={PAY_OFFICES.length} rowHeight={64}
+            {!unbatched ? <TableSkeleton cols={PAY_OFFICES.length}
                                          headers={["Pay office", "Claims",
                                                    "Value", "In by", ""]}
                                          widths={PAY_OFFICES} />

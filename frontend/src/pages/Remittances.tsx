@@ -323,7 +323,7 @@ export default function Remittances() {
       {tab === "outstanding" && (
         <div className="card">
           <h3>Shortfalls not yet settled</h3>
-          {!open ? <TableSkeleton pageSize={25} cols={7} rowHeight={64}
+          {!open ? <TableSkeleton pageSize={25} cols={7}
             headers={["Claim", "Service", "Claimed", "Paid", "Short",
                       "Scheme's reason", ""]}
             widths={["12ch","11ch","8ch","8ch","8ch","30ch","9ch"]} /> : open.outstanding_count === 0 ? (

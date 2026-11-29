@@ -205,7 +205,7 @@ export default function ClaimAssessment() {
           shaped like. */}
       {data === null && !failed && (
         <div className="card" ref={waiting.anchor}>
-          <TableSkeleton cols={8} rows={waiting.rows} rowHeight={44}
+          <TableSkeleton cols={8} rows={waiting.rows}
             widths={["10ch", "16ch", "16ch", "12ch", "10ch", "10ch", "11ch",
                      "28ch"]}
             headers={["Claim", "Scheme", "Patient", "When", "Claimed", "Paid",
