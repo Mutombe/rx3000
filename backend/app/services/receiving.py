@@ -258,6 +258,10 @@ def add_line(db: Session, *, user, receipt: GoodsReceipt, product: Product,
         # delivery note would let a keying slip unschedule a controlled
         # medicine, and a pharmacist is the one who decides that.
         product.schedule = as_number
+        # AND THE LETTER, because the rank cannot tell PCM from P. Storing
+        # only the rank would file a complementary medicine as an ordinary
+        # pharmacy medicine and the dispenser's choice would vanish.
+        product.schedule_code = wanted[:10]
     helpers.record_register_entry(db, product, packs, "receive", user.id,
                                   reference=receipt.grv_number)
     db.flush()

@@ -185,6 +185,9 @@ SOUTH_AFRICA = Jurisdiction(
 #
 #   0     HR    Household remedies - general sale
 #   1     P     Pharmacy medicines - pharmacy only
+#   1     PCM   Pharmacy complementary medicines - pharmacy only
+#         (same rank as P, distinguished by the stored letter: see
+#          Product.schedule_code. Equally strict, legally a different thing.)
 #   2     PIM   Pharmacist-initiated - no script, pharmacist assesses
 #   3, 4  PP    Prescription preparations
 #   5     PP10  Prescription preparation, Tenth Schedule - statutory records
@@ -228,6 +231,18 @@ ZW_SCHEDULES = {
               pharmacist=True, counsel=True,
               notes="No prescription required, but a pharmacist must assess the "
                     "patient personally before supplying and record the assessment."),
+    # PCM SHARES A RANK WITH P AND IS NOT A SEPARATE ONE.
+    #
+    # Complementary medicines are sold under the same conditions as any other
+    # pharmacy medicine - pharmacy only, pharmacist supervision, counsel the
+    # patient - so their strictness is P's exactly. The ordinal space has no
+    # room between HR and P and inserting one would change the meaning of
+    # every schedule already stored, so the two are told apart by the letter
+    # on the product record rather than by the rank.
+    #
+    # It is therefore NOT in this dict: a rank maps to one policy, and 1
+    # already maps to P's. `codes_on_offer` adds it, `schedule_for_code`
+    # resolves it to 1, and `code_of` reads it back off the product.
     3: _pp(3),
     4: _pp(4),
     # PP10 TAKES REPEATS, AND THE ZERO HERE WAS A PLACEHOLDER.

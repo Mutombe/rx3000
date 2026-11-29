@@ -1408,7 +1408,28 @@ class Product(Base, TenantMixin):
     #: What the stock cost on average, as against the last price paid. A
     #: pharmacy values its shelf on this, and the two differ enough to matter.
     average_cost = Column(Float, default=0.0)
-    schedule = Column(Integer, default=0)  # 0-6 (S5/S6 tracked in register)
+    #: THE STRICTNESS RANK. An ordinal, and only an ordinal: eleven places
+    #: in this codebase compare it by magnitude, where `>= 3` means a
+    #: prescription is required and `>= 5` means the patient's identity must
+    #: be verified. A compound inherits `max()` of its ingredients. Nothing
+    #: may be inserted into this scale without changing what every stored
+    #: number means, which is why the letter below is a separate field.
+    schedule = Column(Integer, default=0)
+    #: THE LEGAL CATEGORY, which is a different fact from the rank.
+    #:
+    #: Two categories can be equally strict and still be different things to
+    #: a regulator. PCM - pharmacy complementary medicine - sits at exactly
+    #: the same rank as P, so there is no number free for it between P and
+    #: HR, and renumbering would have changed the meaning of every schedule
+    #: already on file. The rank stays an ordinal; this says which category
+    #: it actually is.
+    #:
+    #: BLANK MEANS "NOT STATED", not "no category". Every medicine already on
+    #: file has a rank and no letter, so the letter is derived from the rank
+    #: when this is empty - see `schedule_policy.code_of`. Filling it in is
+    #: what makes a distinction the rank cannot carry, and nothing is
+    #: reclassified by adding the column.
+    schedule_code = Column(String(10), default="")
     dosage_form = Column(String(60), default="")
     strength = Column(String(60), default="")
     # The molecule, not the brand. Two products sharing this are substitutable,

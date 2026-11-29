@@ -2612,10 +2612,10 @@ def add_receipt_line(receipt_id: int, body: dict = Body(...),
                         "per_pack": product.per_pack,
                         "pack_price": product.unit_price,
                         "pack_cost": product.cost_price,
-                        # DERIVED, never read off the row: there is no
-                        # such column, and asking for one 500'd every line.
-                        "schedule_code": _schedule_policy.code_for(
-                            product.schedule)},
+                        # The stored letter where there is one, else
+                        # derived from the rank. Never read raw: it is blank
+                        # on every medicine filed before the column existed.
+                        "schedule_code": _schedule_policy.code_of(product)},
             "says": done["says"],
             "standing": receiving.standing(db, receipt)}
 

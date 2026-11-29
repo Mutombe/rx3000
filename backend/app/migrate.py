@@ -665,6 +665,10 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # The pharmacy's own code for the line, and what the shelf actually cost
         # on average — both come straight off their stock export.
         "stock_code": "VARCHAR(40) DEFAULT ''",
+        # The MCAZ letter, where the rank alone cannot say which category it
+        # is. Blank on every existing row, which reads as "derive it from the
+        # rank" and leaves every medicine classified exactly as it was.
+        "schedule_code": "VARCHAR(10) DEFAULT ''",
         "average_cost": "FLOAT DEFAULT 0",
         # DEFAULT '' matters on both of these. Without it every existing row is
         # NULL, and the API declares them as plain strings, which took

@@ -42,6 +42,35 @@ def code_for(schedule: int | None) -> str:
     return policy_for(schedule).code or f"S{int(schedule or 0)}"
 
 
+#: Categories that share a rank with one already in the pack.
+#:
+#: A jurisdiction's table maps one rank to one policy, so a category that is
+#: exactly as strict as another cannot live in it - there is no second key to
+#: give it. PCM is that case: pharmacy complementary medicine is sold under
+#: the same conditions as P and has no room between HR and P in the ordinal
+#: scale. It is a real category a label and a register must name, so it is
+#: offered and resolved here, and stored as the letter on the product.
+SHARES_A_RANK = {
+    "ZW": {"PCM": ("P", "Pharmacy complementary medicine")},
+}
+
+
+def _alongside() -> dict[str, tuple[str, str]]:
+    return SHARES_A_RANK.get(settings.jurisdiction.code, {})
+
+
+def code_of(product) -> str:
+    """The category letter for a product: the stored one, else the rank's.
+
+    THE STORED LETTER WINS, and is usually absent. Every medicine on file
+    before the column existed has a rank and no letter, and for all but the
+    shared-rank categories the rank says everything - so deriving it is right
+    rather than a fallback, and blank must never render as "no category".
+    """
+    stored = (getattr(product, "schedule_code", "") or "").strip().upper()
+    return stored or code_for(getattr(product, "schedule", 0))
+
+
 def schedule_for_code(code: str) -> int | None:
     """The ordinal to store for a category letter, or None if it is not one.
 
@@ -65,6 +94,11 @@ def schedule_for_code(code: str) -> int | None:
     wanted = (code or "").strip().upper()
     if not wanted:
         return None
+    beside = _alongside().get(wanted)
+    if beside:
+        # Resolves to the rank of the category it sits beside, which is the
+        # whole point: equally strict, told apart by the letter.
+        wanted = beside[0]
     hits = [s for s, p in settings.jurisdiction.schedules.items()
             if (p.code or "").strip().upper() == wanted]
     return max(hits) if hits else None
@@ -85,6 +119,14 @@ def codes_on_offer() -> list[dict]:
         seen[code] = {"code": code, "label": policy.label,
                       "schedule": ordinal, "route": policy.route,
                       "requires_prescription": policy.requires_prescription}
+        # A category sharing this rank is offered right after the one it
+        # sits beside, so the list still reads loosest-first.
+        for letter, (beside, label) in _alongside().items():
+            if beside == code and letter not in seen:
+                seen[letter] = {"code": letter, "label": label,
+                                "schedule": ordinal, "route": policy.route,
+                                "requires_prescription":
+                                    policy.requires_prescription}
     return list(seen.values())
 
 

@@ -142,7 +142,7 @@ def walk(client, db, boss_id, supplier_id, unplaced_id, placed_id):
              f"ask what this country classifies by")
         return said
     offered = {o["code"] for o in (r.json().get("schedule_options") or [])}
-    want = {"HR", "P", "PIM", "PP", "PP10", "DD"}
+    want = {"HR", "P", "PCM", "PIM", "PP", "PP10", "DD"}
     missing = want - offered
     if missing:
         fail(f"the categories on offer are {sorted(offered)}, missing "
@@ -240,6 +240,45 @@ def walk(client, db, boss_id, supplier_id, unplaced_id, placed_id):
                  "ignored, so they believe the medicine is filed")
         else:
             ok("a category this country does not use is declined, in words")
+
+    # ---- 6b. PCM, the category that shares a rank with P -----------------
+    #
+    # The one the ordinal cannot express. PCM is exactly as strict as P, so
+    # it stores rank 1 and is told apart by the letter - and if the letter is
+    # not written down, a complementary medicine is filed as an ordinary
+    # pharmacy medicine and the dispenser's choice is silently lost.
+    with tenancy.unscoped():
+        db.expire_all()
+        fresh = Product(pharmacy_id=db.get(Product, unplaced_id).pharmacy_id,
+                        name="MORINGA 500MG 60S", category="medicine",
+                        units_per_pack=60, schedule=0, cost_price=3.0,
+                        unit_price=7.5, quantity_on_hand=0)
+        db.add(fresh)
+        db.commit()
+        pcm_id = fresh.id
+    r = client.post(f"/api/goods-receipts/{receipt_id}/lines", headers=boss,
+                    json={"product_id": pcm_id, "packs": 12,
+                          "pack_cost": 3.0, "schedule": "PCM"})
+    if r.status_code != 200:
+        fail(f"a PCM line answered {r.status_code}: {r.text[:160]}")
+    else:
+        back = (r.json().get("product") or {}).get("schedule_code")
+        with tenancy.unscoped():
+            db.expire_all()
+            row = db.get(Product, pcm_id)
+            rank, letter = row.schedule or 0, (row.schedule_code or "")
+        if back != "PCM" or letter != "PCM":
+            fail(f"a complementary medicine was filed as {back!r} with "
+                 f"{letter!r} on the record - PCM is indistinguishable from "
+                 f"an ordinary pharmacy medicine, which is the whole reason "
+                 f"the letter is stored separately")
+        elif rank != 1:
+            fail(f"PCM stored rank {rank} rather than 1. It is exactly as "
+                 f"strict as P, and a different rank changes whether a "
+                 f"prescription is demanded for it.")
+        else:
+            ok("PCM is filed as PCM at P's rank: same strictness, its own "
+               "identity")
 
     # ---- 7. and it signs off ---------------------------------------------
     r = client.post(f"/api/goods-receipts/{receipt_id}/sign-off", headers=boss,
