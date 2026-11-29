@@ -735,11 +735,17 @@ a:hover { opacity: 0.75; }
    Left at 32px it could not fit inside a 32px control at all. The menu's own
    avatar is set separately below and keeps its larger size, where there is
    room for it. */
-.topbar .me-avatar { width: 26px; height: 26px; }
+/* THE FACE'S SIZE IS A VARIABLE, because three places set it and a fourth
+   now has to derive from it: the overlapping pair's offset is half a face,
+   and half of WHICH face depends on where the corner is being drawn. It was
+   written as a literal 32 and came out 2px of overlap in the bar, where the
+   face is 26. */
+.topbar .me-avatar { --face: 26px; }
 .me:hover { background: var(--hover); border-color: var(--line); }
 .me-avatar {
+  --face: 32px;
   display: grid; place-items: center; flex: 0 0 auto;
-  width: 32px; height: 32px; border-radius: 50%;
+  width: var(--face); height: var(--face); border-radius: 50%;
   background: var(--accent-soft); color: var(--ink);
   font-size: var(--t-sm); font-weight: 700; letter-spacing: .02em;
   /* A stated ring rather than a tinted disc.
@@ -754,12 +760,41 @@ a:hover { opacity: 0.75; }
 }
 /* A photograph, when there is one. Sized to the ring rather than the box, so it
    sits inside the border instead of under it. */
-.me-avatar img {
+/* `svg` AS WELL AS `img`, which it was not.
+   `Blobatar` draws an inline SVG at whatever `size` it is given - 28 here -
+   and only `img` was being held to the box. So in the top bar a 28px face
+   has been drawing 2px outside its own 26px container, which is invisible
+   until something is lined up against it: the overlapping pair measured a
+   two-pixel offset where it should have been thirteen. */
+.me-avatar img,
+.me-avatar > svg {
   width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block;
+}
+/* THE BOX WINS, AND IT NEEDS `!important` TO.
+ *
+ * `Blobatar` sets `style={{ width: size, height: size }}` on its own wrapper,
+ * and an inline style outranks every selector regardless of specificity. So
+ * `<Blobatar size={28}>` inside a 26px `.me-avatar` drew 2px outside it -
+ * over the ring that rule states, in the top bar, on every screen in the
+ * product. Invisible until something is lined up against it, which is how
+ * the overlapping pair found it: the second face came out 10px along where
+ * half a face is 13.
+ *
+ * The component's size is a default for drawing a face on its own. Where the
+ * face sits in chrome of a stated size, the chrome is the authority, and
+ * `!important` is the only thing that says so to an inline style. */
+.me-avatar > .blobatar,
+.me-avatar-standing > .blobatar {
+  width: 100% !important; height: 100% !important;
+  display: block; border-radius: 50%;
+}
+.me-avatar > .blobatar > svg,
+.me-avatar-standing > .blobatar > svg {
+  width: 100%; height: 100%; display: block; border-radius: 50%;
 }
 /* In the open menu the same mark is larger, because there it is a heading and
    not a control. */
-.me-menu-head .me-avatar { width: 38px; height: 38px; font-size: var(--t-base); }
+.me-menu-head .me-avatar { --face: 38px; font-size: var(--t-base); }
 .me-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; }
 .me-text .who { font-size: var(--t-base); font-weight: 600; color: var(--ink); }
 .me-text .role { font-size: var(--t-xs); color: var(--ink-soft); text-transform: capitalize; }
@@ -8504,24 +8539,106 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   margin-left: auto; text-transform: none; letter-spacing: normal;
 }
 
-/* WHO THE NEXT RECORD WILL NAME, in the top bar beside the other facts about
-   this machine. Shown only when that is not the person signed in, so a till
-   nobody has handed over looks exactly as it always did. */
-.acting-chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 3px 9px 3px 4px;
-  font: inherit; font-size: var(--t-xs); color: inherit;
-  background: var(--warn-soft, var(--surface-sunk));
-  border: 1px solid var(--warn); border-radius: 999px;
-  cursor: pointer;
+/* WHO THE NEXT RECORD WILL NAME: THE SECOND OF TWO OVERLAPPING FACES.
+ *
+ * This was a pill in the top bar reading "Vanessa recording". Asked for from
+ * the counter: put her face beside the corner's own face instead, "they
+ * should half overlap like what you do when you showcase avatars of happy
+ * customers in websites".
+ *
+ * WHY HALF AND NOT A THIRD. The overlap has to leave each face recognisable
+ * while reading as one group rather than two marks that happen to be close.
+ * At 32px, shifting the second face by 16px - exactly half - leaves a 16px
+ * crescent, which is the widest part of a circle and the part a Blobatar's
+ * colour and shape live in. A third would read as two separate avatars; two
+ * thirds hides which two people these are.
+ *
+ * AND THE ONE IN FRONT IS THE ONE THAT MATTERS. The session's own face is
+ * behind. The person every record from here on will carry is on top, with a
+ * ring in the bar's own colour cut round it so the overlap is a deliberate
+ * stack and not two discs colliding. */
+.me-avatar.is-shared {
+  /* A ROW WITH THE SECOND FACE PULLED BACK HALF ITS OWN WIDTH.
+   *
+   * This was absolute positioning - `left: calc(var(--face) / 2)` against the
+   * container - and it was arithmetic against the wrong box three times
+   * running. `.me-avatar` carries a 2px ring and `overflow: hidden`, so an
+   * absolutely placed child is offset from the PADDING box while its sibling
+   * is centred in the CONTENT box, and the two differ by the ring plus half
+   * the leftover. Measured: 2px of overlap, then 10, then 9, for a shape
+   * whose whole point is exactly half.
+   *
+   * A flex row cannot get this wrong. The second face is a sibling pulled
+   * back by half of its own width, so the overlap IS half by construction
+   * and does not depend on the container's box at all.
+   *
+   * The container also stops being a face here: in a pair, the ring belongs
+   * to each face, so the fill, the ring and the clip move onto the two
+   * children and this element becomes nothing but the row that holds them. */
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  height: var(--face);
+  border: 0;
+  box-shadow: none;
+  background: none;
+  border-radius: 0;
+  overflow: visible;
 }
-.acting-chip:hover { border-color: var(--accent); }
-.acting-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.acting-chip .acting-name {
-  font-weight: 600; max-width: 10rem;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+
+/* Each face in the pair: the same size, the same ring, and a cut-out in the
+   bar's own colour on the one in front so the overlap reads as a deliberate
+   stack rather than two discs colliding. */
+.me-avatar.is-shared > .blobatar,
+.me-avatar.is-shared > img,
+.me-avatar.is-shared > svg,
+.me-avatar-standing {
+  box-sizing: border-box;
+  width: var(--face) !important;
+  height: var(--face) !important;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: var(--accent-soft);
+  overflow: hidden;
 }
-.acting-chip .muted { text-transform: uppercase; letter-spacing: .05em; }
+
+.me-avatar-standing {
+  /* HALF, by construction. */
+  margin-inline-start: calc(var(--face) / -2);
+  /* The cut-out, outside the ring, in the surface the bar is drawn on. */
+  box-shadow: 0 0 0 2px var(--surface);
+  /* In front of the session's own face, which is the fact being stated: this
+     is the person the next record will be written against. */
+  position: relative;
+  z-index: 1;
+}
+
+.me-avatar-standing > img,
+.me-avatar-standing > svg,
+.me-avatar-standing > .blobatar {
+  width: 100% !important; height: 100% !important;
+  border-radius: 50%; display: block; border: 0;
+}
+
+/* A HAND-OVER IS WORTH NOTICING ONCE, and then it is furniture. The pair
+   arrives with the same short movement the rest of the product uses, and
+   does not pulse, flash or keep moving: a top bar that will not stop
+   drawing attention to itself is the thing the chip was removed for. */
+@media (prefers-reduced-motion: no-preference) {
+  .me-avatar-standing { animation: me-standing-in 220ms ease-out both; }
+}
+@keyframes me-standing-in {
+  from { opacity: 0; transform: translateX(-8px) scale(.9); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* The name under the pair, which during a hand-over is somebody else's and
+   has a sentence under it rather than a role. Both are kept on one line
+   each: the corner is a fixed-width part of the bar and a wrapping name
+   there pushes the whole header taller. */
+.me .me-text .role { white-space: nowrap; overflow: hidden;
+                     text-overflow: ellipsis; max-width: 18ch; }
 
 /* SETTING ONE MACHINE UP. Narrow on purpose: it is read once per till, by
    somebody standing at it with an administrator on another screen, and a
@@ -8765,6 +8882,12 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 .gs-box {
   flex: 1 1 auto; min-width: 0;
   border: 0; background: none; outline: none; padding: 0;
+  /* THE BOX IT SITS IN, not the global input radius.
+     It inherited `--r-md` from the base `input` rule - 8px inside a 6px
+     field, which draws nothing today because this input has no fill and no
+     border of its own, and is wrong the moment it gets either. The bar has
+     one radius; see `qa/the-top-bar-is-one-row-of-equals.mjs`. */
+  border-radius: inherit;
   font: inherit; font-size: var(--t-sm); color: var(--ink);
   height: 100%;
 }
@@ -19745,8 +19868,14 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .sc-chip-btn {
   position: relative;
   display: inline-flex; align-items: center; justify-content: center;
-  width: 32px; height: 32px;
-  border: 1px solid transparent; border-radius: 50%;
+  width: var(--control-sm); height: var(--control-sm);
+  /* A SQUARE-CORNERED ICON BUTTON, LIKE THE BELL BESIDE IT.
+     This was `50%`, so two icon-only buttons of identical size sat side by
+     side in the same bar as a circle and a rounded square. And a circle
+     means something here: `.me-avatar` and `Blobatar` are the only round
+     things in the product, because a round mark is a PERSON. A scanner is
+     not a person. */
+  border: 1px solid transparent; border-radius: var(--r-sm);
   background: transparent; color: var(--ink-soft);
   cursor: pointer;
   transition: background var(--m-hover) var(--m-ease), color var(--m-hover) var(--m-ease), border-color var(--m-hover) var(--m-ease);
@@ -22993,7 +23122,13 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
      32 and 26, five heights in a 56px strip. */
   width: var(--control-sm); height: var(--control-sm); padding: 0;
   background: transparent; border: 1px solid transparent;
-  border-radius: var(--r-md); color: var(--ink-soft); cursor: pointer;
+  /* THE BAR'S ONE RADIUS, for the same reason as its one height just above.
+     This was `--r-md` where the chip, the branch picker, the theme track and
+     the profile corner are all `--r-sm` - 8px sitting between six 6px
+     corners, which is the "too little to look deliberate and too much to
+     look right" the height comment already describes, in the other
+     dimension. Measured across the bar before this: 8px, 6px, 50% and 4px. */
+  border-radius: var(--r-sm); color: var(--ink-soft); cursor: pointer;
 }
 .bell:hover { background: var(--hover); color: var(--ink); }
 .bell-live { color: var(--ink); }
@@ -25848,3 +25983,67 @@ tbody[aria-busy="true"] td {
   .page-head-actions > .select-wrap,
   .qt-actions > .btn { flex: 1 1 100%; justify-content: center; }
 }
+
+/* ==================================================================== *
+   A LABEL AND THE CHIP BESIDE IT ARE TWO THINGS, SO THEY SIT APART.
+
+   The report was "Environment development Simulators permitted" with no
+   space at all between the word and the chip, and "I have been seeing this
+   in a lot of areas where labels, metadata and chips don't have horizontal
+   padding, especially in detail pages".
+
+   IT IS NOT A PADDING PROBLEM AND IT CANNOT BE FIXED ON THE CHIP. JSX drops
+   the whitespace between an expression and the element after it, so the
+   markup genuinely has no space in it - and CSS cannot select "an element
+   that follows a text node", which is exactly the case here. A margin on the
+   chip would also indent every chip that stands alone in a cell.
+
+   The container is the thing that can be fixed, once, for all of them: a box
+   that holds a value and a chip lays them out as a row with a gap, and the
+   gap applies to a bare text node as readily as to an element. Measured
+   across thirty pages, these three containers hold every instance found.
+ * ==================================================================== */
+
+/* A card's heading, its explanation icon and its count. `Panel` writes all
+   three into one `<h3>` with no space between them, which is why "Orders3",
+   "Alterations1" and "What they supply14" appear on every record page in the
+   product. One rule, every panel. */
+.card-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* A definition list's value. This is the detail-page pattern the report
+   names: "Environment" / "development" + a chip, "Licensed to" / a name,
+   "Status" / a word and a mark. `align-items: center` rather than baseline
+   because a chip is a box, and a box aligned on the text baseline sits low. */
+.kv dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  /* A value that is a long sentence still wraps inside its own line rather
+     than widening the column. */
+  min-width: 0;
+}
+
+/* A table cell holding a value and a mark about it - "30 Nov, 2026" and the
+   chip saying "tomorrow". Only where a chip is actually present, so no other
+   cell in the product changes its layout. */
+.dt td:has(> .badge),
+.dt td:has(> .chip),
+.dt td:has(> .pill) {
+  /* `inline-flex` on the cell's content rather than `flex` on the cell: a
+     `display: flex` table cell stops being a table cell, which is the same
+     mistake `.dt { display: block }` was making at narrow widths. */
+  white-space: normal;
+}
+.dt td > .badge:not(:first-child),
+.dt td > .chip:not(:first-child),
+.dt td > .pill:not(:first-child),
+.dt td > :not(.badge):not(.chip):not(.pill) + .badge { margin-inline-start: 6px; }
+
+

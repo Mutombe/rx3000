@@ -606,6 +606,18 @@ export default function Claiming() {
                           {row.next_cutoff ? (
                             <>
                               {fmtDate(row.next_cutoff)}
+                              {/* `{" "}` AND IT HAS TO BE WRITTEN.
+                                  JSX drops the whitespace between an
+                                  expression and the element after it, so the
+                                  date and the chip rendered as "30 Nov,
+                                  2026tomorrow". CSS cannot fix this one: the
+                                  chip is the only ELEMENT in the cell, so
+                                  `:not(:first-child)` does not match it and
+                                  there is no selector for "follows a text
+                                  node". The containers that could be fixed in
+                                  the stylesheet have been; this is the one
+                                  that has to be said here. */}
+                              {" "}
                               {row.days_to_cutoff !== null
                                 && row.days_to_cutoff <= 3 && (
                                 <span className="badge warn">

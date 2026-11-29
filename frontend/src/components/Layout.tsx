@@ -1,4 +1,5 @@
 import {
+  ArrowUUpLeft,
   ChartBar,
   ClockCounterClockwise,
   ArrowsClockwise,
@@ -712,6 +713,13 @@ export default function Layout({ children }: { children: ReactNode }) {
      of the screen then always says who the next thing written will belong to,
      which is the only honest thing it can say on a shared machine. */
   const atTheKeyboard = standingHere ?? user;
+  /* SOMEBODY ELSE IS STANDING AT THIS KEYBOARD.
+     The session belongs to one person and another has named themselves, so
+     the next record carries the second name. Worked out once, because the
+     corner has to draw two faces, change the name under them, change what
+     the line beneath says and offer the way back - and four copies of one
+     test is four places for it to disagree with itself. */
+  const handing = Boolean(standingHere && user && standingHere.id !== user.id);
   /* Dropped when the till locks, because then nobody is standing here. Held
      in the gate rather than on a timer of its own, so the name on screen and
      the header the API layer sends can never disagree. */
@@ -1308,24 +1316,17 @@ export default function Layout({ children }: { children: ReactNode }) {
               not decoration: a hand-over nobody can see on screen is the same
               invisible mis-attribution this whole mechanism exists to stop,
               only pointing the other way. Clicking it hands the till back. */}
-          {standingHere && standingHere.id !== user?.id && (
-            <button
-              type="button"
-              className="acting-chip"
-              title={`Everything from here on is recorded against `
-                     + `${standingHere.full_name || standingHere.username}. `
-                     + `Click to hand the till back.`}
-              onClick={() => lockGate.lock()}
-            >
-              <Blobatar seed={standingHere.avatar_seed}
-                        name={standingHere.full_name}
-                        id={standingHere.id} size={18} />
-              <span className="acting-name">
-                {standingHere.full_name || standingHere.username}
-              </span>
-              <span className="muted">recording</span>
-            </button>
-          )}
+          {/* A CHIP USED TO SAY "VANESSA RECORDING" HERE. It is now the
+              second of two half-overlapping faces in the corner below.
+
+              A chip was a third named thing in a bar that already names the
+              machine and names the session, and it said in words what two
+              faces say at a glance. Asked for from the counter: the avatar
+              beside the avatar, "half overlap, like what you do when you
+              showcase avatars of happy customers on websites". Nothing is
+              lost - the explanation is in the corner's title and the way
+              back is in its menu, which is where `prose-goes-behind-the-icon`
+              says both belong. */}
           {/* What this machine can scan with. A workstation fact, so it
               sits with the other workstation facts rather than on five
               separate toolbars. */}
@@ -1339,17 +1340,49 @@ export default function Layout({ children }: { children: ReactNode }) {
           <div className="topbar-right" ref={menuRef}>
             <button
               className="me"
+              title={handing && standingHere
+                ? `This is ${user?.full_name ?? "another person"}'s session. `
+                  + `Everything from here on is recorded against `
+                  + `${standingHere.full_name || standingHere.username}.`
+                : undefined}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((o) => !o)}
             >
-              <span className="me-avatar">
+              {/* WHOSE SESSION, AND WHO IS ACTUALLY AT THE KEYBOARD.
+                  Two faces, half overlapping, the way a row of people is
+                  always drawn. The session's own face is behind and to the
+                  left; the person the next record will be written against is
+                  in front and to the right, because that is the one the
+                  answer depends on. One face on its own means they are the
+                  same person, which is the ordinary case and needs no
+                  explaining at all. */}
+              <span className={`me-avatar${handing ? " is-shared" : ""}`}>
                 <Blobatar seed={user?.avatar_seed} name={user?.full_name}
                           id={user?.id} size={28} />
+                {handing && standingHere && (
+                  <span className="me-avatar-standing">
+                    <Blobatar seed={standingHere.avatar_seed}
+                              name={standingHere.full_name}
+                              id={standingHere.id} size={28} />
+                  </span>
+                )}
               </span>
               <span className="me-text">
-                <span className="who">{user?.full_name ?? "…"}</span>
-                <span className="role">{user?.role}</span>
+                <span className="who">
+                  {handing && standingHere
+                    ? (standingHere.full_name || standingHere.username)
+                    : (user?.full_name ?? "…")}
+                </span>
+                {/* NOT THE ROLE, DURING A HAND-OVER. The role shown under
+                    somebody else's name was the session's role rather than
+                    theirs, which is the same mis-attribution the two faces
+                    are here to prevent. */}
+                <span className="role">
+                  {handing
+                    ? `recording \u00b7 ${user?.full_name ?? "another"}'s session`
+                    : user?.role}
+                </span>
               </span>
               <CaretDown size={12} weight="bold" className="me-caret" />
             </button>
@@ -1372,6 +1405,26 @@ export default function Layout({ children }: { children: ReactNode }) {
                 <NavLink to="/system" role="menuitem" onClick={() => setMenuOpen(false)}>
                   <Gear size={16} /> Settings
                 </NavLink>
+                {/* THE WAY BACK, WHICH THE CHIP USED TO BE.
+                    Clicking the chip called `lockGate.lock()`, which clears
+                    the standing person and asks for a code again. Taking the
+                    chip away without putting that somewhere would have left
+                    a hand-over with no end to it - the exact shape of
+                    `a-notice-must-open-a-page-that-can-act`, only worse,
+                    because there would be no notice either. */}
+                {handing && standingHere && (
+                  <>
+                    <div className="me-menu-sep" role="separator" />
+                    <button role="menuitem"
+                            onClick={() => { setMenuOpen(false);
+                                             lockGate.lock(); }}>
+                      <ArrowUUpLeft size={16} />{" "}
+                      Stop recording as{" "}
+                      {(standingHere.full_name
+                        || standingHere.username).split(" ")[0]}
+                    </button>
+                  </>
+                )}
                 <div className="me-menu-sep" role="separator" />
                 <button role="menuitem" className="is-leave" onClick={logout}>
                   {/* On a till the machine stays working and only the person
