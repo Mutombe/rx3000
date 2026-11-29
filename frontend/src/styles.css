@@ -5460,7 +5460,11 @@ img { -webkit-user-drag: none; user-select: none; }
    focus ring that is unmistakable across a counter at arm's length. */
 .scan-bar {
   display: flex; align-items: center; gap: var(--s2);
-  padding: var(--s1) var(--s2) var(--s1) var(--s3);
+  /* THE SAME ON BOTH SIDES. It was `--s1 --s2 --s1 --s3`: four from the top,
+     eight from the right, four from the bottom and TWELVE from the left - so
+     the scan icon sat 13px inside the border while the button at the other
+     end sat 9px, in a bar whose whole job is to look like one control. */
+  padding: var(--s1) var(--s2);
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
@@ -5977,7 +5981,12 @@ img { -webkit-user-drag: none; user-select: none; }
 }
 .cu-sub { font-size: var(--t-sm); color: var(--ink-faint); text-align: right; min-height: 1em; }
 .cu-total {
-  display: flex; justify-content: space-between; align-items: baseline;
+  /* `center`, NOT `baseline`. Baseline alignment lines two items up on the
+     bottom of their letters, so the larger of them hangs lower in the box -
+     measured, the figure sat 19px below the top border and 15.7px above the
+     bottom of a box that is meant to hold it evenly. Baseline is right for
+     running text and wrong for a label and a figure in a bordered strip. */
+  display: flex; justify-content: space-between; align-items: center;
   margin-top: var(--s3); padding: var(--s3);
   border: 1px solid var(--line-strong); border-radius: var(--r-md);
   font-weight: 700; font-size: var(--t-lg);
@@ -9808,12 +9817,21 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 .perf-card-foot > :last-child { margin-left: auto; }
 
 .wc-bands {
-  display: grid; gap: 0; margin-bottom: var(--s5);
+  /* TWO PIXELS, so a band never meets the strip's own border.
+     Each band carries a fill, and with no padding here the fills ran into
+     the border on three sides - the same fault reported on the filter rails
+     and on Targets, in a different component. The bands are divided by 2px
+     of the strip's own ground now rather than by nothing, which is what
+     `.pill-tabs` and the dispensing console's field group both do. */
+  display: grid; gap: 2px; margin-bottom: var(--s5); padding: 2px;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   border: 1px solid var(--line); border-radius: var(--r-md);
   background: var(--surface); overflow: hidden;
 }
+/* The strip's radius less its padding, so a band's corner nests inside the
+   strip's instead of being clipped flat by `overflow: hidden`. */
+.wc-bands > * { border-radius: calc(var(--r-md) - 2px); }
 @media (max-width: 1100px) {
   .wc-bands {
     grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -11425,6 +11443,30 @@ table.dt.sub th { font-size: var(--t-xs); }
   margin-bottom: var(--s5);
   border: 1px solid var(--line); border-radius: var(--r-md);
   background: var(--surface);
+  /* TWO PIXELS, SO NOTHING INSIDE MEETS THE BORDER.
+   *
+   * Reported, about the New quotation button and about "Work out the split"
+   * and "Carry last month forward" on Targets: "why is the 'new quotation'
+   * set like that in relation to its outerior border... it should be in an
+   * inner equidistant relationship with it like how in dispensary console
+   * the top fields are insides their overall border... these cases are
+   * happening in a lot of pages to a lot of buttons".
+   *
+   * The rail was built on the opposite rule, and said so: "a button is a
+   * segment like any other, meeting the rail's own border at the ends
+   * exactly as an input does". That holds for the segments it was measured
+   * on, because they are TRANSPARENT - an input with no fill meeting a
+   * border is invisible either way. A filled button is not: it carries its
+   * own 6px corners into the rail's 8px ones with nothing between them, so
+   * a two-pixel crescent of rail shows around each corner, and unevenly.
+   * Six pixels of blue against an eight-pixel curve is the whole complaint.
+   *
+   * Two pixels is not a number picked to look right. `.card.sec` on the
+   * dispensing console - the one named as correct, the border around
+   * patient, prescriber and medicine - is `padding: 2px`, and `.pill-tabs`
+   * is `padding: 2px`. Two of the three bordered rails in this product
+   * already did this. This is the third. */
+  padding: 2px;
   min-height: var(--control);
   /* THE TWO ENDS OF THE RAIL ARE NOT THE EDGE OF THE RAIL.
      Every segment between the hairlines carries its own padding, so the words
@@ -11501,7 +11543,13 @@ table.dt.sub th { font-size: var(--t-xs); }
 .filter-bar :is(input, .sel-trigger, .df, .scan-bar),
 .dt-filters :is(input, .sel-trigger, .df, .scan-bar),
 .toolbar :is(input, .sel-trigger, .df, .scan-bar) {
-  border: none; background: transparent; border-radius: 0;
+  /* THE RAIL'S RADIUS LESS THE RAIL'S PADDING, which is the same nesting
+     rule the top bar's segmented theme control follows and the same one
+     `qa/the-top-bar-is-one-row-of-equals.mjs` checks: an inner box's corner
+     is the outer corner minus what holds it off. It was `0`, which was right
+     while a segment met the border and is wrong now that nothing does. */
+  border: none; background: transparent;
+  border-radius: calc(var(--r-md) - 2px);
   box-shadow: none;
 }
 /* A date in a rail gives up its focus ring too, or it draws a box inside a
@@ -16400,9 +16448,19 @@ button.fin-ack { cursor: pointer; }
   background: var(--surface-sunk);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  padding: 2px 2px 2px 8px;
+  /* TWO PIXELS ON EVERY SIDE, and the sentence gets its own six.
+     It was `2px 2px 2px 8px`, because text needs more room off a border than
+     a button does - which is true, and is the sentence's business rather
+     than the box's. Written on the box it made the well itself lopsided: the
+     status sat 9px inside the left border while Finish sat 3px inside the
+     right. See `remove-the-box-dont-nudge-what-is-in-it` - the box keeps its
+     own shape and the thing inside it is handed what it needs. */
+  padding: 2px;
   box-shadow: none;
 }
+/* The six that used to be baked into the box's left padding. 2 + 6 is the
+   8 the sentence had, and the button at the other end is unaffected. */
+.disp-dense .card.sec-go.disp-bar > .disp-status { padding-left: 6px; }
 .disp-dense .disp-bar .btn { height: 28px; }
 .disp-dense .disp-bar .btn.secondary {
   background: transparent; border-color: transparent; color: var(--ink-soft); box-shadow: none;
@@ -16428,7 +16486,9 @@ button.fin-ack { cursor: pointer; }
    height: 26px buttons in 2px of padding, so the bar is about 32px and the
    table has the rest. */
 .disp-status > .disp-say { height: auto; min-height: 0; margin: 0; }
-.disp-dense .card.sec-go.disp-bar { padding: 2px 2px 2px 8px; }
+/* Same again, and for the same reason - this rule restates the padding
+   after the bar's height was brought down. */
+.disp-dense .card.sec-go.disp-bar { padding: 2px; }
 .disp-dense .disp-bar .btn { height: 26px; }
 .disp-dense .disp-bar .disp-chip { height: 20px; }
 
@@ -23872,7 +23932,15 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
    ways and six cards would weigh the same as the month. */
 .days-work { display: grid; gap: var(--s3); }
 .days-work-head {
-  display: flex; align-items: flex-start; justify-content: space-between;
+  /* `center`, NOT `flex-start`.
+     Three things on this row: the heading with its date under it (62px), the
+     hours rail (44px) and the day chips (38px). Top-aligned, the rail sat 9px
+     down and the chips at 0, so the two halves of one narrowing - which hours
+     and which days - did not share a line. Asked for: "can we make the time
+     filter and the [today, yesterday] components fit in the same row at the
+     top". Centred, every one of them is on the same centre line whatever its
+     own height, which is the same rule the top bar follows. */
+  display: flex; align-items: center; justify-content: space-between;
   gap: var(--s3); flex-wrap: wrap;
 }
 .days-work-head h3 { margin: 0; }
