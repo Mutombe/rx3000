@@ -1,4 +1,67 @@
-# Saving a file works again, and Refresh tells you it did
+# Tables that fit, scripts you can correct, and nothing cut in half
+
+## You can correct a script that has already been dispensed
+
+Altering any line that had gone out was refused outright — *"ASPIRIN 300MG
+1000S has already been dispensed and cannot be altered"* — even when all you
+were fixing was the **directions**. The register records the medicine and the
+quantity; it has never held the words on the label, so correcting them cannot
+make anything disagree. You were being sent to reverse a real dispensing, one
+that goes to the funder, to fix a typo.
+
+Three things still cannot change once medicine has left the shelf, and each
+now says which one is in the way:
+
+- the **medicine** on the line
+- a **quantity cut below what has already gone**
+- **removing** the line
+
+The directions, the diagnosis, the days of supply and a quantity *raised* can
+be corrected on a dispensed line like any other. The line's badge now says how
+much has gone rather than just that something has.
+
+## Tables fit the window
+
+**A narrow window now shows fewer columns instead of hiding them behind a
+sideways scroll**, and says which ones: *"4 columns hidden: Price, Cost, On
+hand, Stock value"*, with a press to show them all again. The first column and
+the row's buttons never go.
+
+**A price is never shortened.** The inventory was showing `$189...` and
+`$110...` on the two products costing over a hundred dollars — every figure
+right except the two that mattered. A shortened name can be hovered; a
+shortened price just reads as a smaller price. Money and counts are now
+measured on their longest value and are never squeezed.
+
+**A column heading is never cut inside a word.** It wraps onto two lines
+instead. The inventory was headed `SCHED.` where the column says *Schedule*,
+and the targets table `FRONT-SHOP GROSS P`.
+
+**Filter bars stack properly on a narrow window** instead of collapsing into a
+column with the record count floating beside them.
+
+Three hand-written tables — on the dashboard, suppliers and targets — still
+squeeze their headings at 1024px and below. They are next.
+
+## Focus rings are never clipped
+
+Press Tab anywhere and the ring showing where you are was being cut off by
+whatever box the control sat in: every pen icon in the patients table, every
+row in the dispensing worklist, every "what is this" button in the product.
+It is now drawn inside the control, where nothing can cut it.
+
+## Smaller things
+
+1. The alter-script window has space between the medicine on the script and
+   the field offering to replace it.
+2. On the dispensary figures, the hours filter sits between the heading and
+   the day buttons instead of on a row of its own below everything.
+3. The branch scorecard PDF was printing headings broken down the middle —
+   `Uncollect / ed`. It now prints the eleven columns a page can hold and
+   says so; the spreadsheet still carries all twenty-one.
+4. The account ledger could not be exported from the reports sweep at all.
+
+# Earlier in this release
 
 ## The quotation preview, and every PDF button
 
