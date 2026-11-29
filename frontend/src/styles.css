@@ -1273,7 +1273,10 @@ th {
   letter-spacing: 0.06em; font-weight: 600;
   color: var(--ink-soft); padding: 6px var(--s3);
   border-bottom: 1px solid var(--line);
-  white-space: nowrap;
+  /* See the `.dt th` rule further down: a heading wraps between its words
+     rather than being cut inside one. This is the base rule every table in
+     the product inherits, so it has to agree. */
+  overflow-wrap: break-word;
 }
 /* THE MARK BEFORE A COLUMN'S NAME.
  *
@@ -1304,6 +1307,16 @@ th {
 .th-said {
   display: inline-flex; align-items: center; gap: 5px;
   flex-direction: row-reverse;
+  /* IT WRAPS, AND UNTIL NOW IT COULD NOT.
+     An `inline-flex` with no `flex-wrap` is a single line that sizes to its
+     contents, so a heading longer than its column overflowed and the cell
+     clipped it: "FRONT-SHOP GROSS P", "TURNOVER (MONTH", "HOW THEY ARRIVE".
+     Changing `white-space` on the cell did nothing, because the text was not
+     in the cell's own flow at all - it was inside this box.
+     `max-width: 100%` is what makes the wrap possible: without it the box is
+     free to be wider than the cell and there is nothing to wrap against. */
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 .th-said > svg { flex: none; color: var(--ink-faint); }
 /* EVERY TABLE IN THE PRODUCT IS THIS TABLE.
@@ -3506,7 +3519,12 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
   position: sticky; top: 0; z-index: 1;
   background: rgba(250, 249, 251, 0.94);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  white-space: nowrap;
+  /* NOT `nowrap`. A column's name is how a reader finds the column, and a
+     name cut down the middle is not a name - the targets table was headed
+     "FRONT-SHOP GROSS P" and the inventory "SCHED.". Two lines of "Gross"
+     over "profit %" is a heading; one line of "Gross profi" is not. The same
+     rule the PDF exports follow; see `report_doc.measure_columns`. */
+  overflow-wrap: break-word; hyphens: none;
 }
 .dt th.sortable { cursor: pointer; user-select: none; }
 .dt th.sortable:hover { color: var(--ink); }
@@ -4669,7 +4687,16 @@ tr.is-leaving { animation: row-out 140ms ease-in forwards; pointer-events: none;
   background: var(--surface-sunk);
   border-bottom: 1px solid var(--line-strong);
   text-align: left;
-  white-space: nowrap;
+  /* A HEADING MAY WRAP BETWEEN ITS WORDS. IT MAY NEVER BE CUT INSIDE ONE.
+     It was `nowrap`, and a `nowrap` heading in a column narrower than itself
+     clips: the inventory at 430px was headed "SCHED…" where the column says
+     "Schedule", and a column nobody can name is a column nobody can decide
+     to widen. `DataTable` now refuses to squeeze a column below its own
+     heading, and this is the other half - where two words genuinely will not
+     fit side by side, "Stock" over "value" is a heading and "Stock va…" is
+     not. The same rule the PDF exports follow; see
+     `report_doc.measure_columns`. */
+  overflow-wrap: break-word;
   color: var(--ink-soft);
   font-weight: 600;
 }
@@ -5024,10 +5051,46 @@ input:disabled, select:disabled, textarea:disabled {
 
   .main { padding: var(--s5) var(--s4) var(--s10); max-width: none; }
 
-  /* Wide tables scroll inside themselves. A body that scrolls sideways is the
-     single most common way a page feels broken on a phone. */
-  .dt { display: block; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
-  .dt thead th { white-space: nowrap; }
+  /* `display: block` ON THE TABLE ITSELF WAS SWITCHING OFF THE WIDTH SYSTEM.
+   *
+   * The intent was right - "a body that scrolls sideways is the single most
+   * common way a page feels broken on a phone" - and `.dt-scroll`, the
+   * wrapper this table is always rendered inside, already does exactly that.
+   * It is the element `DataTable`'s observer measures and the one whose
+   * scroll extent every guard reads.
+   *
+   * Making the TABLE a block as well does something else entirely: a block
+   * is not a table, so `table-layout: fixed` stops applying and every
+   * specified column width becomes a suggestion the browser may ignore.
+   * Measured at 860px: asked for seven columns of 117px each and got 65,
+   * 295, 81, 84, 84, 90, 125. Every floor `DataTable` computes - a figure
+   * that may not be truncated, a heading that may not be cut, the sum the
+   * table is held to - was being discarded below 860px, which is precisely
+   * the width at which they matter.
+   *
+   * So the scrolling stays where it already was, on the wrapper.
+   */
+  .dt:not([style*="width"]) {
+    display: block; overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* AND NOT THE ONES THAT HAVE BEEN MEASURED.
+   *
+   * `DataTable` sets an explicit `width` on the table, equal to the sum of
+   * the widths it worked out for the columns. That inline width is the
+   * signal, the same idiom the pinned-actions rule above already uses: a
+   * table carrying one has had its columns decided and must stay a table for
+   * those widths to mean anything.
+   *
+   * Removing the block rule outright was worse, not better: 29 faults became
+   * 140, because the hand-written tables in this product have no computed
+   * widths at all and the block scroll is the only thing holding them
+   * together. They keep it. */
+  .dt[style*="width"] { overflow-x: clip; }
+  /* NOT `nowrap` ANY MORE - see the rule above. On a phone a heading that
+     cannot fit on one line wraps onto two rather than being cut. */
+  .dt thead th { overflow-wrap: break-word; }
 
   .page-head { flex-direction: column; align-items: flex-start; gap: var(--s3); }
   .grid, .cols-4, .cols-3, .cols-2 { grid-template-columns: 1fr; }
@@ -25715,3 +25778,73 @@ tbody[aria-busy="true"] td {
 .product-pick + input,
 .product-pick + .select-wrap,
 .product-pick + .sel-trigger { margin-top: 8px; }
+
+/* ==========================================================================
+   NARROW: THE RAILS STACK INSTEAD OF SHRINKING
+   ==========================================================================
+   Measured on the inventory at 720px and 430px. `.dt-filters` is a rail with
+   `flex: 1`, and `.dt-tools` takes `margin-left: auto` to stay on the first
+   line beside it - which is right on a wide screen and wrong the moment the
+   rail's own segments start wrapping. What it produced was a 250px-wide
+   bordered box containing four stacked controls, with the record count and
+   the density button floating in six hundred pixels of nothing beside it:
+   the rail looked like a dropped column rather than a row of filters.
+
+   Below this width they are two rows. The rail takes the whole width, so a
+   wrapped segment is a full-width row with a hairline above it - which is
+   what the rail's own border and `> * { border-left }` rules were drawn for
+   - and the tools sit under it rather than beside a column.
+
+   860px because that is where the inventory's four segments stop fitting on
+   one line; above it nothing changes.
+ * ========================================================================= */
+@media (max-width: 860px) {
+  .dt-toolbar { flex-wrap: wrap; }
+  .dt-toolbar > .dt-filters { flex: 1 1 100%; min-width: 100%; }
+  .dt-toolbar > .dt-tools {
+    flex: 1 1 100%;
+    margin-left: 0;
+    display: flex; align-items: center; gap: var(--s2);
+    flex-wrap: wrap;
+  }
+
+  /* A WRAPPED SEGMENT IS A ROW, NOT A FRAGMENT.
+     The rail draws its hairlines with `> * { border-left }`, which separates
+     segments sitting side by side. Once they wrap, a left hairline on the
+     first segment of a new line is a line hanging off nothing, so the
+     separator becomes a top border and each segment takes the full width -
+     the same rail, read downwards. */
+  .filter-bar, .dt-filters, .toolbar { flex-wrap: wrap; }
+  .filter-bar > *, .dt-filters > *, .toolbar > * {
+    flex: 1 1 100%;
+    min-width: 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .filter-bar > *:first-child,
+  .dt-filters > *:first-child,
+  .toolbar > *:first-child { border-top: 0; }
+
+  /* The corner radii were written for a horizontal rail: the first segment
+     rounds its left corners and the last its right. Stacked, it is the first
+     segment's TOP corners and the last segment's BOTTOM ones. */
+  .filter-bar > *:first-child,
+  .dt-filters > *:first-child,
+  .toolbar > *:first-child {
+    border-radius: calc(var(--r-md) - 1px) calc(var(--r-md) - 1px) 0 0;
+  }
+  .filter-bar > *:last-child,
+  .dt-filters > *:last-child,
+  .toolbar > *:last-child {
+    border-radius: 0 0 calc(var(--r-md) - 1px) calc(var(--r-md) - 1px);
+  }
+}
+
+/* PHONE WIDTH: the page's own buttons go full width rather than half.
+   Two half-width buttons beside a full-width one is three different button
+   widths in one row, which reads as three different kinds of button. */
+@media (max-width: 560px) {
+  .page-head-actions > .btn,
+  .page-head-actions > .select-wrap,
+  .qt-actions > .btn { flex: 1 1 100%; justify-content: center; }
+}

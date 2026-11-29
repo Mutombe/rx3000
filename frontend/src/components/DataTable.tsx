@@ -11,7 +11,8 @@ import { useNavigate } from "react-router-dom";
 import Select from "./Select";
 import Pagination, { SIZES as PAGE_SIZES } from "./Pagination";
 import { readStored, writeStored } from "../storage";
-import { CaretDown, CaretUp, CaretUpDown, DownloadSimple, List, Rows, SquaresFour }
+import { ArrowsOutLineHorizontal, CaretDown, CaretUp, CaretUpDown,
+         DownloadSimple, List, Rows, SquaresFour }
   from "@phosphor-icons/react";
 import { TableSkeleton, type CellShape } from "./Skeleton";
 import BulkBar, { SelectAll, SelectRow } from "./BulkBar";
@@ -304,6 +305,23 @@ function ceilingOf<T>(c: Column<T>): number {
   return Math.round(BAND[shapeOf(c)][1] * CHAR) + PAD;
 }
 
+/** The width this column's HEADING alone needs, in pixels.
+ *
+ *  A COLUMN MAY BE TOO NARROW FOR ITS CONTENTS. IT MAY NOT BE TOO NARROW FOR
+ *  ITS NAME. A clipped value is a value somebody can widen the window to
+ *  read, or hover; a clipped heading is a column nobody can identify, so
+ *  there is nothing to decide to widen. Measured on the inventory: a column
+ *  headed "Schedule" came out "SCHE..." because the squeeze below shares the
+ *  shortfall out in proportion and had no idea a heading was in there.
+ *
+ *  The same rule the PDF exports follow - see `report_doc.measure_columns`,
+ *  which lifts every column to its longest header word for exactly this
+ *  reason and in almost these words. */
+function headPx<T>(c: Column<T>): number {
+  const chars = (c.header?.length ?? 0) + (c.sortable === false ? 0 : 2);
+  return Math.round(chars * CHAR) + PAD;
+}
+
 /** The width this column is asking for, in pixels. */
 function demandOf<T>(c: Column<T>, rows: T[]): number {
   if (isActions(c)) return ACTIONS_PX;
@@ -317,15 +335,30 @@ function demandOf<T>(c: Column<T>, rows: T[]): number {
     if (len) lengths.push(len);
   }
 
-  /* THE NINETIETH, NOT THE LONGEST. One freak value — a patient recorded with
-     their whole address in the surname — would otherwise set the width of a
-     column of ordinary names for every row under it. The freak still shows in
-     full on hover. */
+  /* THE NINETIETH FOR WORDS, THE LONGEST FOR FIGURES.
+     One freak value — a patient recorded with their whole address in the
+     surname — would otherwise set the width of a column of ordinary names for
+     every row under it, and the freak still shows in full on hover.
+
+     THAT DEFENCE DOES NOT EXIST FOR A NUMBER. A clipped name is visibly
+     clipped and can be hovered; a clipped price reads as a smaller price. On
+     the inventory at 720px wide this column showed "$189..." and "$110..." on
+     the two products that cost over a hundred dollars — every figure in the
+     table correct except the two that mattered, and nothing on screen saying
+     so. A figure is either right or it is not shown.
+
+     It costs almost nothing: `BAND` caps money at 16 characters and a count
+     at 9, so the longest is a few pixels past the ninetieth, not a column
+     that swallows the table. */
+  const figures = shape === "money" || shape === "money-lines"
+    || shape === "count";
   let body = BLIND[shape];
   if (lengths.length) {
     lengths.sort((a, b) => a - b);
-    body = lengths[Math.min(lengths.length - 1,
-                            Math.floor(lengths.length * 0.9))];
+    body = figures
+      ? lengths[lengths.length - 1]
+      : lengths[Math.min(lengths.length - 1,
+                         Math.floor(lengths.length * 0.9))];
   }
 
   /* The header is a value too: a column headed "Prescriber" cannot be narrower
@@ -333,10 +366,35 @@ function demandOf<T>(c: Column<T>, rows: T[]): number {
      are looking at. Two characters for the sort caret where there is one. */
   const head = (c.header?.length ?? 0) + (c.sortable === false ? 0 : 2);
   const want = Math.max(head, body);
-  return Math.round(Math.min(hi, Math.max(lo, want)) * CHAR) + PAD;
+
+  /* THE CAP MAY NOT CUT THE HEADING. `hi` exists to stop one wordy column
+     taking the table, and it was applied to the header as well - so a column
+     headed "Schedule" in an 8-character band came out "SCHE...", which is not
+     a column heading, it is a column nobody can name. Same rule as the PDF
+     exports: a header may wrap between its words, never be cut inside one.
+     The body still obeys the cap; only the heading is allowed past it. */
+  const capped = Math.min(hi, Math.max(lo, want));
+  const least = Math.max(lo, head);
+  return Math.round(Math.max(capped, least) * CHAR) + PAD;
 }
 
 export interface Widths {
+  /** WHAT THE COLUMNS ADD UP TO, including the tick column and the frame.
+   *
+   *  THE TABLE HAS TO BE SET TO THIS, and that is not tidiness. Under
+   *  `table-layout: fixed` a specified column width is a REQUEST, not an
+   *  instruction: where the specified widths do not add up to the table's own
+   *  width the browser distributes the difference across the columns, and it
+   *  does not do so in the proportions this file worked out.
+   *
+   *  Measured on the inventory at 860px: the product column was given 186px
+   *  and rendered at 295, taking the 109 it gained out of the five columns
+   *  beside it - which is why a price column sized for "$189.00" came out
+   *  showing "$189...". Every floor in this file was computed correctly and
+   *  then scaled away by a browser quietly disagreeing about the total.
+   *
+   *  Set the table to the sum and there is no difference to distribute. */
+  total: number;
   /** Per column key, the width in pixels. */
   of: Record<string, number | undefined>;
   /** What the table declares as its minimum before the container scrolls. */
@@ -373,9 +431,32 @@ export function columnWidths<T>(
   const demand = new Map<Column<T>, number>();
   for (const c of flexible) demand.set(c, demandOf(c, rows));
 
+  /* THE NARROWEST THIS TABLE CAN HONESTLY BE DRAWN.
+     `FLOOR` says how narrow a column of each shape is still worth reading,
+     and the heading says how narrow it can be and still be identified. The
+     floor is the larger, capped by what the column actually wants - a column
+     whose contents are narrower than its name does not get the name's width
+     twice. Without the heading in here, `least` claimed a table fitted at a
+     width where its own headings did not, and the narrowing above believed
+     it. */
+  /* THE NARROWEST THIS TABLE CAN HONESTLY BE DRAWN, and `honestly` is doing
+     the work. THE SAME RULE THE SQUEEZE BELOW USES, deliberately: `least` is
+     what `DataTable` drops columns against, so if it claims a width the
+     squeeze cannot actually honour, the narrowing stops one column too early
+     and the squeeze then clips whatever it has to. That is exactly what
+     happened - the inventory fitted five columns into 720px by `least`, and
+     then showed "$189..." and "SCHED..." because the squeeze could not.
+
+       a figure  its full demand. It cannot be shortened: see the squeeze.
+       a word    its heading, or what it wants if that is less. The body can
+                 be clipped and hovered; the heading cannot. */
   let least = spoken;
   for (const c of flexible) {
-    least += Math.min(demand.get(c) ?? 0, FLOOR[shapeOf(c)]);
+    const wants = demand.get(c) ?? 0;
+    const shape = shapeOf(c);
+    const figure = shape === "money" || shape === "money-lines"
+      || shape === "count";
+    least += figure ? wants : Math.min(wants, Math.max(FLOOR[shape], headPx(c)));
   }
   /* The frame is part of what the table declares it needs, so that the width
      it says it cannot go below is the same number its columns add up to. */
@@ -385,7 +466,8 @@ export function columnWidths<T>(
   const total = flexible.reduce((sum, c) => sum + (demand.get(c) ?? 0), 0);
   if (!total || space <= 0) {
     for (const c of flexible) of[c.key] = undefined;
-    return { of, least };
+    // No widths to honour, so no total to hold the table to.
+    return { of, least, total: 0 };
   }
 
   /* SQUEEZED AND ROOMY ARE TWO DIFFERENT SUMS.
@@ -396,6 +478,48 @@ export function columnWidths<T>(
   let given: number[];
   if (space < total) {
     given = flexible.map((c) => (space * (demand.get(c) ?? 0)) / total);
+    /* NOBODY GOES UNDER THEIR OWN NAME.
+       The proportional share above is the fair answer to "there is not enough
+       room", and it is fair about the wrong thing: it treats a heading as
+       just more text to shorten. Every column is lifted back to its heading
+       (or to what it wanted, if that is less), and the difference is taken
+       from whichever columns still have room above theirs, in proportion to
+       how much room they have - never from one donor, which on a table where
+       three columns all needed lifting left the third short.
+       Where the headings genuinely do not fit the table at all, nothing is
+       changed: that is what the column-dropping in `DataTable` is for, and
+       pretending here would only move the damage. */
+    /* A FIGURE IS NOT SQUEEZED AT ALL; A WORD IS SQUEEZED TO ITS HEADING.
+       The first version of this protected every column's heading and nothing
+       else, which left "$189.00" clipped to "$189..." in a column sized for
+       "$18.00" - the heading fitted perfectly and the two prices over a
+       hundred dollars did not. A clipped word can be hovered and is visibly
+       clipped; a clipped price reads as a smaller price and says nothing.
+       So a money or count column is held at its full demand - which, since
+       the change in `demandOf`, is its LONGEST value rather than its
+       ninetieth - and the shortfall comes off the columns that can carry it,
+       which are the ones holding words. */
+    const names = flexible.map((c) => {
+      const wants = demand.get(c) ?? 0;
+      const shape = shapeOf(c);
+      const figure = shape === "money" || shape === "money-lines"
+        || shape === "count";
+      return figure ? wants : Math.min(headPx(c), wants);
+    });
+    if (names.reduce((a, b) => a + b, 0) <= space) {
+      const need = given.map((w, i) => Math.max(w, names[i]));
+      const over = need.reduce((a, b) => a + b, 0) - space;
+      if (over > 0.5) {
+        const slackOf = need.map((w, i) => w - names[i]);
+        const spare = slackOf.reduce((a, b) => a + b, 0);
+        if (spare > 0) {
+          for (let i = 0; i < need.length; i++) {
+            need[i] -= over * (slackOf[i] / spare);
+          }
+        }
+      }
+      given = need;
+    }
   } else {
     given = flexible.map((c) => demand.get(c) ?? 0);
     let slack = space - total;
@@ -443,7 +567,13 @@ export function columnWidths<T>(
   for (let k = 0; over > 0; k++, over--) given[order[k % order.length][1]] += 1;
 
   flexible.forEach((c, i) => { of[c.key] = given[i]; });
-  return { of, least };
+
+  /* What every column was actually given, plus the parts that were spoken
+     for before the sharing started. The frame is in here because the table's
+     own border is inside its width under `border-box`. */
+  const across = Math.round(
+    spoken + given.reduce((a, b) => a + b, 0)) + FRAME_PX;
+  return { of, least, total: across };
 }
 
 function defaultValue<T>(row: T, key: string) {
@@ -452,7 +582,8 @@ function defaultValue<T>(row: T, key: string) {
 }
 
 export default function DataTable<T>({
-  columns, rows, rowKey, rowHref, rowClass, onRowClick, empty = "Nothing to show",
+  columns: allColumns, rows, rowKey, rowHref, rowClass, onRowClick,
+  empty = "Nothing to show",
   toolbar, totals = false, initialSort, pageSize: initialPageSize = 25, dense, server,
   loading = false, select, exportName, editable,
 }: {
@@ -579,7 +710,7 @@ export default function DataTable<T>({
     // The server has already ordered this page; re-sorting it here would
     // only shuffle the rows in hand.
     if (server || !sort) return rows;
-    const col = columns.find((c) => c.key === sort.key);
+    const col = allColumns.find((c) => c.key === sort.key);
     if (!col) return rows;
     const read = (r: T) => (col.value ? col.value(r) : defaultValue(r, col.key));
     return [...rows].sort((a, b) => {
@@ -590,7 +721,9 @@ export default function DataTable<T>({
       const cmp = String(x).localeCompare(String(y), undefined, { numeric: true });
       return sort.dir === "asc" ? cmp : -cmp;
     });
-  }, [rows, sort, columns, server]);
+    // `allColumns`, NOT the narrowed set: a sort set on a column that a
+    // narrow window has since hidden still has to sort by it.
+  }, [rows, sort, allColumns, server]);
 
   const pageCount = server ? server.pages : Math.max(1, Math.ceil(sorted.length / pageSize));
   const current = server ? server.page : Math.min(page, pageCount);
@@ -601,11 +734,14 @@ export default function DataTable<T>({
   const sums = useMemo(() => {
     if (!totals) return {};
     const out: Record<string, number> = {};
-    columns.forEach((c) => {
+    // Every column's total is worked out, including the ones a narrow window
+    // is not showing: the footer renders only what is on screen, and a sum
+    // that appears when the window widens must not have to be recomputed.
+    allColumns.forEach((c) => {
       if (c.total) out[c.key] = sorted.reduce((s, r) => s + (c.total!(r) || 0), 0);
     });
     return out;
-  }, [sorted, columns, totals]);
+  }, [sorted, allColumns, totals]);
 
   // A column is only really sortable if sorting it would sort the whole set.
   // On a server-paged table without `onSort`, it would reorder the fifty rows
@@ -703,6 +839,61 @@ export default function DataTable<T>({
      and not on every keystroke in the search box. Measured against the whole
      fetched set rather than the visible page, so turning over does not shift
      the columns under the reader's eye. See `columnWidths`. */
+  /* WHAT A NARROW WINDOW ACTUALLY SHOWS.
+   *
+   *  `columnWidths` returns `least`: the narrowest this table can be drawn
+   *  and still be read. Below that it used to scroll sideways, and on the
+   *  inventory at 430px that meant the table wanted 476 pixels more than it
+   *  had - five columns living off the right-hand edge behind a gesture
+   *  nothing on screen mentions. Sideways scrolling inside a page that
+   *  scrolls downwards is the one people do not find.
+   *
+   *  So the columns that do not fit come off, from the right, and the table
+   *  SAYS SO with a control to put them back. Three rules make it safe:
+   *
+   *  - the first column never goes. It is what the row IS, and a row with no
+   *    identity is not a shorter row, it is an anonymous one.
+   *  - a column of buttons never goes. The actions are the point of the row.
+   *  - it stops at two columns. Below that there is nothing left to read and
+   *    scrolling is the better answer.
+   *
+   *  Written from the right rather than from a priority on each column,
+   *  because every table in this product is already written most-important
+   *  first - that is how anyone writes one - and a `priority` on a hundred
+   *  column lists is a hundred places to get it wrong. See `least-ui-most-
+   *  abstraction`: if the system can work it out, it works it out.
+   *
+   *  `showAll` overrules it, because this is a prediction about what somebody
+   *  wants to see and not a rule about what they may. See `a-hold-is-a-
+   *  prediction-not-a-rule`. */
+  const [showAll, setShowAll] = useState(false);
+  const { columns, dropped } = useMemo(() => {
+    const full = { columns: allColumns, dropped: [] as Column<T>[] };
+    // `room` is 0 until the container has been measured once. Narrowing on an
+    // unmeasured table would drop columns on the first paint and put them
+    // back a frame later, which is worse than either answer.
+    if (showAll || room <= 0) return full;
+    const keep = allColumns.slice();
+    const gone: Column<T>[] = [];
+    // The last droppable column is the rightmost that is neither the first
+    // nor a column of buttons.
+    const droppable = () => {
+      for (let i = keep.length - 1; i >= 1; i--) {
+        if (!isActions(keep[i])) return i;
+      }
+      return -1;
+    };
+    while (keep.length > 2) {
+      const { least } = columnWidths(keep, rows, selecting, 0, buttonPx);
+      if (least <= room) break;
+      const i = droppable();
+      if (i < 0) break;
+      gone.unshift(keep[i]);
+      keep.splice(i, 1);
+    }
+    return gone.length ? { columns: keep, dropped: gone } : full;
+  }, [allColumns, rows, selecting, room, buttonPx, showAll]);
+
   const widths = useMemo(
     () => columnWidths(columns, rows, selecting, room, buttonPx),
     [columns, rows, selecting, room, buttonPx]);
@@ -764,6 +955,33 @@ export default function DataTable<T>({
           <span className="muted dt-count">
             {sorted.length} record{sorted.length === 1 ? "" : "s"}
           </span>
+          {/* WHAT THE WINDOW IS TOO NARROW TO SHOW, IN WORDS.
+              Not a dash and not silence: the columns are off the screen
+              either way, and the difference between this and the sideways
+              scroll it replaces is that this one is visible and reversible.
+              Named, so somebody looking for the price can see that the price
+              is what is missing rather than wondering what else there is.
+              See `never-a-dash-for-missing-data`. */}
+          {dropped.length > 0 && (
+            <button type="button" className="btn ghost sm dt-dropped"
+                    onClick={() => setShowAll(true)}
+                    title={"The window is too narrow for every column. "
+                           + "Show them all and scroll sideways instead."}>
+              <ArrowsOutLineHorizontal size={14} />
+              {" "}
+              {dropped.length === 1
+                ? `${dropped[0].header} is hidden`
+                : `${dropped.length} columns hidden: `
+                  + dropped.map((c) => c.header).join(", ")}
+            </button>
+          )}
+          {showAll && (
+            <button type="button" className="btn ghost sm"
+                    onClick={() => setShowAll(false)}
+                    title="Fit the columns to the window again.">
+              Fit to the window
+            </button>
+          )}
           {/* ROW HEIGHT, DRAWN. These were the characters ▤ ▥ ▦, which are
               three different glyphs only in a font that has all three - and in
               the one this product sets they render as near-identical grey
@@ -818,12 +1036,31 @@ export default function DataTable<T>({
            className={`dt-scroll${loading ? " is-refreshing" : ""}`}>
         <table
           className={`dt dt-${density}`}
-          style={{ minWidth: widths.least }}
+          /* `width` AS WELL AS `minWidth`, and see `Widths.total` for why: a
+             specified column width is only honoured when the specified widths
+             add up to the table's width, and until this was set they did not.
+             Falls back to the stylesheet's `100%` before the first
+             measurement, which is the only time there is nothing to hold. */
+          style={{
+            /* `minWidth` ONLY WHEN THE TABLE GENUINELY CANNOT FIT.
+               It used to be set always, and the stylesheet reads it as a
+               signal: `.dt-scroll:not(:has(> table[style*="min-width"])) 
+               td.actions { position: static }` turns the pinned actions
+               column OFF on tables that fit. Setting it unconditionally
+               turned the pinning back on everywhere - and a sticky cell
+               contributes its offset to the container's scroll extent, so
+               every table grew an 8px scrollbar with nothing to scroll. That
+               comment is in the stylesheet, written the last time this
+               happened. The signal has to stay true. */
+            minWidth: widths.least > room ? widths.least : undefined,
+            width: widths.total || undefined,
+          }}
         >
           <thead>
             <tr>
               {selecting && (
-                <SelectAll checked={picked.allChosen} onChange={picked.all} />
+                <SelectAll checked={picked.allChosen} onChange={picked.all}
+                           width={TICK_PX} />
               )}
               {columns.map((c) => (
                 <th
@@ -961,7 +1198,11 @@ export default function DataTable<T>({
                   onClick={() => {
                     const n = exportRows(
                       picked.rows,
-                      columns.map((c) => ({
+                      // EVERY COLUMN, not the ones a narrow window happens to
+                      // be showing. A file is not a screen: it has no width
+                      // to run out of, and somebody who exported from a small
+                      // window must not get a smaller file for it.
+                      allColumns.map((c) => ({
                         header: c.header,
                         value: (row: T) => (c.value
                           ? c.value(row)

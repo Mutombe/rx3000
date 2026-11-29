@@ -83,10 +83,21 @@ export default function BulkBar({
 
 /** The header tick that takes the whole page, and the per-row one. */
 export function SelectAll(
-  { checked, onChange }: { checked: boolean; onChange: () => void },
+  { checked, onChange, width }: {
+    checked: boolean; onChange: () => void;
+    /** THE WIDTH THE TABLE HAS COUNTED THIS COLUMN AS.
+     *
+     *  `DataTable` sets its table to the exact sum of its columns, because a
+     *  specified column width is only honoured under `table-layout: fixed`
+     *  when the specified widths add up to the table's own width. This column
+     *  was the one that did not state one: it was counted as 44px and
+     *  rendered at 55, and those eleven pixels were taken back out of the
+     *  columns beside it. */
+    width?: number;
+  },
 ) {
   return (
-    <th className="bulk-tick">
+    <th className="bulk-tick" style={width ? { width } : undefined}>
       <input type="checkbox" checked={checked} onChange={onChange}
              aria-label="Select every row on this page" />
     </th>
