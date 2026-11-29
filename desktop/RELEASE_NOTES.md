@@ -1,82 +1,56 @@
-# People is its own section, with a holiday calendar — and claims stop hiding rows
+# Receiving stock works again, and the schedules are Zimbabwe's
 
-Three things in this release, and the third one is the reason to read it:
-**two screens have been showing you part of your claims and saying nothing
-about it.**
+**Booking in a delivery failed on every single line.** If you tried to receive
+stock and got *"Something went wrong at our end"* with a reference number, that
+was this. It is fixed.
 
-## Read this one first: your claims lists were short
+## What was broken
 
-**Reconciliation → NH263** reads your claims against what NH263 said about
-each one. It was reading the most recent 400 and showing them as though they
-were all of them.
+Adding any line to a goods receipt asked the product record for a field that
+does not exist on it. The schedule is stored as a number and the letter is
+worked out from that number everywhere else in the product — but these two
+places asked for the letter directly, got nothing, and the request died.
 
-On the test database there are **422 claims in range**. The screen showed
-400. There was no message, no count and no second page — so "did they pay us
-for everything" was being answered off part of the evidence, confidently.
+There was no way to book stock in at all. The reference numbers were being
+recorded correctly the whole time; there was simply nothing on our side able
+to look one up, which is now also fixed.
 
-Both that screen and **Reconciliation → Aging** now page properly, and NH263
-says plainly when the cap has bitten:
+## The schedule list was South African
 
-> 422 claims are in range and this reads the most recent 400. The figures
-> above describe those 400 — narrow the period or the funder to bring the
-> whole set inside the limit.
+The dropdown offered **GSL, P, PP, S1, S2, S3 and S4**. Those are South
+African schedules — **S1 to S4 and GSL do not exist in Zimbabwean law**. Worse,
+the two systems share the letters P and PP and disagree about what PP means:
+the screen called it "pharmacist prescribed" when the category is
+**prescription preparation**.
 
-**The figures above the table have not changed.** The ageing buckets, the
-by-scheme matrix and the NH263 state tally are still worked out over every
-claim in range, not over the page you are looking at. Only the long list
-underneath them is paged.
+It now offers the MCAZ categories this country actually files against, read
+from the system's own jurisdiction settings rather than a list typed into one
+screen:
 
-**The Aging export still carries every claim.** It is built by walking all
-the pages, not from what is on screen — a claims export goes to a funder,
-and a short one loses money.
+| | |
+|---|---|
+| **HR** | household remedy |
+| **P** | pharmacy medicine |
+| **PIM** | pharmacist-initiated medicine |
+| **PP** | prescription preparation |
+| **PP10** | prescription preparation, Tenth Schedule |
+| **DD** | dangerous drug |
+| **SR** | specially restricted |
 
-## People is its own section now
+**DD was previously labelled N.** The category is named for the Dangerous
+Drugs Act, and DD is what a pharmacist says and an inspector asks about.
 
-The staff file and the payroll were two items buried under **Administration**,
-which is where you go occasionally to change a setting. Employing people is
-daily work, so it has its own section in the sidebar: **Staff file, Needs
-attention, Payroll, Leave, Holidays.**
+**Still missing: PCM, pharmacy complementary medicine.** It cannot be added
+without deciding where it ranks against the others, because that ranking is
+what decides whether a medicine needs a prescription. Ask and it will be done.
 
-### Holidays, and why it matters more than it sounds
+## Two rules worth knowing, both now tested
 
-**People → Holidays** is new, and it fixes a figure on another screen.
-
-A leave request was counted as the span between two dates. Somebody taking
-**22 to 28 December off was charged seven days** of a thirty-day entitlement
-— when Unity Day, Christmas, Boxing Day and the weekend mean **three** were
-owed. No error, no warning: just a leave balance that ran out in November,
-every year, for everybody, by a different amount depending on when they took
-their leave.
-
-Press **Add the Zimbabwean holidays** and the year is filled in. Then:
-
-- **Easter is worked out, not looked up**, so Good Friday and Easter Monday
-  are right for any year.
-- **The dates that move are marked.** Heroes' Day, Defence Forces Day and a
-  fixed holiday falling on a Sunday are conventions a government notice
-  overrides — the screen tells you which ones to check against this year's
-  notice rather than presenting them as settled.
-- **Correct one and it stays corrected.** Pressing the button again next
-  January adds what is missing and never overwrites what you fixed.
-- **A holiday you trade through still belongs on the calendar.** Mark it
-  *Open* and it keeps costing a working day of leave — because nobody had
-  the day off. It changes pay, not attendance.
-
-When somebody asks for leave, the days are now counted off this calendar and
-the screen names what it took off, so the number can be checked rather than
-argued with. A figure you type in yourself still wins — a half day and a
-shift swap are real and are not on any calendar.
-
-## Pagination where lists were being cut off
-
-**Staff file**, **Payroll** and **Leave** were each showing one page and
-counting it as the whole list — 50 employees, 25 payroll runs, 50 leave
-requests, with nothing on screen to say there was more. All three have
-pagers now.
-
-While fixing that: the Staff file's **employment type filter** was narrowing
-the page rather than the list, so picking "Locum" on a large staff could tell
-you there were none when there were four on page three.
+- **A delivery note cannot change a schedule the catalogue already has.** Mark
+  a dangerous drug "HR" on a delivery and it stays a dangerous drug. A keying
+  slip at goods-in must never be able to unschedule a controlled medicine.
+- **A category we do not use is declined in words.** It is not silently
+  ignored, because an ignored choice reads as a medicine that has been filed.
 
 ## Every table in the product now has the same row height
 
