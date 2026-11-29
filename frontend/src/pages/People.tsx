@@ -19,6 +19,7 @@
  *  permission, everybody would have the payroll permission.
  */
 import { useEffect, useState } from "react";
+import Pagination, { Paged } from "../components/Pagination";
 import { useNavigate } from "react-router-dom";
 import { Plus, Warning, WarningCircle } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
@@ -53,12 +54,10 @@ export interface Person {
   contract_says: string;
   username: string;
 }
-interface Answer {
-  items: Person[];
-  total: number;
-  page: number;
-  pages: number;
-}
+/** The house paging envelope, which this endpoint has always returned and
+ *  this screen never read - so it showed the first fifty people and counted
+ *  them as the staff. */
+type Answer = Paged<Person>;
 
 /** What each employment type is called to somebody who is not in HR.
  *
@@ -80,6 +79,8 @@ export default function People() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(50);
   const [adding, setAdding] = useState(false);
   const toast = useToast();
   const go = useNavigate();
@@ -89,6 +90,13 @@ export default function People() {
     const p = new URLSearchParams();
     if (q.trim()) p.set("q", q.trim());
     if (status) p.set("status", status);
+    // ON THE SERVER NOW. It was narrowed in the browser, which was right
+    // while the screen held every employee and wrong the moment it held a
+    // page of them: "Locum" would hide the permanent staff on page one
+    // while the count beside it still said 250.
+    if (type) p.set("employment_type", type);
+    p.set("page", String(page));
+    p.set("per_page", String(perPage));
     api.get<Answer>(`/api/hr/employees?${p.toString()}`)
       .then(setData)
       .catch((e) => toast.error(errorText(e)))
@@ -101,13 +109,18 @@ export default function People() {
   useEffect(() => {
     const t = setTimeout(load, q ? 300 : 0);
     return () => clearTimeout(t);
-  }, [q, status]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, status, type, page, perPage]);
+
+  /* BACK TO PAGE ONE WHENEVER THE QUESTION CHANGES. Searching "Grace" while
+     standing on page four asks the server for page four of the Graces, which
+     is empty, and an empty screen reads as "no Grace here". */
+  useEffect(() => { setPage(1); }, [q, status, type]);
 
   /* FILTERED IN THE BROWSER, because employment type is a handful of values
      over a list that is already this branch's staff - a round trip to narrow
      forty rows is slower than the eye. */
-  const rows = (data?.items ?? []).filter(
-    (p) => !type || p.employment_type === type);
+  const rows = data?.items ?? [];
 
   const lapsed = rows.filter((p) => p.certificate_state === "lapsed");
 
@@ -295,6 +308,14 @@ export default function People() {
           </tbody>
         </table>
       </div>
+      {data && (
+        <Pagination
+          meta={data}
+          noun="employee"
+          onPage={setPage}
+          onPerPage={(n) => { setPerPage(n); setPage(1); }}
+        />
+      )}
 
       {adding && (
         <EmployeeForm

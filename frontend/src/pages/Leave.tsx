@@ -16,6 +16,7 @@
  *  gets filled with a full stop.
  */
 import { useEffect, useState } from "react";
+import Pagination, { Paged } from "../components/Pagination";
 import { useNavigate } from "react-router-dom";
 import { Check, Plus, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
@@ -56,6 +57,9 @@ const STANDING: Record<string, { label: string; cls: string }> = {
 
 export default function Leave() {
   const [asks, setAsks] = useState<Ask[] | null>(null);
+  const [meta, setMeta] = useState<Paged<Ask> | null>(null);
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(50);
   const [kinds, setKinds] = useState<Kind[]>([]);
   const [people, setPeople] = useState<Person[]>([]);
   const [status, setStatus] = useState("requested");
@@ -69,12 +73,19 @@ export default function Leave() {
     setLoading(true);
     const p = new URLSearchParams();
     if (status) p.set("status", status);
-    api.get<{ items: Ask[] }>(`/api/hr/leave?${p.toString()}`)
-      .then((a) => setAsks(a.items))
+    p.set("page", String(page));
+    p.set("per_page", String(perPage));
+    api.get<Paged<Ask>>(`/api/hr/leave?${p.toString()}`)
+      .then((a) => { setAsks(a.items); setMeta(a); })
       .catch((e) => toast.error(errorText(e)))
       .finally(() => setLoading(false));
   }
-  useEffect(load, [status]);
+  useEffect(load, [status, page, perPage]);
+
+  /* BACK TO PAGE ONE WHEN THE FILTER CHANGES. Switching to "declined" while
+     standing on page three asks for page three of the declined requests,
+     which is usually empty - and an empty screen reads as "none of those". */
+  useEffect(() => { setPage(1); }, [status]);
 
   useEffect(() => {
     api.get<{ types: Kind[] }>("/api/hr/leave-types")
@@ -243,6 +254,14 @@ export default function Leave() {
           </tbody>
         </table>
       </div>
+      {meta && (
+        <Pagination
+          meta={meta}
+          noun="request"
+          onPage={setPage}
+          onPerPage={(n) => { setPerPage(n); setPage(1); }}
+        />
+      )}
 
       {/* ---- the kinds of leave this pharmacy grants -------------------- */}
       <section className="dec-group">
@@ -332,11 +351,30 @@ export default function Leave() {
         <DecideForm
           ask={deciding}
           onClose={() => setDeciding(null)}
-          onSaved={(says) => {
+          /* THE ROW ANSWERS BEFORE THE SERVER DOES.
+           *
+           * Approving leave is done in a sitting: a manager opens this on a
+           * Monday with eleven requests waiting and answers all eleven. A
+           * round trip between each one turns that into a minute of watching
+           * a dialog close and a table redraw - and on the default filter
+           * every answered row is leaving the screen anyway.
+           *
+           * So the row goes now. If the server refuses - and it does, for a
+           * request somebody else decided in another window - `load()` puts
+           * the real list back and the toast says what happened. The screen
+           * is never quietly wrong: it is showing an intention, and then an
+           * outcome. */
+          onDeciding={(decision) => {
             setDeciding(null);
-            toast.ok(says);
-            load();
+            setAsks((was) => was && (status === "requested"
+              ? was.filter((a) => a.id !== deciding.id)
+              : was.map((a) => (a.id === deciding.id
+                  ? { ...a, status: decision } : a))));
+            setMeta((was) => (was && status === "requested"
+              ? { ...was, total: Math.max(0, was.total - 1) } : was));
           }}
+          onSaved={(says) => toast.ok(says)}
+          onFailed={load}
         />
       )}
     </>
@@ -467,19 +505,31 @@ function AskForm({ people, kinds, onClose, onSaved }: {
  *  and burying it in a select means somebody can press Save having chosen
  *  nothing.
  */
-function DecideForm({ ask, onClose, onSaved }: {
-  ask: Ask; onClose: () => void; onSaved: (says: string) => void;
+function DecideForm({ ask, onClose, onDeciding, onSaved, onFailed }: {
+  ask: Ask;
+  onClose: () => void;
+  /** Called the instant the decision is made, before the request goes.
+   *  The list acts on this; the two callbacks below report what became
+   *  of it. */
+  onDeciding: (decision: string) => void;
+  onSaved: (says: string) => void;
+  /** The server refused. Whatever the list did on `onDeciding` has to be
+   *  undone, and the only honest way to undo it is to ask again. */
+  onFailed: () => void;
 }) {
   const [note, setNote] = useState("");
   const toast = useToast();
 
   async function decide(decision: string) {
+    // The screen moves first. See the note at the call site.
+    onDeciding(decision);
     try {
       const res = await api.post<{ says: string }>(
         `/api/hr/leave/${ask.id}/decide`, { decision, note });
       onSaved(res.says);
     } catch (e) {
-      toast.error(errorText(e));
+      toast.error(errorText(e, `${ask.name}'s leave was not ${decision}.`));
+      onFailed();
     }
   }
 

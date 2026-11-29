@@ -19,6 +19,7 @@
  *  on the run.
  */
 import { useEffect, useState } from "react";
+import Pagination, { Paged } from "../components/Pagination";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
@@ -48,7 +49,11 @@ export interface Run {
   notes: string; created_by: string; approved_by: string;
   approved_at: string; paid_at: string;
 }
-interface Answer { items: Run[]; total: number }
+/** The paging envelope the endpoint has always returned. Without it the
+ *  screen showed the most recent 25 runs and said nothing about the rest -
+ *  which on a monthly payroll is two years, and the year before that
+ *  silently absent. */
+type Answer = Paged<Run>;
 
 /** What each state means, said rather than coloured.
  *
@@ -66,17 +71,19 @@ export default function Payroll() {
   const [data, setData] = useState<Answer | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(false);
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
   const toast = useToast();
   const go = useNavigate();
 
   function load() {
     setLoading(true);
-    api.get<Answer>("/api/hr/payroll")
+    api.get<Answer>(`/api/hr/payroll?page=${page}&per_page=${perPage}`)
       .then(setData)
       .catch((e) => toast.error(errorText(e)))
       .finally(() => setLoading(false));
   }
-  useEffect(load, []);
+  useEffect(load, [page, perPage]);
 
   const runs = data?.items ?? [];
   const unpaid = runs.filter((r) => r.status === "approved");
@@ -201,6 +208,14 @@ export default function Payroll() {
           </tbody>
         </table>
       </div>
+      {data && (
+        <Pagination
+          meta={data}
+          noun="payroll run"
+          onPage={setPage}
+          onPerPage={(n) => { setPerPage(n); setPage(1); }}
+        />
+      )}
 
       {opening && (
         <OpenRun

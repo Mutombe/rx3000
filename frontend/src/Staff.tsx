@@ -105,6 +105,7 @@ const Payroll = lazy(() => import("./pages/Payroll"));
 const PayrollRun = lazy(() => import("./pages/PayrollRun"));
 const Leave = lazy(() => import("./pages/Leave"));
 const TaxTables = lazy(() => import("./pages/TaxTables"));
+const Holidays = lazy(() => import("./pages/Holidays"));
 const ClaimNh263 = lazy(() => import("./pages/ClaimNh263"));
 const ClaimDecisions = lazy(() => import("./pages/ClaimDecisions"));
 const ClaimAging = lazy(() => import("./pages/ClaimAging"));
@@ -418,6 +419,7 @@ export default function Staff() {
                 <Route path="/people" element={<People />} />
                 <Route path="/people/diary" element={<HrDiary />} />
                 <Route path="/people/leave" element={<Leave />} />
+                <Route path="/people/holidays" element={<Holidays />} />
                 <Route path="/people/:id" element={<EmployeeRecord />} />
                 <Route path="/payroll" element={<Payroll />} />
                 <Route path="/payroll/tax-tables" element={<TaxTables />} />

@@ -26,6 +26,9 @@ export const HR_TABS: SectionTab[] = [
     hint: "Work out a month's pay, check it, approve it" },
   { to: "/people/leave", label: "Leave",
     hint: "Who has asked for time off, and who has had an answer" },
+  { to: "/people/holidays", label: "Holidays",
+    hint: "The days the pharmacy is closed, and what they cost a leave "
+          + "request" },
   { to: "/payroll/tax-tables", label: "PAYE tables",
     hint: "The bands the payroll works tax out from, as ZIMRA publish them" },
 ];

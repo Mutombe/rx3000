@@ -5,6 +5,7 @@ import {
   ArrowsLeftRight,
   Bag,
   BellRinging,
+  CalendarX,
   Buildings,
   CalendarCheck,
   FileText,
@@ -42,6 +43,7 @@ import {
   UserPlus,
   UsersThree,
   IdentificationBadge,
+  Island,
   Money,
   Users,
   Van,
@@ -592,6 +594,35 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
     ],
   },
   {
+    // EMPLOYING PEOPLE IS NOT ADMINISTRATION.
+    //
+    // These lived under Administration, which is where somebody goes
+    // occasionally to change a setting or add a login. Employing people is
+    // daily work with its own rhythm - a certificate lapses, somebody asks
+    // for a Friday off, the month ends and has to be paid - and filing six
+    // screens under the heading for the control panel made all of it look
+    // like configuration nobody had to open.
+    //
+    // Called People, not Staff: `/staff` is already in Administration and is
+    // a different question - who may sign in. Two items called Staff in one
+    // sidebar is worse than either name alone.
+    section: "People",
+    links: [
+      { to: "/people", label: "Staff file", page: "Staff file",
+        icon: IdentificationBadge, needs: "hr.manage" },
+      { to: "/people/diary", label: "Needs attention", page: "Needs attention",
+        icon: BellRinging, needs: "hr.manage" },
+      // Its own item rather than a tab inside the staff file, because
+      // whoever runs payroll is often the only person who may see salaries
+      // and should not have to pass through the staff file to reach it.
+      { to: "/payroll", label: "Payroll", icon: Money, needs: "hr.payroll" },
+      { to: "/people/leave", label: "Leave", icon: Island,
+        needs: "hr.manage" },
+      { to: "/people/holidays", label: "Holidays", icon: CalendarX,
+        needs: "hr.manage" },
+    ],
+  },
+  {
     section: "Administration",
     links: [
       // WHO WORKS HERE. First in Administration because it is the first
@@ -600,17 +631,9 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // product at all, so a pharmacist who started on Monday could not sign
       // in on Monday, and a leaver could not be switched off.
       { to: "/staff", label: "Staff", icon: UsersThree, needs: "staff.manage" },
-      // EMPLOYING PEOPLE, beside the logins and not inside them. `/staff` is
-      // who may sign in; this is who the pharmacy employs, which is a longer
-      // list - half the people on a payroll never touch a till, so the
-      // cleaner, the driver and the locum had no record in this product at
-      // all and their contracts lived in a drawer.
-      { to: "/people", label: "Staff file", page: "Staff file",
-        icon: IdentificationBadge, needs: "hr.manage" },
-      // Its own item rather than a tab inside the above, because whoever runs
-      // payroll is often the only person who may see salaries and should not
-      // have to pass through the staff file to reach it.
-      { to: "/payroll", label: "Payroll", icon: Money, needs: "hr.payroll" },
+      // The staff file and the payroll moved out to their own People
+      // section above. `/staff` stays here, because signing in is
+      // administration and employing somebody is not.
       { to: "/admin", label: "Control Panel", icon: SlidersHorizontal, needs: "staff.manage" },
       { to: "/system", label: "Settings", page: "Settings", icon: Desktop },
       // Platform-level: creating pharmacies and deciding who belongs to which.

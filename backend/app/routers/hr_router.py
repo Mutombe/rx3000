@@ -285,7 +285,8 @@ def _pay(row: EmployeePay) -> dict:
 
 @router.get("/employees")
 def list_employees(q: str = "", status: str = "", branch_id: int | None = None,
-                   department: str = "", page: int = 1, per_page: int = 50,
+                   department: str = "", employment_type: str = "",
+                   page: int = 1, per_page: int = 50,
                    db: Session = Depends(get_db),
                    _may=Depends(_auth.requires("hr.manage"))):
     """The staff file.
@@ -318,6 +319,16 @@ def list_employees(q: str = "", status: str = "", branch_id: int | None = None,
     if department:
         query = query.filter(func.lower(Employee.department)
                              == department.strip().lower())
+    if employment_type:
+        # ON THE SERVER, BECAUSE THE LIST IS PAGED. The screen used to narrow
+        # by employment type in the browser, which was right while it held
+        # every employee: a round trip to filter forty rows is slower than
+        # the eye. The moment a pager arrived it became wrong in a way nobody
+        # would see - "Locum" would hide the permanent staff on page one and
+        # the count beside it would still say 250, so a pharmacy with four
+        # locums on page three would be told it had none.
+        query = query.filter(func.lower(Employee.employment_type)
+                             == employment_type.strip().lower())
     result = paging.page(
         query.order_by(Employee.last_name, Employee.first_name),
         page=page, per_page=per_page)
