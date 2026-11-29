@@ -8337,3 +8337,51 @@ class LeaveRequest(Base, TenantMixin):
     leave_type = relationship("LeaveType", foreign_keys=[leave_type_id])
     decided_by = relationship("User", foreign_keys=[decided_by_id])
     created_by = relationship("User", foreign_keys=[created_by_id])
+
+
+class Holiday(Base, TenantMixin):
+    """A day the pharmacy is closed or on holiday rates.
+
+    WHY THIS IS DATA AND NOT A CALENDAR LIBRARY. `LeaveRequest.days` already
+    carried the reason, written before this table existed: a leave request is
+    stored in working days rather than in the span between two dates, and
+    "which days a pharmacy counts as working days is a local fact - it
+    changes when a public holiday is declared at short notice, which in
+    Zimbabwe it is." A national day of mourning, a re-run election, a holiday
+    moved to the Monday: each is announced by notice, sometimes inside a
+    week, and none of them is in any library.
+
+    IT IS ALSO NOT THE SAME LIST FOR EVERY PHARMACY. `TenantMixin`, because
+    a branch in a shopping centre trades on a public holiday and a clinic
+    dispensary does not, and because a pharmacy's own closure - a stock take,
+    a funeral, the week between Christmas and the new year - belongs on the
+    same calendar as the statutory days. `kind` keeps the two apart so a
+    pharmacy can see at a glance which of its closed days are its own doing.
+    """
+    __tablename__ = "holidays"
+    id = Column(Integer, primary_key=True)
+    name = Column(String(80), nullable=False)
+    on_date = Column(Date, nullable=False, index=True)
+    #: public | pharmacy
+    #:
+    #: `public` is a statutory holiday. `pharmacy` is this pharmacy's own
+    #: closure. Both stop a day being a working day; only the first is
+    #: somebody else's decision, and only the first should be checked
+    #: against a government notice each year.
+    kind = Column(String(12), default="public")
+    #: Whether this one falls on the same date every year.
+    #:
+    #: Christmas does. Easter does not, and neither does a holiday the
+    #: government moves to the following Monday. A recurring row is a
+    #: convenience for the seeding, NOT a promise - the seed writes real
+    #: dated rows for one year at a time precisely so that a date nobody
+    #: checked cannot quietly become a day the pharmacy did not open.
+    recurring = Column(Boolean, default=False)
+    #: Whether the pharmacy actually closes. A holiday it trades through is
+    #: still worth recording - it changes pay, not attendance.
+    closed = Column(Boolean, default=True)
+    note = Column(String(200), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    created_by = relationship("User", foreign_keys=[created_by_id])

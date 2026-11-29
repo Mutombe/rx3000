@@ -22,11 +22,12 @@ from .. import auth as _auth
 from .. import helpers
 from ..auth import get_current_user
 from ..database import get_db
-from ..models import (Employee, EmployeePay, LeaveRequest, LeaveType,
-                      PayrollEntry, PayrollRun, Payslip, TaxBand, TaxTable,
-                      User)
-from ..services import (hr_diary, paging, payroll as payroll_svc,
-                        permissions, stepup)
+from ..models import (Employee, EmployeePay, Holiday, LeaveRequest,
+                      LeaveType, PayrollEntry, PayrollRun, Payslip,
+                      TaxBand, TaxTable, User)
+from ..services import (config, holidays as holiday_svc, hr_diary,
+                        paging, payroll as payroll_svc, permissions,
+                        stepup)
 
 router = APIRouter(prefix="/api/hr", tags=["people"],
                    dependencies=[Depends(get_current_user)])
@@ -154,6 +155,15 @@ class LeaveIn(BaseModel):
     to_date: date
     days: float = Field(0, ge=0)
     reason: str = ""
+
+
+class HolidayIn(BaseModel):
+    name: str
+    on_date: date
+    kind: str = "public"
+    closed: bool = True
+    recurring: bool = False
+    note: str = ""
 
 
 class DecisionIn(BaseModel):
@@ -1005,6 +1015,216 @@ def list_leave(status: str = "", employee_id: int | None = None,
     return result.envelope(out)
 
 
+def _works_saturdays(db: Session) -> bool:
+    """Whether a Saturday costs somebody a day of leave here.
+
+    A dispensary in a shopping centre opens on Saturday and a clinic
+    dispensary does not, and the difference is a day off a person's
+    entitlement every time they take a week. It is a setting rather than an
+    assumption for exactly that reason, and it defaults to false because
+    that is the commoner case and the safer error: counting one day too few
+    is a day the employee keeps.
+    """
+    return config.flag(db, "hr.works_saturdays", False)
+
+
+# ---------------------------------------------------------------------------
+#  The holiday calendar
+# ---------------------------------------------------------------------------
+
+@router.get("/holidays")
+def list_holidays(year: int | None = None, db: Session = Depends(get_db),
+                  _may=Depends(_auth.requires("hr.manage"))):
+    """The pharmacy's own calendar for a year.
+
+    Not paged. A year has a dozen or so holidays and the whole point of the
+    screen is to see the year at once - a pager over thirteen rows is a
+    control that only ever hides something.
+    """
+    when = year or date.today().year
+    rows = holiday_svc.between(db, date(when, 1, 1), date(when, 12, 31))
+    return {
+        "year": when,
+        "works_saturdays": _works_saturdays(db),
+        "items": [{
+            "id": h.id,
+            "name": h.name,
+            "on_date": h.on_date.isoformat(),
+            "weekday": h.on_date.strftime("%A"),
+            "kind": h.kind,
+            "closed": bool(h.closed),
+            "note": h.note or "",
+            # ALREADY GONE, said rather than left to be worked out from a
+            # date. A calendar is read to plan, and half of it is usually
+            # behind you.
+            "past": h.on_date < date.today(),
+        } for h in rows],
+        "says": (f"{len(rows)} day(s) on the {when} calendar."
+                 if rows else
+                 (f"Nothing on the {when} calendar yet. Until there is, a "
+                  f"week of leave over Christmas costs somebody five days "
+                  f"instead of three.")),
+    }
+
+
+@router.get("/holidays/proposed")
+def proposed_holidays(year: int | None = None, db: Session = Depends(get_db),
+                      _may=Depends(_auth.requires("hr.manage"))):
+    """What Zimbabwe's calendar looks like for a year, and what is missing.
+
+    THE DOUBT COMES BACK WITH IT. Easter is arithmetic and so are the fixed
+    dates; Heroes' Day and a Sunday holiday taken on the Monday are
+    conventions that a government notice overrides, and in Zimbabwe it does.
+    Those arrive marked, so the screen can ask somebody to check them against
+    this year's notice instead of presenting the whole list as settled.
+    """
+    when = year or date.today().year
+    have = {(h.on_date, h.name.lower())
+            for h in holiday_svc.between(db, date(when, 1, 1),
+                                         date(when, 12, 31))}
+    on_file = {h.on_date for h in holiday_svc.between(
+        db, date(when, 1, 1), date(when, 12, 31))}
+    out = []
+    for prop in holiday_svc.zimbabwe(when):
+        out.append({
+            "name": prop.name,
+            "on_date": prop.on_date.isoformat(),
+            "weekday": prop.on_date.strftime("%A"),
+            "certain": prop.certain,
+            "note": prop.note,
+            "already": (prop.on_date, prop.name.lower()) in have
+                       or prop.on_date in on_file,
+        })
+    missing = [o for o in out if not o["already"]]
+    unsure = [o for o in missing if not o["certain"]]
+    return {
+        "year": when,
+        "items": out,
+        "missing": len(missing),
+        "says": (f"All {len(out)} are already on your calendar."
+                 if not missing else
+                 (f"{len(missing)} of {len(out)} are not on your calendar "
+                  f"yet"
+                  + (f", and {len(unsure)} of those move from year to year - "
+                     f"check them against this year's government notice "
+                     f"before you rely on them." if unsure else "."))),
+    }
+
+
+@router.post("/holidays/seed")
+def seed_holidays(year: int | None = None, db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user),
+                  _may=Depends(_auth.requires("hr.manage"))):
+    """Write the missing Zimbabwean holidays onto this pharmacy's calendar.
+
+    ADDS, NEVER REPLACES. Whatever is already on the calendar is left exactly
+    as it is - including a date somebody has corrected, which is the one
+    thing a re-seed must not undo. A pharmacy that has moved Heroes' Day to
+    the date on the notice will press this again next year, and it must not
+    cost them that correction.
+    """
+    when = year or date.today().year
+    on_file = holiday_svc.between(db, date(when, 1, 1), date(when, 12, 31))
+    have = {h.on_date for h in on_file}
+    # BY NAME AS WELL AS BY DATE, and the guard is why.
+    #
+    # Keying on the date alone looks right and is not. Correct Heroes' Day
+    # from the second Monday of August to the date on the government notice
+    # and the original date is free again - so the next press of this button
+    # adds a SECOND Heroes' Day, on the date that was wrong, and the pharmacy
+    # closes on whichever one somebody reads first.
+    named = {h.name.strip().lower() for h in on_file}
+    added = []
+    for prop in holiday_svc.zimbabwe(when):
+        if prop.on_date in have or prop.name.strip().lower() in named:
+            continue
+        db.add(Holiday(name=prop.name, on_date=prop.on_date, kind="public",
+                       closed=True, created_by_id=user.id,
+                       note=prop.note or ""))
+        added.append(prop)
+        have.add(prop.on_date)
+        named.add(prop.name.strip().lower())
+    db.commit()
+    unsure = [a for a in added if not a.certain]
+    return {
+        "added": len(added),
+        "says": (f"Nothing to add - the {when} calendar already has them."
+                 if not added else
+                 (f"{len(added)} day(s) added to {when}."
+                  + (f" {len(unsure)} of them move from year to year "
+                     f"({', '.join(a.name for a in unsure)}) - check those "
+                     f"against this year's notice and correct the date here."
+                     if unsure else ""))),
+    }
+
+
+@router.post("/holidays")
+def add_holiday(body: HolidayIn, db: Session = Depends(get_db),
+                user: User = Depends(get_current_user),
+                _may=Depends(_auth.requires("hr.manage"))):
+    clash = (db.query(Holiday)
+             .filter(Holiday.on_date == body.on_date).first())
+    if clash:
+        raise HTTPException(
+            status_code=409,
+            detail=(f"{body.on_date:%d %b %Y} is already on the calendar as "
+                    f"{clash.name}."))
+    row = Holiday(created_by_id=user.id, **body.model_dump())
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id,
+            "says": f"{row.name} added on {row.on_date:%d %b %Y}."}
+
+
+@router.patch("/holidays/{holiday_id}")
+def edit_holiday(holiday_id: int, body: HolidayIn,
+                 db: Session = Depends(get_db),
+                 _may=Depends(_auth.requires("hr.manage"))):
+    row = db.get(Holiday, holiday_id)
+    if not row:
+        raise HTTPException(status_code=404,
+                            detail="That day is not on the calendar.")
+    for key, value in body.model_dump(exclude_unset=True).items():
+        setattr(row, key, value)
+    db.commit()
+    return {"id": row.id,
+            "says": f"{row.name} is now {row.on_date:%d %b %Y}."}
+
+
+@router.delete("/holidays/{holiday_id}")
+def remove_holiday(holiday_id: int, db: Session = Depends(get_db),
+                   _may=Depends(_auth.requires("hr.manage"))):
+    row = db.get(Holiday, holiday_id)
+    if not row:
+        raise HTTPException(status_code=404,
+                            detail="That day is not on the calendar.")
+    name, when = row.name, row.on_date
+    db.delete(row)
+    db.commit()
+    # SAID, because taking a day off the calendar makes leave taken over it
+    # cost more, and nothing else on the screen would show that.
+    return {"says": (f"{name} removed from {when:%d %b %Y}. Leave taken "
+                     f"across that date now counts it as a working day.")}
+
+
+@router.get("/leave/working-days")
+def leave_working_days(from_date: date, to_date: date,
+                       db: Session = Depends(get_db),
+                       _may=Depends(_auth.requires("hr.manage"))):
+    """How many working days a span costs, and the sentence that shows it.
+
+    Called by the leave form as the dates are chosen, so the number is on
+    screen before anybody commits to it rather than appearing afterwards as
+    a figure to argue with.
+    """
+    try:
+        return holiday_svc.explain(db, from_date, to_date,
+                                   saturdays=_works_saturdays(db))
+    except holiday_svc.HolidayError as wrong:
+        raise HTTPException(status_code=400, detail=str(wrong))
+
+
 @router.post("/leave")
 def ask_for_leave(body: LeaveIn, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user),
@@ -1013,16 +1233,25 @@ def ask_for_leave(body: LeaveIn, db: Session = Depends(get_db),
         raise HTTPException(status_code=400,
                             detail="The leave ends before it starts.")
     row = LeaveRequest(created_by_id=user.id, **body.model_dump())
+    worked = holiday_svc.explain(db, body.from_date, body.to_date,
+                                 saturdays=_works_saturdays(db))
     if not row.days:
-        # A fallback, said as one: the span in days, which counts weekends.
-        # Which days a pharmacy treats as working days is a local fact and a
-        # public holiday here is sometimes declared at a week's notice, so
-        # the figure is editable rather than computed confidently.
-        row.days = (body.to_date - body.from_date).days + 1
+        # THE CALENDAR, NOT THE SPAN. This counted every day between the two
+        # dates, weekends included, and said in a comment that it could not
+        # do better because a public holiday here is sometimes declared at a
+        # week's notice. That was true until there was a calendar to declare
+        # it on. A week off over Christmas cost five days of somebody's
+        # entitlement where it should have cost three.
+        #
+        # Still overridable: a figure the approver types wins, because a
+        # half day and a shift swap are real and are not on any calendar.
+        row.days = worked["days"]
     db.add(row)
     db.commit()
     person = db.get(Employee, row.employee_id)
     return {"id": row.id,
+            "days": row.days,
+            "working": worked,
             "says": (f"{row.days:g} day(s) requested for "
                      f"{person.name if person else 'that employee'} from "
                      f"{row.from_date.isoformat()}. It is waiting on a "
