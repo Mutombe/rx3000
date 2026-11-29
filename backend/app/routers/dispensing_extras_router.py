@@ -2736,12 +2736,38 @@ def alter_script(rx_id: int, item_id: int = Body(...),
                  _grant=Depends(require_step_up("script.alter"))):
     """Correct a captured script without voiding and re-keying it.
 
-    The rule that makes this safe rather than a hole: **what has already been
-    dispensed cannot be altered.** A line that has left the shelf records
-    something that physically happened, and editing it would make the register
-    disagree with the medicine. Only the undispensed part is correctable, and
-    every correction is written into the script's notes with a reason and a
-    name - a silent edit is indistinguishable from a mistake.
+    The rule that makes this safe rather than a hole: **nothing a correction
+    writes may contradict what physically left the shelf.** Every correction
+    is written into the script's notes with a reason and a name, and as a
+    `ScriptChange` row - a silent edit is indistinguishable from a mistake.
+
+    THIS USED TO REFUSE EVERY EDIT TO A DISPENSED LINE, AND THAT WAS TOO WIDE.
+
+    The report was an aspirin line: "ASPIRIN 300MG 1000S has already been
+    dispensed and cannot be altered - the register would no longer match the
+    medicine. Reverse the dispensing first, or capture a new script." The
+    dispenser was correcting the DIRECTIONS. Correcting the words on the label
+    cannot make the register disagree with the medicine, because the register
+    records the medicine and the quantity and knows nothing about the words.
+
+    So the counter was being sent to reverse a real dispensing - a reversal
+    that goes to the funder, that `a-dispensing-is-single-use` says BonVie
+    will not let the line be re-claimed after - in order to fix a typo. That
+    is a hold presented as a rule, and the way round it was worse than the
+    thing it prevented.
+
+    THREE THINGS GENUINELY CANNOT CHANGE once something has gone out, and they
+    are refused one at a time, each saying what is actually in the way:
+
+    * the MEDICINE. The register says that product left the shelf.
+    * the QUANTITY, below what has already gone. Seven cannot have been
+      dispensed against a line for five.
+    * REMOVING the line. It happened.
+
+    Everything else - the directions, the diagnosis, the days of supply, and a
+    quantity raised rather than lowered - is corrected on a dispensed line as
+    freely as on any other, and is recorded as having been corrected after
+    dispensing so the trail says so.
     """
     from ..models import PrescriptionItem
 
@@ -2757,12 +2783,37 @@ def alter_script(rx_id: int, item_id: int = Body(...),
     item = db.get(PrescriptionItem, item_id)
     if not item or item.prescription_id != rx.id:
         raise HTTPException(status_code=404, detail="That line is not on this script.")
-    if item.dispensings:
-        raise HTTPException(
-            status_code=400,
-            detail=f"{item.product.name} has already been dispensed and cannot be "
-                   "altered - the register would no longer match the medicine. "
-                   "Reverse the dispensing first, or capture a new script.")
+    # HOW MUCH OF THIS LINE HAS ACTUALLY GONE OUT.
+    #
+    # Summed, not counted: a line dispensed twice in two parts has two rows,
+    # and `len(item.dispensings)` would say "2" where the register says the
+    # patient has eleven tablets.
+    gone = sum((d.quantity or 0) for d in (item.dispensings or []))
+    if gone:
+        where = (f"{item.product.name}: {gone} already dispensed")
+        if product_id is not None and product_id != item.product_id:
+            # The one that genuinely breaks the register, and the reason the
+            # old blanket rule existed. Kept, and now it is the only thing
+            # this sentence is about.
+            raise HTTPException(
+                status_code=400,
+                detail=f"{where}, so the medicine on this line cannot be "
+                       "changed - the register would no longer match what "
+                       "left the shelf. Reverse the dispensing first, or "
+                       "capture a new script. The directions, the diagnosis "
+                       "and the days of supply can still be corrected.")
+        if remove is True:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{where}, so this line cannot be removed - it "
+                       "happened. Reverse the dispensing first if it should "
+                       "not have.")
+        if quantity is not None and quantity < gone:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{where}, so this line cannot be cut to {quantity}. "
+                       f"It can be raised, which leaves {'' if quantity > gone else 'no '}"
+                       "more to follow, or the dispensing can be reversed.")
 
     from ..models import ScriptChange
 

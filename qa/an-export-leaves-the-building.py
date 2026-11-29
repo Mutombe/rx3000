@@ -45,6 +45,8 @@ os.environ.setdefault(
         os.path.join(os.path.dirname(__file__), "..", "backend", "rx3000.db")))
 
 from app import database, tenancy  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+
 from app.services import brand, dataset_doc, report_doc  # noqa: E402
 from app.routers import dispensing_extras_router as sheets  # noqa: E402
 from reportlab.lib.pagesizes import A4, landscape  # noqa: E402
@@ -84,7 +86,10 @@ def header_breaks(dataset, rows):
     """Columns whose longest header word will not fit the width given it."""
     if not rows:
         return []
-    report = dataset_doc.as_report(dataset, rows)
+    # WHAT THE PDF RENDERS, not the full column list. The CSV and the
+    # XLSX carry every column and a header's width means nothing in a
+    # spreadsheet; this check is about paper, so it measures the paper.
+    report = dataset_doc.for_paper(dataset, rows)
     shown = report_doc._formatted(report, rows, symbol="$")
     measured = report_doc.measure_columns(report, shown, width=WIDEST)
     out = []
@@ -118,12 +123,39 @@ def main() -> int:
             return real_document(name, rows, **rest)
 
         dataset_doc.document = watching
+
+        # WHAT A DATASET CANNOT BE ASKED FOR WITHOUT.
+        #
+        # Three of these refused every format and were counted as failures for
+        # as long as this guard has existed, and the refusal was correct:
+        # `account-ledger` is one account's movements and there is no such
+        # thing as "all accounts' ledgers" - it answers "Which account? Pass a
+        # code." So the guard was asserting that a question nobody can answer
+        # gets answered.
+        #
+        # It is still worth exporting, so the guard now ASKS IT PROPERLY, with
+        # a real code off the chart of accounts. That tests more than the old
+        # version did, not less: the ledger export was never once built by
+        # this sweep.
+        needs = {}
+        first_code = db.execute(
+            text("SELECT code FROM accounts ORDER BY code LIMIT 1")).first()
+        if first_code:
+            needs["account-ledger"] = {"code": first_code[0]}
+        else:
+            # Said rather than skipped. A snapshot with no chart of accounts
+            # is a fixture problem, and a silently unexercised export is how
+            # this one stayed broken.
+            print("  note: no accounts in this database, so the ledger "
+                  "export is not exercised\n")
+
         try:
             for name in sorted(dataset_doc.CATALOGUE):
+                extra = needs.get(name, {})
                 for fmt in ("csv", "xlsx", "pdf"):
                     tried += 1
                     try:
-                        sheets.export(dataset=name, format=fmt, db=db)
+                        sheets.export(dataset=name, format=fmt, db=db, **extra)
                     except Exception as e:                   # noqa: BLE001
                         broke.append(f"{name} as {fmt}: "
                                      f"{type(e).__name__}: {str(e)[:120]}")

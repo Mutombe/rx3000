@@ -284,6 +284,89 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
               : "Working it out"}
           </p>
         </div>
+          {/* THE HOURS AND THE PHARMACIST, BETWEEN THE HEADING AND THE DAYS.
+              A RAIL RATHER THAN MORE CHIPS, still: the chips are one question -
+              which days - and answer it by replacing each other, while these
+              are two further questions that stack on top of that one and on
+              each other. So they stay a rail and keep their own border.
+
+              WHAT CHANGED IS WHERE. They had a row of their own under the
+              whole header, which put "which hours" a full row below "which
+              days" - two halves of one narrowing stacked as if unrelated, with
+              the second landing on top of the figures it narrows. Between the
+              heading and the day chips they read as what they are: the middle
+              of one sentence that starts at "The day's work" and ends at
+              "Today".
+
+              `space-between` on the header puts this equidistant from both
+              neighbours by construction rather than by a margin, which is the
+              same rule as every other rail in the product. */}
+        <div className="dt-filters days-work-narrow">
+          {/* WHICH HOURS OF THOSE DAYS. The question behind "a time filter" is
+              which shift, or which rush, and a figure for the whole day cannot
+              answer it. */}
+          <span className="filter-range">
+            <Select value={fromTime} onChange={setFromTime}
+                    ariaLabel="From what time of day"
+                    placeholder="From any time"
+                    options={[{ value: "", label: "From any time" },
+                              ...HOURS]} />
+            <span className="muted">to</span>
+            <Select value={toTime} onChange={setToTime}
+                    ariaLabel="To what time of day"
+                    placeholder="to any time"
+                    options={[{ value: "", label: "to any time" },
+                              ...HOURS]} />
+          </span>
+          {/* WHOSE WORK. Offered only once there is somebody to offer: an empty
+              selector on a day nobody dispensed reads as a broken control
+              rather than as a quiet day. */}
+          {dispensers.length > 0 && (
+            <span className="filter-dim">
+              <Select value={who} onChange={setWho}
+                      ariaLabel="Dispensed by"
+                      placeholder="Dispensed by: everyone"
+                      options={[
+                        { value: "", label: "Dispensed by: everyone" },
+                        ...dispensers
+                          .filter((d) => d.user_id != null)
+                          .map((d) => ({ value: String(d.user_id),
+                                         label: d.who })),
+                      ]} />
+            </span>
+          )}
+          {filtered && (
+            <button className="ghost small filter-clear"
+                    onClick={() => { setFromTime(""); setToTime("");
+                                     setWho(""); }}>
+              Whole day, everyone
+            </button>
+          )}
+          {/* WHAT IS ACTUALLY BEING COUNTED, FROM WHAT THE SERVER UNDERSTOOD.
+              Not from the pickers: a time it could not read comes back blank,
+              and the band is then showing the whole day whatever the control
+              says. A screen that states a filter it did not apply is worse
+              than one with no filter at all. */}
+          <span className="muted dt-count">
+            {!said ? "" : byHours || byPerson
+              ? <>
+                  {byHours && <>
+                    {said.narrowed?.from_time || "opening"} to
+                    {" "}{said.narrowed?.to_time || "close"}
+                  </>}
+                  {byHours && byPerson && " · "}
+                  {byPerson && <>
+                    {said.narrowed?.who || "that staff member"} only
+                    {/* SOMEBODY WHO WAS NOT ON AND SOMEBODY WHO WAS ON AND
+                        DISPENSED NOTHING ARE DIFFERENT ANSWERS, and a band of
+                        noughts cannot tell them apart. */}
+                    {said.narrowed?.who_worked === false
+                      && ", who neither served nor dispensed in this window"}
+                  </>}
+                </>
+              : "the whole day, everybody"}
+          </span>
+        </div>
         <div className="days-work-when">
           <div className="seg" role="group" aria-label="Which days">
             {CHIPS.map(([key, label]) => (
@@ -317,78 +400,6 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
             title="This summary as a PDF, spreadsheet or CSV"
             params={narrowing} />
         </div>
-      </div>
-
-      {/* THE HOURS AND THE PHARMACIST, on their own rail under the dates.
-          A SECOND ROW RATHER THAN MORE CHIPS. The chips are one question -
-          which days - and answer it by replacing each other. These are two
-          further questions that stack on top of that one and on each other,
-          so they are controls and sit apart from it. */}
-      <div className="dt-filters days-work-narrow">
-        {/* WHICH HOURS OF THOSE DAYS. The question behind "a time filter" is
-            which shift, or which rush, and a figure for the whole day cannot
-            answer it. */}
-        <span className="filter-range">
-          <Select value={fromTime} onChange={setFromTime}
-                  ariaLabel="From what time of day"
-                  placeholder="From any time"
-                  options={[{ value: "", label: "From any time" },
-                            ...HOURS]} />
-          <span className="muted">to</span>
-          <Select value={toTime} onChange={setToTime}
-                  ariaLabel="To what time of day"
-                  placeholder="to any time"
-                  options={[{ value: "", label: "to any time" },
-                            ...HOURS]} />
-        </span>
-        {/* WHOSE WORK. Offered only once there is somebody to offer: an empty
-            selector on a day nobody dispensed reads as a broken control
-            rather than as a quiet day. */}
-        {dispensers.length > 0 && (
-          <span className="filter-dim">
-            <Select value={who} onChange={setWho}
-                    ariaLabel="Dispensed by"
-                    placeholder="Dispensed by: everyone"
-                    options={[
-                      { value: "", label: "Dispensed by: everyone" },
-                      ...dispensers
-                        .filter((d) => d.user_id != null)
-                        .map((d) => ({ value: String(d.user_id),
-                                       label: d.who })),
-                    ]} />
-          </span>
-        )}
-        {filtered && (
-          <button className="ghost small filter-clear"
-                  onClick={() => { setFromTime(""); setToTime("");
-                                   setWho(""); }}>
-            Whole day, everyone
-          </button>
-        )}
-        {/* WHAT IS ACTUALLY BEING COUNTED, FROM WHAT THE SERVER UNDERSTOOD.
-            Not from the pickers: a time it could not read comes back blank,
-            and the band is then showing the whole day whatever the control
-            says. A screen that states a filter it did not apply is worse
-            than one with no filter at all. */}
-        <span className="muted dt-count">
-          {!said ? "" : byHours || byPerson
-            ? <>
-                {byHours && <>
-                  {said.narrowed?.from_time || "opening"} to
-                  {" "}{said.narrowed?.to_time || "close"}
-                </>}
-                {byHours && byPerson && " · "}
-                {byPerson && <>
-                  {said.narrowed?.who || "that staff member"} only
-                  {/* SOMEBODY WHO WAS NOT ON AND SOMEBODY WHO WAS ON AND
-                      DISPENSED NOTHING ARE DIFFERENT ANSWERS, and a band of
-                      noughts cannot tell them apart. */}
-                  {said.narrowed?.who_worked === false
-                    && ", who neither served nor dispensed in this window"}
-                </>}
-              </>
-            : "the whole day, everybody"}
-        </span>
       </div>
 
       {failed && <p className="alert error">{failed}</p>}

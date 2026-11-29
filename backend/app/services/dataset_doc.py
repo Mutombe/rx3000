@@ -27,6 +27,8 @@ words, after a title a person would recognise.
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import datetime as _dt
 
 from .reports.engine import Column, Report
@@ -434,6 +436,44 @@ def columns_for(rows: list[dict]) -> list[Column]:
     return columns
 
 
+#: WHAT A SHEET OF PAPER CAN ACTUALLY CARRY.
+#:
+#: A dataset's column list is written for a SPREADSHEET, where width is free
+#: and twenty-one columns cost nothing. A landscape A4 has about 770pt of
+#: measure, and twenty-one columns at the 34pt floor take 714 of it - so the
+#: branch scorecard's headers needed 869pt for their longest words alone and
+#: `report_doc.measure_columns` declined to lift them, exactly as its comment
+#: says it will: "a table with more columns than the paper has room for cannot
+#: be rescued here, and pretending otherwise would only move the damage".
+#:
+#: It was right, and the damage showed anyway: twelve headers went out broken
+#: mid-word, so the scorecard PDF was headed "Uncollect / ed", "Item / s
+#: dispensed" and "Drawe / rs counted". A column a reader cannot name is a
+#: column they cannot use.
+#:
+#: SO THE PDF CARRIES FEWER COLUMNS AND THE SPREADSHEET CARRIES ALL OF THEM.
+#: That is the honest division: a PDF is read across, a spreadsheet is worked
+#: in. Nothing is lost - the CSV and the XLSX are untouched - and the page
+#: says in words that it is the shorter view and where the rest is.
+#:
+#: Only datasets that genuinely do not fit belong here. Trimming one that fits
+#: is throwing away a column for nothing.
+ON_PAPER: dict[str, tuple[str, ...]] = {
+    "branch-scorecard": (
+        # Which shop, what it took, and how the money arrived - the row
+        # somebody reads across when deciding which branch to ask about.
+        "branch", "sales", "taken", "average_sale", "unsettled",
+        "cash", "card", "mobile_money", "medical_aid",
+        "items_dispensed", "drawer_variance",
+    ),
+}
+
+#: Said on the page itself, so nobody takes the short view for the whole view.
+ON_PAPER_SAID = ("Printed short: {kept} of {all} columns, the ones a page can "
+                 "hold without breaking their own headings. The spreadsheet "
+                 "of this export carries every column.")
+
+
 def as_report(dataset: str, rows: list[dict]) -> Report:
     """A dataset, shaped as the document renderer already understands."""
     title, purpose = CATALOGUE.get(
@@ -442,6 +482,41 @@ def as_report(dataset: str, rows: list[dict]) -> Report:
          "Taken from the screen of the same name."))
     return Report(key=f"dataset:{dataset}", title=title, module="export",
                   purpose=purpose, params=[], columns=columns_for(rows))
+
+
+def for_paper(dataset: str, rows: list[dict]) -> Report:
+    """The dataset as the PDF actually renders it.
+
+    SEPARATE FROM `as_report` ON PURPOSE, AND NOT AS A TIDINESS.
+
+    `as_report` is the full thing, and it is right for the CSV and the XLSX
+    where width is free. The PDF cannot have all of it (see `ON_PAPER`), and
+    the first version of this trimmed the columns inside `document()` - which
+    meant the guard that checks whether a header fits its column was still
+    measuring the untrimmed report and still reporting twelve broken headers
+    that the PDF no longer had. A check that measures something other than
+    what ships is worse than no check: it reports a fault that is fixed and
+    would miss one that is not.
+
+    So there is one function that says what is on the paper, and both the
+    renderer and the guard call it.
+    """
+    report = as_report(dataset, rows)
+    keep = ON_PAPER.get(dataset)
+    if not keep:
+        return report
+    # In the dataset's own order, not the order written in `ON_PAPER`: the
+    # columns are read left to right, and a list that silently reorders them
+    # is a second place the layout gets decided.
+    wanted = set(keep)
+    narrower = [c for c in report.columns if c.key in wanted]
+    if not narrower or len(narrower) >= len(report.columns):
+        return report
+    return replace(
+        report,
+        columns=narrower,
+        purpose=(report.purpose + " " + ON_PAPER_SAID.format(
+            kept=len(narrower), all=len(report.columns))))
 
 
 def period_words(since: str = "", until: str = "") -> str:
@@ -532,10 +607,14 @@ def _added(rows: list[dict], key: str) -> float:
 
 def document(dataset: str, rows: list[dict], *, symbol: str = "",
              branch: str = "") -> bytes:
-    """The dataset as the same document the report catalogue produces."""
+    """The dataset as the same document the report catalogue produces.
+
+    THE PDF ONLY. The CSV and the XLSX are built elsewhere and carry every
+    column, which is why trimming here loses nothing - see `ON_PAPER`.
+    """
     from . import report_doc
 
-    report = as_report(dataset, rows)
+    report = for_paper(dataset, rows)
     totals = {c.key: _added(rows, c.key) for c in report.columns if c.total}
     return report_doc.build(report, {}, rows, totals,
                             symbol=symbol, branch=branch, kind="EXPORT",

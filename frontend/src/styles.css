@@ -477,13 +477,22 @@
   --m-ease: cubic-bezier(.2, .7, .3, 1);
 
   /* ---- control sizing: every interactive element lands on one of these ---- */
-  /* THE FOCUS RING IS 3px AND IT LIVES OUTSIDE THE BORDER.
-     `box-shadow: 0 0 0 3px var(--accent-ring)` paints beyond the
-     element's box, so any ancestor clipping at exactly the field's edge
-     cuts it - which is why a field flush to a panel edge looked sliced
-     down its left or right side the moment it took focus. Named here so
-     the panels that have to leave room can ask for the same number
-     rather than each hard-coding a 3. */
+  /* THE FOCUS RING LIVES INSIDE THE BORDER NOW, AND THIS IS WHY.
+     It used to be `box-shadow: 0 0 0 3px`, painted OUTSIDE the element's
+     box, so any ancestor clipping at the field's edge cut it - "a field
+     flush to a panel edge looked sliced down its left or right side the
+     moment it took focus", as this comment used to say. The answer taken
+     then was to make the panels leave room, and this token existed so they
+     could all ask for the same number.
+     That was the wrong half of the problem. Measured across eight screens
+     and 1,083 focusable controls, EIGHT different containers were cutting
+     it, one of them on 163 controls of a single page - and a real
+     application grows clipping containers faster than anybody can grant
+     them clearance. A keyboard user's only indication of where they are is
+     not allowed to depend on which container a control sits in.
+     `inset` cannot be clipped by anything, by construction. The token is
+     kept because panels still use it for their own spacing, and because a
+     ring that is 2px inside still occupies the same visual weight. */
   --ring-w: 3px;
   --control-sm: 32px;
   --control: 40px;
@@ -795,7 +804,10 @@ a:hover { opacity: 0.75; }
 .me-menu a svg, .me-menu button svg { flex: 0 0 16px; }
 .me-menu a:hover, .me-menu button:hover { background: var(--hover); color: var(--ink); }
 .me-menu a:focus-visible, .me-menu button:focus-visible {
-  outline: none; box-shadow: 0 0 0 2px var(--accent-ring); color: var(--ink);
+  /* Inset, for the reason written at the main focus rule above: a ring
+     outside the border box is clipped by the menu's own overflow. */
+  outline: none; box-shadow: inset 0 0 0 2px var(--accent-ring);
+  color: var(--ink);
 }
 
 /* Leaving is separated from everything else and reads as what it is. */
@@ -1742,9 +1754,35 @@ button, .btn {
    the moment they pointed at it. Opting out one control at a time would have
    meant remembering, forever, on every new button. */
 button:where(:hover), .btn:where(:hover) { background: var(--accent-hover); opacity: 1; }
+/* THE FOCUS RING IS DRAWN INSIDE THE CONTROL, AND THAT IS THE WHOLE POINT.
+ *
+ * It was `box-shadow: 0 0 0 3px`, which paints THREE PIXELS OUTSIDE the
+ * border box - and a shadow outside the border box is clipped by any
+ * ancestor with `overflow` set to anything but visible. Measured across
+ * eight screens and 1,083 focusable controls: eight different containers
+ * were cutting it, one of them on 163 controls on a single page. The
+ * patients table cut every pen icon's ring on the right, the dispensing
+ * worklist cut every row's on the left, and every InfoHint in the product
+ * cut its own button's ring on all four sides.
+ *
+ * Giving each of those containers three pixels of clearance would have
+ * fixed the eight found and none of the ones not yet written. A real
+ * application has hundreds of clipping containers, and a focus ring is not
+ * allowed to depend on which one a control happens to sit in - this is the
+ * indicator somebody navigating by keyboard uses to know where they are.
+ *
+ * Inside the border box it cannot be clipped by anything, ever, by
+ * construction. Two pixels rather than three because an inset ring reads
+ * heavier than an outset one at the same width, and it is paired with the
+ * accent border it already had, so a focused control is a control with a
+ * clearly drawn edge rather than a halo.
+ *
+ * `qa/a-focus-ring-is-never-clipped.mjs` measures it.
+ */
 button:focus-visible, .btn:focus-visible,
 input:focus-visible, textarea:focus-visible, select:focus-visible {
-  outline: none; box-shadow: 0 0 0 3px var(--accent-ring);
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent-ring);
 }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button:disabled:hover { background: var(--accent); }
@@ -3780,7 +3818,7 @@ td.actions > * + * { margin-left: var(--s2); }
   cursor: pointer; transition: border-color var(--m) var(--m-ease), box-shadow var(--m) var(--m-ease);
 }
 .sel-trigger:hover { background: var(--surface); border-color: var(--ink-faint); }
-.sel-trigger.open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.sel-trigger.open { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent-ring); }
 .sel-trigger.invalid { border-color: var(--danger); }
 .sel-trigger:disabled { opacity: 0.5; cursor: not-allowed; background: var(--surface-sunk); }
 /* Nothing chosen yet: the placeholder is set back. Named `unset` because a
@@ -3842,7 +3880,7 @@ table + .btn, table + button, table + .toolbar, table + .filter-bar {
   transition: border-color var(--m) var(--m-ease), box-shadow var(--m) var(--m-ease);
 }
 .df:focus-within, .df.open {
-  border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring);
+  border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent-ring);
 }
 .df.invalid { border-color: var(--danger); }
 .df:has(> .df-text:disabled) {
@@ -7738,7 +7776,7 @@ main td > .badge:only-child { margin-top: 0; }
 .cbx-input:checked + .cbx-box { background: var(--accent); border-color: var(--accent); }
 .cbx-input:checked + .cbx-box .cbx-tick { opacity: 1; transform: scale(1); }
 /* Focus is shown on the drawn box, since the real one is invisible. */
-.cbx-input:focus-visible + .cbx-box { box-shadow: 0 0 0 3px var(--accent-ring); }
+.cbx-input:focus-visible + .cbx-box { box-shadow: inset 0 0 0 2px var(--accent-ring); }
 .cbx-text { display: flex; flex-direction: column; gap: 1px; }
 .cbx-hint { font-size: var(--t-sm); color: var(--ink-soft); }
 /* Stacked checkboxes in a form need the same rhythm as fields do. */
@@ -7815,7 +7853,7 @@ th.bulk-tick,
   border: 1px solid transparent; border-radius: var(--r-sm);
 }
 .icon-btn:hover { background: var(--hover); color: var(--ink); border-color: var(--line); }
-.icon-btn:focus-visible { box-shadow: 0 0 0 3px var(--accent-ring); }
+.icon-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-ring); }
 .icon-btn.is-danger:hover { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-soft); }
 .icon-btn:disabled { opacity: 0.4; }
 .icon-btn:disabled:hover { background: transparent; border-color: transparent; color: var(--ink-soft); }
@@ -7965,7 +8003,7 @@ table:has(td.actions .icon-btn + .icon-btn + .rowmenu):not(
 .rail-resize:hover, .rail-resize:focus-visible, .shell.is-resizing .rail-resize {
   background: linear-gradient(to right, transparent, var(--accent-soft) 40%, transparent);
 }
-.rail-resize:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent-ring); }
+.rail-resize:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent-ring); }
 /* Collapsed there is nothing to size: the rail is the icons' width. */
 .shell.is-collapsed .rail-resize { display: none; }
 /* While dragging, stop the pointer selecting labels across the whole app. */
@@ -8132,7 +8170,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   background: var(--surface-sunk); border: 1px solid var(--line-soft);
   cursor: ew-resize; touch-action: none;
 }
-.rc-overview:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
+.rc-overview:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent-ring); }
 .rc-overview-window {
   position: absolute; top: -1px; bottom: -1px; min-width: 10px;
   background: var(--accent-soft); border: 1px solid var(--accent);
@@ -8239,7 +8277,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   background: var(--surface); color: var(--ink);
   caret-color: var(--accent);
 }
-.pin-box:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.pin-box:focus-visible { outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent-ring); }
 .pin.is-invalid .pin-box { border-color: var(--danger); }
 /* A refusal is felt as well as read. */
 .pin.is-wrong { animation: pin-shake 380ms ease; }
@@ -9813,7 +9851,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   transition: border-color var(--m) var(--m-ease), box-shadow var(--m) var(--m-ease);
 }
 .term-select:hover { border-color: var(--ink-faint); }
-.term-select.is-open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.term-select.is-open { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent-ring); }
 .term-select.is-disabled { opacity: 0.5; cursor: not-allowed; background: var(--surface-sunk); }
 
 .term-chip {
@@ -9906,7 +9944,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   transition: border-color var(--m) var(--m-ease), box-shadow var(--m) var(--m-ease);
 }
 .lookup:hover { border-color: var(--ink-faint); }
-.lookup.is-open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.lookup.is-open { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent-ring); }
 .lookup.is-disabled { opacity: 0.5; cursor: not-allowed; background: var(--surface-sunk); }
 /* A value the list does not recognise. Not an error — it is somebody's existing
    data, but it is what comes back rejected, so it does not look settled. */
@@ -10439,7 +10477,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 }
 .bp-flags a:hover { color: var(--ink); text-decoration: underline; }
 .bp-flags a:focus-visible {
-  outline: 0; box-shadow: 0 0 0 3px var(--accent-ring);
+  outline: 0; box-shadow: inset 0 0 0 2px var(--accent-ring);
 }
 
 /* The detail page: facts with their denominators, because "12 exact" means
@@ -11620,7 +11658,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   :is(input, .sel-trigger, .df, .scan-bar):focus-within {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-ring);
+  box-shadow: inset 0 0 0 2px var(--accent-ring);
 }
 /* A tick and a radio are not boxes and must not be given one by the rule
    above, which names `input` on purpose for the text boxes. */
@@ -11879,7 +11917,7 @@ table.dt.sub th { font-size: var(--t-xs); }
   background: var(--hover); color: var(--ink);
   border-color: var(--line); opacity: 1;
 }
-.copy-no:focus-visible { opacity: 1; box-shadow: 0 0 0 3px var(--accent-ring); }
+.copy-no:focus-visible { opacity: 1; box-shadow: inset 0 0 0 2px var(--accent-ring); }
 /* The receipt, in place. It holds for a second and a half: a toast for a copy
    notifies somebody of something their own hand just did, and four of them
    stack up while one person collects three numbers. */
@@ -17987,7 +18025,7 @@ button.fin-ack { cursor: pointer; }
 }
 .adj-modal input.adj-count:focus-visible {
   outline: none; border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-ring);
+  box-shadow: inset 0 0 0 2px var(--accent-ring);
 }
 
 /* Before, after, and the difference. The same shape the estate transfer uses,
@@ -18550,7 +18588,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 }
 .ax-step:not(:disabled):hover {
   border-color: var(--accent); color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-ring);
+  box-shadow: inset 0 0 0 2px var(--accent-ring);
   transform: translateY(-1px);
 }
 .ax-step:disabled { opacity: 1; cursor: default; color: var(--ax-dim); }
@@ -18558,7 +18596,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    you, and on a system where finishing fiscalises a receipt the difference is
    worth a stripe. */
 .ax-step.does:not(:disabled):hover {
-  box-shadow: 0 0 0 3px var(--accent-ring);
+  box-shadow: inset 0 0 0 2px var(--accent-ring);
 }
 .ax-step-n {
   display: inline-grid; place-items: center; flex: 0 0 auto;
@@ -18578,9 +18616,14 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* What a route points at, when it arrives. Brief: it says this one, and then
    gets out of the way. */
 .is-pointed-at { animation: ax-point 2.4s ease; border-radius: var(--r-sm); }
+/* Inset for the same reason as every focus ring in this sheet: a shadow
+   outside the border box is cut off by any ancestor that clips, and the
+   whole job of this animation is to be seen by somebody who has just been
+   sent here - most often into a list, which is exactly what clips. */
 @keyframes ax-point {
-  0%, 70% { box-shadow: 0 0 0 3px var(--accent-ring), 0 0 0 1px var(--accent); }
-  100% { box-shadow: 0 0 0 0 transparent; }
+  0%, 70% { box-shadow: inset 0 0 0 3px var(--accent-ring),
+                        inset 0 0 0 1px var(--accent); }
+  100% { box-shadow: inset 0 0 0 0 transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .is-pointed-at { animation: none; } }
 
@@ -18620,7 +18663,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   transition: border-color var(--m) var(--m-ease), box-shadow var(--m) var(--m-ease);
 }
 .ax-ask-row:focus-within {
-  border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring);
+  border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent-ring);
 }
 .ax-ask textarea {
   flex: 1 1 auto; min-width: 0; resize: none; overflow-y: auto; overflow-x: clip;
@@ -20894,7 +20937,7 @@ td.actions.dh-actions .icon-btn.has-count { width: 100%; }
 }
 .su-pass-box:focus-visible {
   outline: 0; border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-ring);
+  box-shadow: inset 0 0 0 2px var(--accent-ring);
 }
 @media (max-width: 420px) {
   .su-pass-box { width: 13rem; height: 70px; font-size: var(--t-xl); }
@@ -25628,3 +25671,47 @@ tbody[aria-busy="true"] td {
   .qd-sheet-wrap.is-previewing { flex-wrap: wrap; justify-content: center; }
   .qd-sheet-wrap.is-previewing > .qd-preview-panel { flex: 1 1 100%; }
 }
+
+/* ------------------------------------------------------------------ *
+   THE DAY'S WORK: ONE SENTENCE ACROSS ONE ROW.
+
+   The heading, the hours rail and the day chips are three parts of a single
+   question - whose work, over which hours, on which days - and the rail used
+   to sit on a row of its own underneath, landing on top of the figures it
+   narrows rather than beside the control it extends.
+
+   `space-between` on the header puts the rail equidistant from both
+   neighbours by construction, which is the same rule every other rail in this
+   product follows. No margin decides it.
+ * ------------------------------------------------------------------ */
+.days-work-head > .days-work-narrow {
+  /* Level with the chips, not with the heading's first line: the heading is
+     two lines tall and the rail would hang off the top of it. */
+  align-self: center;
+  margin-bottom: 0;
+  /* It gives up the row's full width and takes what it needs. `min-width: 0`
+     so a long "Dispensed by" name shrinks the rail rather than pushing the
+     chips off the end. */
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* NARROW: back to its own row, under both.
+   Three rails across one header needs about 1100px, and below that the chips
+   wrap under the heading and the hours rail would land between a heading and
+   something no longer beside it. A full-width row is honest at that size. */
+@media (max-width: 1100px) {
+  .days-work-head > .days-work-narrow { flex: 1 1 100%; order: 3; }
+}
+
+/* THE SWAP FIELD NEEDS AIR ABOVE IT.
+   `.product-pick` carries its own `margin-top: 8px`, so two picks in a row
+   are spaced - but the search input that sits between the medicine ON the
+   script and the medicines offered instead has no margin of its own, and
+   landed flush against the line it is offering to replace. The two read as
+   one control, which is the opposite of what they are: one states a fact and
+   the other asks a question. The same 8px, so the column keeps one rhythm
+   rather than gaining a second number. */
+.product-pick + input,
+.product-pick + .select-wrap,
+.product-pick + .sel-trigger { margin-top: 8px; }

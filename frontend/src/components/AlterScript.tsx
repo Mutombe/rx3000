@@ -45,7 +45,11 @@ interface Line {
   id: number; product_id: number; quantity: number;
   dosage_instructions: string; icd10_code: string; supply_days: number;
   product?: { name: string; strength?: string } | null;
-  dispensings?: unknown[];
+  /** What has gone out against this line, each with its own quantity.
+   *  Typed now rather than `unknown[]`, because the modal has to sum
+   *  them: a line dispensed in two parts has two rows and the patient
+   *  has the sum, not the count. */
+  dispensings?: { quantity?: number | null }[];
 }
 
 /** A row of the picker: enough to recognise the script without opening it. */
@@ -427,21 +431,40 @@ export default function AlterScript({ onClose, onAltered, rxId,
                     the one thing worth seeing before choosing. */}
                 <div className="alt-lines" role="radiogroup" aria-label="Which line to correct">
                   {lines.map((i) => {
-                    const gone = (i.dispensings?.length ?? 0) > 0;
+                    /* HOW MUCH HAS GONE, not whether anything has.
+                       A line dispensed in two parts has two rows, and the
+                       patient has the sum of them, not "2". */
+                    const out = (i.dispensings ?? [])
+                      .reduce((n, d) => n + (d.quantity ?? 0), 0);
                     return (
                       <button type="button" key={i.id}
                               role="radio" aria-checked={itemId === i.id}
-                              disabled={gone || opening}
+                              /* A DISPENSED LINE IS STILL SELECTABLE.
+                                 It used to be disabled outright, so the one
+                                 correction people actually need on a line
+                                 that has gone out - the directions on the
+                                 label - could not be reached at all, and the
+                                 counter was told to reverse a real dispensing
+                                 to fix a typo. Only the medicine, a quantity
+                                 below what has gone, and removing the line
+                                 are refused now, and the server says which. */
+                              disabled={opening}
                               className={`alt-line${itemId === i.id ? " is-picked" : ""}`
-                                + `${gone ? " is-gone" : ""}`}
-                              title={gone ? "Already dispensed, so it cannot be altered" : undefined}
+                                + `${out ? " is-gone" : ""}`}
+                              title={out
+                                ? `${out} already dispensed: the directions, `
+                                  + "diagnosis and days of supply can be "
+                                  + "corrected; the medicine cannot"
+                                : undefined}
                               onClick={() => setItemId(i.id)}>
                         <span className="alt-line-name">
                           {i.product?.name ?? `#${i.product_id}`}
                           {i.product?.strength ? ` ${i.product.strength}` : ""}
                         </span>
                         <span className="alt-line-qty">×{i.quantity}</span>
-                        {gone && <span className="badge muted">Dispensed</span>}
+                        {out > 0 && (
+                          <span className="badge muted">{out} dispensed</span>
+                        )}
                       </button>
                     );
                   })}
@@ -449,9 +472,14 @@ export default function AlterScript({ onClose, onAltered, rxId,
                     <p className="muted small">This script has no lines on it.</p>
                   )}
                   {lines.length > 0 && lines.every((i) => (i.dispensings?.length ?? 0) > 0) && (
+                    /* NOT "none of it can be altered" ANY MORE, which was both
+                       the old rule and the reason somebody read this and
+                       closed the modal. What is actually true is narrower. */
                     <p className="alt-all-gone">
-                      <Warning size={13} weight="fill" /> Every line on this script has
-                      been dispensed, so none of it can be altered.
+                      <Warning size={13} weight="fill" /> Every line here has been
+                      dispensed. The directions, the diagnosis and the days of
+                      supply can still be corrected; the medicine itself cannot,
+                      because the register records what left the shelf.
                     </p>
                   )}
                 </div>
