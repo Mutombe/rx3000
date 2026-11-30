@@ -267,8 +267,37 @@ def request(member: dict, *, practice_number: str, funder_code: str,
             # sent as null rather than as a second key to match on.
             "nationalId": (str(member.get("national_id") or "").strip() or None
                            if key == BY_NATIONAL_ID else None),
-            "firstName": str(member.get("first_name") or "").strip() or None,
-            "lastName": str(member.get("last_name") or "").strip() or None,
+            # THE NAME IS NOT A LOOKUP KEY AND MUST NOT BE SENT AS ONE.
+            #
+            # Their section 2.3 marks `firstName` and `lastName` Required: N,
+            # their section 3.2 defines MEMBER_NUMBER as "match against funder
+            # membership number + suffix", and their own canonical sample for
+            # this call sends `"firstName": null, "lastName": null` beside a
+            # populated number and suffix. The key is the number. The name was
+            # going out anyway, as this pharmacy had spelled it.
+            #
+            # WHAT THAT COST. A lookup that should turn on a number the
+            # counter is reading off a card became a lookup that also had to
+            # agree with however the patient's name was typed into this
+            # product - months or years earlier, by somebody else, possibly
+            # with the given names in the other order. Their platform answers
+            # that with "no beneficiary", which reads at the counter as a dead
+            # card, and the dispenser retypes the name until something works.
+            # It was reported as exactly that: a lookup failing over letter
+            # case.
+            #
+            # THE NAME CHECK HAS NOT GONE - IT HAS MOVED TO WHERE IT BELONGS.
+            # `is_the_same_person` compares what they ANSWER against what this
+            # pharmacy holds, upper-cased and word by word, and that is the
+            # only comparison that is safe to make: it cannot turn a right
+            # answer into no answer, and it still catches the thing it was
+            # written for, which is a wrong suffix answering truthfully about
+            # somebody else (`a-name-match-is-the-only-safe-confirmation`).
+            # Sending the name as a criterion gave none of that protection and
+            # all of the failure - a mismatch came back as "nobody", with no
+            # name to compare and nothing to tell the counter.
+            "firstName": None,
+            "lastName": None,
             "dob": None,
         },
         "practiceNumber": practice_number,

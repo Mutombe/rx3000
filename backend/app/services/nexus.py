@@ -124,7 +124,30 @@ API_BASE = os.getenv("NEXUS_API_BASE",
 #: Their 1.2: the scope "Must include 'openid' 'profile email nexus-web
 #: nexus-profile'". Asked for in addition to whatever is configured, never
 #: instead of it - see `_scope`.
-REQUIRED_SCOPES = ("openid", "profile", "email", "nexus-web", "nexus-profile")
+REQUIRED_SCOPES = ("openid", "profile", "email", "nexus-web", "nexus-profile",
+                   # `address`, ADDED 30 NOVEMBER 2026 AND NOT OPTIONAL.
+                   #
+                   # At 06:31 that morning every member lookup from production
+                   # began coming back HTTP 403 with
+                   # `{"error":"tenant_not_resolved","error_description":"No
+                   # country present on the access token"}`, after twelve days
+                   # and 795 answered lookups with no such refusal at all.
+                   # NH263 asked for this scope to be added and it restored
+                   # the call the same morning: the identical request that was
+                   # refused at 07:16 answered 200 at 07:30 with `address` in
+                   # the grant.
+                   #
+                   # AND THE CLAIM NEVER APPEARS ON THE TOKEN, which is the
+                   # part worth writing down. The access token carries the
+                   # same fourteen claims either way - aud, aut, azp,
+                   # client_id, exp, iat, iss, jti, nbf, org_handle, org_id,
+                   # org_name, scope, sub - and `country` is not among them
+                   # before or after. Their gateway resolves the tenant from
+                   # the GRANT, not from a claim it hands back. So this was
+                   # first judged not to help, on the evidence of a decoded
+                   # token, without the call being made. A scope is tested by
+                   # making the call.
+                   "address")
 
 #: From the request NH263 supplied working. See the note above.
 SCOPE = os.getenv("NEXUS_SCOPE", "openid nexus-access profile groups nexus-web")
@@ -861,11 +884,33 @@ def _post(path: str, data: bytes, content_type: str, timeout: int,
           answers_for: str = "") -> dict:
     """The request itself, however the body was built.
 
-    Retried once, and only on a 401. A token can expire between being chosen
-    and being read, and the switch cannot tell us that in advance; everything
-    else is either an answer or a failure, and retrying a claim is how a
-    pharmacy ends up having claimed twice. A 401 is safe to retry because it is
-    refused before anything is filed or stored.
+    Retried once, and only where the call was refused BEFORE it was acted on.
+    A token can expire between being chosen and being read, and the switch
+    cannot tell us that in advance; everything else is either an answer or a
+    failure, and retrying a claim is how a pharmacy ends up having claimed
+    twice. A 401 is safe to retry because nothing was filed or stored.
+
+    AND A 403 WITH NOTHING IN IT, which is the same event wearing a different
+    number. Measured on their production estate on 30 November 2026, over 917
+    calls in two days:
+
+      - 46 of 56 member lookups answered in 2.1-2.9 seconds;
+      - 10 were refused with HTTP 403, an EMPTY body, in 620-810ms;
+      - the refused and the answered calls were the same shape, to the same
+        funders, on the same credentials, minutes apart - PSMAS answered 14
+        and refused 4.
+
+    An entitlement refusal is a decision their application makes, and their
+    application says why: every refusal this gateway has ever recorded from it
+    carries `messages[].description`. A 403 with no words at all, returned in
+    a quarter of the time a real answer takes, never reached their application
+    at all - it is their edge turning away a bearer it did not like. Nothing
+    was filed, so it is exactly as safe to retry as a 401, and the retry mints
+    a fresh token first.
+
+    ONLY WHEN IT IS WORDLESS. A 403 that says something is a decision, and
+    asking the same question twice a second after being told no is how an
+    account gets throttled. Those are reported, once, as before.
     """
     url = f"{API_BASE}{path if path.startswith('/') else '/' + path}"
     for attempt in (1, 2):
@@ -882,6 +927,13 @@ def _post(path: str, data: bytes, content_type: str, timeout: int,
                 forget_token()
                 continue
             raw = exc.read().decode(errors="replace")
+            # A WORDLESS 403 IS A 401 THAT CAME BACK WEARING THE WRONG NUMBER.
+            # Read once and only once - an HTTPError's body cannot be read
+            # twice, which is why `raw` is taken above and passed on below.
+            if (exc.code == 403 and attempt == 1
+                    and not _only_their_words(raw)):
+                forget_token()
+                continue
             if answers_for and exc.code not in (401, 403):
                 answered = _their_answer(raw, answers_for)
                 if answered is not None:
@@ -969,10 +1021,27 @@ def _call_refusal(exc: urllib.error.HTTPError, path: str,
             "credentials need checking with NH263.",
             body=keep)
     if exc.code == 403:
+        # SAY WHICH OF THE TWO IT IS, because they need different people.
+        #
+        # With words of theirs, it is a decision their application made and
+        # the words are the actionable part - the counter can read them to
+        # whoever they telephone. Wordless, it is their edge, it has already
+        # been tried a second time on a freshly minted token (see `_post`),
+        # and the useful thing to say is that trying again may simply work -
+        # which is true: half the lookups refused this way on 30 November
+        # succeeded minutes later, unchanged.
+        if said:
+            return NexusError(
+                "SWITCH_REJECTED_CREDENTIALS",
+                f"Nexus accepted the sign-in but not the permission to do "
+                f"that: {said} NH263 has to widen what this account may do.",
+                body=keep)
         return NexusError(
             "SWITCH_REJECTED_CREDENTIALS",
-            "Nexus accepted the sign-in but not the permission to do that. NH263 "
-            "has to widen what this account may do.",
+            "Nexus turned the request away without saying why, twice, on two "
+            "separate sign-ins. That is their gateway rather than the funder, "
+            "so try once more; if it keeps happening, NH263 need to be told "
+            "the account is being refused at the edge.",
             body=keep)
     if exc.code == 404:
         return NexusError(
