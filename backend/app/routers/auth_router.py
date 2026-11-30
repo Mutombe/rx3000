@@ -112,18 +112,51 @@ def me(user: User = Depends(auth.get_current_user),
     # this endpoint take four and a half seconds.
     out["can"] = _permissions.everything(db, user)
     out["branches"] = branches
-    out["all_branches"] = visible is None
+
+    # A FACT ABOUT THE PERSON, NOT ABOUT WHAT THIS REQUEST WAS NARROWED TO.
+    #
+    # This was `visible is None`, and `visible` stops being None the moment the
+    # app sends `X-Branch` — which the branch picker sends on every request
+    # once a branch has been chosen. So choosing a branch to look at reported
+    # the administrator as no longer group-wide, and `Layout` hides every
+    # `groupWide` sidebar entry on exactly that field: Head office, Branch
+    # performance and Pharmacies all vanished, with nothing on screen saying
+    # why. Reported from the live client as "THE CARE XPRESS ADMIN DOES NOT
+    # HAVE ACCESS TO THE HEAD OFFICE" - and the account was fine.
+    #
+    # `user.all_branches` is the column that means it, and it does not move
+    # when somebody filters a screen. The three front-end readers all want the
+    # person's reach rather than this request's scope: the sidebar gate above,
+    # `RaiseTransferNote` deciding whether a source branch may be chosen, and
+    # the unplaced-account chip.
+    reaches_everything = bool(user.all_branches)
+    out["all_branches"] = reaches_everything
     out["branch"] = next((b for b in branches if b["id"] == user.branch_id), None)
 
     # Every branch this person could switch to, as against the one they are
     # currently narrowed to. `branches` above is already narrowed by the header,
     # so on its own it cannot answer "what else could I look at" — and a picker
     # built from it would offer exactly the branch already chosen.
-    if visible is None or len(branches) > 1:
-        out["may_switch"] = ([
+    #
+    # NARROWING MUST NOT REMOVE THE CONTROL THAT WIDENS AGAIN. The old
+    # condition was `visible is None or len(branches) > 1`, so a group-wide
+    # administrator who picked one branch got `may_switch == []` - and
+    # `Layout` draws a picker only for `choices.length > 1`, falling back to a
+    # STATIC CHIP that looks identical and does nothing. One tap on Chinamano
+    # and the way back to the group was gone from the screen entirely:
+    # "THE BUTTON TO CHANGE BRANCHES IS NOT ALLOWING ME, ITS AUTOSET ON
+    # CHINAMANO". It was not a button by then.
+    #
+    # Asked of the person, so the answer is the same whichever branch they
+    # happen to be looking at. `every` is already in hand from the query
+    # above, so this costs nothing.
+    if reaches_everything:
+        out["may_switch"] = [
             {k: v for k, v in b.items() if k != "active"}
             for b in every if b["active"]
-        ] if visible is None else branches)
+        ]
+    elif len(branches) > 1:
+        out["may_switch"] = branches
     else:
         # One branch and no choice about it. An empty list rather than a list of
         # one, so the top bar can tell "may choose, and has" from "has no say".
