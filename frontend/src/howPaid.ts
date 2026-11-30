@@ -187,7 +187,28 @@ export function howItWasPaid(sale: Paid): string {
     // nothing falls through to the method's own word, which is a true and
     // readable answer. It does NOT fall back to the code, because that is
     // the fault being fixed.
-    const words = [...new Set(mine.map(tenderWords))];
+    /* AND WHICH MONEY, WHERE IT WAS NOT THE SHOP'S OWN.
+     *
+     * This answered "Swipe (card)" for a bill settled on a ZiG card, and that
+     * word is what every list prints through `PaidBadge` — the sales history,
+     * a patient's history, a shift's register. Beside a total column that is
+     * always in base, a ZiG sale was indistinguishable from a dollar one:
+     * "why is Kusangaya Tsitsi's sale still labelled as USD in history and in
+     * the sale's detail page, i dont want the system to mess someone's
+     * cash-up".
+     *
+     * The cash-up was never at risk — it reconciles per instrument AND
+     * currency, so that swipe has always sat in its own ZWG row. But a person
+     * reading a list had no way to see it, and "the system is fine, you just
+     * cannot see it" is not an answer.
+     *
+     * The code, not the figure. This is a label on a badge; the amount
+     * belongs where amounts are, and the detail page and both receipts now
+     * carry it. Base-currency payments read exactly as before, because naming
+     * the only currency a shop uses is noise on every row. */
+    const said = (t: Tender) => tenderWords(t)
+      + (inAnotherCurrency(t) ? ` in ${t.currency_code}` : "");
+    const words = [...new Set(mine.map(said))];
     if (words.length === 1) return words[0];
     if (words.length === 2) return `${words[0]} and ${words[1]}`;
     return words.slice(0, -1).join(", ") + " and " + words[words.length - 1];

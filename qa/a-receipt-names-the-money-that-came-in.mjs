@@ -215,6 +215,27 @@ async function faults() {
       + "converts nothing and reads as though the money was foreign");
   }
 
+  /* 6. AND THE LISTS SAY IT TOO. `howItWasPaid` is what `PaidBadge` prints,
+        and `PaidBadge` is the sales history, a patient's history and a
+        shift's register. It answered "Swipe (card)" for a ZiG card, so beside
+        a total column that is always in base a ZiG sale looked exactly like a
+        dollar one: "why is Kusangaya Tsitsi's sale still labelled as USD in
+        history". A base-currency payment must NOT gain a suffix, because
+        naming the only currency a shop uses is noise on every row. */
+  const howPaid = await load("howPaid.ts");
+  const zigWords = howPaid.howItWasPaid(paidInZig());
+  if (!/ZWG/.test(zigWords)) {
+    bad.push("the lists do not name the currency: `howItWasPaid` answers "
+      + `"${zigWords}" for a bill settled on a ZiG card, so the sales `
+      + "history shows it identically to a dollar sale");
+  }
+  const baseWords = howPaid.howItWasPaid(paidInBase());
+  if (/USD|in\s/.test(baseWords)) {
+    bad.push("a base-currency payment is being given a currency suffix: "
+      + `\`howItWasPaid\` answers "${baseWords}", which puts the shop's own `
+      + "money on every row of every list for no reason");
+  }
+
   // 5. The rule is asked of the rate, not of a hard-coded code.
   for (const file of [join(SRC, "print.ts"), join(SRC, "deviceAgent.ts")]) {
     const src = readFileSync(file, "utf8");
@@ -235,9 +256,15 @@ if (process.argv.includes("--plant")) {
   const was = readFileSync(HOWPAID, "utf8");
   // Exactly the condition both printers used to carry: break it down only
   // when there are two or more payments.
-  const broken = was.replace(
-    "return paid.length > 1 || paid.some(inAnotherCurrency);",
-    "return paid.length > 1;");
+  // Two faults, one plant: the breakdown gated on more than one payment, AND
+  // the lists going back to naming no currency. Both were the shipped
+  // behaviour, and either alone leaves a ZiG sale indistinguishable from a
+  // dollar one somewhere a person actually looks.
+  const broken = was
+    .replace("return paid.length > 1 || paid.some(inAnotherCurrency);",
+             "return paid.length > 1;")
+    .replace("      + (inAnotherCurrency(t) ? ` in ${t.currency_code}` : \"\");",
+             "      + \"\";");
   if (broken === was) {
     console.log("FAIL  could not plant: `worthBreakingDown` is not where it "
       + "was");

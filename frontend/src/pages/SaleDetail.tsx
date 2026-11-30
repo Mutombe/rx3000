@@ -1,4 +1,4 @@
-import { billingMix, howItWasPaid } from "../howPaid";
+import { billingMix, customerTenders, howItWasPaid, inAnotherCurrency } from "../howPaid";
 import { useCallback, useEffect, useState } from "react";
 import { Figure } from "../components/Skeleton";
 import RecordPage from "../components/RecordPage";
@@ -339,8 +339,44 @@ export default function SaleDetail() {
           { label: "Loyalty", value: <Figure ready={false} w="6ch">{null}</Figure> },
         ] : [
           { label: "Total", value: money(sale.total), hint: `incl. VAT ${money(sale.vat_amount)}` },
-          { label: "Tendered", value: money(sale.amount_tendered),
-            hint: sale.change_due ? `change ${money(sale.change_due)}` : tender },
+          /* TENDERED, IN THE MONEY IT WAS TENDERED IN.
+             `amount_tendered` is a base figure, as every figure on a sale is,
+             so a bill settled on a ZiG card showed "$43.00" on the one row
+             somebody opens this page to check — and the ZWG 1,505.00 the
+             customer was actually charged appeared nowhere on the screen.
+             Asked for as "why is Kusangaya Tsitsi's sale still labelled as
+             USD in history and in the sale's detail page".
+
+             Where the payment came in another currency, that currency leads
+             and the base figure becomes the hint: the first question is what
+             the customer handed over, and the second is what the shop counts
+             it as. A sale paid in the shop's own money is unchanged. */
+          { label: "Tendered",
+            value: (() => {
+              const foreign = customerTenders(sale).filter(inAnotherCurrency);
+              const codes = new Set(foreign.map((t) => t.currency_code));
+              if (foreign.length === 0 || codes.size !== 1) {
+                return money(sale.amount_tendered);
+              }
+              const code = [...codes][0];
+              const face = foreign.reduce((n, t) => n + Number(t.amount || 0), 0);
+              return money(face, `${code} `);
+            })(),
+            hint: (() => {
+              const foreign = customerTenders(sale).filter(inAnotherCurrency);
+              const codes = new Set(foreign.map((t) => t.currency_code));
+              /* `money` supplies the base currency's own symbol, so the base
+                 code is not needed in words here and is not hard-coded. */
+              const said = foreign.length && codes.size === 1
+                ? `at ${foreign[0].rate_used}, which is `
+                  + `${money(sale.amount_tendered)}`
+                : "";
+              if (sale.change_due) {
+                return [said, `change ${money(sale.change_due)}`]
+                  .filter(Boolean).join(", ");
+              }
+              return said || tender;
+            })() },
           // Two people, and each answers only for their own half of it: the
           // dispenser who rang it up when the medicine left the shelf, and
           // whoever actually took the money at the front.

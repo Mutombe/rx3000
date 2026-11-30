@@ -4196,6 +4196,42 @@ export default function POS() {
                   {tenderProblem() !== "" && (
                     <div className="muted set-close">{tenderProblem()}</div>
                   )}
+                  {/* WHAT THE MACHINE WILL ACTUALLY BE ASKED FOR.
+                      `inCurrency` has always converted this correctly on the
+                      way out - it is why a ZiG swipe is recorded as ZWG
+                      1,505.00 and not as a relabelled 43.00 - but it ran
+                      silently at submit, so the operator chose ZiG and the
+                      panel went on showing dollars. They were keying a figure
+                      into a card machine that the system already knew and
+                      would not say: "when the till operator selects the card
+                      and the ZIG currency, why is showing a warning an not
+                      the amount in ZIG [I mean dont you already have the
+                      conversion rate ?]". We did have it.
+
+                      Behind no icon and in no tooltip: it is the figure
+                      somebody is about to type into a terminal, which is the
+                      one number on this panel that is not derivable by
+                      looking at the basket. */}
+                  {(() => {
+                    const home = (currencyState?.base ?? "").toUpperCase();
+                    const code = (card.currency || "").toUpperCase();
+                    if (!code || code === home || payable <= 0) return null;
+                    const rate = rateFor(code);
+                    if (!rate) return null;
+                    return (
+                      <div className="set-close">
+                        Charge <b>{code} {inCurrency(payable, code)
+                          .toLocaleString(undefined, {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}</b>
+                        <span className="muted">
+                          {" "}on the card, which is {money(payable)} at {rate}
+                          {" "}to the {home}.
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </>
               )
             )}

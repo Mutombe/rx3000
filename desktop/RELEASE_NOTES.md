@@ -44,6 +44,32 @@ covering exactly what is left to pay. An operator who keys 1505 meaning ZiG
 and then corrects the currency picker will not have it multiplied by
 thirty-five.
 
+## The front shop says what it will charge on the card
+
+Pick a card and ZiG in the front shop's payment panel and it now says, under
+the controls:
+
+> Charge **ZWG 1,489.00** on the card, which is $42.54 at 35 to the USD.
+
+The conversion was always correct going out, which is why these sales are
+recorded in ZiG properly. It just ran silently when the payment was taken, so
+the operator chose ZiG and the panel went on showing dollars - leaving them to
+work out a figure the system already held before keying it into a terminal.
+
+## A ZiG sale is no longer labelled like a dollar one
+
+In the sales history, a patient's history and a shift's register, a bill
+settled on a ZiG card read "Swipe (card)" beside a total in US dollars, and
+looked identical to a dollar sale. It now reads **"Swipe (card) in ZWG"**.
+
+On the sale's own page, Tendered leads with what the customer handed over -
+**ZWG 1,505.00** - and gives the rate and the base figure underneath.
+
+**The cash-up was never affected by any of this.** A drawer reconciles per
+instrument and per currency, so a ZiG swipe has always sat in its own ZWG row,
+separate from the dollar one. What was missing was any way for a person
+reading a screen to see it.
+
 ## Looking at one branch no longer hides head office
 
 Choosing a single branch to look at was removing Head office, Branch
