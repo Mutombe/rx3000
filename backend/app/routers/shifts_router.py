@@ -338,8 +338,17 @@ def open_shift(body: schemas.ShiftOpen, db: Session = Depends(get_db),
 # eight extra singles, and the shallow one recorded neither.
 
 
+#: What an older caller used to be given, and still is.
+#:
+#: The route was `limit=50` and a bare list. Fifty is kept rather than
+#: rounded, because a till running the previous release renders exactly what
+#: it is handed and a different number would change that screen under it.
+OLD_LIMIT = 50
+
+
 @router.get("")
-def list_shifts(page: int = 1, per_page: int = 25, limit: int = 0,
+def list_shifts(page: int | None = None, per_page: int | None = None,
+                limit: int = 0,
                 db: Session = Depends(get_db),
                 _: User = Depends(get_current_user)):
     """The shift history, a page at a time.
@@ -354,10 +363,31 @@ def list_shifts(page: int = 1, per_page: int = 25, limit: int = 0,
 
     `limit` is still accepted so an older caller asking for a flat list gets
     one, rather than a shape it cannot read.
+
+    AND SO IS ASKING FOR NOTHING AT ALL, WHICH IS WHAT THE OLD CALLER DID.
+    `page` defaulted to 1, so a request with no query string - which is
+    exactly what the previous release sends, `api.get<Shift[]>("/api/shifts")`
+    - was answered with the envelope. Every till that had not yet taken the
+    new app did `.map` on an object, threw inside render, and showed a white
+    screen where the Cash Office is. Reported from the counter as the page
+    crashing.
+
+    The desktop app and the API do not move together: the API redeploys on a
+    push and a till updates when somebody restarts it, so there is always a
+    window - sometimes days - where an old app is talking to a new API. A
+    route that changes the SHAPE of its answer has to be asked for the new
+    shape, never give it by default. `page` and `per_page` are therefore
+    `None` until somebody names them, and only then is an envelope returned.
+
+    Guarded by `qa/an-old-till-still-reads-the-shift-history.py`.
     """
     rows = db.query(Shift).order_by(Shift.opened_at.desc())
     if limit:
         return rows.limit(limit).all()
+    if page is None and per_page is None:
+        return rows.limit(OLD_LIMIT).all()
+    page = page or 1
+    per_page = per_page or 25
     got = paging.page(rows, page=page, per_page=per_page)
     return got.envelope(
         lambda s: schemas.ShiftOut.model_validate(s, from_attributes=True))
