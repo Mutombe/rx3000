@@ -80,3 +80,41 @@ export async function sendClaimForm(file: { body: Blob },
         + "Settings > Printers.",
   };
 }
+
+/** The same form as a FILE, for a machine that cannot print it.
+ *
+ *  WHY THIS EXISTS AT ALL. Everything above routes a claim form to a printer,
+ *  and the printer is the one thing in a pharmacy that is broken. A shortfall
+ *  found on a Saturday with the pad printer dead, a form a funder asks to be
+ *  emailed, a counter whose till has no printer routed at all - in every one
+ *  of those the sheet is already built on the server and there was no way to
+ *  get hold of it.
+ *
+ *  ALWAYS THE WHOLE FORM. `paper=blank` overrides `claimform.paper`
+ *  deliberately, and it is the only place in the product that does.
+ *
+ *  The other two answers are not files anybody can use. The overlay is the
+ *  figures alone on an empty page - open it away from the pre-printed
+ *  stationery and it is a scatter of numbers with no captions, which is worse
+ *  than nothing because it looks like a corrupted form rather than an
+ *  overlay. And `matrix` is not a document: it is ESC/P characters, and a
+ *  `.prn` in Downloads cannot be read, emailed or printed anywhere but that
+ *  one machine. Downloading is asked for precisely when that machine is the
+ *  problem.
+ *
+ *  So a download is the drawn A4 form, boxes, captions and values, which
+ *  opens on any computer, attaches to any mail and prints on any printer.
+ */
+export function claimFormFile(rxId: number, said = ""): {
+  path: string; name: string; what: string;
+} {
+  const named = (said || String(rxId)).replace(/[^\w.-]+/g, "-");
+  return {
+    path: `/api/prescriptions/${rxId}/claim-form.pdf?paper=blank`,
+    // The server names it; this is the fallback, and it has to carry the
+    // extension - a file called "claim-form-RX2611" is one Windows will not
+    // open.
+    name: `claim-form-${named}.pdf`,
+    what: said ? `Claim form for ${said}` : "Claim form",
+  };
+}

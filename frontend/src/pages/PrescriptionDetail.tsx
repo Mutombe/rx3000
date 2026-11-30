@@ -33,7 +33,8 @@ import { Figure, GhostRows } from "../components/Skeleton";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Person from "../components/Person";
 import Th from "../components/Th";
-import ClaimFormButton from "../components/ClaimFormButton";
+import ClaimFormButton, { ClaimFormDownload }
+  from "../components/ClaimFormButton";
 import ScriptPaper, { paperOnTheScript } from "../components/ScriptPaper";
 import { Paperclip } from "@phosphor-icons/react";
 
@@ -242,9 +243,15 @@ export default function PrescriptionDetail() {
               medicine went out. Which sheet comes out is the pharmacy's
               setting; see ClaimFormButton. */}
           {!!trail?.shortfall && (
-            <ClaimFormButton rxId={d.id} className="btn secondary"
-                             label="Claim form"
-                             said={trail.script_id || d.rx_number || "this script"} />
+            <>
+              <ClaimFormButton rxId={d.id} className="btn secondary"
+                               label="Claim form"
+                               said={trail.script_id || d.rx_number || "this script"} />
+              {/* AND AS A FILE. See claimFormFile. */}
+              <ClaimFormDownload rxId={d.id}
+                                 said={trail.script_id || d.rx_number
+                                       || "this script"} />
+            </>
           )}
           {d.patient?.id && (
             <Link className="btn ghost" to={`/patients/${d.patient.id}`}>

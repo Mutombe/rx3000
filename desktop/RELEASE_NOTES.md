@@ -1,6 +1,37 @@
-# A ZiG payment says ZiG, on the screen and on the receipt
+# A claim form can be taken away as a file
 
-## The receipt now names the money that came in
+## Download the filled form, for the day the printer is the broken thing
+
+Every route to a medical aid claim form ended at a printer. Which is fine until
+the printer is the problem — and the dot-matrix pad is the oldest machine in the
+building. A shortfall found on a Saturday with the pad dead, a funder who asks
+for the form by email, a till with no printer routed for claims at all: the
+sheet was already built on the server, filled in, and there was no way to get
+hold of it.
+
+There is now a **download** beside every Claim form button, and a *Download the
+claim form* entry in the dispensary's print menu and in the dispensing
+register's row menu. It saves a PDF to the machine's Downloads folder and says
+where it put it.
+
+**It is always the whole drawn form** — boxes, captions and values, on A4 — and
+deliberately so, whatever paper the pharmacy has set itself up for. The other
+two things this form can be are not files anybody can use:
+
+- the **overlay** is the figures alone on an empty page the size of the bought
+  stationery. Away from that stationery it is a scatter of numbers with no
+  captions, which reads as a corrupted form rather than as an overlay;
+- the **dot-matrix version** is not a document at all. It is characters on one
+  particular printer's grid, and a `.prn` file can be read, mailed or printed on
+  exactly one machine — the machine whose being broken is why somebody pressed
+  Download.
+
+So what comes down opens on any computer, attaches to any mail, and prints on
+any printer.
+
+## A ZiG payment says ZiG, on the screen and on the receipt
+
+### The receipt names the money that came in
 
 A customer who paid the whole bill on a ZiG bank card got a receipt that
 mentioned only US dollars. The payment itself was always recorded correctly —
@@ -27,7 +58,7 @@ prints one figure, because repeating it under itself is noise.
 The same fault was in both printers — the A4 slip and the thermal roll — and
 both are fixed from one rule, so they cannot drift apart again.
 
-## Switching a payment to ZiG now converts the amount
+### Switching a payment to ZiG now converts the amount
 
 At the till, a new payment row opens with the balance already filled in and
 the shop's own currency on it. Changing the currency to ZiG used to leave the
@@ -44,7 +75,7 @@ covering exactly what is left to pay. An operator who keys 1505 meaning ZiG
 and then corrects the currency picker will not have it multiplied by
 thirty-five.
 
-## The front shop says what it will charge on the card
+### The front shop says what it will charge on the card
 
 Pick a card and ZiG in the front shop's payment panel and it now says, under
 the controls:
@@ -56,7 +87,7 @@ recorded in ZiG properly. It just ran silently when the payment was taken, so
 the operator chose ZiG and the panel went on showing dollars - leaving them to
 work out a figure the system already held before keying it into a terminal.
 
-## A ZiG sale is no longer labelled like a dollar one
+### A ZiG sale is no longer labelled like a dollar one
 
 In the sales history, a patient's history and a shift's register, a bill
 settled on a ZiG card read "Swipe (card)" beside a total in US dollars, and

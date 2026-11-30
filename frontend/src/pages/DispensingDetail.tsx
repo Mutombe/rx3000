@@ -30,7 +30,8 @@ import Th from "../components/Th";
 import LabelSheet from "../components/LabelSheet";
 import FunderCalls, { FunderCall } from "../components/FunderCalls";
 import { useLabelPrinter } from "../hooks/useLabelPrinter";
-import ClaimFormButton from "../components/ClaimFormButton";
+import ClaimFormButton, { ClaimFormDownload }
+  from "../components/ClaimFormButton";
 import { REVERSAL_REASONS } from "../reversal";
 
 /** A bill the till can still add to. A settled sale cannot be changed: the
@@ -389,9 +390,15 @@ export default function DispensingDetail() {
               rather than off the claim, because a claim that covered the
               whole bill needs no form filling in. */}
           {d.prescription && !!d.claim?.shortfall && (
-            <ClaimFormButton rxId={d.prescription.id} className="btn secondary"
-                             label="Claim form"
-                             said={d.prescription.number || "this script"} />
+            <>
+              <ClaimFormButton rxId={d.prescription.id} className="btn secondary"
+                               label="Claim form"
+                               said={d.prescription.number || "this script"} />
+              {/* AND AS A FILE, for the day the printer is the broken thing.
+                  See claimFormFile: this one is always the drawn A4 form. */}
+              <ClaimFormDownload rxId={d.prescription.id}
+                                 said={d.prescription.number || "this script"} />
+            </>
           )}
           {d.claim && (
             <BusyButton

@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useState } from "react";
 import RefreshButton from "../components/RefreshButton";
 import { scheduleCode, useScheduleCodes } from "../schedules";
-import { ArrowClockwise, ArrowUUpLeft, Basket, Paperclip,
+import { ArrowClockwise, ArrowUUpLeft, Basket, DownloadSimple, Paperclip,
   ChartLineUp,
   FileText, LinkSimple, PencilSimpleLine, Pill, Printer, Prohibit,
   Warning, X }
@@ -44,7 +44,8 @@ import Proportions from "../components/Proportions";
 import { useRowPicker } from "../hooks/useRowPicker";
 /* The printing, not the button: a menu item takes a `run`. The button is
    still used on the other three screens that offer this. */
-import { printClaimForm } from "../components/ClaimFormButton";
+import { printClaimForm, useClaimFormDownload }
+  from "../components/ClaimFormButton";
 import ClaimPaper from "../components/ClaimPaper";
 import RowMenu from "../components/RowMenu";
 import NotDispensed from "../components/NotDispensed";
@@ -366,6 +367,9 @@ function verdict(status: string, liable: number): Verdict | null {
 
 export default function DispensingHistory() {
   const sched = useScheduleCodes();
+  /* The claim form as a file. A hook, so it cannot be called from the row's
+     menu directly - the menu takes a `run`, and this is what that run calls. */
+  const saveClaimForm = useClaimFormDownload();
   /* Which claim's paper is open. The dialog fetches everything from the
      claim id; the header facts come off the row that was clicked, because
      the row already has them. */
@@ -1230,6 +1234,27 @@ export default function DispensingHistory() {
                               : "This dispensing has no script behind it",
                             run: () => r.prescription_id
                               && void printClaimForm(
+                                r.prescription_id,
+                                r.rx_number ? `Rx ${r.rx_number}` : ""),
+                          },
+                          {
+                            key: "claim-form-file",
+                            label: "Download the claim form",
+                            /* THE PRINTER IS THE BROKEN THING. A shortfall is
+                               found on this screen and the pad printer is
+                               dead, or the form has to be emailed to the
+                               funder, or this till has no printer routed for
+                               claims at all. The sheet was already built on
+                               the server and there was no way to get hold of
+                               it. Always the drawn A4 form - see
+                               claimFormFile for why never the overlay. */
+                            hint: "The whole form as a PDF, saved to "
+                                + "Downloads. For a dead printer, or to email",
+                            icon: <DownloadSimple size={14} />,
+                            unavailable: r.prescription_id ? undefined
+                              : "This dispensing has no script behind it",
+                            run: () => r.prescription_id
+                              && void saveClaimForm(
                                 r.prescription_id,
                                 r.rx_number ? `Rx ${r.rx_number}` : ""),
                           },

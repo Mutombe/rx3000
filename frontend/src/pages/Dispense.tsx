@@ -92,6 +92,7 @@ import FreetypeLabel from "../components/FreetypeLabel";
 import * as roll from "../shellPrinter";
 import * as labelRun from "../labelRun";
 import { sendClaimForm } from "../claimFormPrint";
+import { useClaimFormDownload } from "../components/ClaimFormButton";
 import { deliveryLabelLines } from "../deviceAgent";
 import type { Line } from "../escpos";
 import { labelLines } from "../deviceAgent";
@@ -736,6 +737,9 @@ export default function Dispense() {
     text: string; sub?: string; x: number; y: number; below: boolean } | null>(null);
   const [lastRxId, setLastRxId] = useState<number | null>(null);
   const [printing, setPrinting] = useState(false);
+  /* The claim form as a file rather than as paper. Through the shared
+     download route, because an anchor click does nothing in the shell. */
+  const saveClaimForm = useClaimFormDownload();
   /** Whether the type-a-label dialog is open. */
   const [typing, setTyping] = useState(false);
   /* The routes this person may use. Filtered only once the server has said
@@ -4753,6 +4757,16 @@ export default function Dispense() {
       hint: "The whole form, boxes and all, on A4. For when the box runs out.",
       unavailable: lastRxId ? undefined : "Nothing dispensed on this screen yet",
       run: () => { if (lastRxId) void printClaimForm(lastRxId, "blank"); } },
+    /* AND WITHOUT A PRINTER AT ALL. Every other entry on this menu ends at a
+       printer, and the printer is the thing that breaks. This one saves the
+       same A4 form to the machine's Downloads folder, so a dead pad, a till
+       with nothing routed for claims, or a funder who wants it by mail all
+       have a route. See claimFormFile for why it is never the overlay. */
+    { key: "d", label: "Download the claim form",
+      hint: "The whole form as a PDF, saved to Downloads. For a dead printer, "
+          + "or to email.",
+      unavailable: lastRxId ? undefined : "Nothing dispensed on this screen yet",
+      run: () => { if (lastRxId) void saveClaimForm(lastRxId); } },
     { key: "c", label: "Claim copy (A4)",
       hint: "For the file, or for the funder.",
       unavailable: lastRxId ? undefined : "Nothing dispensed on this screen yet",

@@ -23,7 +23,9 @@
 import { useState } from "react";
 import { FileText } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
-import { sendClaimForm } from "../claimFormPrint";
+import { claimFormFile, sendClaimForm } from "../claimFormPrint";
+import { useDownloads } from "../downloads";
+import IconButton from "./IconButton";
 import { toast } from "./Toast";
 
 interface Props {
@@ -83,5 +85,55 @@ export default function ClaimFormButton({
       <FileText size={14} weight="bold" />
       {busy ? "Printing…" : label}
     </button>
+  );
+}
+
+/** Save the filled form instead of printing it.
+ *
+ *  THROUGH `useDownloads`, NOT THROUGH AN ANCHOR. The counters run the desktop
+ *  shell, and a WebView has no downloads folder, no shelf and no history: the
+ *  usual build-a-link-and-click-it does nothing whatever there. The press
+ *  lands, the server builds the form, and nobody ever sees a file. The shared
+ *  route asks the shell to write it to the machine's own Downloads folder and
+ *  names the place, which is the only version of this that works on the
+ *  machines the product actually runs on.
+ *
+ *  Returned as a function rather than a component so a row's overflow menu can
+ *  have it too - `RowMenu` takes a `run`, not an element, which is the same
+ *  reason `printClaimForm` is exported above.
+ */
+export function useClaimFormDownload() {
+  const { fetchFile } = useDownloads();
+  return (rxId: number, said = "") => {
+    const file = claimFormFile(rxId, said);
+    return fetchFile(file.path, file.what, file.name);
+  };
+}
+
+/** The download as an icon beside the print button.
+ *
+ *  An icon rather than a second worded button: the four screens that carry a
+ *  claim form already carry three or four other actions, and "Claim form" and
+ *  "Download claim form" side by side is a pair somebody has to read twice to
+ *  tell apart. `IconButton` makes the name travel with the glyph.
+ */
+export function ClaimFormDownload({
+  rxId, said = "",
+}: { rxId: number; said?: string }) {
+  const save = useClaimFormDownload();
+  const [busy, setBusy] = useState(false);
+  return (
+    <IconButton
+      action="download"
+      disabled={busy}
+      title={said
+        ? `Download the filled claim form for ${said} as a PDF`
+        : "Download the filled claim form as a PDF"}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setBusy(true);
+        void save(rxId, said).finally(() => setBusy(false));
+      }} />
   );
 }

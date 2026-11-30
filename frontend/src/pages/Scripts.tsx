@@ -20,7 +20,8 @@ import { ArrowClockwise, PencilSimpleLine, Plus } from "@phosphor-icons/react";
 import RefreshButton from "../components/RefreshButton";
 import { api, errorText, fmtDate, prefetchRoute } from "../api";
 import AlterScript from "../components/AlterScript";
-import ClaimFormButton from "../components/ClaimFormButton";
+import ClaimFormButton, { ClaimFormDownload }
+  from "../components/ClaimFormButton";
 import { EntityLink } from "../components/Filters";
 import CopyNumber from "../components/CopyNumber";
 import RowLink from "../components/RowLink";
@@ -401,6 +402,9 @@ export default function Scripts() {
                         <ClaimFormButton rxId={r.id}
                                          className="btn small secondary"
                                          said={r.script_id} />
+                      )}
+                      {!!r.shortfall && (
+                        <ClaimFormDownload rxId={r.id} said={r.script_id} />
                       )}
                     </td>
                   </RowLink>
