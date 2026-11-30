@@ -7,7 +7,7 @@
  */
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import type { Line as EscposLine, Raster } from "./escpos";
-import { billingMix, customerTenders, howItWasPaid, isDispensing, roundedBy, schemePaid, scriptCharge, shopAddress, tenderWords, tookCash }
+import { billingMix, customerTenders, howItWasPaid, inAnotherCurrency, isDispensing, roundedBy, schemePaid, scriptCharge, shopAddress, tenderWords, tookCash, worthBreakingDown }
   from "./howPaid";
 import { Label, Sale } from "./types";
 import { Said, money } from "./api";
@@ -438,10 +438,19 @@ export function receiptLines(sale: Sale, shop: PharmacyIdentity, width = 42,
     say(`Paid (${howItWasPaid(sale)})`,
         money(Math.max(0, Number(sale.total) + rounded)));
   }
-  for (const t of customerTenders(sale)) {
-    if (customerTenders(sale).length < 2) break;
-    say("  " + tenderWords(t),
-        money(t.amount_in_base || t.amount));
+  /* The same rule as the printed slip, from the same place. This read
+     `length < 2` and printed `money(amount_in_base)` with no currency named
+     at all, so a bill settled entirely on a ZiG card came off the roll
+     showing only base-currency figures. See `worthBreakingDown`. */
+  if (worthBreakingDown(sale)) {
+    for (const t of customerTenders(sale)) {
+      if (!inAnotherCurrency(t)) {
+        say("  " + tenderWords(t), money(t.amount_in_base || t.amount));
+        continue;
+      }
+      say("  " + tenderWords(t), money(t.amount, `${t.currency_code} `));
+      say(`    converted at ${t.rate_used}`, money(t.amount_in_base));
+    }
   }
   say("Tendered", sale.amount_tendered ? money(sale.amount_tendered) : "");
   say("Change", sale.change_due ? money(sale.change_due) : "");

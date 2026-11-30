@@ -217,11 +217,47 @@ export default function Tenders({
       ? wallet.currencies : currencies;
   }
 
+  /** Change a row's currency, and carry its figure across with it.
+   *
+   *  WHY THE FIGURE HAS TO MOVE. A new payment row opens prefilled with the
+   *  balance and with the BASE currency on it — both deliberate. Switching
+   *  the picker to ZiG then left 42.54 sitting in the box, which no longer
+   *  meant forty-two dollars: it meant forty-two ZiG, about a dollar and a
+   *  quarter. The row looked right, the conversion line underneath dutifully
+   *  agreed with it, and the counter had to work out 42.54 × 35 in their head
+   *  to find the figure the system already held. Reported as "why is it not
+   *  showing the zig amount at the tendered areas ... I mean dont you already
+   *  have the conversion rate ?" — and we did.
+   *
+   *  ONLY WHERE THE ROW WAS COVERING THE BALANCE, which is the one case the
+   *  system can answer without guessing. A figure somebody typed by hand is
+   *  theirs: an operator who keys 1505 meaning ZiG and then corrects the
+   *  picker must not have it multiplied into 52,675. So the test is not "is
+   *  there a number here" but "is this row still settling exactly what is
+   *  left" — true of the prefill, and true of nothing a cashier types except
+   *  by coincidence, in which case converting it is what they wanted anyway.
+   */
+  function moveCurrency(line: TenderLine, i: number, next: string) {
+    const was = rates[line.currency_code]
+      || (line.currency_code === base ? 1 : 0);
+    const now = rates[next] || (next === base ? 1 : 0);
+    if (!was || !now) return set(i, { currency_code: next });
+    const mine = inBase(line, rates, base);
+    const owing = Math.round((owed - (taken - mine)) * 100) / 100;
+    if (Math.abs(mine - owing) > 0.005 || owing <= 0.005) {
+      return set(i, { currency_code: next });
+    }
+    return set(i, {
+      currency_code: next,
+      amount: (owing * now).toFixed(2),
+    });
+  }
+
   function currencyPick(line: TenderLine, i: number, className: string) {
     return (
       <Choice
         value={line.currency_code}
-        onChange={(v) => set(i, { currency_code: v })}
+        onChange={(v) => moveCurrency(line, i, v)}
         options={codesFor(line).map((c) => ({ value: c, label: c }))}
         ariaLabel="Currency"
         disabled={line.method === "medical_aid"}
@@ -615,7 +651,9 @@ export default function Tenders({
               )}
               <Choice
                 value={line.currency_code}
-                onChange={(v) => set(i, { currency_code: v })}
+                /* The same rule as the inline layout, from the same place:
+                   a row that was settling the balance keeps settling it. */
+                onChange={(v) => moveCurrency(line, i, v)}
                 options={codes.map((c) => ({ value: c, label: c }))}
                 ariaLabel="Currency"
                 disabled={line.method === "medical_aid"}

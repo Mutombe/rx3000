@@ -1,6 +1,6 @@
 import { Label, Sale } from "./types";
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
-import { billingMix, customerTenders, howItWasPaid, isDispensing, roundedBy, schemePaid, scriptCharge, shopAddress, tenderWords }
+import { billingMix, customerTenders, howItWasPaid, inAnotherCurrency, isDispensing, roundedBy, schemePaid, scriptCharge, shopAddress, tenderWords, worthBreakingDown }
   from "./howPaid";
 import { money } from "./api";
 import { toast } from "./components/Toast";
@@ -317,12 +317,26 @@ export function printReceipt(
         : ""}
       ${row(`Paid at till (${howItWasPaid(sale)})`,
             money(paidHere))}
-      ${customerTenders(sale).length > 1
-        ? customerTenders(sale).map((t) => row(
-            `   ${tenderWords(t)}`
-            + (t.currency_code && t.currency_code !== "USD"
-               ? ` ${t.currency_code}` : ""),
-            money(t.amount_in_base || t.amount))).join("")
+      ${worthBreakingDown(sale)
+        ? customerTenders(sale).map((t) => {
+            if (!inAnotherCurrency(t)) {
+              return row(`   ${tenderWords(t)}`,
+                         money(t.amount_in_base || t.amount));
+            }
+            /* THE FACE AMOUNT, IN ITS OWN MONEY, AND THEN THE CONVERSION.
+               This printed `money(t.amount_in_base)` with the currency code
+               appended to the LABEL, so a ZiG swipe of 1,505.00 read
+               "Card ZWG  $43.00" — a base figure wearing another currency's
+               name, which is worse than omitting it. What the customer
+               handed over is 1,505.00 ZWG; the 43.00 is what the shop
+               counts it as, and the rate is the line that joins the two.
+               `money`'s second argument is a SYMBOL, so the code is passed
+               with a trailing space rather than used as a prefix. */
+            return row(`   ${tenderWords(t)}`,
+                       money(t.amount, `${t.currency_code} `))
+                 + row(`      converted at ${t.rate_used}`,
+                       money(t.amount_in_base));
+          }).join("")
         : ""}
       ${row("Tendered", sale.amount_tendered ? money(sale.amount_tendered) : "")}
       ${row("Change", sale.change_due ? money(sale.change_due) : "")}

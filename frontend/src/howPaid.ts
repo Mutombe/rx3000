@@ -96,6 +96,44 @@ export function customerTenders(sale: Paid): Tender[] {
     (t) => !t.is_change && t.method !== "medical_aid" && Math.abs(t.amount) > 0.0001);
 }
 
+/** Did this payment arrive in a currency other than the one the sale is
+ *  counted in?
+ *
+ *  ASKED OF THE RATE, NOT OF THE CODE. Both receipts tested
+ *  `t.currency_code !== "USD"`, which hard-codes a base currency the
+ *  jurisdiction config owns, and is wrong in any deployment whose base is not
+ *  the dollar. A tender records the rate it was converted at, and a rate of
+ *  exactly 1 is what "this is the base currency" means — so the data answers
+ *  it and nothing has to be configured in two places.
+ *
+ *  A tender with no rate stamped at all is treated as base, because that is
+ *  what an older row is: they predate the column. */
+export function inAnotherCurrency(t: Tender): boolean {
+  const rate = Number(t.rate_used || 0);
+  return rate > 0 && Math.abs(rate - 1) > 1e-9;
+}
+
+/** Should the receipt name each payment, rather than one total?
+ *
+ *  WHY THIS IS NOT `length > 1`, WHICH IS WHAT BOTH RECEIPTS ASKED.
+ *
+ *  Reported from the counter, about a real sale: "IF SOMEONE IS PAYING WITH
+ *  ZIG BANK CARD, WHY IS IT PRINTING A RECIENT THAT SAYS [USD]". Sale #59462
+ *  was taken correctly — one card tender, ZWG 1,505.00 at 35, 43.00 in base,
+ *  all of it on the record. It was the paper that lied, and for this reason:
+ *  the per-tender breakdown was printed only when there were two or more
+ *  tenders, so a customer who paid the whole bill in ZiG fell through to the
+ *  three base-currency lines and the receipt never said ZiG at all. The one
+ *  case where the breakdown is most needed was the one case it was skipped.
+ *
+ *  So: more than one payment, OR any payment in another currency. A single
+ *  base-currency payment still prints as one figure, because repeating it is
+ *  noise. */
+export function worthBreakingDown(sale: Paid): boolean {
+  const paid = customerTenders(sale);
+  return paid.length > 1 || paid.some(inAnotherCurrency);
+}
+
 /** Did cash physically move for this sale.
  *
  *  WHY THIS IS NOT `payment_method === "cash"`, which is what the drawer
