@@ -1,6 +1,48 @@
-# Your shift history goes all the way back, and nothing sits on a border
+# Member lookups answer again, and the Cash Office stops going blank
 
-## Buttons stop touching the lines around them
+## Lookups were being refused all morning
+
+From 06:31 this morning every medical-aid member lookup came back refused.
+Nothing had changed here — NH263's gateway began requiring one more thing on
+the sign-in, and said so in a sentence this app was throwing away before
+anybody could read it. The sign-in now asks for what they want, and lookups
+answer as they did.
+
+Two things come out of it. A refusal from NH263 now shows **their own words**
+instead of a fixed sentence of ours, so the next one explains itself. And
+where they turn a request away without saying anything at all, the app signs
+in again and tries once more before troubling anybody.
+
+**The patient's name is no longer part of a lookup.** NH263 match on the
+membership number and the dependant code — their own specification marks the
+name as not required, and their own example sends it empty. We were sending
+it, so a name spelled differently here than at the medical aid could turn a
+good card into "no such member". The name is still checked, against the
+answer that comes back, which is what catches a dependant code that belongs
+to somebody else.
+
+## The Cash Office showed a white screen on tills that had not updated
+
+Last week's shift-history pager changed what the server sends, and a till
+still running the older app could not read it — so the Cash Office opened
+blank. Fixed on the server, which means it is already fixed whether or not a
+till takes this update.
+
+## Rows in the dispensary history are all one height again
+
+Shortfall and rejected rows had grown to double the height of the rest.
+That was a side effect of the spacing fix in the last release, and it is
+gone: every row in a table is the height of its neighbours.
+
+## The Claim form button on Scripts can be reached again
+
+It was being drawn past the edge of its column, with the column's own "..."
+over the top of it. It looked like a menu and did nothing. The column is now
+sized for the buttons it holds, the same way every other action column in the
+product is. Three half-cut buttons on the Stock list were found the same way
+and fixed with it.
+
+## Also in this release: buttons stop touching the lines around them
 
 **"why is the 'new quotation' set like that in relation to its outerior
 border... its making me crazy, why cant we just be consitent with good design
