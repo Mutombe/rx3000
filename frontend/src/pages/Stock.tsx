@@ -540,8 +540,17 @@ export default function Stock() {
       total: (p) => (p.here ?? p.quantity_on_hand) * p.cost_price,
       totalRender: (n) => money(n) },
     { key: "actions", header: "", align: "right",
+      /* `inline-flex`, NOT A BARE SPAN. An inline box is as tall as its own
+         line - 16px here - and these are 32px buttons, so with the
+         `overflow: hidden` a cell in this table carries they were clipped to
+         half their height, top and bottom. They looked like buttons and half
+         of each was not there to press. Found by
+         `qa/nothing-is-clipped-out-of-reach.mjs` rather than by eye, which is
+         the point of having it. */
       render: (p) => (
-        <span style={{ whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}>
+        <span style={{ whiteSpace: "nowrap", display: "inline-flex",
+                       alignItems: "center", verticalAlign: "middle" }}
+              onClick={(e) => e.stopPropagation()}>
           <IconButton action="edit" onClick={() => openEdit(p)} />
           <IconButton action="adjust" onClick={() => setAdjusting(p)} />
           {/* RETIRING A LINE, WHICH HAD NO CONTROL AT ALL.

@@ -283,7 +283,25 @@ export default function Scripts() {
                       and the heading went with it rather than standing over
                       a cell that no longer answers it. The money is still on
                       the script's own page. */}
-                  <Th>Actions</Th>
+                  {/* `.actions`, WHICH IS WHAT THIS COLUMN ALWAYS WAS AND
+                      NEVER SAID. The stylesheet governs action columns
+                      already: `table:has(td.actions button + button)` reaches
+                      down into the body, counts the buttons in the most
+                      crowded cell, and puts the width on the HEADER, because
+                      `table-layout: fixed` sizes a column from the first row
+                      alone and ignores a width on the body cell.
+
+                      This table opted out of all of it by wrapping its two
+                      buttons in a div of its own, so it got the equal share a
+                      column that says nothing gets - 147px for a pair needing
+                      213 - and `text-overflow: ellipsis` from the generic
+                      cell rule. `td.actions` clips instead of ellipsing for
+                      exactly this reason, and the stylesheet says so: "an
+                      ellipsis in a column of buttons renders as three dots at
+                      the end of the row that look like a 'more actions' menu
+                      and do nothing when clicked, which is exactly how it was
+                      read". It was read that way again here. */}
+                  <Th className="actions">Actions</Th>
                 </tr>
               </thead>
               <tbody>
@@ -359,24 +377,31 @@ export default function Scripts() {
                     <td className="muted">
                       {r.date_prescribed ? fmtDate(r.date_prescribed) : "No date"}
                     </td>
-                    <td onClick={(e) => e.stopPropagation()}>
+                    <td className="actions" onClick={(e) => e.stopPropagation()}>
                       {/* THE WHOLE ROW IS A LINK, so a button inside it has
                           to stop the click travelling or every press opens
                           the script underneath it. */}
-                      <div className="sc-actions">
-                        <button type="button" className="btn small ghost"
-                                onClick={() => setAltering(r.id)}>
-                          <PencilSimpleLine size={13} weight="bold" /> Alter
-                        </button>
-                        {/* Only where a funder left something: a claim form
-                            for a script with no shortfall is a sheet nobody
-                            has a reason to print. */}
-                        {!!r.shortfall && (
-                          <ClaimFormButton rxId={r.id}
-                                           className="btn small secondary"
-                                           said={r.script_id} />
-                        )}
-                      </div>
+                      {/* THE BUTTONS ARE DIRECT CHILDREN, with no wrapper of
+                          this page's own. `td.actions > * + *` spaces them and
+                          `table:has(td.actions button + button)` sizes the
+                          column off them - and `:has` looks for a button
+                          FOLLOWING a button, which a div in between hides. The
+                          wrapper was also a plain div in a cell, so
+                          `.dt td > :is(div, p)` flattened it to
+                          `display: inline` and took its `flex-wrap` with it:
+                          the pair could neither fit nor wrap. */}
+                      <button type="button" className="btn small ghost"
+                              onClick={() => setAltering(r.id)}>
+                        <PencilSimpleLine size={13} weight="bold" /> Alter
+                      </button>
+                      {/* Only where a funder left something: a claim form
+                          for a script with no shortfall is a sheet nobody
+                          has a reason to print. */}
+                      {!!r.shortfall && (
+                        <ClaimFormButton rxId={r.id}
+                                         className="btn small secondary"
+                                         said={r.script_id} />
+                      )}
                     </td>
                   </RowLink>
                 ))}

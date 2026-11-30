@@ -2396,11 +2396,34 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 
 .modal-actions .alt-remove { margin-right: auto; }
 
-.sc-actions {
-  display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center;
-}
+/* `.sc-actions` AND `.sc-claimform` STOOD HERE AND HAVE BOTH GONE.
+   `.sc-claimform` was already dead - nothing in the product had carried it
+   for some time. `.sc-actions` was a div wrapping the Scripts row's two
+   buttons, and it was the whole of this fault:
 
-.sc-claimform { display: block; margin-top: var(--s1); }
+     "you seem to have replace the other action buttons[like claim form] with
+      dots in the far right end in scripts page, why is that, because we cant
+      access them now"
+
+   Nothing was replaced with dots. The button was rendered, enabled and in the
+   accessibility tree, 55px past the right edge of its cell, and the dots were
+   that cell's own `text-overflow: ellipsis` drawn where it should have been.
+
+   It cost the row twice over. A plain div in a cell is flattened to
+   `display: inline` by `.dt td > :is(div, p)`, which took away the
+   `flex-wrap: wrap` that was meant to save it; and `:has(td.actions button +
+   button)` looks for a button FOLLOWING a button, which a wrapper hides - so
+   the column was never sized for a pair and took the equal share a fixed
+   table gives a column that says nothing. 147px of room for 213px of buttons.
+
+   The buttons are direct children of `td.actions` now, which is how every
+   other action column in the product is written, and the governed width and
+   the `text-overflow: clip` that goes with it apply by themselves - clip
+   rather than ellipsis precisely so a column too narrow for its buttons looks
+   wrong instead of looking like a menu. Deleted rather than left behind, per
+   `dead-classes`; checked first, per
+   `a-class-that-styles-nothing-may-be-load-bearing`, that nothing else
+   referenced either one. Guarded by `qa/nothing-is-clipped-out-of-reach.mjs`. */
 
 .rtt-exact {
   display: flex; align-items: baseline; gap: var(--s2);
@@ -26098,17 +26121,27 @@ tbody[aria-busy="true"] td {
   min-width: 0;
 }
 
-/* A table cell holding a value and a mark about it - "30 Nov, 2026" and the
-   chip saying "tomorrow". Only where a chip is actually present, so no other
-   cell in the product changes its layout. */
-.dt td:has(> .badge),
-.dt td:has(> .chip),
-.dt td:has(> .pill) {
-  /* `inline-flex` on the cell's content rather than `flex` on the cell: a
-     `display: flex` table cell stops being a table cell, which is the same
-     mistake `.dt { display: block }` was making at narrow widths. */
-  white-space: normal;
-}
+/* A TABLE CELL HOLDING A VALUE AND A MARK ABOUT IT - "30 Nov, 2026" and the
+   chip saying "tomorrow" - GETS THE GAP AND NOTHING ELSE.
+
+   `white-space: normal` STOOD HERE AND HAS BEEN TAKEN OUT. It was added with
+   the gap, to let a chip drop below its value rather than widen the column,
+   and it did something nobody asked for: `.dt td` is `nowrap`, so lifting it
+   let the cell's PROSE wrap too. In the dispensing history's money column -
+   134px carrying an invoice number, a figure, a payment word and the scheme's
+   share - the text went to three lines and the verdict chip to a fourth, and
+   the row went from 45px to 90px.
+
+   "why did you decide, to make make shortfalls and rejected claims rows have
+   bigger height than the other items, they need to have a small height like
+   the others". Exactly those rows, because they are the ones carrying a
+   verdict chip at all: a cash row has no chip, keeps `nowrap`, and stayed
+   45px beside them.
+
+   The gap never needed it. A margin applies whether the line wraps or not, so
+   the rule below is the whole of the fix that was asked for, and the cell goes
+   back to deciding its own wrapping the way every other cell in the product
+   does. Guarded by `qa/a-row-is-as-tall-as-its-neighbours.mjs`. */
 .dt td > .badge:not(:first-child),
 .dt td > .chip:not(:first-child),
 .dt td > .pill:not(:first-child),
