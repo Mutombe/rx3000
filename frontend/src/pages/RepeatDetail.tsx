@@ -313,7 +313,7 @@ export default function RepeatDetail() {
                     {r.prescription.doctor && (
                       <div className="muted small">
                         {r.prescription.doctor_id
-                          ? <EntityLink kind="prescriber" id={r.prescription.doctor_id}><Person name={r.prescription.doctor} /></EntityLink>
+                          ? <EntityLink kind="prescriber" id={r.prescription.doctor_id}><Person kind="prescriber" name={r.prescription.doctor} /></EntityLink>
                           : r.prescription.doctor}
                       </div>
                     )}

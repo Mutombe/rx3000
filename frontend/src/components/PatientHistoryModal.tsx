@@ -183,7 +183,11 @@ export default function PatientHistoryModal({ patient, onClose }: {
                                 </EntityLink>
                               : <span className="muted">none</span>}
                           </td>
-                          <td className="pt-clip" title={l.dispensed_by}>{l.dispensed_by || "none"}</td>
+                          <td className="pt-clip" title={l.dispensed_by}>
+                            {l.dispensed_by
+                              ? <span className="tone-person">{l.dispensed_by}</span>
+                              : <span className="muted">Not recorded</span>}
+                          </td>
                           <td className="pt-go-col">
                             <EntityLink kind="dispensing" id={l.id}>
                               <ArrowSquareOut size={14} weight="bold" />

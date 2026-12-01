@@ -913,7 +913,7 @@ export default function StockTake() {
                   <tbody>
                     {recounts.rows.map((r) => (
                       <tr key={r.product_id} className="is-off">
-                        <td><b>{r.product}</b></td>
+                        <td><b className="tone-medicine">{r.product}</b></td>
                         <td>{r.bin || <span className="muted">
                           no shelf recorded</span>}</td>
                         <td className="num">{r.counted}</td>

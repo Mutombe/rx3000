@@ -397,7 +397,11 @@ export default function Samples() {
                                     </td>
                                     <td className="num">{m.quantity}</td>
                                     <td className="num">{m.balance_after}</td>
-                                    <td>{m.given_to || <span className="muted">None</span>}</td>
+                                    <td>
+                                      {m.given_to
+                                        ? <span className="tone-person">{m.given_to}</span>
+                                        : <span className="muted">Nobody recorded</span>}
+                                    </td>
                                     <td>
                                       {m.by}
                                       {m.witness && <div className="muted small">witness {m.witness}</div>}

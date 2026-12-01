@@ -695,7 +695,7 @@ function BranchPeople({ branches }: { branches: BranchRow[] }) {
               {people.people.map((p: any) => (
                 <tr key={p.id} className={p.active ? undefined : "row-muted"}>
                   <td>
-                    <b>{p.full_name}</b>
+                    <b className="tone-person">{p.full_name}</b>
                     <div className="muted small mono">{p.username}</div>
                     {!p.active && (
                       <span className="badge muted">Login stopped</span>
@@ -868,7 +868,7 @@ function WhoSignsIn({ pins, types, unknown }: {
                     <tr key={u.id}
                         className={u.signs_controlled ? "row-flag" : undefined}>
                       <td>
-                        <b>{u.full_name}</b>
+                        <b className="tone-person">{u.full_name}</b>
                         <div className="muted small mono">{u.username}</div>
                       </td>
                       <td>{u.role}</td>

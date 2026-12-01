@@ -10392,6 +10392,12 @@ table.dt.sub th { font-size: var(--t-xs); }
     max-height: none; overflow: visible; padding: 0;
   }
   .no-print { display: none !important; }
+  /* INK ON PAPER IS BLACK. The five family colours are for reading a screen;
+     on a claim form or a script they print as mid-grey on a mono printer and
+     cost colour on anything else, and these are documents somebody signs. */
+  .print-area :is(.tone-person, .tone-prescriber, .tone-script,
+                  .tone-medicine, .tone-money),
+  .print-area .entity-link { color: #000; }
 }
 
 /* The chapter filter under the ICD-10 search. Sits below the results rather
@@ -12166,7 +12172,13 @@ table.dt.sub th { font-size: var(--t-xs); }
    sits inside a table cell and a page title, which set different inks. */
 .script-id {
   font-family: var(--font-mono);
-  letter-spacing: 0.02em; color: var(--ink);
+  letter-spacing: 0.02em;
+  /* THE SCRIPT FAMILY, because this class IS a script number. It set
+     `--ink`, and because it matches the element directly it beat the family
+     colour on any ancestor, which only reaches it by inheritance. So the one
+     thing on the scripts screen that is certainly a script read near-black.
+     See entityTone.ts for what the five colours mean. */
+  color: var(--e-script);
 }
 
 /* ---- taking the number, rather than retyping it
@@ -12516,6 +12528,22 @@ table.dt.sub th { font-size: var(--t-xs); }
 .tone-medicine { color: var(--e-medicine); }
 .tone-money    { color: var(--e-money); }
 .tone-prescriber { color: var(--e-prescriber); }
+
+/* AND THE BOLD PART OF THE NAME KEEPS IT.
+ *
+ * `td b, td strong { color: var(--ink) }` colours bold text in a data cell,
+ * and it matches the <b> DIRECTLY while the family colour above only reaches
+ * it by inheritance. A rule that matches always beats one that is inherited,
+ * whatever the specificity — so thirteen links across thirteen screens drew
+ * their family colour on the thin half of the name and near-black on the
+ * bold half, which is the half somebody actually reads. The controlled
+ * register's medicine is one: `<b>{name}</b> {strength}` measured #14141a
+ * against the #c41c5f it was asked for.
+ *
+ * `:is()` rather than `:where()` on purpose: `:where()` contributes no
+ * specificity, which would leave this losing to `td b` again. */
+:is(.tone-person, .tone-prescriber, .tone-script, .tone-medicine, .tone-money)
+  :is(b, strong) { color: inherit; }
 
 /* Muted still means muted. A quiet row must not shout its family. */
 .entity-link.muted { color: var(--ink-soft); }
@@ -20831,7 +20859,12 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    The references set a person in the row's ordinary weight and let the face
    carry recognition; this is for the lists that were bold first, so adopting
    a face does not quietly restyle them. */
-.person.strong .person-name { font-weight: 600; color: var(--ink); }
+/* WEIGHT ONLY. This set `color: var(--ink)` as well, and a colour set on
+   the name itself beats the family colour on the row around it, so every
+   list that had been bold before it adopted a face - the patients screen,
+   the money owed, the recall, the shifts - drew its names near-black while
+   the same name on the next screen was navy. */
+.person.strong .person-name { font-weight: 600; }
 
 /* The picker. A grid of faces, each one a button, with the chosen one stated
    rather than merely tinted: a selection somebody cannot see at a glance is a

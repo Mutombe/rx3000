@@ -20,7 +20,7 @@ import { useOptimisticList, rowClass } from "../hooks/useOptimisticList";
 import PaymentInstruments from "../components/PaymentInstruments";
 import { useConfirm } from "../components/Confirm";
 import { TabStrip } from "../components/PageTabs";
-import { FilterToggle } from "../components/Filters";
+import { EntityLink, FilterToggle } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
@@ -616,7 +616,16 @@ export default function Admin() {
                       {r.trigger_field ? `${r.trigger_field} = ${r.trigger_value || "any"}` : "any record"}
                     </td>
                     <td className="muted">
-                      {r.action} → {users.find((u) => String(u.id) === r.action_value)?.full_name ?? r.action_value}
+                      {r.action} → {(() => {
+                        // The rule's target. Navy when it resolves to a
+                        // person, because that is what it is; the raw value
+                        // when it does not, because that is a setting.
+                        const who = users.find(
+                          (u) => String(u.id) === r.action_value)?.full_name;
+                        return who
+                          ? <span className="tone-person">{who}</span>
+                          : r.action_value;
+                      })()}
                     </td>
                     <td className="num">{r.times_fired}</td>
                     <td>
@@ -946,7 +955,11 @@ export default function Admin() {
                     <tr key={l.row}>
                       <td>{l.row}</td>
                       <td className="mono">{l.key}</td>
-                      <td>{l.product_name || <span className="muted">None</span>}</td>
+                      <td>
+                        {l.product_name
+                          ? <span className="tone-medicine">{l.product_name}</span>
+                          : <span className="muted">No medicine named</span>}
+                      </td>
                       <td className="num">
                         {l.new_cost !== null
                           ? <><span className="muted">{money(l.old_cost)}</span> → <b>{money(l.new_cost)}</b></>
@@ -1007,19 +1020,19 @@ export default function Admin() {
                 <tr key={r.id}>
                   <td>
                     {fmtDate(r.date)}
-                    <div className="muted small mono">{r.rx_number}</div>
+                    <div className="muted small mono tone-script">{r.rx_number}</div>
                   </td>
                   <td>
                     <span className="tone-prescriber">{r.doctor}</span>
                     <div className="muted small">{r.practice_number}</div>
                   </td>
                   <td>
-                    <Link to={`/patients/${r.patient_id}`}>{r.patient}</Link>
+                    <EntityLink kind="patient" id={r.patient_id}>{r.patient}</EntityLink>
                   </td>
                   <td>
                     {r.items.map((i, n) => (
                       <div key={n}>
-                        <b>{i.product}</b>: {i.instructions}{" "}
+                        <b className="tone-medicine">{i.product}</b>: {i.instructions}{" "}
                         <span className="muted">×{i.quantity}</span>
                       </div>
                     ))}
@@ -1235,7 +1248,11 @@ export default function Admin() {
                   </td>
                   <td>{n.body}</td>
                   <td>{n.expires_on ? fmtDate(n.expires_on) : "No date"}</td>
-                  <td>{n.created_by || "none"}</td>
+                  <td>
+                    {n.created_by
+                      ? <span className="tone-person">{n.created_by}</span>
+                      : <span className="muted">Nobody recorded</span>}
+                  </td>
                   <td className="actions">
                     {n.active === false ? (
                       <span className="badge muted">Retired</span>
@@ -1298,9 +1315,15 @@ export default function Admin() {
                     <b>{g.action_name}</b>
                     <div className="muted small mono">{g.action}</div>
                   </td>
-                  <td>{g.requested_by || <span className="muted">None</span>}</td>
                   <td>
-                    {g.approved_by || <span className="muted">Nobody</span>}
+                    {g.requested_by
+                      ? <span className="tone-person">{g.requested_by}</span>
+                      : <span className="muted">Nobody recorded</span>}
+                  </td>
+                  <td>
+                    {g.approved_by
+                      ? <span className="tone-person">{g.approved_by}</span>
+                      : <span className="muted">Nobody</span>}
                     {g.supervisor_override && (
                       <div className="muted small">a second person</div>
                     )}

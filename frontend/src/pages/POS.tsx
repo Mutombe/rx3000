@@ -3341,7 +3341,9 @@ export default function POS() {
               { key: "patient", header: "Customer", shape: "text",
                 sortable: false,
                 render: (h) => (h.patient
-                  ? <>{h.patient.first_name} {h.patient.last_name}</>
+                  ? <span className="tone-person">
+                      {h.patient.first_name} {h.patient.last_name}
+                    </span>
                   : <span className="muted">Walk-in</span>),
                 value: (h) => (h.patient
                   ? `${h.patient.first_name} ${h.patient.last_name}`

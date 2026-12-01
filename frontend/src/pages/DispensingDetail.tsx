@@ -597,7 +597,7 @@ export default function DispensingDetail() {
                     {d.prescription.doctor && (
                       <div className="muted small">
                         {d.prescription.doctor_id
-                          ? <EntityLink kind="prescriber" id={d.prescription.doctor_id}><Person name={d.prescription.doctor} /></EntityLink>
+                          ? <EntityLink kind="prescriber" id={d.prescription.doctor_id}><Person kind="prescriber" name={d.prescription.doctor} /></EntityLink>
                           : d.prescription.doctor}
                       </div>
                     )}
@@ -873,7 +873,7 @@ export default function DispensingDetail() {
               <tbody>
                 {d.siblings.map((s) => (
                   <tr key={s.id}>
-                    <td><Link to={`/dispensings/${s.id}`}>{s.product}</Link></td>
+                    <td><EntityLink kind="dispensing" id={s.id}>{s.product}</EntityLink></td>
                     <td className="num">{s.quantity}</td>
                     <td>{fmtDateTime(s.dispensed_at)}</td>
                     <td>

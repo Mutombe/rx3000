@@ -200,7 +200,9 @@ export default function Payroll() {
                     {STATE[r.status]?.label ?? r.status}
                   </span>
                   {r.status === "approved" && r.approved_by && (
-                    <div className="muted sub">by {r.approved_by}</div>
+                    <div className="muted sub">
+                      by <span className="tone-person">{r.approved_by}</span>
+                    </div>
                   )}
                 </td>
               </tr>

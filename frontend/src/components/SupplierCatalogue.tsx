@@ -226,7 +226,9 @@ export default function SupplierCatalogue({ supplierId, supplierName, onClose }:
                     <td className="mono small">{r.their_code}</td>
                     <td className="small">{r.their_name}</td>
                     <td className="small">
-                      {r.product || <span className="muted">{r.note || "nothing we stock"}</span>}
+                      {r.product
+                        ? <span className="tone-medicine">{r.product}</span>
+                        : <span className="muted">{r.note || "nothing we stock"}</span>}
                       {r.changes_code && (
                         <span className="muted small">
                           {" "}— was {r.had_code}

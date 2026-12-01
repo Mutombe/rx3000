@@ -124,7 +124,7 @@ export default function ProductDispensings({ productId }: { productId: number })
                         <EntityLink kind="patient" id={r.patient_id}><Person name={r.patient} /></EntityLink>
                         {r.prescriber && (
                           <div className="muted small">
-                            <EntityLink kind="prescriber" id={r.prescriber_id}><Person name={r.prescriber} /></EntityLink>
+                            <EntityLink kind="prescriber" id={r.prescriber_id}><Person kind="prescriber" name={r.prescriber} /></EntityLink>
                           </div>
                         )}
                       </td>

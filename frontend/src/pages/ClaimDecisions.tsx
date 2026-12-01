@@ -163,7 +163,7 @@ export default function ClaimDecisions() {
         <td>
           <b>{row.claim_number}</b>
           <div className="muted sub">
-            {row.patient} · {row.scheme}
+            <span className="tone-person">{row.patient}</span> · {row.scheme}
             {row.service_date ? ` · ${row.service_date}`
                               : " · no service date on the advice"}
           </div>

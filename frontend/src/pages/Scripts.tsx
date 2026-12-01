@@ -364,7 +364,7 @@ export default function Scripts() {
                       </EntityLink>
                     </td>
                     <td className="muted">
-                      <Person name={r.doctor} absent="No prescriber recorded" />
+                      <Person kind="prescriber" name={r.doctor} absent="No prescriber recorded" />
                     </td>
                     <td className="num">{r.items}</td>
                     <td className="num">

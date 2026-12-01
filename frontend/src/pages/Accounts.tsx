@@ -112,7 +112,9 @@ export default function Accounts() {
     { key: "owner", header: "Owner", sortable: true, width: 140,
       value: (c) => c.owner?.full_name ?? "",
       render: (c) => (c.owner?.full_name
-        ? <span className="clip" title={c.owner.full_name}>{c.owner.full_name}</span>
+        ? <span className="clip tone-person" title={c.owner.full_name}>
+            {c.owner.full_name}
+          </span>
         : <span className="muted">Nobody yet</span>) },
     { key: "status", header: "Status", sortable: true, width: 104,
       render: (c) => (

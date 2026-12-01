@@ -21,7 +21,7 @@ import BusyButton from "../components/BusyButton";
 import RowLink, { RowActions } from "../components/RowLink";
 import { useAsk } from "../components/Confirm";
 import Pagination from "../components/Pagination";
-import { TableSearch, useSearch } from "../components/Filters";
+import { EntityLink, TableSearch, useSearch } from "../components/Filters";
 import { useClientPage } from "../hooks/useClientPage";
 import { useToast } from "../components/Toast";
 import { Figure, TableSkeleton } from "../components/Skeleton";
@@ -425,9 +425,14 @@ export default function WillCall() {
                              prefetch={prefetchRoute}>
                       {pick.cell(b)}
                       <td>
-                        {b.patient_id
-                          ? <Link to={`/patients/${b.patient_id}`}>{b.patient}</Link>
-                          : b.patient}
+                        {/* An EntityLink rather than a plain Link, so the
+                            name is navy here as it is everywhere else - and
+                            so a bag with nobody on file still reads as a
+                            patient rather than as a different kind of
+                            thing. See entityTone.ts. */}
+                        <EntityLink kind="patient" id={b.patient_id}>
+                          {b.patient}
+                        </EntityLink>
                         {b.phone && (
                           <div className="muted small">
                             <Phone size={11} /> {b.phone}
@@ -435,7 +440,7 @@ export default function WillCall() {
                         )}
                       </td>
                       <td>
-                        <b>{b.product}</b>
+                        <b className="tone-medicine">{b.product}</b>
                         {b.needs_id && <span className="badge sched">{sched(b.schedule)}</span>}
                         {/* What is on the label, where the bag is handed over:
                             the question asked at the counter is how to take it,
@@ -443,9 +448,15 @@ export default function WillCall() {
                         {b.directions && (
                           <div className="wc-directions">{b.directions}</div>
                         )}
-                        <div className="muted small">{b.rx_number} · {b.dispensed_by}</div>
+                        <div className="muted small">
+                          <span className="tone-script">{b.rx_number}</span>
+                          {" · "}
+                          <span className="tone-person">{b.dispensed_by}</span>
+                        </div>
                         {b.outstanding > 0.005 && (
-                          <div className="muted small"><b>{money(b.outstanding)} to pay</b></div>
+                          <div className="muted small">
+                            <b className="tone-money">{money(b.outstanding)}</b> to pay
+                          </div>
                         )}
                       </td>
                       <td className="num">{b.quantity}</td>

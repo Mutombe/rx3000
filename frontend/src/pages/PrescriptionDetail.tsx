@@ -182,7 +182,7 @@ export default function PrescriptionDetail() {
       subtitle={d && (
         <>
           <EntityLink kind="patient" id={d.patient_id}>{patientName || "Walk-in"}</EntityLink>
-          {d.doctor && <> · <EntityLink kind="prescriber" id={d.doctor_id}><Person name={d.doctor.name} /></EntityLink></>}
+          {d.doctor && <> · <EntityLink kind="prescriber" id={d.doctor_id}><Person kind="prescriber" name={d.doctor.name} /></EntityLink></>}
         </>
       )}
       loading={!d && !error}
@@ -389,7 +389,7 @@ export default function PrescriptionDetail() {
                     <tr key={x.id}>
                       <td>{fmtDateTime(x.dispensed_at)}</td>
                       <td>
-                        <Link to={`/dispensings/${x.id}`}>{x.product}</Link>
+                        <EntityLink kind="dispensing" id={x.id}>{x.product}</EntityLink>
                         {x.is_repeat && (
                           <span className="badge muted set-beside">
                             <ArrowsClockwise size={10} /> repeat
@@ -409,7 +409,11 @@ export default function PrescriptionDetail() {
                           </div>
                         )}
                       </td>
-                      <td className="muted">{x.dispensed_by || "none"}</td>
+                      <td className="muted">
+                        {x.dispensed_by
+                          ? <span className="tone-person">{x.dispensed_by}</span>
+                          : "Not recorded"}
+                      </td>
                       <td>
                         {x.reversed_at && (
                           <div className="badge warn"

@@ -253,7 +253,7 @@ export default function Register() {
                           absent="No patient on this entry" />
                 </EntityLink></td>
                 <td><EntityLink kind="prescriber" id={e.doctor?.id}>
-                  <Person name={e.doctor?.name} absent="No prescriber recorded" />
+                  <Person kind="prescriber" name={e.doctor?.name} absent="No prescriber recorded" />
                 </EntityLink></td>
                 <td className="mono">{e.reference}</td>
               </tr>

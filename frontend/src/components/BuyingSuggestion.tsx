@@ -228,7 +228,7 @@ export default function BuyingSuggestion({ onClose, onRaised }: {
                         <Fragment key={line.product_id}>
                         <tr className={out ? "is-dropped" : undefined}>
                           <td>
-                            <button type="button" className="linky"
+                            <button type="button" className="linky tone-medicine"
                                     onClick={() => setOpen(
                                       open === line.product_id ? null : line.product_id)}>
                               {line.product}

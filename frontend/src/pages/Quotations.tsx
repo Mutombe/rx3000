@@ -226,7 +226,9 @@ export default function Quotations() {
                   <Link to={`/quotations/${r.id}`}>{r.number}</Link>
                 </td>
                 <td className="col-name">
-                  {r.customer_name || <span className="muted">nobody named yet</span>}
+                  {r.customer_name
+                    ? <span className="tone-person">{r.customer_name}</span>
+                    : <span className="muted">nobody named yet</span>}
                   {r.their_reference && (
                     <div className="muted small">Their ref {r.their_reference}</div>
                   )}

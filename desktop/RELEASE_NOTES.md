@@ -1,64 +1,72 @@
-# Escape closes the dialog you are looking at
+# A name is the same colour on every screen
 
-## Escape now closes a dialog, on all of them
+## Every table now colours what it names
 
-Last release said this was outstanding: the X and the dimmed area behind
-worked, Escape did not, and the component carried a comment claiming it did.
-It now works on every dialog in the product — a hundred and four of them —
-because mounting the X is now mounting the key. The two cannot disagree
-again.
+A patient is navy, a prescriber bottle green, a prescription violet, a
+medicine raspberry and money bronze. That was true on the dispensary history
+and the worklist and patchy everywhere else: the will-call list, the scripts
+table, the patients screen, the controlled register, the stock table, the
+stock take, the staff lists, the remittances and the settlements all drew the
+same names in plain grey.
 
-It closes **the dialog you are looking at, and nothing else**. A dialog opened
-over another closes first and leaves the one underneath where it was. Press
-Escape again and that one closes.
+Swept. Every table in the product, inventory included.
 
-A dialog you must not leave by a stray keypress can withhold the key and keep
-its X, and the screen that does so has to say so deliberately rather than by
-leaving something out.
+### Three reasons it was grey, and only one of them was a missing colour
 
-### Why this took a release of its own
+**The bold half of a name lost it.** `td b, td strong` sets bold text in a
+data cell to near-black, and it matches the bold tag *directly* while the
+family colour only reaches it by inheritance — and a rule that matches always
+beats one that is inherited, whatever its specificity. So thirteen links
+across thirteen screens drew the family colour on the thin half of the name
+and near-black on the bold half, which is the half somebody reads. The
+controlled register's medicine measured near-black against the raspberry it
+was asked for.
 
-A menu, a search list, a date panel or a pinned tooltip inside a dialog also
-closes on Escape. Written the obvious way, the dialog's own handler runs
-*first* — before the menu's — so pressing Escape to shut a dropdown shut the
-whole dialog behind it, and whatever had been typed into it went with it. That
-is worse than the key not working, and it does not look like a fault: the
-dialog simply closes.
+**A person was only coloured if they happened to be a link.** The colour was
+carried by the link, so a name that was clickable was navy and the same name
+in a plain cell was grey — forty-eight places, most of them not links. A
+person now carries their own colour, so a name is right because it is a name
+and not because of how it was reached. A prescriber says so and gets the
+green.
 
-So the key is now read before anything else gets it, and the decision about
-what to close is taken *after* everything else has run. Thirty-five places in
-the product use Escape; sixteen of them took it without saying so, and all
-sixteen now say so. There is a check that reads every one of them and fails on
-a new handler that stays quiet.
+**The script number was told to be near-black** by the very class that exists
+to draw script numbers, which beat the family colour the same way the bold
+rule did.
 
-### The one that would have cost a script
+### Two smaller things that follow from it
 
-The dispensary binds Escape to **"close, or clear the script"** and the till to
-**"clear the sale"**. Both of them kept a hand-written list of the dialogs they
-must not fire behind — and a dialog that was not on that list cleared the
-basket instead of closing. That list could never be kept correct: it needed a
-new entry every time anyone added a dialog, and nothing said so.
+A record with nothing to link to — a will-call bag with no patient on file, a
+dispensing with no prescriber — kept its colour. Before, it fell back to plain
+grey text, so the commonest state on the screens that matter read as a
+different *kind* of thing rather than as the same thing without a link.
 
-A dialog in front now owns Escape outright, and both screens stand down while
-one is open. The lists stay where they are: they still cover the inline panels
-on those screens, which are not dialogs.
+Names print black. The five colours are for reading a screen; on a claim form
+or a script they come out mid-grey on a mono printer, and those are documents
+somebody signs.
 
-### What is in the box
+### What stays grey, on purpose
 
-Three checks, two of which drive a real browser rather than read the source,
-because every part of this is about *ordering* and ordering is not visible in
-the text. Each was proved by breaking it on purpose and watching the check
-catch it. One of them found a real fault during the work: with a dialog's X
-written after a dialog nested inside it, Escape closed the **outer** one and
-left the inner one sitting on top of nothing. That is now decided by looking
-at the page instead of by the order things happened to start in, so where the
-X is written no longer matters.
+A **code** is not a name. Every stock code in the product is drawn quiet and
+monospaced beside the medicine's name, which carries the colour — so the two
+are told apart at a glance. The same goes for a username beside a person and
+a policy number beside a member.
 
-**What this removes:** nothing was taken away, but Escape on a dialog holding a
-part-filled form now discards it, the same way pressing the dimmed area behind
-it always has. If there is a particular dialog where that is too easy to do by
-accident — a drawer being counted is the obvious candidate — say so and it will
-be given a confirmation rather than the key.
+**What this removes:** three screens said "none" or "None" where a person or a
+medicine was not recorded; they now say what is missing in words — "Not
+recorded", "Nobody named", "No medicine named" — which is the house rule
+everywhere else. Nothing else changed about what any table shows.
+
+### How it is held
+
+The check that was supposed to prevent this read only the simplest possible
+cell — one expression, nothing around it — which is why all four reported
+screens passed it. It now reads both shapes a table is written in, including
+the column definitions a third of these tables are built from, and it was
+proved by putting the stock take's grey medicine back and watching it fail.
+
+The colours themselves were measured in a browser against the built
+stylesheet, not reasoned about, because reasoning about a cascade is how this
+got shipped grey in the first place.
 
 ## Still outstanding
 

@@ -570,7 +570,12 @@ export default function Stock() {
 
   const batchCols: Column<StockBatch>[] = [
     { key: "product", header: "Product", sortable: true, value: (b) => b.product?.name ?? "",
-      render: (b) => <><b>{b.product?.name}</b> {b.product?.strength}</> },
+      // Raspberry, as a medicine is on every other screen. This is the
+      // stock table: the one place a product name is certainly a product.
+      render: (b) => (
+        <span className="tone-medicine">
+          <b>{b.product?.name}</b> {b.product?.strength}
+        </span>) },
     { key: "batch_number", header: "Batch", sortable: true,
       render: (b) => <span className="mono">{b.batch_number}</span> },
     { key: "expiry_date", header: "Expiry", sortable: true, render: (b) => expiryBadge(b.expiry_date) },

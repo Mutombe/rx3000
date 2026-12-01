@@ -185,7 +185,6 @@ export function EntityLink({ to, kind, id, children, muted }: {
 }) {
   const href = to ?? (kind && id !== null && id !== undefined && id !== 0 && id !== ""
     ? entityHref(kind, id) : "");
-  if (!href) return <>{children}</>;
   // The colour language. A patient reads the same on the dispensing screen, in
   // the repeats table and on a claim, so it is learnt once rather than per
   // screen. See frontend/src/entityTone.ts.
@@ -199,6 +198,18 @@ export function EntityLink({ to, kind, id, children, muted }: {
   // screen and grey on the next. See qa/colour-language.py.
   const family = kind ? undefined : familyOfPath(href);
   const tone = kind ? toneClass(kind) : familyClass(family);
+
+  /* NO ID IS STILL A NAMED RECORD, and it still wears its colour.
+     This returned the bare text, so a row whose patient_id happened to be
+     null drew a grey name in a column of navy ones - which reads as a
+     different KIND of thing rather than as the same thing without a link,
+     and it is the commonest state on the screens that matter: a will-call
+     bag with no patient on file, a dispensing with no prescriber. There is
+     nothing to click and the colour is not about clicking. */
+  if (!href) {
+    return tone ? <span className={tone}>{children}</span> : <>{children}</>;
+  }
+
   return (
     <Link to={href}
           className={`entity-link ${tone}${muted ? " muted" : ""}`.trim()}

@@ -609,7 +609,8 @@ export default function Repeats() {
                              onClick={(e) => {
                                e.preventDefault();
                                navigate(`/patients/${r.patient_id}`);
-                             }}>{r.patient_name}</a>
+                             }}
+                             className="tone-person">{r.patient_name}</a>
                           {/* The number is why the list exists: it is
                               telephoned from. Said plainly when it is
                               missing, never a dash. */}

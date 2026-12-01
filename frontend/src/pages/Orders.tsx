@@ -271,7 +271,7 @@ export default function Orders() {
                             <div className="line-list">
                               {o.items.map((i) => (
                                 <div key={i.id}>
-                                  <span>{i.product?.name} {i.product?.strength}</span>
+                                  <span className="tone-medicine">{i.product?.name} {i.product?.strength}</span>
                                   <span className="muted">{i.quantity_received}/{i.quantity_ordered} received</span>
                                   <span className="num">{money(i.unit_cost)} ea</span>
                                   <b className="num">{money(i.unit_cost * i.quantity_ordered)}</b>

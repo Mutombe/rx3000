@@ -258,7 +258,9 @@ export default function Settlements() {
                   {held.lines.map((l) => (
                     <tr key={l.id}>
                       <td>
-                        <b>{l.member_name || "none"}</b>
+                        {l.member_name
+                          ? <b className="tone-person">{l.member_name}</b>
+                          : <span className="muted">Nobody named</span>}
                         <div className="muted small mono">{l.policy_number}</div>
                       </td>
                       {/* TWO REFERENCES THAT WENT NOWHERE, ON THE LIST THAT

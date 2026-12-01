@@ -66,16 +66,47 @@ LINK = SRC / "components" / "Filters.tsx"
 #: could be anything, so neither is here.
 FIELD_FAMILY = {
     "patient": "person", "patient_name": "person",
+    "member_name": "person", "customer_name": "person",
+    "dispensed_by": "person", "created_by": "person",
+    "requested_by": "person", "approved_by": "person",
+    "given_to": "person", "full_name": "person",
     "doctor": "prescriber", "doctor_name": "prescriber",
     "prescriber": "prescriber",
     "product": "medicine", "product_name": "medicine", "drug": "medicine",
     "rx_number": "script",
 }
 
+#: What already carries a family, so a cell holding one of these is covered.
+#: `script-id` is in here because the stylesheet gives that class the script
+#: colour by name — it IS a script number, and said so in CSS rather than at
+#: four call sites.
+CARRIES = (
+    "tone-person", "tone-prescriber", "tone-script", "tone-medicine",
+    "tone-money", "<EntityLink", "<Person ", "script-id",
+)
+
+#: A cell can MENTION an entity without DRAWING it, and those are not names
+#: on a screen: a button's `aria-label`, a `title` for a tooltip, a money
+#: figure worked out from a product's price. Colouring them would mean
+#: colouring nothing, since there is no text there to colour.
+NOT_A_NAME = ('aria-label', 'className="actions', 'className="num',
+              'title={', 'dh-actions')
+
+#: A code is not a name. Every stock code in the product is drawn mono and
+#: grey, and the medicine's NAME beside it carries the colour — which is the
+#: rule: the record's name wears its family, and a secondary identifier
+#: beside it stays quiet so the two are told apart at a glance.
+A_CODE_NOT_A_NAME = ("stock_code", "barcode", "username", "policy_number")
+
 #: Cells that name one of the four and are deliberately NOT coloured, with the
 #: reason. A quiet row must not shout its family — the stylesheet says so in
 #: as many words next to `.entity-link.muted`.
 QUIETLY = {
+    ("pages/RaiseTransferNote.tsx", "product"):
+        "the stock CODE column, drawn mono beside the product name, which "
+        "does carry the colour. A code is an identifier and a name is a "
+        "name, and the whole product draws codes quietly so the two are "
+        "told apart",
     ("pages/StockPerformance.tsx", "product"):
         "the three top sellers behind a dead-stock figure, drawn `muted "
         "small` on purpose: it is context for the money beside it, and a row "
@@ -149,36 +180,101 @@ def the_routes_resolve() -> list[str]:
     return wrong
 
 
-def plain_names_say_what_they_are() -> list[str]:
-    """4. A cell that prints an entity as text is coloured or is excused."""
+def cells_of(src: str):
+    """Yield (offset, text) for each <td>...</td>, counting nesting.
+
+    A regex cannot do this: `<td><b>{x}</b></td>` and a cell containing
+    another table both need the depth counted, and the old one-expression
+    pattern dodged the problem by only ever matching cells with nothing in
+    them. That is why it passed over every screen this was reported on.
+    """
+    for opened in re.finditer(r"<td\b", src):
+        depth = 0
+        at = opened.start()
+        while True:
+            nxt_open = src.find("<td", at + 1)
+            nxt_shut = src.find("</td>", at + 1)
+            if nxt_shut < 0:
+                break
+            if 0 <= nxt_open < nxt_shut:
+                depth += 1
+                at = nxt_open
+                continue
+            if depth == 0:
+                yield opened.start(), src[opened.start():nxt_shut + 5]
+                break
+            depth -= 1
+            at = nxt_shut
+
+
+def renders_of(src: str):
+    """Yield (offset, text) for each column `render: (row) => ...` body.
+
+    A third of this product's tables are built from column definitions
+    rather than written as rows, and the stock table — the one somebody
+    asked about by name — is one of them. A check that reads only `<td>`
+    does not see them at all.
+    """
+    for opened in re.finditer(r"render:\s*\([^)]*\)\s*=>", src):
+        tail = src[opened.end():opened.end() + 500]
+        cut = tail.find("render:")
+        body = tail[:cut] if cut > 0 else tail
+        yield opened.start(), body.split("\n    {")[0]
+
+
+def a_name_in_a_table_wears_its_family() -> list[str]:
+    """4. Anything in a table that names a record is coloured, or excused.
+
+    Reads both shapes a table is written in, and both the cell's attributes
+    and everything inside it — because the colour can be on the cell, on a
+    span, on the `<b>` or on an `EntityLink`, and all four are correct.
+    """
     wrong = []
-    cell = re.compile(r"<td([^>]*)>\s*\{([a-z]\w*)\.(\w+)\}\s*</td>")
     for path in sorted(SRC.rglob("*.tsx")):
         if "node_modules" in path.parts:
             continue
         rel = path.relative_to(SRC).as_posix()
         src = path.read_text(encoding="utf-8")
-        for hit in cell.finditer(src):
-            field = hit.group(3)
-            family = FIELD_FAMILY.get(field)
-            if not family:
+
+        for where, text in [*cells_of(src), *renders_of(src)]:
+            if any(skip in text for skip in NOT_A_NAME):
                 continue
-            if (rel, field) in QUIETLY:
+            named = {}
+            for hit in re.finditer(r"\.(\w+)\b", text):
+                field = hit.group(1)
+                if field in A_CODE_NOT_A_NAME:
+                    continue
+                family = FIELD_FAMILY.get(field)
+                if family:
+                    named.setdefault(family, field)
+            if not named:
                 continue
-            if f"tone-{family}" in hit.group(1):
-                continue
-            line = src.count("\n", 0, hit.start()) + 1
-            wrong.append(
-                f"FAIL {rel}:{line} names a {family} as plain text with no "
-                f"colour. Either link it or give it `tone-{family}` - a "
-                f"medicine that is raspberry on one screen and grey on the "
-                f"next teaches nothing")
+            covered = any(c in text for c in CARRIES)
+            for family, field in sorted(named.items()):
+                if f"tone-{family}" in text:
+                    continue
+                if covered:
+                    # Something in this cell carries a family. It may be a
+                    # different field's, which is why the survey that found
+                    # these was run by hand — but failing here would mean
+                    # failing every correctly-coloured cell that also
+                    # mentions a second record, and that is noise.
+                    continue
+                if (rel, field) in QUIETLY:
+                    continue
+                line = src.count("\n", 0, where) + 1
+                wrong.append(
+                    f"FAIL {rel}:{line} names a {family} (`{field}`) in a "
+                    f"table with no colour. Link it, wrap it in a "
+                    f"`tone-{family}`, or add it to QUIETLY with the "
+                    f"reason - a medicine that is raspberry on one screen "
+                    f"and grey on the next teaches nothing")
     return wrong
 
 
 CHECKS = [
     ("every record type has a colour and an address", the_routes_resolve),
-    ("a plain name in a table says what it is", plain_names_say_what_they_are),
+    ("a name in a table wears its family", a_name_in_a_table_wears_its_family),
 ]
 
 
@@ -195,6 +291,39 @@ def report() -> int:
         return 1
     print("\nA named record wears its colour, however it was linked.")
     return 0
+
+
+def plant_the_will_call_list() -> int:
+    """Put the reported bug back: an uncoloured name in a real table.
+
+    This is the plant that matters, because the check that was here before
+    read only `<td>{x.field}</td>` and the four screens this was reported on
+    were all written some other way. Every one of them passed.
+    """
+    where = SRC / "pages" / "StockTake.tsx"
+    src = where.read_text(encoding="utf-8")
+    broken = src.replace('<td><b className="tone-medicine">{r.product}</b></td>',
+                         "<td><b>{r.product}</b></td>")
+    if broken == src:
+        print("could not plant: StockTake does not colour its medicine as "
+              "expected")
+        return 1
+    where.write_text(broken, encoding="utf-8")
+    try:
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        done = subprocess.run([sys.executable, "-E", str(Path(__file__))],
+                              capture_output=True, text=True, env=env)
+        said = done.stdout + done.stderr
+        print(said)
+        if "names a medicine (`product`) in a table with no colour" in said:
+            print("PLANT CAUGHT")
+            return 0
+        print("PLANT MISSED - a bold grey medicine in the stock-take table "
+              "passed, which is the shape of every screen this was reported "
+              "on")
+        return 1
+    finally:
+        where.write_text(src, encoding="utf-8")
 
 
 def plant() -> int:
@@ -224,4 +353,8 @@ def plant() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(plant() if "--plant" in sys.argv else report())
+    if "--plant" in sys.argv:
+        sys.exit(plant())
+    if "--plant-cell" in sys.argv:
+        sys.exit(plant_the_will_call_list())
+    sys.exit(report())

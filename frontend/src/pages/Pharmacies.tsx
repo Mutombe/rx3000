@@ -411,7 +411,9 @@ export default function Pharmacies() {
                 {people.map((u) => (
                   <tr key={u.id}>
                     <td>
-                      {u.full_name || u.username}
+                      <span className="tone-person">
+                        {u.full_name || u.username}
+                      </span>
                       {u.is_platform_admin && (
                         <div className="muted small">operates RX5000</div>
                       )}
