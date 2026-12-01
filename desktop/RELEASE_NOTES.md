@@ -37,8 +37,16 @@ documents sent to a funder keep the names the funder already knows.
 
 Of 77 entries in the sidebar, 8 were Title Case and 69 were not, sitting next
 to each other in the same list. All of them read as titles now, and so do the
-32 breadcrumbs and page headings that name the same screens. Headings that are
-sentences — "Correct what the shelf says" — are left as sentences.
+32 breadcrumbs and page headings that name the same screens, the 25 names a
+page uses for itself where that differs from the rail's, and the command
+palette. Headings that are sentences — "Correct what the shelf says" — are
+left as sentences, and so are the palette's instructions.
+
+## The patient list opens on Medical Aid
+
+A patient on a scheme is the one whose record has to be right, because their
+claim is raised from it. "All" is still the first button in the row with its
+count beside it, so the wider list is one tap away.
 
 ## Fixed
 

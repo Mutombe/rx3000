@@ -80,7 +80,13 @@ export default function Patients() {
     { key: "app_ready", label: "App Ready", hint: "A number and a code, which is everything the app's sign in asks for" },
   ];
 
-  const [view, setView] = useState("");
+  // THE LIST OPENS ON MEDICAL AID, NOT ON EVERYBODY. Asked for directly.
+  // "All" is the larger answer and the less useful one: a patient on a scheme
+  // is the one whose record the counter has to be right about, because their
+  // claim is raised from it. A private patient pays and leaves. "All" is
+  // still the first button in the row with its own count beside it, so the
+  // wider list is one tap away rather than gone.
+  const [view, setView] = useState("aid");
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -248,14 +254,23 @@ export default function Patients() {
                   a block underneath, which left a header row over a void with
                   a sentence below it — and that reads as a screen that failed
                   rather than as a search with no answer. */}
+              {/* WHICH EMPTY THIS IS, read from the counts rather than from
+                  the filter. The list now opens on Medical Aid, so "a filter
+                  is set" stopped meaning "somebody narrowed it": a pharmacy
+                  on its first day has a filter set without having touched
+                  anything, and this told it to clear a search it never made
+                  while never mentioning that it has no patients at all. The
+                  honest question is whether the file is empty, and
+                  `counts.all` answers it. Until the counts arrive, neither
+                  sentence is claimed. */}
               {!loading && patients.length === 0 && (
                 <EmptyRow cols={8}
-                          title={q.trim() || view
-                            ? "No patient matches that"
-                            : "No patients are on file yet"}>
-                  {q.trim() || view
-                    ? "Clear the search, or choose All above, to see the whole list."
-                    : "Add the first one, or bring an existing list in from the system you are leaving."}
+                          title={counts && counts.all === 0
+                            ? "No patients are on file yet"
+                            : "No patient matches that"}>
+                  {counts && counts.all === 0
+                    ? "Add the first one, or bring an existing list in from the system you are leaving."
+                    : "Clear the search, or choose All above, to see the whole list."}
                 </EmptyRow>
               )}
               {patients.map((p) => (

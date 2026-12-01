@@ -265,12 +265,12 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // how long people wait, what is on hold. History is the ledger; this
       // is the board.
       { to: "/dispensary/operations", label: "Operations",
-        page: "Dispensary operations", icon: Gauge, needs: SCRIPTS },
+        page: "Dispensary Operations", icon: Gauge, needs: SCRIPTS },
       // The month rather than the day: what a day normally takes, so one
       // day can be read against it. Operations is the board, history is
       // the ledger, and this is the trend the other two cannot show.
       { to: "/dispensary-performance", label: "Performance",
-        page: "Dispensary performance", icon: ChartLineUp, needs: SCRIPTS },
+        page: "Dispensary Performance", icon: ChartLineUp, needs: SCRIPTS },
       // Scripts by their number. The history above lists dispensings —
       // the events, so a script supplied over four visits appears four
       // times there and one never dispensed appears not at all.
@@ -347,7 +347,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
     links: [
       { to: "/stock", label: "Inventory", icon: Package, needs: VIEW_STOCK },
       { to: "/stock-categories", label: "Departments",
-        page: "Stock departments", icon: ChartBar, needs: STOCK },
+        page: "Stock Departments", icon: ChartBar, needs: STOCK },
       // What each line earns against the money it ties up. The buying
       // conversation, which units sold alone cannot have.
       { to: "/stock-performance", label: "Stock Performance", icon: TrendUp, needs: "reports.money" },
@@ -367,9 +367,9 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // step before an order, not a separate concern.
       { to: "/rfqs", label: "Quotes", icon: Scales, needs: STOCK },
       { to: "/suppliers", label: "Suppliers", icon: Buildings, needs: STOCK },
-      { to: "/stock-take", label: "Stock Take", page: "Stock take",
+      { to: "/stock-take", label: "Stock Take", page: "Stock Take",
         icon: ClipboardText, needs: STOCK },
-      { to: "/samples", label: "Samples", page: "Sample register", icon: Gift,
+      { to: "/samples", label: "Samples", page: "Sample Register", icon: Gift,
         needs: STOCK },
       { to: "/recall", label: "Recall", icon: Siren, needs: STOCK },
       { to: "/branches", label: "Branches", icon: Storefront,
@@ -397,7 +397,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // transfer can see the page, and the actions inside it stay gated on
       // the capability each one needs.
       { to: "/branches/transfers", label: "Branch Transfers",
-        page: "Stock between branches", icon: ArrowsLeftRight,
+        page: "Stock Between Branches", icon: ArrowsLeftRight,
         needs: ["stock.count_in", "stock.transfer",
                 "stock.request_transfer"] },
       // Its own entry rather than a tab inside Branches, because it is the
@@ -405,11 +405,11 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // rather than to manage one, and a difference nobody can find is a
       // difference that ages into a stocktake.
       { to: "/branches/differences", label: "Differences",
-        page: "Differences between branches", icon: Scales,
+        page: "Differences Between Branches", icon: Scales,
         needs: "stock.count_in" },
       // The paper a branch trades on, and when it dies. Three of these
       // lapsing closes the shop.
-      { to: "/compliance", label: "Licences", page: "Licences and compliance",
+      { to: "/compliance", label: "Licences", page: "Licences and Compliance",
         icon: SealCheck, needs: STOCK_SIGNS },
     ],
   },
@@ -431,7 +431,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // The money question first: how much are we owed, by whom, and what is
       // worth chasing today. Every figure on it existed across six reports
       // and nobody could reach the answer.
-      { to: "/claim-recovery", label: "Recovery", page: "Claim recovery",
+      { to: "/claim-recovery", label: "Recovery", page: "Claim Recovery",
         icon: Coins, tier: 1, needs: CLAIMS },
       // READ BEFORE SENDING, so it sits before sending. A rejected claim
       // costs twice — the money does not arrive, and somebody spends an
@@ -441,15 +441,15 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // old it is. The same screen appears under Accounts, because the
       // bookkeeper needs it and should not be reading a different one.
       { to: "/claim-receivables", label: "What Funders Owe",
-        page: "Claims receivable", icon: Coins, needs: "reports.money" },
-      { to: "/claim-check", label: "Before Sending", page: "Claim check",
+        page: "Claims Receivable", icon: Coins, needs: "reports.money" },
+      { to: "/claim-check", label: "Before Sending", page: "Claim Check",
         icon: ShieldCheck, needs: CLAIMS },
       // Beside "Before sending" because it is the same job done once rather
       // than per claim: a medicine no funder can identify refuses the whole
       // script it is on, and the refusal names no product. The backlog is
       // cleared sitting down, not mid-dispense.
       { to: "/codes-to-decide", label: "Codes to Decide",
-        page: "Codes to decide", icon: Barcode, needs: CLAIMS },
+        page: "Codes to Decide", icon: Barcode, needs: CLAIMS },
       // Batching and sending claims is the weekly round.
       { to: "/claiming", label: "Claiming", icon: PaperPlaneTilt, tier: 1,
         needs: CLAIMS },
@@ -460,7 +460,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // brought in, so it sits under them — and it is the only queue
       // here where the money is already the pharmacy's.
       { to: "/claim-matching", label: "Payments to Match",
-        page: "Claim matching", icon: LinkSimple, needs: CLAIMS },
+        page: "Claim Matching", icon: LinkSimple, needs: CLAIMS },
       // The paper each claim was built from. A funder holding a claim back
       // asks to see the doctor's own writing, and the answer used to be a
       // box in a storeroom filed by nothing anybody could search.
@@ -468,21 +468,21 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // somebody comes looking for is the act, and they look for it in the
       // words the funder's own portal uses.
       { to: "/claim-prescriptions", label: "Link Prescriptions",
-        page: "Claim prescriptions", icon: Paperclip, needs: CLAIMS },
+        page: "Claim Prescriptions", icon: Paperclip, needs: CLAIMS },
       // What a scheme has not paid for, ready to send back and ask about.
       // The list CareXpress already emails funders, with a record of having
       // asked — so a script nobody has chased can be told from one chased
       // three times and still unpaid.
       { to: "/claim-queries", label: "Unpaid Scripts",
-        page: "Claim queries", icon: Question, needs: CLAIMS },
+        page: "Claim Queries", icon: Question, needs: CLAIMS },
       // Paid, but not in full. The few reasons behind most of it come before
       // the many lines, because seven hundred lines short by a few cents is
       // one tariff disagreement rather than seven hundred problems.
       { to: "/claim-assessment", label: "Paid Short",
-        page: "Claim assessment", icon: Scales, needs: CLAIMS },
+        page: "Claim Assessment", icon: Scales, needs: CLAIMS },
       // The exception queue: claims that could not go, and cover that has to
       // be agreed before dispensing. Both were buried inside other screens.
-      { to: "/claims-held", label: "Held Claims", page: "Claims held",
+      { to: "/claims-held", label: "Held Claims", page: "Claims Held",
         icon: Warning, needs: CLAIMS },
       { to: "/authorisations", label: "Authorisations", icon: SealCheck,
         needs: CLAIMS },
@@ -490,7 +490,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // behind it is adjudicated in this software and filed with nobody,
       // which looks on the console exactly like a funder having answered.
       // Nothing in the product said which schemes those were.
-      { to: "/claims-routing", label: "Claims Routing", page: "Claims routing",
+      { to: "/claims-routing", label: "Claims Routing", page: "Claims Routing",
         icon: ShareNetwork, needs: CLAIMS },
       { to: "/claiming-calendar", label: "Scheme Calendar", icon: CalendarCheck,
         needs: CLAIMS },
@@ -521,10 +521,10 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // claim and a clinic on account is chased with a statement - so one
       // label over both would send somebody to the wrong screen.
       { to: "/claim-receivables", label: "Funder Claims",
-        page: "Claims receivable", icon: Coins, needs: "reports.money" },
-      { to: "/ledger", label: "Ledger", page: "General ledger", icon: Scales,
+        page: "Claims Receivable", icon: Coins, needs: "reports.money" },
+      { to: "/ledger", label: "Ledger", page: "General Ledger", icon: Scales,
         needs: "reports.money" },
-      { to: "/periods", label: "Periods", page: "Trading periods",
+      { to: "/periods", label: "Periods", page: "Trading Periods",
         icon: CalendarCheck, needs: "cash.reconcile" },
     ],
   },
@@ -560,11 +560,11 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // rather than under the ledger.
       { to: "/expenses", label: "Expenses", page: "Expenses",
         icon: Receipt, needs: "reports.money" },
-      { to: "/scorecard", label: "Branch Performance", page: "Branch scorecard", icon: ChartBar, tier: 1, groupWide: true },
+      { to: "/scorecard", label: "Branch Performance", page: "Branch Scorecard", icon: ChartBar, tier: 1, groupWide: true },
       { to: "/reports", label: "Reports", icon: ChartLineUp, needs: "reports.money" },
       // What a repeat patient is worth beyond the line, and what to have
       // on the shelf before the month that sells it.
-      { to: "/seasons", label: "Basket & Seasons", page: "Basket and seasons",
+      { to: "/seasons", label: "Basket & Seasons", page: "Basket and Seasons",
         icon: Basket, needs: STOCK },
       // Was "Pulse AI", which asked one question at a time against a fixed
       // snapshot and could not be asked where anything was. Same route, so
@@ -609,9 +609,9 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
     // sidebar is worse than either name alone.
     section: "People",
     links: [
-      { to: "/people", label: "Staff File", page: "Staff file",
+      { to: "/people", label: "Staff File", page: "Staff File",
         icon: IdentificationBadge, needs: "hr.manage" },
-      { to: "/people/diary", label: "Needs Attention", page: "Needs attention",
+      { to: "/people/diary", label: "Needs Attention", page: "Needs Attention",
         icon: BellRinging, needs: "hr.manage" },
       // Its own item rather than a tab inside the staff file, because
       // whoever runs payroll is often the only person who may see salaries
@@ -837,7 +837,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       group: "Dispensing", needs: SCRIPTS },
     { id: "go.performance", title: "Dispensary performance",
       to: "/dispensary-performance", group: "Dispensing", needs: SCRIPTS },
-    { id: "go.history", title: "Dispensing history", to: "/dispensing-history",
+    { id: "go.history", title: "Dispensing History", to: "/dispensing-history",
       group: "Dispensing", needs: SCRIPTS },
     { id: "go.authorisations", title: "Authorisations", to: "/authorisations",
       group: "Dispensing", needs: CLAIMS },

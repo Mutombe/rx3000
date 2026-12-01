@@ -118,6 +118,30 @@ bad = [x for x in sorted(set(sections)) if not is_titled(x)]
 check("every sidebar section heading is Title Case", not bad,
       f"{len(bad)}: " + ", ".join(repr(b) for b in bad[:8]))
 
+# ---- what the PAGE calls itself ----------------------------------------
+# The first version of this guard checked `label:` and `section:` and missed
+# `page:` entirely - the name a screen uses for itself where that is longer
+# than the rail has room for, "Ledger" on the rail and "General ledger" on the
+# page. 25 of its 31 entries were still sentence case, so the rail read
+# "Stock Take" while the heading under it read "Stock take" and the command
+# palette, which shows `page || label`, read the same. A guard that checks the
+# rail alone passes on exactly the fault that was reported.
+pages = re.findall(r'\bpage: "([^"]+)"', layout)
+check(f"there are page names to check ({len(pages)})", len(pages) > 20)
+bad = [x for x in sorted(set(pages)) if not is_titled(x)]
+check("what a page calls itself is Title Case too", not bad,
+      f"{len(bad)}: " + ", ".join(repr(b) for b in bad[:8]))
+
+# The command palette's own entries. Most are INSTRUCTIONS - "Link a
+# prescription to a claim" - and must stay sentences, so only the ones that
+# are a sidebar name are checked.
+canon_layout = {x.lower(): x for x in labels}
+wrong_here = [f"{v!r} should be {canon_layout[v.lower()]!r}"
+              for v in re.findall(r'\btitle: "([^"]+)"', layout)
+              if canon_layout.get(v.lower(), v) != v]
+check("the command palette spells a screen's name the sidebar's way",
+      not wrong_here, "; ".join(wrong_here[:5]))
+
 # ---- the half-fix check ------------------------------------------------
 canon = {x.lower(): x for x in labels}
 PAT = re.compile(r'\b(?:title|label)\s*[:=]\s*"([^"]+)"')
