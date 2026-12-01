@@ -129,6 +129,7 @@ const GROUP_TITLES: Record<string, string> = {
 // Imported for this file's own use and re-exported so every caller that
 // reached for them here is unchanged.
 import { expandLocal, withFlipped } from "../sigSpace";
+import { useOpenDocument } from "../openDocument";
 export { expandLocal, withFlipped };
 
 export default function SigInput({
@@ -154,6 +155,7 @@ export default function SigInput({
   const [filter, setFilter] = useState("");
   const [expandedFrom, setExpandedFrom] = useState("");
   const [sheeting, setSheeting] = useState(false);
+  const openDocument = useOpenDocument();
   /** Whether the personalise dialog is open over the picker. */
   const [personalising, setPersonalising] = useState(false);
   /** The word under the cursor, and where in the field it sits. Empty when the
@@ -816,18 +818,14 @@ export default function SigInput({
   async function sheet() {
     setSheeting(true);
     try {
-      const file = await api.blob("/api/dosage-abbreviations/sheet.pdf");
-      const url = URL.createObjectURL(file.body);
-      // Opened rather than saved: somebody reaching for this is usually
-      // checking a code, and printing it is one keystroke from there. The
-      // browser's own viewer is also the print dialogue.
-      window.open(url, "_blank", "noopener");
-      // Revoked on a delay: released immediately, Safari cancels the load it
-      // has not started yet.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
-      // The sheet is a convenience over a book that is already on screen.
-      // Failing to fetch it is not worth taking over the dispenser's screen.
+      // OPENED RATHER THAN SAVED: somebody reaching for this is usually
+      // checking a code, and printing it is one keystroke from there - the
+      // viewer is also the print dialogue. In the desktop shell there is no
+      // viewer and no tab, so the machine is asked to open it instead; see
+      // openDocument.ts. Before that this was `window.open` on a blob URL,
+      // which in the shell quietly did nothing.
+      await openDocument("/api/dosage-abbreviations/sheet.pdf",
+                         "the code sheet", "dosage-codes.pdf");
     } finally {
       setSheeting(false);
     }

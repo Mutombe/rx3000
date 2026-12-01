@@ -58,6 +58,38 @@ export const ENTITY_ROUTES = {
   pay_office: (id: Id) => `/pay-offices/${id}`,
   scheme: (id: Id) => `/schemes/${id}`,
   supplier: (id: Id) => `/suppliers/${id}`,
+
+  /* ------------------------------------------------- named so they get a colour
+   *
+   * These eight were already linked to, from nineteen places, with a `to`
+   * written out by hand — and `EntityLink` now works a link's colour out from
+   * its address, so a record type that is not in this map is a record type
+   * that renders grey wherever it is named. Which is what they all did.
+   *
+   * Every one is a real route (Staff.tsx) and every one had to be given a
+   * family here, because `FAMILY` in entityTone.ts is exhaustive over this
+   * map: adding a kind without deciding its colour does not compile. That is
+   * the point of the exhaustiveness, and it is why these are declared rather
+   * than special-cased in the link.
+   */
+  /** A goods received note: a delivery from a wholesaler, arriving. */
+  grv: (id: Id) => `/deliveries/${id}`,
+  /** Stock going back to the wholesaler. */
+  supplier_return: (id: Id) => `/returns/${id}`,
+  /** A request for quotation: buying, before there is an order. */
+  rfq: (id: Id) => `/rfqs/${id}`,
+  /** A count of the shelves. */
+  stock_take: (id: Id) => `/stock-takes/${id}`,
+  /** A shelf. `:bin` is the location code, not a number. */
+  bin: (id: Id) => `/bins/${id}`,
+  /** What a funder actually paid, against what was claimed. */
+  remittance: (id: Id) => `/remittances/${id}`,
+  /** What one scheme still owes, which is money and not a scheme. */
+  claim_receivable: (id: Id) => `/claim-receivables/${id}`,
+  /** A ledger account. Keyed on its CODE, which is what the route takes. */
+  ledger_account: (id: Id) => `/ledger/accounts/${id}`,
+  /** A bag on the will-call shelf, keyed on the dispensing inside it. */
+  will_call: (id: Id) => `/will-call/${id}`,
 } as const;
 
 export type Id = string | number;

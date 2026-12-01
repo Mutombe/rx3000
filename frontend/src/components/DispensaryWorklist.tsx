@@ -582,7 +582,7 @@ export default function DispensaryWorklist({
               title="Started and never finished"
             >
               <span className="wl-row-top">
-                <span className="wl-patient">
+                <span className="wl-patient tone-person">
                   {d.patient
                     ? `${d.patient.first_name} ${d.patient.last_name}`
                     : "No patient yet"}
@@ -645,7 +645,7 @@ export default function DispensaryWorklist({
                     same glyph the rest of the product uses for a scheme, so
                     there is nothing to learn. */}
                 <span className="wl-who">
-                  <span className="wl-patient">{row.patient}</span>
+                  <span className="wl-patient tone-person">{row.patient}</span>
                   {row.insured && (
                     <ShieldCheck className="wl-insured" size={13} weight="fill"
                                  aria-label="On a medical scheme" />
@@ -660,7 +660,7 @@ export default function DispensaryWorklist({
                   {" "}×{row.quantity}
                 </span>
               </span>
-              <span className="wl-row-mid">{row.product}</span>
+              <span className="wl-row-mid tone-medicine">{row.product}</span>
               <span className="wl-row-foot">
                 {/* First, so a held patient is not called to the counter. */}
                 {row.hold && (
@@ -758,7 +758,7 @@ export default function DispensaryWorklist({
           {saidRows.map((row) => (
             <div key={`m${row.id}`} className="wl-row">
               <span className="wl-row-top">
-                <span className="wl-patient">{row.patient}</span>
+                <span className="wl-patient tone-person">{row.patient}</span>
                 <span className="wl-tag">
                   {row.kind === "detail" ? row.field_said : "Question"}
                 </span>
@@ -791,13 +791,16 @@ export default function DispensaryWorklist({
           {askedRows.map((row) => (
             <div key={row.id} className="wl-row">
               <span className="wl-row-top">
-                <span className="wl-patient">{row.patient}</span>
+                <span className="wl-patient tone-person">{row.patient}</span>
                 <span className="wl-tag">
                   {row.want === "deliver" ? "Deliver" : "Collect"}
                 </span>
               </span>
+              {/* The MEDICINE wears the medicine colour; the quantity and the
+                  repeats beside it are facts about the request, not about the
+                  drug, so they stay the row's own ink. */}
               <span className="wl-row-mid">
-                {row.product}
+                <span className="tone-medicine">{row.product}</span>
                 {row.quantity ? ` · ${row.quantity}` : ""}
                 {` · ${row.repeats_left} repeat(s) left`}
               </span>
@@ -847,7 +850,7 @@ export default function DispensaryWorklist({
           {chronicRows.map((row) => (
             <div key={row.patient_id} className={`wl-row wl-state-${row.state.replace(/\s+/g, "-")}`}>
               <span className="wl-row-top">
-                <span className="wl-patient">{row.patient}</span>
+                <span className="wl-patient tone-person">{row.patient}</span>
                 {/* A chronic list ordered by name treats a patient worth four
                     dollars a month and one worth ninety exactly alike. */}
                 <RepeatValue value={row.value} size="chip" />
@@ -900,7 +903,7 @@ export default function DispensaryWorklist({
               title={`Open ${row.product} for ${row.patient}`}
             >
               <span className="wl-row-top">
-                <span className="wl-patient">{row.patient}</span>
+                <span className="wl-patient tone-person">{row.patient}</span>
                 {/* What this collection is worth. A call sheet without money
                     cannot be worked in the order that pays, and a
                     short-staffed morning is exactly when that order matters. */}
@@ -909,7 +912,7 @@ export default function DispensaryWorklist({
                   {" "}{row.repeats_left} left
                 </span>
               </span>
-              <span className="wl-row-mid">{row.product}</span>
+              <span className="wl-row-mid tone-medicine">{row.product}</span>
               <span className="wl-row-foot">
                 {/* Named with the same word the queue uses. A panel headed "Due"
                     and a tag reading "repeat" are the same thing said twice in

@@ -19,6 +19,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, money, errorText, fmtDateTime } from "../api";
 import { drawerIsWired, openTheDrawer } from "../labelRun";
 import { useToast } from "./Toast";
+import { useOpenDocument } from "../openDocument";
 import { useConfirm } from "./Confirm";
 import Select from "./Select";
 import { Block } from "./Skeleton";
@@ -146,6 +147,7 @@ export default function CashUp(
   { shiftId, onCounted }: { shiftId: number; onCounted?: () => void },
 ) {
   const toast = useToast();
+  const openDocument = useOpenDocument();
   const confirm = useConfirm();
   const [setup, setSetup] = useState<Setup | null>(null);
   const [currency, setCurrency] = useState("");
@@ -457,18 +459,16 @@ It cannot be entered again afterwards, so check it before you
    *
    *  Fetched rather than linked, because the API needs the session's own
    *  header and a bare href carries none: a link would open a tab that asks
-   *  for a login. The blob is revoked a minute later, by which time the
-   *  browser has it.
+   *  for a login.
+   *
+   *  THIS USED TO BE `window.open` ON A BLOB URL, which is right in a browser
+   *  and does nothing at all in the desktop shell — see openDocument.ts, and
+   *  the report it was written for: "the sheet button does nothing when i
+   *  click it in the [cash office] page".
    */
-  async function sheet() {
-    try {
-      const file = await api.blob(`/api/shifts/${shiftId}/cashup.pdf`);
-      const url = URL.createObjectURL(file.body);
-      window.open(url, "_blank", "noopener");
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (e) {
-      toast.error(errorText(e, "That sheet could not be produced."));
-    }
+  function sheet() {
+    return openDocument(`/api/shifts/${shiftId}/cashup.pdf`, "that sheet",
+                        `cash-up-shift-${shiftId}.pdf`);
   }
 
   async function loadRun() {

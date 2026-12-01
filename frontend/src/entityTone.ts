@@ -108,12 +108,93 @@ export const FAMILY: Record<EntityKind, Family> = {
   claim_batch: "money",
   deal: "money",
   waybill: "money",
+
+  // The eight added so that a link written with a `to` and no `kind` has a
+  // colour to be given. Each is here because `FAMILY` is exhaustive over
+  // `EntityKind` and the route map has them, so the decision could not be
+  // skipped — see the block at the end of entityRoutes.ts.
+  //
+  // Everything that is the stock itself, or the paperwork that moves it, is
+  // medicine: a goods received note, a return to the wholesaler, a request
+  // for quotation, a stock take, a shelf. That is the same reading that put
+  // `supplier`, `order` and `branch` on the medicine axis.
+  grv: "medicine",
+  supplier_return: "medicine",
+  rfq: "medicine",
+  stock_take: "medicine",
+  bin: "medicine",
+  // And everything that is what was paid, owed or posted is money.
+  remittance: "money",
+  claim_receivable: "money",
+  ledger_account: "money",
+  // A bag waiting on the shelf is a dispensing that has not been handed over,
+  // and it is routed on the dispensing's own id - so it is the document, like
+  // `dispensing` above it, and not the medicine in the bag.
+  will_call: "script",
 };
+
+/** Which family a PATH belongs to, for a link that was given an address.
+ *
+ *  WHY THIS HAD TO EXIST
+ *
+ *      "every table should color its metadata like that, the color codes"
+ *
+ *  Sixty-five `EntityLink`s in this product are written with a `to` and no
+ *  `kind` — `to={`/products/${l.product_id}`}` — because the caller already
+ *  knows the address and `kind` + `id` is the longer way to say it. Every one
+ *  of them got `toneClass(undefined)`, which is the empty string, so they
+ *  rendered in the plain accent with no colour whatever.
+ *
+ *  That is the whole gap. The colour language was not missing from the
+ *  tables somebody looked at; it was missing from the tables whose links were
+ *  written the short way, which is most of the stock, ordering, ledger and CRM
+ *  screens — a product name raspberry on one screen and grey on the next, for
+ *  no reason anybody could see, which is worse than having no colours at all.
+ *
+ *  It is derived from `ENTITY_ROUTES` rather than listed, so a renamed route
+ *  takes its colour with it and a new record type cannot arrive with a
+ *  half-answer: `FAMILY` is exhaustive over `EntityKind`, so whatever is in
+ *  the route map is in here.
+ *
+ *  THE LONGEST PREFIX WINS, which is the part that has to be right. Several
+ *  routes nest: `/accounts/:id` is a CRM company and `/credit-accounts/:id` is
+ *  a ledger, `/batches/:id` is stock and `/claim-batches/:id` is claims. A
+ *  first match would read `/claim-batches/7` as nothing at all and
+ *  `/credit-accounts/3` likewise, but a careless `startsWith` the other way
+ *  round would colour a credit account as a CRM company — which is the exact
+ *  confusion `ENTITY_ROUTES` has a comment about.
+ */
+const BY_PATH: [string, Family][] = Object.entries(ENTITY_ROUTES)
+  .map(([kind, route]) => {
+    // The route with a placeholder in it, cut at the segment before the id:
+    // "/products/:id" -> "/products/".
+    const shape = route(":id" as Id);
+    const cut = shape.lastIndexOf(":id");
+    return [shape.slice(0, cut), FAMILY[kind as EntityKind]] as [string, Family];
+  })
+  // Longest first, so a nested route is tested before the one it sits under.
+  .sort((a, b) => b[0].length - a[0].length);
+
+export function familyOfPath(path: string): Family | undefined {
+  if (!path) return undefined;
+  // The path alone: a query string or a hash is not part of which record this
+  // is, and `/stock?category_id=3` must not be read as a path segment.
+  const bare = path.split(/[?#]/)[0];
+  for (const [prefix, family] of BY_PATH) {
+    if (bare.startsWith(prefix)) return family;
+  }
+  return undefined;
+}
 
 /** The class that carries the colour. One name, so a stylesheet rule and a
  *  check can both find it. */
 export function toneClass(kind: EntityKind | undefined): string {
   return kind ? `tone-${FAMILY[kind]}` : "";
+}
+
+/** The same class, from a family worked out some other way. */
+export function familyClass(family: Family | undefined): string {
+  return family ? `tone-${family}` : "";
 }
 
 /** What each family is called, for a legend or a tooltip. */

@@ -46,6 +46,7 @@ import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import InfoHint from "../components/InfoHint";
 import DateField from "../components/DateField";
+import { useOpenDocument } from "../openDocument";
 
 interface Doc {
   id: number | null; kind: string; name: string; expected_issuer: string;
@@ -101,6 +102,7 @@ export default function Compliance() {
   const [adding, setAdding] = useState<Doc | null>(null);
   const [loading, setLoading] = useState(true);
   const toast = useToast();
+  const openDocument = useOpenDocument();
   const confirm = useConfirm();
 
   const load = useCallback(() => {
@@ -186,12 +188,11 @@ export default function Compliance() {
     if (!doc.id) return;
     setOpening(doc.id);
     try {
-      const file = await api.blob(`/api/compliance/documents/${doc.id}/file`);
-      const url = URL.createObjectURL(file.body);
-      window.open(url, "_blank", "noopener");
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (e) {
-      toast.error(errorText(e, "That certificate could not be opened."));
+      /* THROUGH openDocument.ts. This was `window.open` on a blob URL,
+         which the desktop shell has nowhere to put: a pharmacist pressing a
+         certificate in the app got nothing at all, and nothing failed. */
+      await openDocument(`/api/compliance/documents/${doc.id}/file`,
+                         "that certificate", doc.file_name || undefined);
     } finally {
       setOpening(null);
     }

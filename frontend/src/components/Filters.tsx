@@ -3,7 +3,7 @@ import { ReactNode, useMemo, useState } from "react";
 import { Check } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import Select from "./Select";
-import { toneClass } from "../entityTone";
+import { familyClass, familyOfPath, toneClass } from "../entityTone";
 import { entityHref, type EntityKind } from "../entityRoutes";
 import { Figure } from "./Skeleton";
 import DateField from "./DateField";
@@ -189,9 +189,19 @@ export function EntityLink({ to, kind, id, children, muted }: {
   // The colour language. A patient reads the same on the dispensing screen, in
   // the repeats table and on a claim, so it is learnt once rather than per
   // screen. See frontend/src/entityTone.ts.
+  //
+  // AND IT IS WORKED OUT FROM THE ADDRESS WHERE NO `kind` WAS GIVEN, which
+  // was sixty-five links in this product — every one of them rendering with
+  // no colour at all. `to={`/products/${id}`}` is the short way to write a
+  // link and the caller has already said which record it is; there was no
+  // reason for the colour to depend on which of the two forms was used, and
+  // the inconsistency showed as a product name that was raspberry on one
+  // screen and grey on the next. See qa/colour-language.py.
+  const family = kind ? undefined : familyOfPath(href);
+  const tone = kind ? toneClass(kind) : familyClass(family);
   return (
     <Link to={href}
-          className={`entity-link ${toneClass(kind)}${muted ? " muted" : ""}`.trim()}
+          className={`entity-link ${tone}${muted ? " muted" : ""}`.trim()}
           onClick={(e) => e.stopPropagation()}>
       {children}
     </Link>

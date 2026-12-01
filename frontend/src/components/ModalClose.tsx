@@ -20,17 +20,39 @@
  *  than what it looks like, and a caller whose dialog is mid-way through
  *  something says so instead ("Stop the count").
  *
- *  IT IS ONE OF THREE WAYS OUT, NOT THE ONLY ONE.
+ *  IT IS ONE OF TWO WAYS OUT, NOT THREE.
  *
- *  Escape and a press on the backdrop still shut the dialog, and they were
- *  already there. This is the visible one, for the people who look for a
- *  visible one — which is most people, most of the time.
+ *  This comment used to say "Escape and a press on the backdrop still shut the
+ *  dialog, and they were already there". The backdrop is. Escape is not:
+ *  about a dozen dialogs wrote their own key handler and the rest — the cash
+ *  office's two among them — have none, so that sentence was false on most of
+ *  the product and unfalsifiable by reading a page, because it was written
+ *  here rather than where the dialogs are.
+ *
+ *  It is deliberately NOT fixed by putting a document listener in here, which
+ *  is the obvious move and the wrong one. A menu, a suggestion list and a
+ *  date panel inside a dialog register their own Escape when they OPEN, which
+ *  is always after the dialog mounted — and document listeners run in the
+ *  order they were added, so this component's would fire first and shut the
+ *  whole dialog while somebody was only trying to close a dropdown inside it.
+ *  Making that safe means every inner control spending the key
+ *  (`e.preventDefault()`, the convention `hooks/useHotkeys` already relies
+ *  on), and thirteen of them do not. That is a piece of work, not a line
+ *  here, so the promise is withdrawn until it is done.
  */
 import { X } from "@phosphor-icons/react";
 
 export default function ModalClose({
   onClose, label = "Close without doing it",
 }: {
+  /** WHAT SHUTS THE DIALOG, AND IT MUST BE THE CALLER'S OWN.
+   *
+   *  Two dialogs passed `onClose={close}` with no `close` in scope, so it
+   *  resolved to `window.close` — which a page the user navigated to is not
+   *  permitted to call. Both Xs did nothing at all and nothing threw, because
+   *  a bare global is a perfectly valid identifier: neither TypeScript nor
+   *  the console had a word to say. Both were on the cash office.
+   *  See qa/a-dialog-can-be-shut.py. */
   onClose: () => void;
   /** What a screen reader announces, where leaving means something more
    *  specific than "close". */

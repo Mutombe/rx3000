@@ -591,7 +591,7 @@ export default function Compounding() {
                   {lines.map((l, i) => (
                     <tr key={l.product.id}>
                       <td>
-                        {l.product.name}
+                        <span className="tone-medicine">{l.product.name}</span>
                         {/* Shown while the formula is being written, because the
                             preparation inherits the highest schedule in it. */}
                         {l.product.schedule > 0 && (

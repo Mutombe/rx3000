@@ -21,6 +21,7 @@ import CashUpSlipButton from "../components/CashUpSlipButton";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import { useOpenDocument } from "../openDocument";
 
 /** Drawers still open from earlier days, and the sentence about them.
  *
@@ -114,20 +115,22 @@ export default function Shifts() {
   const [takingsUnknown, setTakingsUnknown] = useState(false);
   const [standing, setStanding] = useState<Standing | null>(null);
   const toast = useToast();
+  const openDocument = useOpenDocument();
   const [busy, setBusy] = useState(false);
   const [counting, setCounting] = useState<Shift | null>(null);
 
   /** A committed cash-up as a sheet. Fetched rather than linked, because the
-   *  API needs the session's own header and a bare href carries none. */
-  async function sheet(shiftId: number) {
-    try {
-      const file = await api.blob(`/api/shifts/${shiftId}/cashup.pdf`);
-      const url = URL.createObjectURL(file.body);
-      window.open(url, "_blank", "noopener");
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (e) {
-      toast.error(errorText(e, "That sheet could not be produced."));
-    }
+   *  API needs the session's own header and a bare href carries none.
+   *
+   *  REPORTED AS DOING NOTHING, and it did nothing: it opened a blob URL in a
+   *  new window, which the desktop shell has nowhere to put. See
+   *  openDocument.ts — the shell saves the file and asks the machine to open
+   *  it, a browser tab still gets its tab, and a blocked pop-up says so
+   *  instead of looking like a dead button.
+   */
+  function sheet(shiftId: number) {
+    return openDocument(`/api/shifts/${shiftId}/cashup.pdf`, "that sheet",
+                        `cash-up-shift-${shiftId}.pdf`);
   }
   /** Which read is open, and for which shift.
    *
@@ -773,7 +776,9 @@ export default function Shifts() {
       {counting && (
         <div className="modal-backdrop" onClick={() => setCounting(null)}>
           <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
-            <ModalClose onClose={close} />
+            {/* See the same correction in components/TillReading.tsx: this
+                said `close`, which is `window.close` and does nothing. */}
+            <ModalClose onClose={() => setCounting(null)} />
             <div className="imp-head">
               <h2>
                 Count {counting.user?.full_name ?? "that"}&rsquo;s drawer

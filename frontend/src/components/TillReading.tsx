@@ -27,7 +27,6 @@ import { Printer } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
 import ModalClose from "./ModalClose";
-import { useToast } from "./Toast";
 import { inCurrency } from "../money";
 
 /** The tenders, in the order a cashier thinks of them: the one that can be
@@ -84,7 +83,6 @@ export default function TillReading({ shiftId, kind, onClose }: {
 }) {
   const [data, setData] = useState<Reading | null>(null);
   const [error, setError] = useState("");
-  const toast = useToast();
 
   useEffect(() => {
     setData(null);
@@ -97,8 +95,23 @@ export default function TillReading({ shiftId, kind, onClose }: {
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal tr-sheet" onClick={(e) => e.stopPropagation()}>
-        <ModalClose onClose={close} />
+      {/* `print-area`, WITHOUT WHICH THE PRINT BUTTON PRINTED THE CASH OFFICE.
+          The rule for this is in styles.css under "printing from a modal" and
+          says exactly what went wrong here: "Printing one without this puts
+          the dimmed backdrop and the page behind it on the paper." So a
+          supervisor taking an X read got the stat tiles, the cash-up panel,
+          both takings tables and the whole shift history, with the read
+          itself clipped to the height of its own scrollport. One class, and
+          what comes out is the read. */}
+      <div className="modal tr-sheet print-area"
+           onClick={(e) => e.stopPropagation()}>
+        {/* `onClose`, NOT `close`. This read `onClose={close}`, and there is
+            no `close` in this module — so it resolved to `window.close`,
+            which a page the user navigated to is not allowed to call. The X
+            on both of the cash office's dialogs did nothing whatever, and
+            nothing threw: a bare global is a valid identifier, so neither
+            TypeScript nor the console had anything to say about it. */}
+        <ModalClose onClose={onClose} />
         <div className="imp-head">
           <h2>
             {title}
@@ -110,8 +123,13 @@ export default function TillReading({ shiftId, kind, onClose }: {
                     disabled={!data}
                     onClick={() => {
                       if (!data) return;
+                      /* NO TOAST AFTER IT. `window.print()` hands over to
+                         the machine's own print dialogue and comes back the
+                         same way whether somebody printed, saved a PDF or
+                         pressed Cancel — so "has gone to the printer" was a
+                         claim this code cannot make, and it was made every
+                         time. The print dialogue is its own feedback. */
                       window.print();
-                      toast.ok(`The ${title} has gone to the printer.`);
                     }}>
               <Printer size={15} weight="bold" />
             </button>
@@ -151,7 +169,7 @@ export default function TillReading({ shiftId, kind, onClose }: {
                 reading to take.
               </p>
             ) : data.books.map((book) => (
-              <section className="card tr-book" key={book.currency}>
+              <section className="tr-book" key={book.currency}>
                 <div className="card-head">
                   <h3>{book.currency}</h3>
                   <span className="muted">
@@ -161,7 +179,7 @@ export default function TillReading({ shiftId, kind, onClose }: {
                   </span>
                 </div>
 
-                <table className="dt">
+                <table className="tr-lines">
                   <tbody>
                     {METHODS.map(([key, label]) => (
                       <tr key={key}>
@@ -212,7 +230,7 @@ export default function TillReading({ shiftId, kind, onClose }: {
               </section>
             ))}
 
-            <section className="card tr-book">
+            <section className="tr-book">
               <div className="card-head"><h3>The drawer</h3></div>
               <dl className="kv">
                 <dt>Opening float</dt>

@@ -386,7 +386,7 @@ export default function CreditAccountDetail() {
                     </EntityLink>
                     <div className="muted small">{fmtDate(b.created_at)}</div>
                   </td>
-                  <td>{b.patient}</td>
+                  <td><span className="tone-person">{b.patient}</span></td>
                   <td className="num"><b>{money(b.owed)}</b></td>
                   <td className="num">
                     {b.days} days

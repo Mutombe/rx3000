@@ -1010,7 +1010,7 @@ export default function Admin() {
                     <div className="muted small mono">{r.rx_number}</div>
                   </td>
                   <td>
-                    {r.doctor}
+                    <span className="tone-prescriber">{r.doctor}</span>
                     <div className="muted small">{r.practice_number}</div>
                   </td>
                   <td>

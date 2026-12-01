@@ -38,6 +38,7 @@ import { useDownloads } from "../downloads";
 import { canPrintDirect, openSaved, saveToDownloads } from "../shellPrinter";
 import { Block } from "./Skeleton";
 import { useToast } from "./Toast";
+import { useOpenDocument } from "../openDocument";
 
 export type FiledFile = {
   id: number;
@@ -96,6 +97,7 @@ export function typeFromName(name?: string): string {
 /** Open it and save it, both with the session's credentials attached. */
 export function usePaperFile() {
   const toast = useToast();
+  const openDocument = useOpenDocument();
   const { fetchFile } = useDownloads();
 
   /** Open it, whatever it is, wherever this is running.
@@ -121,52 +123,20 @@ export function usePaperFile() {
    *  file in the downloads tray. Where the server did not say, the filename
    *  does.
    */
-  const open = useCallback(async (file: FiledFile) => {
-    const shell = canPrintDirect();
-    // CLAIMED BEFORE THE AWAIT, while the press still counts as one. A tab
-    // opened after it is a pop-up as far as the browser is concerned.
-    const tab = shell ? null : window.open("", "_blank");
-    try {
-      const got = await api.blob(`/api/claiming/documents/${file.id}/file`);
-      const kind = file.mime_type || typeFromName(file.file_name) || "";
-      const body = kind && got.body.type !== kind
-        ? new Blob([got.body], { type: kind })
-        : got.body;
-
-      if (shell) {
-        const saved = await saveToDownloads(file.file_name || "document", body);
-        if (saved && await openSaved(saved.path)) return;
-        toast.error("That file could not be opened on this machine. "
-                    + "It is saved in the Downloads folder.");
-        return;
-      }
-
-      const url = URL.createObjectURL(body);
-      if (tab) {
-        tab.location.href = url;
-      } else {
-        // A blocked pop-up is indistinguishable from a broken link unless
-        // somebody says so, and the file is in hand either way - so it is
-        // offered as a download rather than lost, and said out loud.
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = file.file_name || "document";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        toast.warn("This browser would not open a new tab for it, so it has "
-                   + "been downloaded instead.");
-      }
-      // Long enough for the new tab to have read it, and then let go: a
-      // modal opened twenty times in a morning holds twenty scans otherwise.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (e) {
-      // THE CLAIMED TAB IS SHUT AGAIN. Left open it is a blank window with
-      // no address, which reads as the file having opened to nothing.
-      if (tab) tab.close();
-      toast.error(errorText(e, "That file could not be opened."));
-    }
-  }, [toast]);
+  const open = useCallback((file: FiledFile) => {
+    /* ALL OF THIS NOW LIVES IN openDocument.ts, which is where it should have
+       been: the claimed tab, the shell's save-then-open, the type put back on
+       the blob and the blocked-pop-up fallback were worked out here and then
+       inlined here, so four other places in the product went on calling
+       `window.open` on a blob URL and quietly doing nothing in the desktop
+       shell. One of them was the cash office's Sheet button. */
+    return openDocument(
+      `/api/claiming/documents/${file.id}/file`,
+      "that file",
+      file.file_name || "document",
+      file.mime_type || typeFromName(file.file_name) || undefined,
+    );
+  }, [openDocument]);
 
   const save = useCallback(async (file: FiledFile) => {
     try {

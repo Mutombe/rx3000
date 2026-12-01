@@ -336,7 +336,7 @@ export default function Recall() {
                       {h.batch_number || "none"}
                     </EntityLink>
                   </td>
-                  <td>{h.product}</td>
+                  <td><span className="tone-medicine">{h.product}</span></td>
                   <td>{h.expiry_date ? fmtDate(h.expiry_date) : "No date"}</td>
                   <td className="num">
                     {h.quantity_remaining} <span className="muted">of {h.quantity_received}</span>

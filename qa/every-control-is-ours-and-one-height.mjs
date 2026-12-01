@@ -90,6 +90,53 @@ const NOT_A_CONTROL =
 const A_CONTROL =
   /(^|[\s,>+~])(input|select|textarea)\b|\.sel-trigger|\.df\b|\.field\s*>\s*(input|select)/;
 
+/**
+ * Wrappers that stand in for the control inside them, found rather than listed.
+ *
+ * WHY THIS HAD TO BE ADDED
+ *
+ * The dispensary worklist's search stood 28px — off the scale entirely, twelve
+ * pixels shorter than the three fields across the gutter from it — and this
+ * check passed it for the life of the feature. The pattern is a frame holding
+ * a magnifier, a borderless input and a trailing button:
+ *
+ *     .wl-find-wrap { height: 28px; ... }     <- the number lives here
+ *     .wl-find      { height: 100%; ... }     <- the input says "whatever"
+ *
+ * `A_CONTROL` never matched `.wl-find-wrap`, because the selector has no
+ * `input` in it; and the rule that DOES have the input in it carries no
+ * pixels. So the height of a control was written in a place this check did not
+ * look, which is not an oversight in one stylesheet — it is the normal way to
+ * build a field with something on each end, and there are several.
+ *
+ * So the wrappers are derived: any selector that has a descendant rule setting
+ * an input to the full height is itself the control, and its own height is
+ * held to the scale.
+ */
+function wrappersOwningAControl(css) {
+  const owners = new Set();
+  const blocks = css.matchAll(/([^{}@]+)\{([^{}]*)\}/g);
+  for (const b of blocks) {
+    const sel = (b[1].split("\n").pop().trim() || b[1].trim());
+    const body = b[2];
+    if (!/\bheight:\s*100%/.test(body)) continue;
+    for (const one of sel.split(",")) {
+      // ".wl-find-wrap > input", ".x .y input", ".foo-input" — take whatever
+      // stands before the last element or class, which is the frame.
+      const m = one.trim().match(
+        /^(.*?[\w\])])\s*[>\s]\s*(?:input|select|textarea)\b/);
+      if (m) { owners.add(m[1].trim()); continue; }
+      // The product's commoner shape: the input has its OWN class, and the
+      // frame is that class with `-wrap` on the end.
+      const own = one.trim().match(/^(\.[\w-]+)$/);
+      if (own && /(find|input|field|box|search)/.test(own[1])) {
+        owners.add(`${own[1]}-wrap`);
+      }
+    }
+  }
+  return owners;
+}
+
 function theScale(css) {
   const bad = [];
   const want = {};
@@ -102,13 +149,19 @@ function theScale(css) {
            + `lg ${want["-lg"]}`);
   }
 
+  /* The frames that hold a full-height input, which are controls whatever
+     their selector says. Worked out first, because the sweep below needs it. */
+  const frames = wrappersOwningAControl(css);
+
   /* Walk declaration blocks, so a height is judged against the selector that
      owns it rather than against whatever line happens to be above it. */
   const blocks = css.matchAll(/([^{}@]+)\{([^{}]*)\}/g);
   for (const b of blocks) {
     const sel = b[1].split("\n").pop().trim() || b[1].trim();
     const body = b[2];
-    if (!A_CONTROL.test(sel) || NOT_A_CONTROL.test(sel)) continue;
+    const framed = [...frames].some(
+      (f) => sel === f || sel.split(",").some((one) => one.trim() === f));
+    if ((!A_CONTROL.test(sel) && !framed) || NOT_A_CONTROL.test(sel)) continue;
     for (const h of body.matchAll(/\b(?:min-)?height:\s*(\d+)px/g)) {
       const named = [...ABOVE_THE_BASE.keys()].some((k) => sel.includes(k));
       if (named) continue;

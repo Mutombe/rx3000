@@ -3,6 +3,7 @@ import TheirWords from "../components/TheirWords";
 import { useToast } from "../components/Toast";
 import ModalClose from "../components/ModalClose";
 import DispensaryWorklist, { WorklistPanel } from "../components/DispensaryWorklist";
+import { openTheBytes } from "../openDocument";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Said, api, errorText, fmtDate, fmtDateTime, fmtWhen, money } from "../api";
 import { looksLikeCode } from "../codeShape";
@@ -4642,6 +4643,31 @@ export default function Dispense() {
     }, roll.textWidth()));
   }
 
+  /** A claim sheet with nowhere to print, put in front of somebody anyway.
+   *
+   *  Both callers below reach this when no printer is routed for claims, and
+   *  both used to do the same wrong thing: open a blob URL in a new window,
+   *  which the desktop shell has nowhere to put. So a till without a claim
+   *  printer could not print the sheet AND could not see it, and the press
+   *  reported nothing at all. openDocument.ts has the whole story.
+   *
+   *  The tab cannot be claimed inside the press here — the bytes are fetched
+   *  first — so in a browser this lands as an announced download. In the
+   *  shell, which is where the tills are, the machine opens it, and the
+   *  machine's viewer is also its print dialogue.
+   */
+  async function openClaimPaper(file: { body: Blob; filename?: string },
+                                named: string, what: string) {
+    const done = await openTheBytes(file.body, file.filename || named, null);
+    if (done.how === "opened") toast.ok(`${what} is open, ready to print.`);
+    else if (done.how === "saved") {
+      toast.warn(`${what} is in ${done.folder} as ${done.filename}.`);
+    } else if (done.how === "downloaded") {
+      toast.warn(`No printer here is routed for claims, so ${what.toLowerCase()} `
+                 + `has been downloaded.`);
+    } else toast.error(`${what} could not be opened: ${done.why}.`);
+  }
+
   /** The claim copy, on paper.
    *
    *  A page rather than a roll, so it takes the other path entirely: the server
@@ -4662,11 +4688,12 @@ export default function Dispense() {
         await roll.printPage(bytes, "claim");
         toast.ok("Claim copy printed.");
       } else {
-        // No printer chosen for pages, or a browser tab. Opened instead, which
-        // is one keystroke from the operating system's own print dialogue.
-        const url = URL.createObjectURL(file.body);
-        window.open(url, "_blank", "noopener");
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        // NO PRINTER CHOSEN FOR PAGES. Opened instead, which is one keystroke
+        // from the machine's own print dialogue — through openDocument.ts,
+        // because this was `window.open` on a blob URL and that returns null
+        // in the desktop shell: on a till with no claim printer the press did
+        // nothing whatever and said nothing either.
+        await openClaimPaper(file, `claim-copy-${id}.pdf`, "The claim copy");
       }
     } catch (e) {
       toast.error(errorText(e, "The claim copy could not be produced."));
@@ -4691,9 +4718,9 @@ export default function Dispense() {
         await roll.printPage(bytes, "claim");
         toast.ok("Claim printed.");
       } else {
-        const url = URL.createObjectURL(file.body);
-        window.open(url, "_blank", "noopener");
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        // See printClaimCopy above: a blob URL in a new window opens nothing
+        // in the desktop shell.
+        await openClaimPaper(file, `claim-${claimId}.pdf`, "The claim");
       }
     } catch (e) {
       toast.error(errorText(e, "The claim could not be printed."));

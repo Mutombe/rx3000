@@ -319,7 +319,7 @@ export default function DispensaryOperations() {
               <tbody>
                 {data.open_holds.map((h) => (
                   <tr key={h.id}>
-                    <td className="mono">{h.rx_number}</td>
+                    <td className="mono"><span className="tone-script">{h.rx_number}</span></td>
                     <td><Person name={h.patient} /></td>
                     <td>{h.reason}</td>
                     <td><Person name={h.placed_by} absent="Not recorded" /></td>

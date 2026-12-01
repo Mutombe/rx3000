@@ -196,7 +196,7 @@ export default function RfqAuto({ onClose, onRaised }: {
                           {auto.waiting.map((w) => (
                             <tr key={w.product_id}>
                 {pick.cell(w)}
-                              <td>{w.product}</td>
+                              <td><span className="tone-medicine">{w.product}</span></td>
                               <td className="num">{w.on_hand}</td>
                               <td className="num">{w.reorder_level}</td>
                               <td className="num">{w.wanted}</td>

@@ -1,87 +1,89 @@
-# A child's claim no longer carries a fingerprint
+# The cash office closes, and a name says what it is
 
-## Why children's claims were being refused
+## The cash office's dialogs would not close
 
-Two claims for children were rejected on 30 November, and the funder's reply
-said both of these things at once:
+Both of them. The X in the corner of the X read, the Z read and the
+*Count this drawer* dialog did nothing at all — you could still leave by
+pressing the dimmed area behind, but the button people actually aim for was
+dead.
 
-> Claim has been allowed without biometrics because the beneficiary is under
-> 6 years old
->
-> No match found for biometric
+The cause is worth writing down because nothing was broken. Both dialogs were
+wired to a function called `close`, which neither of them has, so it fell
+through to the browser's own `window.close` — a thing a page is not permitted
+to do. It is a real function with the right shape, so nothing complained:
+it type-checked, it bundled, the button drew, and pressing it ran a function
+that is allowed to do nothing and did.
 
-Which is the whole fault in two lines. The claim needed no fingerprint. It
-carried one anyway, the fingerprint could not match, and the claim died on the
-thing it did not need. USD 45.00 between them, after the medicine had gone out.
+Both now close. There is a check that reads every dialog in the product and
+asks whether the thing its X calls actually exists in that file, so this
+cannot come back under another short English word — `print`, `stop`, `open`
+and `focus` would all have done exactly the same thing.
 
-**It was ours, not the funder's.** The system already knew: the dispensing
-dialog said *"A child under 6 is not enrolled, and the fund allow the claim as
-it is"*, and no bypass was attached. But the claim itself never asked the
-question. A print taken at the counter for any reason went onto it, and a print
-on a claim is the funder's first mode — it overrides everything else.
+**What this does not include:** Escape still does not close a dialog. The X
+and the backdrop do. The component had a comment claiming Escape worked, and
+it did not — about a dozen dialogs had written their own and the rest had
+none. The comment has been corrected rather than the claim quietly left
+standing, and making it true across the product is its own piece of work.
 
-A child under six cannot be enrolled with the medical aid at all, so there is
-nothing in their records to match a print against. A print on a child's claim
-is therefore not an unlucky refusal; it is a certain one.
+## The Sheet button did nothing, and so did five others
 
-The age rule is now asked in one place and read by all three — the sentence on
-the screen, the bypass, and the claim that goes to the funder — so they cannot
-disagree again.
+Press **Sheet** on a counted shift and nothing happened. Not an error — the
+cash-up PDF really was built on the server and really did arrive. It was then
+handed to a browser instruction for opening a new tab, and the till app has no
+tabs, so it went nowhere and said nothing.
 
-## The "Who is collecting" dialog has been taken out
+Six buttons did this. The cash-up sheet in two places, a compliance
+certificate in two places, the dosage code sheet, and — the one that mattered
+most — the claim form and the claim copy on a till with no printer routed for
+claims, which could therefore neither print the form nor let anybody look at
+it.
 
-It asked for the dependant code of whoever came instead of the patient, checked
-the name with the fund, and took that person's fingerprint.
+All six now ask the machine to open the document, which also means every kind
+of file opens in whatever opens that kind of file, and the machine's own
+viewer is also its print dialogue. On the rare browser that blocks it, the
+file is downloaded and that is said out loud, because a blocked window and a
+broken button look identical from the outside.
 
-It could not work, and it was the button that took the print on both of the
-children's claims. The medical aid matches a fingerprint against **the person
-the claim is for**, not against whoever gave it — so a brother verified
-perfectly under his own code still signs his sister's claim as his sister, and
-is refused. The funder's own platform has no such feature either.
+## A name in a table says what kind of thing it is
 
-**What a counter does now is simpler and is what the platform does.** Whoever is
-at the counter puts a finger on the reader, it is matched against the patient
-the claim is for, and **Going without a print** sits beside it on the funds that
-accept a claim without one. Both of those were already on the screen.
+A patient is navy, a prescriber bottle green, a script violet, a medicine
+raspberry, money bronze. The idea is that the colour is learnt once and every
+screen afterwards reads faster.
 
-What goes with it: the dependant code of the collector is no longer recorded on
-the claim's trail. Nothing else changes — the card, the claim, the fund and the
-money were never the collector's and never moved.
+**It reached about half the tables.** A link can be written two ways — by
+naming the record, or by writing the address — and only the first carried a
+colour. Sixty-five links across the stock, ordering, ledger, claims and CRM
+screens were written the second way and drew plain grey. So the same medicine
+was raspberry in the repeats table and grey on the goods receipt, for a reason
+nobody could see and nothing explained, which teaches less than having no
+colours at all.
 
-## A claim form can be taken away as a file
+A link now takes its colour from where it goes. Sixty-one of the sixty-five
+gained one; the other four point at list screens rather than at records, and
+a list is not a record. Nine kinds of record that had pages but had never been
+given a colour — a goods received note, a supplier return, a request for
+quotation, a stock take, a bin, a remittance, a claim receivable, a ledger
+account and a will-call bag — were given one.
 
-Every route to a medical aid claim form ended at a printer. Which is fine until
-the printer is the problem — and the dot-matrix pad is the oldest machine in the
-building. A shortfall found on a Saturday with the pad dead, a funder who asks
-for the form by email, a till with no printer routed for claims at all: the
-sheet was already built on the server, filled in, and there was no way to get
-hold of it.
-
-There is now a **download** beside every Claim form button, and a *Download the
-claim form* entry in the dispensary's print menu and in the dispensing
-register's row menu. It saves a PDF to the machine's Downloads folder and says
-where it put it.
-
-**It is always the whole drawn form** — boxes, captions and values, on A4 — and
-deliberately so, whatever paper the pharmacy has set itself up for. The other
-two things this form can be are not files anybody can use:
-
-- the **overlay** is the figures alone on an empty page the size of the bought
-  stationery. Away from that stationery it is a scatter of numbers with no
-  captions, which reads as a corrupted form rather than as an overlay;
-- the **dot-matrix version** is not a document at all. It is characters on one
-  particular printer's grid, and a `.prn` file can be read, mailed or printed on
-  exactly one machine — the machine whose being broken is why somebody pressed
-  Download.
-
-So what comes down opens on any computer, attaches to any mail, and prints on
-any printer.
+Fifteen more places that print a patient, a prescriber or a medicine as plain
+text rather than as a link now carry the colour too, and **the dispensary
+worklist** on the right of the dispensing screen colours its names and
+medicines the way the dispensing register does.
 
 ## Also in this release
 
-- A ZiG payment says ZiG — on the till, on the receipt, in the sales history
-  and on the sale's own page. The cash-up was never affected: a drawer has
-  always reconciled per instrument and per currency.
-- Looking at one branch no longer hides Head office from the sidebar, and the
-  branch picker stays a picker.
-- A forgotten till code is cleared from Head office and set again from Profile.
+- **The dispensary worklist's search box** stood twelve pixels shorter than
+  the Patient, Prescriber and Medicine fields it is read beside. It is now the
+  same height as every other box in the product that you type into.
+- **The drawers-still-open notice** drew as a red box with a second, square
+  grey box starting a pixel inside it — reported as the panel below the red
+  one having no top corners. It was written to be one block all along; the red
+  banner was simply never told, so it kept its rounded bottom. One block now.
+- **The X read and the Z read** no longer draw a box inside a box inside a
+  box, and the figures are a till slip rather than a register table wearing a
+  register table's sticky headings with no headings in it. Printing one now
+  prints the read: it used to print the dimmed background and the whole cash
+  office behind it, with the read itself cut off at the height of its own
+  scroll box.
+- The X read no longer announces that it "has gone to the printer" when the
+  print dialogue was cancelled. It cannot tell, so it no longer says.

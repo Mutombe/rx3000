@@ -20,6 +20,7 @@
  *  a laser - which prints the escape codes as text and ejects a page each.
  */
 import * as roll from "./shellPrinter";
+import { claimATab, openTheBytes } from "./openDocument";
 
 export interface Sent {
   /** What to tell the person who pressed the button. */
@@ -35,12 +36,23 @@ export interface Sent {
  *  `what` names the script or patient so somebody with four tabs open knows
  *  which one printed.
  */
-export async function sendClaimForm(file: { body: Blob },
+export async function sendClaimForm(file: { body: Blob; filename?: string },
                                     what = ""): Promise<Sent> {
+  /* BEST EFFORT, AND SAID SO. A tab has to be claimed inside the press that
+     allowed it, and by the time this is called the caller has already awaited
+     the fetch — so in a browser it is already too late and the fallback
+     below (a download, announced) is what happens. Which is no worse than
+     before; the branch this fixes is the desktop shell, where there is no tab
+     to claim and the machine is asked instead. */
+  const tab = claimATab();
   const bytes = new Uint8Array(await file.body.arrayBuffer());
   const page = (file.body.type || "").includes("pdf");
 
   if (await roll.willPrintDirectly("claim")) {
+    /* THE CLAIMED TAB IS GIVEN BACK. It is only ever opened in a browser, and
+       a blank window with no address left behind reads as the form having
+       printed to nothing. */
+    if (tab) tab.close();
     // Raw for a character stream, with nothing in the path that can scale it.
     if (page) await roll.printPage(bytes, "claim");
     else await roll.printRawBytes(bytes, "claim");
@@ -60,18 +72,33 @@ export async function sendClaimForm(file: { body: Blob },
   }
 
   if (page) {
-    // No printer routed for claims: the browser's own dialog, with the sheet
+    // NO PRINTER ROUTED FOR CLAIMS: the machine's own dialog, with the sheet
     // on screen first so somebody can see what they are printing.
-    const url = URL.createObjectURL(file.body);
-    window.open(url, "_blank", "noopener");
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    return { printed: false, needsPrinter: false,
-             said: "The claim form is open in a tab." };
+    //
+    // Through openTheBytes, because `window.open` on a blob URL — which this
+    // was — returns null in the desktop shell and the press did nothing. On a
+    // till with no claim printer that was the whole of the feature: no print
+    // and no sheet either. The shell saves it and asks the machine to open
+    // it, and the machine's viewer IS its print dialogue.
+    const done = await openTheBytes(file.body, file.filename || "claim-form.pdf",
+                                    tab);
+    return {
+      printed: false,
+      needsPrinter: false,
+      said: done.how === "opened"
+        ? "The claim form is open, ready to print."
+        : done.how === "saved"
+          ? `The claim form is in ${done.folder} as ${done.filename}.`
+          : done.how === "downloaded"
+            ? "The claim form has been downloaded."
+            : `The claim form could not be opened: ${done.why}.`,
+    };
   }
 
   // A CHARACTER STREAM HAS NO VIEWER AND MUST NOT BE OPENED IN A TAB, and
   // downloading it silently explains nothing to the person who pressed the
   // button - a .prn in Downloads is not a claim form.
+  if (tab) tab.close();
   return {
     printed: false,
     needsPrinter: true,

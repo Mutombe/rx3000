@@ -290,7 +290,7 @@ export default function RaiseTransferNote() {
                   <td className="mono">
                     {l.product.stock_code || "no stock code recorded"}
                   </td>
-                  <td>{l.product.name}</td>
+                  <td><span className="tone-medicine">{l.product.name}</span></td>
                   <td className="num">
                     <input
                       className="count-input"

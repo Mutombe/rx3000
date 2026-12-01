@@ -427,7 +427,7 @@ export default function CountTransferIn() {
                 return (
                   <tr key={line.id} className={differs ? "row-differs" : ""}>
                     <td className="mono">{line.stock_code || "no code"}</td>
-                    <td>{line.product}</td>
+                    <td><span className="tone-medicine">{line.product}</span></td>
                     <td className="num">{line.pack_size}</td>
                     <td className="num">{line.sent}</td>
                     <td className="num count-col">

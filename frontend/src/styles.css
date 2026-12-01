@@ -6269,10 +6269,21 @@ img { -webkit-user-drag: none; user-select: none; }
 .wl-find-wrap {
   flex: 1 1 auto; min-width: 0;
   display: flex; align-items: center; gap: 6px;
-  /* Thin, like the tabs below it, and padded only on the left: the refresh
-     carries its own right-hand inset so the glyph sits where a trailing
-     action sits rather than floating in a pocket of its own. */
-  height: 28px; padding: 0 2px 0 var(--s2);
+  /* THE SAME HEIGHT AS THE THREE FIELDS IT SITS BESIDE.
+     It was 28px, chosen to look thin like the tabs below it — and the tabs
+     are not things anybody types into. Across the gutter, in the same eyeline,
+     Patient / Prescriber / Medicine all stand `var(--control)`, so the one
+     other box on this screen that takes a name was twelve pixels shorter than
+     the three it is read against.
+
+     28 is also off the scale altogether. `--control-sm` / `--control` /
+     `--control-lg` is the whole set a typed-into control may be
+     (one-control-one-height), and the height guard did not catch this one
+     because the pixels are on the WRAPPER and the input inside it says
+     `height: 100%` — so the rule that owns the number had no `input` in its
+     selector. The guard now looks through a wrapper; see
+     qa/every-control-is-ours-and-one-height.mjs. */
+  height: var(--control); padding: 0 2px 0 var(--s3);
   color: var(--ink-soft); background: var(--surface-sunk);
   border: 1px solid var(--line); border-radius: var(--r-sm);
 }
@@ -6281,7 +6292,9 @@ img { -webkit-user-drag: none; user-select: none; }
 .wl-find-go {
   flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; padding: 0;
+  /* Inset inside the taller frame by the same 2px the padding leaves, so the
+     hit area grew with the field instead of leaving it sitting in a pocket. */
+  width: 36px; height: 36px; padding: 0;
   color: var(--ink-soft); background: none;
   border: 0; border-radius: var(--r-sm); cursor: pointer;
 }
@@ -21427,12 +21440,46 @@ td.actions.dh-actions .icon-btn.has-count { width: 100%; }
    like the paper it will be printed on rather than as wide as the window. */
 .tr-sheet { max-width: 560px; }
 .tr-who { margin-bottom: var(--s4); }
-.tr-book { margin-bottom: var(--s3); }
-.tr-book:last-child { margin-bottom: 0; }
+
+/* A BOX IN A BOX IN A BOX, WHICH IS WHAT THIS WAS.
+   Each currency's figures were a `.card` inside the dialog, which is itself a
+   bordered, rounded, filled panel — so a two-currency read drew three nested
+   outlines and the figures sat in the innermost one. Same correction as the
+   totals strip: take the border away and let the heading and a rule do the
+   separating, because an outline round one part of a sheet claims that part
+   is a different kind of thing, and these are all the same sheet.
+
+   The gap above is what says "new section" now, and the currency's own
+   heading is what says which. */
+.tr-book + .tr-book,
+.tr-book:not(:first-of-type) { margin-top: var(--s5); padding-top: var(--s4);
+                               border-top: 1px solid var(--line-soft); }
+
+/* THE FIGURES, WHICH ARE NOT A DATA TABLE.
+   This wore `.dt` — the governed register table, with sticky headers, three
+   densities and a sort — and had no `<thead>` at all, so it was borrowing all
+   of that to draw seven unlabelled label-and-figure rows. `.dt` is for a list
+   somebody scans for one row among many; a till slip is a column of figures
+   that is read top to bottom, and it only needs the two things below. */
+.tr-lines { width: 100%; border-collapse: collapse; }
+/* NO RULE UNDER EVERY LINE. The base `td` carries `border-bottom`, so each of
+   the nine figure lines drew one — and then the rule over a TOTAL, which is
+   the one thing on this sheet that has to be seen, was the tenth identical
+   hairline on the page. A line is where the eye stops only when there are two
+   or three of them. */
+.tr-lines td {
+  padding: var(--s1) 0; line-height: 1.45; vertical-align: top;
+  border-bottom: 0;
+}
+.tr-lines td.num,
+.tr-lines td:last-child {
+  text-align: right; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 /* The two lines that are totals rather than components of one. A rule above
    rather than bold alone: on a column of figures, weight is easy to miss and
    a line is where the eye stops. */
-.tr-sum > td { border-top: 1px solid var(--line); }
+.tr-sum > td { border-top: 1px solid var(--line); padding-top: var(--s2); }
 /* A drawer that does not balance. The only thing on this sheet anybody acts
    on immediately, so it is the only thing that carries the colour. */
 .tr-off { color: var(--danger); font-weight: 600; }
@@ -23665,10 +23712,36 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 
 /* Several of them, each named and each actionable. A row per drawer, because
    four tills in one sentence is a sentence nobody finishes. */
+/* ONE BLOCK, OR TWO. IT WAS NEITHER.
+ *
+ * Reported as "the one below the red one doesn't have a top right and left
+ * corners", which is exactly right, and the reason is that this list was
+ * written to be the banner's CONTINUATION and the banner was never told.
+ *
+ * It drops its top border, squares its top corners and pulls itself up by the
+ * banner's own bottom margin — all of which is correct for a panel welded to
+ * the thing above it. But `.st-note` keeps `border-radius: var(--r-sm)` on all
+ * four corners and a red `--danger-line` border, so what actually drew was a
+ * rounded red box, then a square grey box starting one pixel inside it: two
+ * shapes that neither join nor stand apart, with the join itself showing as
+ * two missing corners.
+ *
+ * So the banner squares its bottom when a list follows, and the list carries
+ * the banner's line colour rather than the neutral one. `:has()` does it from
+ * here, which keeps the decision beside the geometry that depends on it
+ * instead of in a class the component has to remember to pass.
+ */
+.st-standing:has(+ .st-standing-list) {
+  border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+  /* The margin the list negates. Stated rather than inherited from `.st-note`,
+     because the list's pull-up is calculated against it and the two were free
+     to drift apart. */
+  margin-bottom: 0;
+}
 .st-standing-list {
-  display: flex; flex-direction: column; gap: 1px;
-  margin: calc(var(--s4) * -1 + 1px) 0 var(--s4);
-  border: 1px solid var(--line); border-top: 0;
+  display: flex; flex-direction: column; gap: 0;
+  margin: 0 0 var(--s4);
+  border: 1px solid var(--danger-line); border-top: 0;
   border-radius: 0 0 var(--r-sm) var(--r-sm); overflow: hidden;
 }
 .st-standing-row {

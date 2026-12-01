@@ -221,7 +221,7 @@ function RecordAnswer({ rfqId, invited, lines, onClose, onSaved }: {
                 const r = rows[l.rfq_line_id];
                 return (
                   <tr key={l.rfq_line_id}>
-                    <td>{l.product}</td>
+                    <td><span className="tone-medicine">{l.product}</span></td>
                     <td className="num">{l.quantity}</td>
                     <td className="num">
                       <input className="st-control" inputMode="decimal"

@@ -219,7 +219,7 @@ export default function ExpiryProvision() {
                 )}
                 {shown.map((i) => (
                   <tr key={i.batch_id}>
-                    <td>{i.product}</td>
+                    <td><span className="tone-medicine">{i.product}</span></td>
                     <td className="mono"><EntityLink kind="batch" id={i.batch_id}>{i.batch_number || "none"}</EntityLink></td>
                     <td>
                       {i.expiry ? fmtDate(i.expiry) : "No date"}

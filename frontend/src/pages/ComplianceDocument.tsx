@@ -31,6 +31,7 @@ import { useConfirm } from "../components/Confirm";
 import { useToast } from "../components/Toast";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import { useOpenDocument } from "../openDocument";
 
 interface Row {
   id: number | null;
@@ -95,6 +96,7 @@ export default function ComplianceDocument() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState("");
   const toast = useToast();
+  const openDocument = useOpenDocument();
   const confirm = useConfirm();
 
   const load = useCallback(() => {
@@ -128,12 +130,10 @@ export default function ComplianceDocument() {
     if (!doc?.has_file) return;
     setOpening(true);
     try {
-      const file = await api.blob(`/api/compliance/documents/${doc.id}/file`);
-      const url = URL.createObjectURL(file.body);
-      window.open(url, "_blank", "noopener");
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (e) {
-      toast.error(errorText(e, "That file could not be opened."));
+      /* See pages/Compliance.tsx and openDocument.ts: a blob URL in a new
+         window opens nothing in the desktop shell. */
+      await openDocument(`/api/compliance/documents/${doc.id}/file`,
+                         "that file", doc.file_name || undefined);
     } finally {
       setOpening(false);
     }

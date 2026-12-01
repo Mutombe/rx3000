@@ -617,7 +617,7 @@ export default function Repeats() {
                             {r.phone || "no telephone number on file"}
                           </span>
                         </td>
-                        <td className="rp-what">{r.product_name}</td>
+                        <td className="rp-what"><span className="tone-medicine">{r.product_name}</span></td>
                         <td>every {r.every_days} days</td>
                         <td>{r.last_on}</td>
                         <td>{r.due_on}</td>
@@ -933,7 +933,7 @@ export default function Repeats() {
                           </EntityLink>
                           {r.phone && <div className="muted small">{r.phone}</div>}
                         </td>
-                        <td>{r.product}</td>
+                        <td><span className="tone-medicine">{r.product}</span></td>
                         <td>
                           {fmtDate(r.due_on)}
                           <div className="muted small">{r.days_overdue} days ago</div>

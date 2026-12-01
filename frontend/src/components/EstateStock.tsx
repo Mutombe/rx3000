@@ -332,7 +332,7 @@ export default function EstateStock() {
                 {transit.map((t) => (
                   <tr key={t.id} className={t.days_in_transit >= 7 ? "is-off" : undefined}>
                     <td className="mono">{t.reference}</td>
-                    <td>{t.product}</td>
+                    <td><span className="tone-medicine">{t.product}</span></td>
                     <td className="num">{t.quantity}</td>
                     <td>{t.from_branch}</td>
                     <td>{t.to_branch}</td>

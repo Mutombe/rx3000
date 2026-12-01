@@ -121,7 +121,7 @@ export function AwaitingApproval({ award, onApprove, onSendBack }: {
                 {award.dearer_lines.map((d) => (
                   <tr key={d.rfq_line_id}>
                 {pick.cell(d)}
-                    <td>{d.product}</td>
+                    <td><span className="tone-medicine">{d.product}</span></td>
                     <td>
                       {d.chosen}
                       <div className="muted small">
@@ -219,7 +219,7 @@ export function WhyNotCheapest({ dearer, onClose, onSaid }: {
               )}
               {dearer.map((d) => (
                 <tr key={d.rfq_line_id}>
-                  <td>{d.product}</td>
+                  <td><span className="tone-medicine">{d.product}</span></td>
                   <td>
                     {d.chosen}
                     <div className="muted small">
