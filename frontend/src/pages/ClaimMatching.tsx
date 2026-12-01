@@ -377,7 +377,7 @@ export default function ClaimMatching() {
   return (
     <>
       <PageHead
-        title="Payments to match"
+        title="Payments to Match"
         hint="Money that has arrived and is against no claim, so the claim still reads as unpaid"
         count={data ? data.total : undefined}
         take={

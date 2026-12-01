@@ -129,7 +129,7 @@ export default function CodesToDecide() {
     <>
       <PageHead
         eyebrow="Claiming"
-        title="Codes to decide"
+        title="Codes to Decide"
         sub={"A medicine a funder cannot identify is a claim refused in full, "
              + "with every other medicine on the script. These are the ones "
              + "waiting, the ones a funder has already answered first."}

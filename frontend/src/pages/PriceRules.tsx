@@ -136,7 +136,7 @@ export default function PriceRules() {
   return (
     <>
       <PageHead
-        title="Price rules"
+        title="Price Rules"
         hint="What a customer pays when it is not the shelf price, and who decided"
         primary={
           <button className="btn" onClick={() => setWriting(true)}>

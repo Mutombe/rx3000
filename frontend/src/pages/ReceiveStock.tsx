@@ -453,7 +453,7 @@ export default function ReceiveStock() {
   if (!mayReceive) {
     return (
       <div className="page">
-        <PageHead title="Receive stock"
+        <PageHead title="Receive Stock"
           sub="Booking a delivery onto the shelf." />
         <Panel title="Not yours to do">
           <p>Booking stock in is held by whoever counts it. Ask a manager to
@@ -466,7 +466,7 @@ export default function ReceiveStock() {
   return (
     <div className="page">
       <PageHead
-        title="Receive stock"
+        title="Receive Stock"
         sub="A delivery that arrived without a purchase order behind it."
         count={<><Figure ready={!!standing} w="9ch">
           {standing ? money(booked) : null}

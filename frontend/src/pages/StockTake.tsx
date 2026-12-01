@@ -582,7 +582,7 @@ export default function StockTake() {
     <>
       {prompt}
       <PageHead
-        title="Stock take"
+        title="Stock Take"
         hint="Count what is on the shelf. Nothing is adjusted until the count is closed"
         /* How far the count has got, not what it is called. The reference is
            on the card below with the rest of the count's own facts; a chip

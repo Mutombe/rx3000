@@ -18,9 +18,9 @@
 import type { SectionTab } from "./components/SectionNav";
 
 export const HR_TABS: SectionTab[] = [
-  { to: "/people", label: "Staff file",
+  { to: "/people", label: "Staff File",
     hint: "Everybody who works here, what they do and how to reach them" },
-  { to: "/people/diary", label: "Needs attention",
+  { to: "/people/diary", label: "Needs Attention",
     hint: "Certificates, contracts, probations and deadlines about to pass" },
   { to: "/payroll", label: "Payroll",
     hint: "Work out a month's pay, check it, approve it" },

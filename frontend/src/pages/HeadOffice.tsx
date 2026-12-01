@@ -299,7 +299,7 @@ export default function HeadOffice() {
   return (
     <div className="page">
       <PageHead
-        title="Head office"
+        title="Head Office"
         sub={estate?.headline ?? "The estate, and the controls above it."}
         count={!estate && !loading ? undefined : (
           // A group has shops whether or not the estate has been read yet, so

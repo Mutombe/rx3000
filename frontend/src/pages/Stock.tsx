@@ -188,7 +188,7 @@ export default function Stock() {
     // First after the catalogue, because it is the only tab that says
     // something nobody asked for. The rest answer a question somebody came
     // with; this one tells them what they did not know to ask.
-    { key: "watch", label: "Needs attention", count: watching || undefined,
+    { key: "watch", label: "Needs Attention", count: watching || undefined,
       hint: "Expired and short dated stock, empty shelves and reorder levels, "
             + "swept each morning" },
     // Next to the catalogue rather than beside the reports, because it is

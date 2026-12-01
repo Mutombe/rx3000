@@ -161,9 +161,9 @@ export default function MyCodes() {
   return (
     <RecordPage
       trail={[{ label: "Dispensary", to: "/dispense" },
-              { label: "My codes" }]}
+              { label: "My Codes" }]}
       eyebrow="Dispensing shorthand"
-      title="My codes"
+      title="My Codes"
       subtitle={data?.says}
       error={error}
       loading={!data}

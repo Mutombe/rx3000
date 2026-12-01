@@ -309,7 +309,7 @@ export default function WillCall() {
   return (
     <>
       <PageHead
-        title="Will call"
+        title="Will Call"
         hint="Dispensed, bagged and not yet collected. Oldest first"
         count={<><Figure ready={!!shelf} w="6ch">{shelf && shelf.total.toLocaleString()}</Figure>{" "}on the shelf</>}
         // The shelf as the sheet a morning of telephone calls is worked from,

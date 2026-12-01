@@ -131,7 +131,7 @@ export default function ClaimQueries() {
   return (
     <>
       <PageHead
-        title="Unpaid scripts"
+        title="Unpaid Scripts"
         hint="What each scheme has not paid for, ready to send back and ask about"
         count={data ? data.schemes.length : undefined} />
 

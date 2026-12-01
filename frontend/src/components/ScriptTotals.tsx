@@ -155,16 +155,6 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
     return (
       <div className={`st-foot${data?.warning ? " st-loss" : ""}`}
            role="group" aria-label="Script totals">
-        {data?.warning && (
-          <span className="st-foot-warn" title={data.warning}>
-            <Warning size={13} weight="fill" />
-            {/* The sentence is its own element so it can ellipsise. As a bare
-                text node beside the icon it was clipped by the flex box with
-                no ellipsis at all, and a message cut mid-word reads as
-                something broken rather than as something shortened. */}
-            <span className="st-warn-text">{data.warning}</span>
-          </span>
-        )}
         {/* GROSS IS THE ONE FIGURE HERE THAT IS AN INSTRUCTION AS WELL AS A
             FACT. The rest of the strip is arithmetic about the script - VAT,
             cost, margin, what the scheme carries - and typing over any of
@@ -211,6 +201,31 @@ export default function ScriptTotals({ items, medicalAidId, data: given,
             <b><Figure ready={ready} w="8ch">{t && money(t.gross)}</Figure></b>
           )}
         </span>
+        {/* THE WARNING BELONGS BESIDE THE FIGURE IT IS ABOUT.
+            It was the first thing in the strip, and `margin-right: auto` on
+            it then pushed everything else to the far end: measured on an
+            1,100px strip, the sentence sat at the left edge with Gross, Cost
+            and Margin bunched 500 pixels away at the right. A sentence that
+            far from the number it explains is a sentence about nothing -
+            "Amoxicillin 500mg is 93.60 below cost" is about the Gross and
+            the Margin, and the eye has to cross the whole strip to join them.
+            Asked for directly: the message should be just after Gross, not
+            at the far right end.
+            It keeps `margin-right: auto`, so Cost and Margin still hold the
+            right-hand end where they have always been. The dense console
+            places every cell by explicit grid column, so its layout - Gross
+            left, the message in the middle, Cost and Margin over their own
+            table columns - is unchanged by the move. */}
+        {data?.warning && (
+          <span className="st-foot-warn" title={data.warning}>
+            <Warning size={13} weight="fill" />
+            {/* The sentence is its own element so it can ellipsise. As a bare
+                text node beside the icon it was clipped by the flex box with
+                no ellipsis at all, and a message cut mid-word reads as
+                something broken rather than as something shortened. */}
+            <span className="st-warn-text">{data.warning}</span>
+          </span>
+        )}
         {/* THERE IS NO FEE CELL, AND THE REASON IS WORTH KEEPING.
             One stood here. It was added because the footer read higher than
             the rows it totals - 3,468.00 of rows under a Gross of 5,202.00 -

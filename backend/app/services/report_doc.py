@@ -835,20 +835,20 @@ def filename(report, params: dict, extension: str, *, branch: str = "",
     else:
         period = f"as at {generated:%d %b %Y}"
 
-    parts = [report.title, period]
-    if branch:
-        parts.append(branch)
-    stem = " - ".join(p for p in parts if p)
-
-    # Anything a file system or a mail client would argue about. Spaces stay:
-    # a name somebody has to read is not improved by hyphens between every
-    # word, and every system this runs on has handled them for twenty years.
-    # The per cent sign goes with them because the browser decodes this name
-    # as a URI component, and a stray "%" there is not an escape sequence.
-    for bad in '\\/:*?"<>|%;\r\n\t':
-        stem = stem.replace(bad, " ")
-    stem = " ".join(stem.split())[:120].strip(" .")
-    return f"{stem}.{extension}"
+    # TITLE CASE AND DASHES, THE SAME AS EVERY OTHER DOWNLOAD.
+    #
+    # This joined the parts with " - " and kept the spaces, on the reasoning
+    # that "a name somebody has to read is not improved by hyphens between
+    # every word, and every system this runs on has handled them for twenty
+    # years". Sound on its own, and overruled on purpose: a name with spaces
+    # is quoted by a shell, broken across a line by a mail client and
+    # percent-escaped in a URL, and a pharmacy mailing these to a funder
+    # meets all three. The casing, the separator and the scrubbing now come
+    # from `export_name`, which every other download in the product also
+    # uses - one rule everywhere beats a better rule in one place.
+    from . import export_name
+    return export_name.export_filename(
+        report.title, period, extension=extension, branch=branch)
 
 
 def _span(days: int) -> str:

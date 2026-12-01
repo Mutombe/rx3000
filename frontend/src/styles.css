@@ -11852,9 +11852,32 @@ table.dt.sub th { font-size: var(--t-xs); }
    `input[type="search"]` to beat it, which the first attempt did not do. It
    came to (0,4,0), lost, and "Update selling prices" was flung to the far
    right of the price import exactly as before. */
+/* `:not(.btn)` because A BUTTON HAS NO HAIRLINE TO TRAVEL WITH IT.
+ *
+ * The reason given above for the far edge is that "the hairline travels with
+ * the control... so the group still reads as one segment rather than a button
+ * adrift". That holds for a period picker or an "Overdue only" checkbox,
+ * which keep their left rule and stay tied to the rail. It does not hold for
+ * a button, because `.toolbar > .btn` twenty lines up takes a button's
+ * hairline away on purpose - so a `.btn` at the end was the one segment
+ * carried to the far edge with nothing connecting it.
+ *
+ * Measured on Targets: "Carry last month forward" sat 788 pixels from its
+ * neighbour across an unbroken white rail, 2px from the border on three sides
+ * and joined to nothing on the fourth. Reported as the button being eaten or
+ * cut, which is what a control pinned alone against an edge looks like - the
+ * insets were already even and the corners already matched, so neither was
+ * ever the fault.
+ *
+ * Written into this selector rather than as an exception underneath it, for
+ * the reason the note above already gives: this rule is worth (0,6,1) and the
+ * obvious override comes to (0,4,0), loses silently, and leaves the screen
+ * looking exactly as it did. The rail still spans the page - that part was
+ * measured and settled. What changes is that the empty width trails the group
+ * instead of being driven through the middle of it. */
 :is(.filter-bar, .dt-filters, .toolbar):has(> :nth-child(3)):not(:has(> .fd)):not(
     :has(input[type="search"], .filter-search, .dt-count))
-  > :last-child:not(:first-child) {
+  > :last-child:not(:first-child):not(.btn) {
   margin-left: auto;
 }
 /* THE TWO EXCEPTIONS BELOW REPEAT THE RAIL CLASS ON PURPOSE.

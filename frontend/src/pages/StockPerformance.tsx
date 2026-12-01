@@ -141,7 +141,7 @@ export default function StockPerformance() {
   return (
     <div className="page">
       <PageHead
-        title="Stock performance"
+        title="Stock Performance"
         sub={report?.headline ?? "What moves, what it earns, and how long the "
           + "shelf lasts."}
         // The catalogue with its cost and its price, which is what a buyer

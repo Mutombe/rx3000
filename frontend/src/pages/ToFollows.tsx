@@ -292,7 +292,7 @@ export default function ToFollows() {
   return (
     <div className="page">
       <PageHead
-        title="To follows"
+        title="To Follows"
         sub={headline}
         // What is owed, as the sheet the counter keeps beside the telephone.
         take={<ExportButton dataset="to-follows" />}

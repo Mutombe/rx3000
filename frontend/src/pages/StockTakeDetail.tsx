@@ -71,7 +71,7 @@ export default function StockTakeDetail() {
   return (
     <RecordPage
       trail={[{ label: "Dashboard", to: "/" },
-              { label: "Stock take", to: "/stock-take" },
+              { label: "Stock Take", to: "/stock-take" },
               { label: "This count" }]}
       eyebrow="Stock take"
       title={row ? row.reference : "Count"}

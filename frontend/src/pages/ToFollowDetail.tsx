@@ -80,7 +80,7 @@ export default function ToFollowDetail() {
   return (
     <RecordPage
       trail={[{ label: "Dashboard", to: "/" },
-              { label: "To follows", to: "/to-follows" },
+              { label: "To Follows", to: "/to-follows" },
               { label: owed?.reference ?? "This one" }]}
       eyebrow="Owed to a patient"
       title={owed?.product_name ?? ""}

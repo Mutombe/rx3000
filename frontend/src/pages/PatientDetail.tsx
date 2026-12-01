@@ -92,7 +92,7 @@ export default function PatientDetail() {
   const TABS: TabDef<Tab>[] = [
     { key: "scripts", label: "Prescriptions",
       count: missing.scripts ? undefined : scripts?.length ?? null },
-    { key: "history", label: "Dispensing history",
+    { key: "history", label: "Dispensing History",
       count: missing.history ? undefined : history?.length ?? null },
     { key: "sales", label: "Purchases",
       count: missing.sales ? undefined : sales?.length ?? null },

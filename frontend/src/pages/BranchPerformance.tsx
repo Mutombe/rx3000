@@ -116,7 +116,7 @@ export default function BranchPerformance() {
 
   const trail = [
     { label: "Dashboard", to: "/" },
-    { label: "Branch performance", to: "/scorecard" },
+    { label: "Branch Performance", to: "/scorecard" },
     { label: branch?.branch ?? "This branch" },
   ];
 

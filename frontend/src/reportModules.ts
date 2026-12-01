@@ -53,7 +53,7 @@ export interface ModuleContext {
 export const MODULES: Record<string, ModuleContext> = {
   Dispensary: {
     kicker: "Dispensary report",
-    screen: { to: "/dispensing-history", label: "Dispensing history" },
+    screen: { to: "/dispensing-history", label: "Dispensing History" },
     drawn: "Drawn from what was actually dispensed and handed over, not from "
          + "what was prescribed.",
   },

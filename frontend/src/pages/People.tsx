@@ -127,7 +127,7 @@ export default function People() {
   return (
     <>
       <PageHead
-        title="Staff file"
+        title="Staff File"
         hint={<>
           Everybody the pharmacy employs, which is not the same list as
           everybody who has a login. The cleaner, the driver and the locum are

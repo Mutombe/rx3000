@@ -499,6 +499,7 @@ def _standing_why(drawers: list[dict]) -> str:
 from pydantic import BaseModel, Field  # noqa: E402
 
 from ..services import cashup as cashup_svc  # noqa: E402
+from ..services import export_name
 
 
 class CountIn(BaseModel):
@@ -954,8 +955,11 @@ def cashup_sheet(shift_id: int, db: Session = Depends(get_db),
     run = getattr(shift, "run_number", 0) or shift.id
     return Response(
         pdf, media_type="application/pdf",
-        headers={"Content-Disposition":
-                 f'inline; filename="cash-up-run-{run}.pdf"'})
+        headers=export_name.disposition(
+            export_name.export_filename(
+                f"Cash up run {run}", extension="pdf",
+                branch=export_name.where(db)),
+            inline=True))
 
 
 # ---------------------------------------------------------------- petty cash

@@ -583,7 +583,7 @@ export default function DispensingHistory() {
   return (
     <>
       <PageHead
-        title="Dispensing history"
+        title="Dispensing History"
         hint="What has gone out, who checked it, whether it was paid for and whether it has been collected"
         // The chip holds its place from the first frame; only the tally waits.
         count={<><Figure ready={!!data} w="6ch">{data && data.total.toLocaleString()}</Figure>{" "}dispensings</>}

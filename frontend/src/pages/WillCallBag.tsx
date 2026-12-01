@@ -164,7 +164,7 @@ export default function WillCallBag() {
   return (
     <RecordPage
       trail={[{ label: "Dashboard", to: "/" },
-              { label: "Will call", to: "/will-call" },
+              { label: "Will Call", to: "/will-call" },
               { label: bag?.product || "This bag" }]}
       eyebrow="On the shelf"
       title={bag?.product ?? ""}

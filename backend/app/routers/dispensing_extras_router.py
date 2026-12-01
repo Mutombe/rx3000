@@ -29,6 +29,7 @@ from ..services import (code_proposals, pricing, branches, churn,
                         price_history, repeat_habit,
                         repeat_performance,
                         scheme_codes as scheme_codes_svc)
+from ..services import export_name
 
 router = APIRouter(prefix="/api", tags=["dispensing-extras"],
                    dependencies=[Depends(get_current_user)])
@@ -3050,11 +3051,13 @@ def dosage_sheet(db: Session = Depends(get_db),
         branch=branch.name if branch else "",
         printed_by=user.full_name or "",
     )
-    stamp = date.today().isoformat()
     return Response(
         pdf, media_type="application/pdf",
-        headers={"Content-Disposition":
-                 f'inline; filename="dispensing-shorthand-{stamp}.pdf"'})
+        headers=export_name.disposition(
+            export_name.export_filename(
+                "Dispensing shorthand", extension="pdf",
+                branch=export_name.where(db)),
+            inline=True))
 
 
 @router.post("/dosage-abbreviations/expand")

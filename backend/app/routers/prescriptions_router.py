@@ -44,6 +44,7 @@ from ..services import (branches, claim_trail, claims_engine, counselling,
                         holds, messages, paging,
                         permissions, prescription_capture, proppharm, rounding,
                         sale_reading, sig, supply_facts, to_follows)
+from ..services import export_name
 
 router = APIRouter(prefix="/api", tags=["prescriptions"])
 
@@ -2048,7 +2049,8 @@ def claim_form_calibration(paper: str = "", db: Session = Depends(get_db),
             int(config.number(db, "claimform.escp_lines", 0))))
         return Response(stream, media_type="application/octet-stream", headers={
             "Content-Disposition":
-                'attachment; filename="claim-form-calibration.prn"'})
+                export_name.export_filename(
+                    "Claim form calibration", extension="prn")})
 
     pdf = claim_form.calibration_sheet(offset=(
         config.number(db, "claimform.offset_x", 0.0),

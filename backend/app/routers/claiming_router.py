@@ -25,6 +25,7 @@ from ..models import (
     AuditLog, Claim, ClaimBatch, ClaimDocumentLink, DiagnosisCode, FeeModel, FeeTier, Formulary, FormularyEntry, MedicalAid, PayOffice, Prescription, Product, RemittanceLine, ScriptDocument, User,
 )
 from ..services import formulary as formulary_service, pricing
+from ..services import export_name
 from .periods_router import require_step_up
 
 log = logging.getLogger(__name__)
@@ -1273,13 +1274,13 @@ def query_sheet(days: int = 270, scheme_id: int | None = None,
                 db: Session = Depends(get_db)):
     """The unpaid scripts as the workbook this pharmacy already sends."""
     body = claim_recon_sheet.unpaid_workbook(db, days=days, scheme_id=scheme_id)
-    stamp = date.today().isoformat()
     return Response(
         content=body,
         media_type="application/vnd.openxmlformats-officedocument."
                    "spreadsheetml.sheet",
-        headers={"Content-Disposition":
-                 f'attachment; filename="unpaid-scripts-{stamp}.xlsx"'},
+        headers=export_name.disposition(export_name.export_filename(
+            "Unpaid scripts", extension="xlsx",
+            branch=export_name.where(db))),
     )
 
 
@@ -1358,13 +1359,13 @@ def recon_sheet(days: int = 270, scheme_id: int | None = None,
     asks everybody in that conversation to learn a new one.
     """
     body = claim_recon_sheet.workbook(db, days=days, scheme_id=scheme_id)
-    stamp = date.today().isoformat()
     return Response(
         content=body,
         media_type="application/vnd.openxmlformats-officedocument."
                    "spreadsheetml.sheet",
-        headers={"Content-Disposition":
-                 f'attachment; filename="claims-reconciliation-{stamp}.xlsx"'},
+        headers=export_name.disposition(export_name.export_filename(
+            "Claims reconciliation", extension="xlsx",
+            branch=export_name.where(db))),
     )
 
 
@@ -1977,8 +1978,13 @@ def capture_sheet(claim_id: int, db: Session = Depends(get_db)):
         raise HTTPException(404, "There is no claim with that number.")
     pdf = claim_capture.sheet(db, claim)
     name = (claim.claim_number or str(claim.id)).replace(" ", "-")
-    return Response(content=pdf, media_type="application/pdf", headers={
-        "Content-Disposition": f'inline; filename="claim-{name}.pdf"'})
+    return Response(
+        content=pdf, media_type="application/pdf",
+        headers=export_name.disposition(
+            export_name.export_filename(
+                f"Claim {name}", extension="pdf",
+                branch=export_name.where(db)),
+            inline=True))
 
 
 @router.post("/capture/{claim_id}/reverse")

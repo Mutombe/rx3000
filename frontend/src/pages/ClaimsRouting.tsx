@@ -334,7 +334,7 @@ export default function ClaimsRouting() {
   return (
     <div className="page">
       <PageHead
-        title="Claims routing"
+        title="Claims Routing"
         hint="Which schemes reach a funder, and which are worked out in here and sent to nobody"
         /* EVERY SCHEME THAT CANNOT CLAIM, not only the unlinked ones. A
            scheme linked to a fund it cannot claim from is in exactly the

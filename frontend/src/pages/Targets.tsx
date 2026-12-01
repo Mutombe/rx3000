@@ -229,7 +229,7 @@ export default function Targets() {
   return (
     <>
       <PageHead
-        title="Targets and month end"
+        title="Targets and Month End"
         hint="What each shop is being asked for, and the months before us"
         also={
           <>

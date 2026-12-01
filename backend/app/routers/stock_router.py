@@ -17,6 +17,7 @@ from ..services import posting
 from ..services import grv
 from ..services import receiving
 from ..services import fefo
+from ..services import export_name
 from ..models import (
     # GOODSRECEIPTLINE WAS USED AND NEVER IMPORTED, so taking a line
     # back off a delivery raised NameError and 500'd - on the same
@@ -692,7 +693,9 @@ def stock_upload_example(
         content=up.example_csv(),
         media_type="text/csv",
         headers={"Content-Disposition":
-                 'attachment; filename="rx5000-stock-upload-example.csv"'},
+                 'attachment; filename="'
+                 + export_name.export_filename(
+                     "RX5000 stock upload example", extension="csv") + '"'},
     )
 
 

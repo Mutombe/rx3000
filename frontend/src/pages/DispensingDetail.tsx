@@ -331,7 +331,7 @@ export default function DispensingDetail() {
 
   return (
     <RecordPage
-      trail={[{ label: "Dispensing history", to: "/dispensing-history" },
+      trail={[{ label: "Dispensing History", to: "/dispensing-history" },
               { label: d?.product?.name ?? "Dispensing" }]}
       eyebrow="Dispensing"
       title={d?.product?.name ?? "Dispensing"}

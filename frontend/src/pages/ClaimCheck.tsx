@@ -93,7 +93,7 @@ export default function ClaimCheck() {
   return (
     <>
       <PageHead
-        title="Before sending"
+        title="Before Sending"
         hint="What each funder would refuse about the claims waiting to go, and what to do about it"
         count={data ? data.checked : undefined} />
 

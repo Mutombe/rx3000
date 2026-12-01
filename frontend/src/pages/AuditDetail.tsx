@@ -84,7 +84,7 @@ export default function AuditDetail() {
   return (
     <RecordPage
       trail={[{ label: "Dashboard", to: "/" },
-              { label: "Control panel", to: "/admin" },
+              { label: "Control Panel", to: "/admin" },
               { label: "This entry" }]}
       eyebrow="Audit entry"
       title={row ? `${row.action} ${row.path}` : "Audit entry"}

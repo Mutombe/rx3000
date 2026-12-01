@@ -84,7 +84,7 @@ export default function HrDiary() {
   return (
     <>
       <PageHead
-        title="Needs attention"
+        title="Needs Attention"
         hint={<>
           Every date here was already on a staff record. Nobody was going to
           look at them, because looking means somebody deciding to go and
