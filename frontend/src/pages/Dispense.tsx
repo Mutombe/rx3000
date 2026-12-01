@@ -10513,7 +10513,7 @@ ${d.action}`}
                               {items.filter((it) => it.item_id).map((it) => (
                                 <li key={it.item_id} className="fin-item">
                                   <div className="fin-item-body">
-                                    <p><b>{lineName(it.product)}</b></p>
+                                    <p><b className="tone-medicine">{lineName(it.product)}</b></p>
                                     <LotPicker
                                       productId={it.product.id}
                                       productName={it.product.name}

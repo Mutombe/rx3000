@@ -3520,7 +3520,7 @@ export default function POS() {
                   {cart.map((l) => (
                     <div key={l.product.id} className="scan-feed-row">
                       <span>
-                        {l.product.name}
+                        <span className="tone-medicine">{l.product.name}</span>
                         {l.quantity > 1 && <b> ×{l.quantity}</b>}
                       </span>
                       <span className="mono">{money(lineEach(l) * l.quantity)}</span>
@@ -3694,10 +3694,14 @@ export default function POS() {
                 <div className="till-row is-rx">
                   <span className="till-name">
                     <span className="cell-text">
-                      {addingTo.rx_number || addingTo.sale_number}
+                      <span className="tone-script">
+                        {addingTo.rx_number || addingTo.sale_number}
+                      </span>
                       {addingTo.patient && (
-                        <> · {addingTo.patient.first_name}{" "}
-                          {addingTo.patient.last_name}</>
+                        <> · <span className="tone-person">
+                          {addingTo.patient.first_name}{" "}
+                          {addingTo.patient.last_name}
+                        </span></>
                       )}
                     </span>
                     <span className="badge muted">Dispensary</span>
