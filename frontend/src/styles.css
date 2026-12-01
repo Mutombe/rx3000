@@ -9824,14 +9824,68 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 .perf-grid {
   display: grid; gap: var(--s4);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
-  align-items: start;
+  /* STRETCH, NOT START. Measured at 1366 and at 1920, these cards ran 210px
+     to 296px and no row of them lined up: 258 against 296, 258 against 275,
+     210 against 218. `start` gave every card its natural height, so three
+     separate things - a description wrapping to a second line, a `foot`
+     sentence on two of the ten, and stat counts from nought to four - each
+     showed as a step in the row. A row of cards that nearly line up reads as
+     a fault in the page rather than as a difference in the data, which is
+     what it is: there is no difference in the data. */
+  align-items: stretch;
+  /* AND EVERY ROW THE SAME AS EVERY OTHER ROW.
+     `stretch` alone levelled each row against itself, which left the page at
+     277px, 299px and 237px down its four rows - the 299 because one card in
+     that row carries a live caveat under its figures, the 237 because the
+     last row holds a single card with nothing beside it to match. One row
+     being taller than the next still reads as a fault in the page.
+     `1fr` makes every implicit row the height of the tallest, so all ten are
+     one card repeated, and a card that gains a line of live text takes the
+     room that is already there instead of growing. */
+  grid-auto-rows: 1fr;
 }
-.perf-card { display: flex; flex-direction: column; gap: var(--s3); }
+/* THREE ROWS: what it is, the figures, the way in and out.
+   The middle row takes the slack, so a card with one figure and a card with
+   four stand the same height without either being padded with an invented
+   number. The foot is pinned to the bottom edge by the grid rather than by
+   `margin-top: auto`, so the Open and Export buttons sit on one line across
+   the whole page. */
+.perf-card {
+  display: grid; gap: var(--s3);
+  grid-template-rows: auto 1fr auto;
+}
+.perf-card-body { display: flex; flex-direction: column; gap: var(--s3); }
 .perf-card-head h3 {
   display: flex; align-items: center; gap: var(--s2);
   margin: 0; font-size: var(--t-md);
 }
 .perf-card-head p { margin: var(--s1) 0 0; font-size: var(--t-sm); }
+/* ONE LINE, ALWAYS. The lines are written to fit, and this holds the shape
+   if somebody writes a longer one later or the window is narrow - a second
+   line here is a step in the row, which is the fault this replaced. */
+.perf-says {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* GOOD OR BAD, AT A GLANCE AND IN WORDS.
+   Quiet by default and never a filled badge: ten of these down a page, each
+   shouting, is a paint chart rather than a reading. The colour is on the ink
+   and on a hairline, and the sentence beside it says what the figure was
+   measured against - see grade.ts, where the three bases are not
+   interchangeable. */
+.perf-grade {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px var(--s2); border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  font-size: var(--t-xs); line-height: 1.2; white-space: nowrap;
+  color: var(--ink-soft);
+}
+.perf-grade::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor; flex: none;
+}
+.perf-grade.is-good  { color: var(--ok);     border-color: var(--ok-line); }
+.perf-grade.is-watch { color: var(--warn);   border-color: var(--warn-line); }
+.perf-grade.is-poor  { color: var(--danger); border-color: var(--danger-line); }
 /* The bands sit inside a card here rather than across a page, so the margin
    that separates them from the next band belongs to the card's own gap. */
 .perf-card .wc-bands { margin-bottom: 0; }
@@ -9846,7 +9900,7 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   background: var(--surface); font-size: var(--t-sm);
 }
 .perf-card-foot {
-  display: flex; align-items: center; gap: var(--s2); margin-top: auto;
+  display: flex; align-items: center; gap: var(--s2);
 }
 /* The export sits at the far end, away from the way in: they are opposite
    acts and a pair of buttons side by side invites the wrong one. */
@@ -9934,6 +9988,17 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   border-top: 1px solid var(--line);
 }
 .perf-card .wc-bands > .wl-stat:nth-child(odd) { border-left: none; }
+/* A LONE LAST FIGURE TAKES THE WHOLE ROW.
+   Three figures in a two-column grid left the third in the left half and a
+   hole in the right, and the hairline that separates the rows stopped dead
+   in the middle of the card - it is drawn on the cell, and there was no cell
+   under the gap to draw it. It read as a card that had failed to load its
+   fourth figure. Spanning it is also the truer shape: the third figure on
+   these cards is the wide one - a dispenser's name, a month - and it had the
+   least room. */
+.perf-card .wc-bands > .wl-stat:nth-child(odd):last-child {
+  grid-column: 1 / -1;
+}
 /* A figure, not a headline: the strip is read at a glance and the card is
    half the width the extra-large size was drawn for. */
 .perf-card .wc-bands .wl-stat b { font-size: var(--t-lg); }
@@ -14472,24 +14537,24 @@ table.dt.sub th { font-size: var(--t-xs); }
 .cap {
   --cap-tone: var(--ok);
   --cap-tone-soft: var(--ok-soft);
-  --cap-tone-line: var(--ok-line, var(--line));
+  --cap-tone-line: var(--ok-line);
   display: flex; flex-direction: column; gap: var(--s3);
   min-height: 0; overflow-y: auto; overflow-x: clip;
   padding: var(--s3) var(--s3) var(--s4);
 }
 .cap.is-part   { --cap-tone: var(--warn); --cap-tone-soft: var(--warn-soft);
-                 --cap-tone-line: var(--warn-line, var(--line)); }
+                 --cap-tone-line: var(--warn-line); }
 .cap.is-held   { --cap-tone: var(--warn); --cap-tone-soft: var(--warn-soft);
-                 --cap-tone-line: var(--warn-line, var(--line)); }
+                 --cap-tone-line: var(--warn-line); }
 /* WORKED OUT HERE, AND NOT GREEN. The panel's default tone is the ok green,
    which is right for a funder that has agreed to pay and wrong for a figure
    this pharmacy arrived at on its own. Nobody has agreed to anything yet, so
    it wears the same amber as a claim that is being held. */
 .cap.is-ours   { --cap-tone: var(--warn); --cap-tone-soft: var(--warn-soft);
-                 --cap-tone-line: var(--warn-line, var(--line)); }
+                 --cap-tone-line: var(--warn-line); }
 .cap.is-refused,
 .cap.is-reversed { --cap-tone: var(--danger); --cap-tone-soft: var(--danger-soft);
-                   --cap-tone-line: var(--danger-line, var(--line)); }
+                   --cap-tone-line: var(--danger-line); }
 
 .cap-head {
   display: flex; align-items: flex-start; justify-content: space-between;
@@ -14836,7 +14901,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .disp-chip {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px;
   height: 24px; padding: 0 8px; border-radius: 999px;
-  border: 1px solid var(--warn-line, var(--line)); background: var(--warn-soft);
+  border: 1px solid var(--warn-line); background: var(--warn-soft);
   color: var(--warn); font-size: var(--t-sm); font-weight: 600; cursor: pointer;
   white-space: nowrap;
 }
@@ -17603,7 +17668,7 @@ button.fin-ack { cursor: pointer; }
 .sc-take {
   flex: 0 0 auto;
   padding: 2px 8px;
-  border: 1px solid var(--ok-line, var(--line));
+  border: 1px solid var(--ok-line);
   border-radius: var(--r-sm, 4px);
   background: var(--ok-soft, var(--surface-sunk));
   color: var(--ok, inherit);
@@ -17876,7 +17941,7 @@ button.fin-ack { cursor: pointer; }
   padding: 6px 8px; border-radius: var(--r-sm);
   background: var(--surface); border: 1px solid var(--line);
 }
-.till-packs li.is-done { border-color: var(--ok-line, var(--line)); }
+.till-packs li.is-done { border-color: var(--ok-line); }
 .till-packs li.is-bad { border-color: var(--line-strong); }
 .till-pack-what { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
 .till-pack-what b { font-size: var(--t-base); overflow-wrap: anywhere; }
@@ -18488,7 +18553,7 @@ button.fin-ack { cursor: pointer; }
    fix the second. */
 .pd-flag.is-low {
   background: var(--warn-soft, var(--surface-sunk));
-  border: 1px solid var(--warn-line, var(--line));
+  border: 1px solid var(--warn-line);
   color: var(--warn, var(--ink-mid));
 }
 .pd-flag.is-off {
@@ -23149,7 +23214,7 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   align-items: center;
   width: 100%;
   padding: 6px var(--s2);
-  border: 1px solid var(--ok-line, var(--line));
+  border: 1px solid var(--ok-line);
   border-radius: var(--r-sm, 4px);
   background: var(--ok-soft, var(--surface-sunk));
   text-align: left;
@@ -26232,3 +26297,72 @@ tbody[aria-busy="true"] td {
 .dt td > :not(.badge):not(.chip):not(.pill) + .badge { margin-inline-start: 6px; }
 
 
+
+/* ======================================================= the command centre
+   Two chart shapes the rest of the product does not use, and one of them is
+   the only place in RX5000 that draws depth. See `SolidColumns` in
+   components/charts.tsx for why that is safe here and nowhere else. */
+
+/* ---- the heat grid: shop against day, shade is volume, hue is verdict --- */
+.heat { overflow-x: auto; padding-bottom: var(--s1); }
+.heat-grid { display: grid; align-items: center; }
+.heat-col,
+.heat-row-label {
+  font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.1;
+}
+.heat-col { text-align: center; }
+.heat-row-label {
+  padding-right: var(--s2); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; max-width: 160px;
+}
+.heat-cell {
+  display: block; height: 22px; border-radius: 3px;
+  background: var(--e-money, var(--ink));
+}
+/* HUE IS THE VERDICT, SHADE IS THE VOLUME. Two channels on purpose: a shop
+   can be busy and behind at the same time, and one scale carrying both
+   loses whichever the reader came for. */
+.heat-cell.is-good  { background: var(--ok); }
+.heat-cell.is-watch { background: var(--warn); }
+.heat-cell.is-poor  { background: var(--danger); }
+/* NOTHING TRADED IS NOT NOUGHT TRADED. A shut day is hatched rather than
+   pale, because the palest shade of "busy" and the absence of trading are
+   different facts and must not look alike. */
+.heat-cell.is-quiet {
+  background: repeating-linear-gradient(
+    -45deg, var(--line) 0 2px, transparent 2px 5px);
+  opacity: 1;
+}
+
+/* ---- the hero columns --------------------------------------------------- */
+/* Width-led: the height follows the viewBox, so the whole drawing scales as
+   one and the figures on the columns stay undistorted. */
+.solid-columns { display: block; width: 100%; height: auto; }
+.solid-columns .chart-grid { stroke: var(--line); stroke-width: 1; }
+.solid-columns .chart-axis-line { stroke: var(--ink-soft); stroke-width: 1; }
+.solid-columns .chart-axis,
+.solid-columns .chart-label { fill: var(--ink-soft); font-size: 10px; }
+.solid-columns .chart-value { fill: var(--ink); font-size: 11px; font-weight: 600; }
+
+/* ---- the command centre's figure rows ---------------------------------- */
+.cc-figures {
+  display: grid; gap: var(--s3);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.cc-figure { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cc-figure > b { font-size: var(--t-lg); line-height: 1.15; }
+.cc-figure > span { font-size: var(--t-sm); color: var(--ink-soft); }
+.cc-figure > b.is-good  { color: var(--ok); }
+.cc-figure > b.is-watch { color: var(--warn); }
+.cc-figure > b.is-poor  { color: var(--danger); }
+/* WHERE THE FIGURE CAME FROM, UNDER THE FIGURE. A margin resting on today's
+   buying price is an estimate, and an estimate is worth having only while it
+   is labelled as one - a footnote somewhere else is not a label. */
+.cc-basis {
+  margin: var(--s3) 0 0; font-size: var(--t-sm); line-height: 1.45;
+}
+/* A graded cell in a table: the ink carries it, never a filled background,
+   which turns a column of numbers into a heat map nobody asked for. */
+.table td.is-good  { color: var(--ok); }
+.table td.is-watch { color: var(--warn); }
+.table td.is-poor  { color: var(--danger); }

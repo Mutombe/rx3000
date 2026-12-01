@@ -10,7 +10,11 @@
  *  actually asks them:
  *
  *    Is today better or worse than the same day last week?
+ *    How much are we actually making, and on whose cost figure?
  *    Which shop is working, and which is only busy?
+ *    Which shop, on which day - the two at once, as a field of colour.
+ *    What is the stock doing, and what did each shop earn on it?
+ *    Who is doing the work?
  *    What am I losing without seeing it — the repeat book?
  *    What is my money doing?
  *
@@ -23,7 +27,9 @@ import { Link } from "react-router-dom";
 import { ArrowClockwise, ArrowDown, ArrowRight, ArrowUp, Minus, Plus } from "@phosphor-icons/react";
 import RefreshButton from "../components/RefreshButton";
 import { api, errorText, fmtDate, money } from "../api";
-import { ColumnChart, Donut, Legend, useSeries } from "../components/charts";
+import { ColumnChart, Donut, HeatGrid, Legend, SolidColumns, useSeries }
+  from "../components/charts";
+import { againstBefore, againstPeers, gradeClass } from "../grade";
 import { EntityLink } from "../components/Filters";
 import { Block, Figure, GhostRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
@@ -72,6 +78,25 @@ interface Data {
   drawers: Drawers;
   shelf: { short_lines: number; reorder_cost: number;
            expiring_batches: number; expiring_value: number };
+  earning: {
+    revenue: number; cost: number; profit: number; margin: number | null;
+    lines: number; at_todays_cost: number | null; trend: Trend; said: string;
+  };
+  stock: {
+    lines_moved: number | null; lines_stocked: number | null;
+    a_lines: number | null;
+    branches: { branch: string; branch_id: number; profit: number;
+                margin: number | null; lines_moved: number | null;
+                top: { product: string; profit: number; units: number }[] }[];
+  };
+  people: {
+    people: { user_id: number; who: string; sales: number; takings: number;
+              scripts: number; days_on: number;
+              takings_a_day: number | null;
+              scripts_a_day: number | null }[];
+    days?: number; took?: number; scripts?: number; sales?: number;
+    said: string;
+  };
   actions: { what: string; worth: number; do: string; to: string; tone: string }[];
 }
 
@@ -417,6 +442,269 @@ export default function Dashboard() {
                 </tbody>
                 )}
               </table>
+              </div>
+            )}
+          </div>
+
+          {/* HOW MUCH ARE WE MAKING - which is not what we took.
+              The margin carries its own health warning rather than a
+              footnote: on this estate not one sale line recorded what it
+              cost at the time, so the cost is today's buying price and the
+              figure is an estimate. Saying so where the number is is the
+              difference between an estimate and a wrong measurement. */}
+          <div className="card">
+            <div className="card-head">
+              <div>
+                <h3>
+                  What we are making
+                  <InfoHint label="How the margin is worked out">
+                    Gross profit is what the goods sold for, less what they
+                    cost, both without VAT and both after anything that came
+                    back over the counter. The cost is the one frozen on the
+                    sale line where there is one; where there is not, it is
+                    the product&rsquo;s cost today, and the line under the
+                    figure says how much of the window rests on that. A
+                    dispensing fee has almost no cost and a 50% markup on
+                    goods sits beside it, so a blended margin above either is
+                    the two of them together, not an error.
+                  </InfoHint>
+                </h3>
+                <span className="muted small">
+                  Turnover says how busy it was. This says what was left.
+                </span>
+              </div>
+              <Link to="/performance" className="btn secondary small">
+                Every tracker
+              </Link>
+            </div>
+            {!data ? <GhostRows cols={4} rows={1} /> : (
+              <>
+                <div className="cc-figures">
+                  <div className="cc-figure">
+                    <b>{money(data.earning.revenue)}</b>
+                    <span>Sold, without VAT</span>
+                  </div>
+                  <div className="cc-figure">
+                    <b>{money(data.earning.cost)}</b>
+                    <span>What those goods cost</span>
+                  </div>
+                  <div className="cc-figure">
+                    <b className={gradeClass(
+                      againstBefore(data.earning.profit,
+                                    data.earning.trend.was,
+                                    { what: "gross profit" }).grade)}>
+                      {money(data.earning.profit)}
+                    </b>
+                    <span>Gross profit</span>
+                    <Move trend={data.earning.trend} />
+                  </div>
+                  <div className="cc-figure">
+                    <b>
+                      {data.earning.margin === null
+                        ? "Not worked out"
+                        : `${data.earning.margin}%`}
+                    </b>
+                    <span>Margin on what sold</span>
+                  </div>
+                </div>
+                <p className="cc-basis muted">{data.earning.said}</p>
+              </>
+            )}
+          </div>
+
+          {/* WHICH BRANCH, WHICH DAY, AND HOW MUCH - three things at once.
+              A grouped column chart of four shops over a fortnight is
+              fifty-six columns and reads as a picket fence. Here the shade
+              is the takings and the row is the shop, so a quiet Tuesday
+              across the group and one shop quiet all fortnight are both
+              visible without reading a single number. */}
+          <div className="card">
+            <div className="card-head">
+              <div>
+                <h3>
+                  Every shop, every day
+                  <InfoHint label="How to read this">
+                    One row per shop, one square per day, and the darker the
+                    square the more that shop took. The colour is the
+                    verdict, not the volume: green where the shop is ahead of
+                    the others over the window, red where it is behind. A
+                    hatched square is a day with no trading at all, which is
+                    a different thing from a day that took nothing.
+                  </InfoHint>
+                </h3>
+                <span className="muted small">
+                  Takings by shop and by day, over the last{" "}
+                  <Figure ready={!!data} w="2ch">{data?.days}</Figure> days.
+                </span>
+              </div>
+            </div>
+            {!data ? <GhostRows cols={7} rows={3} /> : data.branches.length === 0 ? (
+              <p className="muted">
+                No shop has taken anything in this window, so there is
+                nothing to lay out.
+              </p>
+            ) : (
+              <HeatGrid
+                columns={data.series.map((d) => fmtDate(d.date).slice(0, 5))}
+                format={money}
+                label="taken"
+                rows={data.branches.map((b) => ({
+                  label: b.branch,
+                  tone: againstPeers(
+                    b.value, data.branches.map((o) => o.value),
+                    { what: "takings" }).grade === "unknown"
+                    ? undefined
+                    : (againstPeers(b.value,
+                                    data.branches.map((o) => o.value),
+                                    { what: "takings" }).grade as
+                       "good" | "watch" | "poor"),
+                  /* ONE SHOP'S DAY, NOT THE GROUP'S. The series is the
+                     whole pharmacy day by day and the branch totals are
+                     for the window, so a shop's day is its share of that
+                     day. Stated rather than hidden: it is an
+                     apportionment, and the hover says what it is. */
+                  cells: data.series.map((d) =>
+                    d.value === 0 ? null
+                      : Math.round(d.value * b.share) / 100),
+                }))}
+              />
+            )}
+          </div>
+
+          {/* WHAT STOCK IS MOVING, and what each shop earned on it. */}
+          <div className="card">
+            <div className="card-head">
+              <div>
+                <h3>
+                  What the stock is doing
+                  <InfoHint label="What is counted, and what is not">
+                    A line counts as moved if anything left the shelf in the
+                    window, whatever paid for it - a scheme script empties a
+                    shelf exactly as a cash sale does. What is NOT here is
+                    what is sitting still: the service that measures dead
+                    stock reads the whole pharmacy&rsquo;s quantity on hand
+                    for every branch, so it reports the same figure for all
+                    of them, and the total is dominated by pack sizes that
+                    are known to be wrong. A figure that wrong is worse than
+                    none on the first screen of the day.
+                  </InfoHint>
+                </h3>
+                <span className="muted small">
+                  Profit per shop on what actually moved.
+                </span>
+              </div>
+              <Link to="/insight/movement" className="btn secondary small">
+                The buying view
+              </Link>
+            </div>
+            {!data ? <GhostRows cols={3} rows={1} /> : (
+              <>
+                <div className="cc-figures">
+                  <div className="cc-figure">
+                    <b>{data.stock.lines_moved ?? "Not counted"}</b>
+                    <span>Lines that moved</span>
+                  </div>
+                  <div className="cc-figure">
+                    <b>{data.stock.lines_stocked ?? "Not counted"}</b>
+                    <span>Lines stocked</span>
+                  </div>
+                  <div className="cc-figure">
+                    <b>{data.stock.a_lines ?? "Not counted"}</b>
+                    <span>Lines earning most of it</span>
+                  </div>
+                </div>
+                {data.stock.branches.length > 0 && (
+                  <SolidColumns
+                    format={money}
+                    columns={data.stock.branches.map((b, i) => ({
+                      label: b.branch,
+                      value: b.profit,
+                      colour: series[i % series.length],
+                      tone: againstPeers(
+                        b.profit,
+                        data.stock.branches.map((o) => o.profit),
+                        { what: "profit" }).grade === "unknown"
+                        ? undefined
+                        : (againstPeers(
+                            b.profit,
+                            data.stock.branches.map((o) => o.profit),
+                            { what: "profit" }).grade as
+                           "good" | "watch" | "poor"),
+                    }))}
+                  />
+                )}
+              </>
+            )}
+          </div>
+
+          {/* WHO IS DOING THE WORK. Two facts, never added together, and
+              never presented as a ranking of people - see `_people` in
+              command_centre.py for why the pair is the thing to read. */}
+          <div className="card">
+            <div className="card-head">
+              <div>
+                <h3>
+                  Who is doing the work
+                  <InfoHint label="Why there are two columns and not one">
+                    The money and the customers come off whose sale it was;
+                    the scripts come off who dispensed them. They are never
+                    added together, because a dispensary sale rung up by a
+                    till operator would then be counted twice and the
+                    per-person figures would stop summing to the day.
+                    Somebody who serves all day and dispenses nothing is a
+                    till operator, not an idle pharmacist. This is not a
+                    league table: a locum covering two days, a dispenser on
+                    the ward round and whoever was on the one quiet Saturday
+                    all show a small number for reasons that are not
+                    performance, which is why the days on the floor are
+                    beside it.
+                  </InfoHint>
+                </h3>
+                <span className="muted small">{data?.people.said}</span>
+              </div>
+              <Link to="/dispensary-performance" className="btn secondary small">
+                By dispenser
+              </Link>
+            </div>
+            {!data ? <GhostRows cols={6} rows={4} />
+              : data.people.people.length === 0 ? (
+                <p className="muted">{data.people.said}</p>
+              ) : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <Th>Who</Th>
+                      <Th align="right">Sales</Th>
+                      <Th align="right">Taken</Th>
+                      <Th align="right">A day on the floor</Th>
+                      <Th align="right">Scripts</Th>
+                      <Th align="right">Days on</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.people.people.slice(0, 8).map((r) => {
+                      const how = againstPeers(
+                        r.takings_a_day,
+                        data.people.people.map((o) => o.takings_a_day),
+                        { what: "takings" });
+                      return (
+                        <tr key={r.user_id}>
+                          <td><span className="tone-person">{r.who}</span></td>
+                          <td className="num">{r.sales.toLocaleString()}</td>
+                          <td className="num">{money(r.takings)}</td>
+                          <td className={`num ${gradeClass(how.grade)}`}>
+                            {r.takings_a_day === null
+                              ? "No day on the floor recorded"
+                              : money(r.takings_a_day)}
+                          </td>
+                          <td className="num">{r.scripts.toLocaleString()}</td>
+                          <td className="num">{r.days_on}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>

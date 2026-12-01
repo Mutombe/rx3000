@@ -21,6 +21,18 @@ Four questions, in the order an owner actually asks them:
   **What is my money doing?**  Owed to us and by us, and how much of what is
   owed is late enough to be at risk.
 
+  **How much are we actually making?**  Gross profit and margin at the cost
+  frozen on each sale, which is a different question from what was taken. A
+  fortnight that took ninety thousand on twenty per cent and one that took it
+  on thirty-five are not the same business.
+
+  **What is the stock doing?**  What moved, what it earned per dollar held,
+  and what has stopped being money. Dead stock appears on no statement.
+
+  **Who is doing the work?**  Takings and customers off whose sale it was,
+  scripts off who dispensed them, never added together. Two facts about what
+  happened - not a ranking of people.
+
 Assembled from the services that already answer each of these, rather than
 recomputing them here. Two screens giving different answers to the same
 question is worse than one screen that is a little slower.
@@ -33,8 +45,8 @@ from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from .. import portable_sql
-from ..models import Product, Sale, StockBatch
-from . import branch_scorecard, repeat_performance
+from ..models import Dispensing, Product, Sale, SaleItem, StockBatch, User
+from . import branch_scorecard, movement, repeat_performance
 
 
 def _money(v) -> float:
@@ -97,6 +109,236 @@ def _trend(now: float, before: float) -> dict:
     }
 
 
+def _earned(db: Session, since: date, days: int) -> dict:
+    """What was made on what was sold, and on whose cost figure.
+
+    WHY THIS IS NOT TAKEN FROM `movement`. That service answers the same
+    question and answers it the right way: it costs a line at
+    `SaleItem.unit_cost`, the cost FROZEN when the line sold, because a
+    product's cost price changes every time stock is bought and last month's
+    margin computed from this month's cost is confidently wrong.
+
+    On this estate that column was never filled in. Three sale lines of
+    seventy thousand three hundred and eight carry a cost - 0.0% - because
+    the sales were imported and the importer did not write it. So
+    `movement` finds revenue, finds no cost, and reports a gross margin of
+    100.0 on every window. That is not a missing figure, which a reader
+    forgives; it is a confident wrong one, which a reader acts on.
+
+    SO THE COST FALLS BACK, AND THE SCREEN IS TOLD THAT IT DID. Where the
+    line carries its own cost that is used. Where it does not, the product's
+    cost today stands in - 2,341 of 2,408 active products have one. The
+    share of revenue resting on the fallback is returned as `at_todays_cost`
+    so the page can say so in words. A margin built on today's prices for a
+    fortnight that sold at last month's is an estimate, and an estimate
+    labelled as one is worth having; an estimate dressed as a measurement is
+    not.
+
+    EX-VAT ON BOTH SIDES. `line_total` carries VAT and `unit_cost` does not,
+    so dividing one by the other inflates the margin by the VAT rate before
+    anything else goes wrong. Revenue is taken back to ex-VAT at the line's
+    own `vat_rate` rather than at a constant, because the rate differs by
+    line and a dispensary sells both.
+    """
+    start = datetime.combine(since, datetime.min.time())
+    before = datetime.combine(since - timedelta(days=days), datetime.min.time())
+
+    # The quantity that stayed sold. A line returned in full earned nothing
+    # and cost nothing, and counting it both ways is how a margin survives a
+    # bad week on paper.
+    kept = SaleItem.quantity - func.coalesce(SaleItem.quantity_returned, 0)
+    # Ex-VAT, at the line's own rate.
+    net = (SaleItem.line_total
+           / (1.0 + func.coalesce(SaleItem.vat_rate, 0.0)))
+    # Pro-rated where part of the line came back.
+    share = case((SaleItem.quantity > 0,
+                  net * kept / SaleItem.quantity), else_=0.0)
+    frozen = func.coalesce(func.nullif(SaleItem.unit_cost, 0), 0.0)
+    fallback = func.coalesce(func.nullif(Product.average_cost, 0),
+                             Product.cost_price, 0.0)
+    unit = case((frozen > 0, frozen), else_=fallback)
+
+    rows = (
+        db.query(
+            case((Sale.created_at >= start, 1), else_=0).label("half"),
+            func.coalesce(func.sum(share), 0.0),
+            func.coalesce(func.sum(unit * kept), 0.0),
+            # How much of the revenue is costed at a frozen figure, so the
+            # rest can be named as an estimate.
+            func.coalesce(
+                func.sum(case((frozen > 0, share), else_=0.0)), 0.0),
+            func.count(SaleItem.id))
+        .join(Sale, Sale.id == SaleItem.sale_id)
+        .join(Product, Product.id == SaleItem.product_id)
+        .filter(Sale.status == "paid", Sale.created_at >= before)
+        .group_by("half")
+        .all())
+
+    halves = {int(h): (_money(rev), _money(cost), _money(sure), int(n))
+              for h, rev, cost, sure, n in rows}
+    now_rev, now_cost, now_sure, lines = halves.get(1, (0.0, 0.0, 0.0, 0))
+    was_rev, was_cost, _, _ = halves.get(0, (0.0, 0.0, 0.0, 0))
+
+    profit = round(now_rev - now_cost, 2)
+    was_profit = round(was_rev - was_cost, 2)
+    margin = round(100.0 * profit / now_rev, 1) if now_rev else None
+    # The share resting on today's cost rather than the sale's own.
+    at_todays = (round(100.0 * (now_rev - now_sure) / now_rev, 1)
+                 if now_rev else None)
+
+    if not lines:
+        said = "Nothing was sold in this window, so there is nothing to earn."
+    elif at_todays is None:
+        said = "Nothing was sold in this window, so there is nothing to earn."
+    elif at_todays >= 99.5:
+        said = (f"Every line in this window is costed at today's buying "
+                f"price - none of them recorded what they cost when they "
+                f"sold - so {margin}% is an estimate of the margin, not a "
+                f"measurement of it.")
+    elif at_todays >= 0.5:
+        said = (f"{at_todays}% of this window's takings are costed at "
+                f"today's buying price rather than the price at the time, "
+                f"so {margin}% is close rather than exact.")
+    else:
+        said = (f"Every line carries what it cost when it sold, so {margin}% "
+                f"is measured rather than estimated.")
+
+    return {
+        "revenue": now_rev,
+        "cost": now_cost,
+        "profit": profit,
+        "margin": margin,
+        "lines": lines,
+        "at_todays_cost": at_todays,
+        # THE SENTENCE HAS TO FINISH. `Move` on the page renders
+        # "against {compared_with}", so a trend without one reads "12%
+        # against " and trails off into a blank - which is the one thing
+        # this product does not do with a missing value.
+        "trend": {**_trend(profit, was_profit),
+                  "compared_with": f"the {days} days before"},
+        "said": said,
+    }
+
+
+def _people(db: Session, since: date, days: int) -> dict:
+    """Who is doing the work, and how much of it.
+
+    TWO ATTRIBUTIONS, NEVER ADDED TOGETHER. `whose_sale` in
+    `dispensary_performance` sets out why at length, and the same rule holds
+    here: the money and the customers come off WHOSE SALE IT WAS
+    (`cashier_id`, one sale one owner) and the scripts off WHO DISPENSED THEM
+    (`Dispensing.dispensed_by_id`). Credit a dispensary sale to both the till
+    operator who rang it up and the pharmacist who dispensed a line on it and
+    one sale is counted twice, the per-person figures stop summing to the
+    day, and the page's own headline no longer equals its parts.
+
+    So a person has two figures and the screen says which is which. Somebody
+    who serves all day and dispenses nothing is a till operator, not an idle
+    pharmacist, and the shape of the pair is the thing worth reading.
+
+    THIS IS NOT A LEAGUE TABLE AND MUST NOT BE READ AS ONE. A dispenser on
+    the ward round, a locum covering two days of a fortnight and the person
+    who was on the one Saturday the shop was quiet all produce a low number
+    for reasons that are not performance. The figures say what happened;
+    they do not say who is any good. `days_on` is carried for exactly that
+    reason - it is the first thing that explains a small total.
+    """
+    start = datetime.combine(since, datetime.min.time())
+
+    # Sales, takings and days worked, off whose sale it was.
+    sold = dict()
+    rows = (
+        db.query(Sale.cashier_id,
+                 func.count(Sale.id),
+                 func.coalesce(func.sum(Sale.total), 0.0),
+                 func.count(func.distinct(func.date(Sale.created_at))))
+        .filter(Sale.status == "paid", Sale.created_at >= start,
+                Sale.cashier_id.isnot(None))
+        .group_by(Sale.cashier_id)
+        .all())
+    for who, n, value, on in rows:
+        sold[int(who)] = {"sales": int(n or 0), "takings": _money(value),
+                          "days_on": int(on or 0)}
+
+    # Scripts, off who dispensed them. A separate query because it is a
+    # separate fact about a different table, not a second column of the one
+    # above.
+    dispensed = dict()
+    rows = (
+        db.query(Dispensing.dispensed_by_id, func.count(Dispensing.id))
+        .filter(Dispensing.dispensed_at >= start)
+        .group_by(Dispensing.dispensed_by_id)
+        .all())
+    for who, n in rows:
+        if who:
+            dispensed[int(who)] = int(n or 0)
+
+    everyone = set(sold) | set(dispensed)
+    if not everyone:
+        return {"people": [], "said": "Nobody has rung up a sale or "
+                                      "dispensed anything in this window."}
+
+    names = {u.id: (u.full_name or u.username)
+             for u in db.query(User).filter(User.id.in_(everyone)).all()}
+
+    people = []
+    for who in everyone:
+        mine = sold.get(who, {"sales": 0, "takings": 0.0, "days_on": 0})
+        scripts = dispensed.get(who, 0)
+        on = mine["days_on"]
+        people.append({
+            "user_id": who,
+            # A person who has left still did the work, and a figure against
+            # "Unknown" is a figure nobody can act on.
+            "who": names.get(who) or f"User {who}",
+            "sales": mine["sales"],
+            "takings": mine["takings"],
+            "scripts": scripts,
+            "days_on": on,
+            # Per day ON, not per day in the window. Somebody who worked four
+            # of fourteen days is not a quarter as productive as somebody who
+            # worked all of them, and dividing by the window says they are.
+            "takings_a_day": round(mine["takings"] / on, 2) if on else None,
+            "scripts_a_day": round(scripts / on, 1) if on else None,
+        })
+    people.sort(key=lambda r: (-r["takings"], -r["scripts"], r["who"]))
+
+    busiest = people[0]
+    took = round(sum(r["takings"] for r in people), 2)
+    scripts = sum(r["scripts"] for r in people)
+    sales = sum(r["sales"] for r in people)
+
+    # THE SENTENCE IS BUILT FROM WHAT IS TRUE, not from one figure being
+    # non-zero. Choosing it on takings alone said "none of them rang up a
+    # sale" about somebody with three sales to their name, because those
+    # three sales came to nothing - which is a fact about the sale totals
+    # and not about whether anybody served anybody.
+    head = (f"{len(people)} person" if len(people) == 1
+            else f"{len(people)} people")
+    if took:
+        said = (f"{head} served a customer or dispensed something. "
+                f"{busiest['who']} took the most, {busiest['takings']:,.2f} "
+                f"over {busiest['days_on']} "
+                f"day{'' if busiest['days_on'] == 1 else 's'} on.")
+    elif sales:
+        between = "" if len(people) == 1 else " between them"
+        said = (f"{head} rang up {sales} "
+                f"sale{'' if sales == 1 else 's'}{between} and they came to "
+                f"nothing, so there is no money to attribute to anybody.")
+    else:
+        said = (f"{head} dispensed something and nobody rang up a sale in "
+                f"this window.")
+
+    return {
+        "people": people,
+        "days": days,
+        "took": took,
+        "scripts": scripts,
+        "sales": sales,
+        "said": said,
+    }
+
+
 def overview(db: Session, *, days: int = 14) -> dict:
     today = date.today()
     since = today - timedelta(days=days - 1)
@@ -140,6 +382,19 @@ def overview(db: Session, *, days: int = 14) -> dict:
 
     todays = by_day.get(today, (0, 0.0))
     same_day_before = by_day.get(today - timedelta(days=7), (0, 0.0))
+
+    # ---- what it earned, and what the stock did ----------------------------
+    #
+    # BOTH OFF `movement`, AND DELIBERATELY NOT RECOMPUTED HERE. It already
+    # costs a line at the cost frozen on the sale rather than today's cost
+    # price, and it already handles the trap that a dispensing with no sale
+    # line behind it has a known quantity and an UNKNOWN price - costing
+    # those at the product's average and leaving revenue at nothing read as a
+    # 1.9 million loss on this very estate. Writing a second margin query
+    # here is how two screens come to give different answers to the same
+    # question.
+    moved = movement.by_branch(db, days=days)
+    group = moved.get("group", {})
 
     # ---- which shop is working ---------------------------------------------
     board = branch_scorecard.scorecard(db, days=days)
@@ -244,6 +499,54 @@ def overview(db: Session, *, days: int = 14) -> dict:
         # dollars and a net of nought, and the net is the number that would
         # have been on the screen. `out_by` is the sum of the sizes, which is
         # the one that cannot flatter, and it is the headline.
+        # HOW MUCH ARE WE MAKING - which is not what we took. A pharmacy
+        # taking ninety thousand a fortnight on a twenty per cent margin is a
+        # different business from one taking the same on thirty-five, and
+        # turnover alone cannot tell them apart.
+        # HOW MUCH ARE WE MAKING - and `_earned` says on whose cost figure,
+        # because on this estate the answer is "today's", not the sale's.
+        "earning": _earned(db, since, days),
+        # WHAT STOCK IS MOVING, and what is not. Dead money is the leak
+        # nobody sees: it does not appear on any statement, it is just
+        # shelves that have stopped being money.
+        # WHAT MOVED, AND WHAT IT EARNED. What is NOT here is what is
+        # sitting still, and leaving it out is deliberate.
+        #
+        # `movement` reports `dead_money`, `held_at_cost` and `gmroi`, and on
+        # this estate none of the three can be shown per branch or trusted as
+        # a total:
+        #
+        #   PER BRANCH THEY ARE THE GROUP'S. `analyse` reads `on_hand` off
+        #   `Product.quantity_on_hand`, which is the whole pharmacy's stock,
+        #   while the profit beside it IS filtered to the branch. All three
+        #   Care Xpress shops therefore reported dead money identical to the
+        #   cent, and a branch's GMROI - profit per dollar held - is
+        #   understated by however many branches there are.
+        #
+        #   THE TOTAL IS WRONG TOO, for a different reason that is not code.
+        #   It came to 12,545,782, of which 5.5 million is one line:
+        #   METOCLOPRAMIDE 10MG TABS 500S, on hand 292,648 packs - a hundred
+        #   and forty six million tablets. That is one of the known pack-size
+        #   disagreements, not a dispensary that has lost twelve million
+        #   dollars.
+        #
+        # A figure that wrong on the screen an owner opens first is worse
+        # than no figure, so this carries only what is sound: counts, and the
+        # per-branch money that really is per branch.
+        "stock": {
+            "lines_moved": group.get("lines_moved"),
+            "lines_stocked": group.get("lines_stocked"),
+            "a_lines": group.get("a_lines"),
+            "branches": [
+                {"branch": b.get("branch"), "branch_id": b.get("branch_id"),
+                 "profit": _money(b.get("profit")), "margin": b.get("margin"),
+                 "lines_moved": b.get("lines_moved"),
+                 "top": b.get("top", [])}
+                for b in moved.get("branches", [])],
+        },
+        # ARE MY EMPLOYEES PRODUCTIVE - with the standing warning that this
+        # is two facts about what happened, not a ranking of people.
+        "people": _people(db, since, days),
         "drawers": _drawers(board.get("branches", [])),
         "shelf": {
             "short_lines": int(short[0] or 0),

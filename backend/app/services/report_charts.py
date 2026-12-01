@@ -210,10 +210,18 @@ def _column(canvas, x: float, y: float, w: float, h: float,
 class Columns3D(Flowable):
     """Magnitude by category, as columns standing on the page.
 
-    The extrusion is oblique: one front face carrying the measurement, one
-    side face in the same hue darkened, one cap in it lightened, and a ground
-    shadow under the lot. Three faces of one constant-depth box, which is why
-    the depth means nothing and is never read as anything.
+    NAMED 3D, AND FLAT ON PURPOSE. It was once an oblique extrusion - a front
+    face, a darkened side, a lit cap, a ground shadow - and the cap was drawn
+    at `high + depth * 0.62`, which is ABOVE the value it was supposed to
+    mark. Every column overstated itself by about six points and the tallest
+    overstated itself most, so the chart was wrong in proportion to how much
+    the reader cared. The faces went; the name stayed, because it is used by
+    name across the report pack and renaming it is a bigger change than this
+    one was.
+
+    What it draws now is one flat column per category, rounded at the end
+    away from the axis, with the figure printed at the tip. The top edge IS
+    the value and nothing is drawn above it.
     """
 
     def __init__(self, bars: list[Bar], *, width: float, height: float,

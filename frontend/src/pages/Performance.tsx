@@ -31,6 +31,9 @@ import { api, errorText, money } from "../api";
 import ExportButton, { Dataset } from "../components/ExportButton";
 import { Figure } from "../components/Skeleton";
 import PageHead from "../components/PageHead";
+import InfoHint from "../components/InfoHint";
+import { Graded, againstBefore, againstPeers, againstTarget,
+         best, gradeClass } from "../grade";
 import Select from "../components/Select";
 
 /** The window the two group-wide trackers are read over. The dispensary's own
@@ -63,6 +66,23 @@ function Stat({ ready, value, label, wide }: {
 
 interface CardProps {
   title: string;
+  /** THE ONE LINE THAT STAYS ON THE CARD.
+   *
+   *  Six words or so, and the same shape on every card, because the cards
+   *  have to be the same height and this is what varied: the descriptions
+   *  ran one line on four cards and two on six, which is nineteen pixels,
+   *  and it was most of why no row of them lined up.
+   *
+   *  It says what the tracker measures. Why it is measured that way, and
+   *  what the figures must not be read as, go in `what`. */
+  says: string;
+  /** THE REST OF IT, BEHIND THE ICON.
+   *
+   *  The full explanation - the caveats, the reason a figure is kept apart
+   *  from another, what a reader would get wrong. Worth saying once and
+   *  furniture by the tenth visit, which is exactly what `InfoHint` is for,
+   *  and the same move `PageHead`'s `hint` already made for forty-one
+   *  pages. */
   what: string;
   icon: JSX.Element;
   to: string;
@@ -71,6 +91,10 @@ interface CardProps {
   children: React.ReactNode;
   /** Said instead of the figures where the tracker has nothing to measure. */
   nothing?: string;
+  /** Good or bad, and on what basis. See grade.ts: a tracker with nothing to
+   *  compare against passes `unknown` and gets no colour, rather than a
+   *  green that nobody has earned. */
+  grade?: Graded;
   /** A SENTENCE THE TRACKER WANTS TO SAY, under the figures rather than in
    *  them.
    *
@@ -86,21 +110,40 @@ interface CardProps {
   foot?: string;
 }
 
-function Tracker({ title, what, icon, to, dataset, params, children,
-                   nothing, foot }: CardProps) {
+function Tracker({ title, says, what, icon, to, dataset, params, children,
+                   nothing, foot, grade }: CardProps) {
   return (
     <div className="card perf-card">
       <div className="perf-card-head">
-        <h3>{icon} {title}</h3>
-        <p className="muted">{what}</p>
+        <h3>
+          {icon} {title}
+          <InfoHint label={`What “${title}” measures`}>{what}</InfoHint>
+        </h3>
+        <p className="perf-says muted">{says}</p>
       </div>
-      {nothing
-        ? <p className="perf-nothing muted">{nothing}</p>
-        : <>
-            <div className="wc-bands">{children}</div>
-            {foot && <p className="perf-foot muted">{foot}</p>}
-          </>}
+      {/* THE FIGURES TAKE THE SLACK, so a card with one stat and a card with
+          four are the same height. The card is a three-row grid - head,
+          figures, foot - and this is the row that stretches. Nothing is
+          padded out with an invented figure to make the shapes match. */}
+      <div className="perf-card-body">
+        {nothing
+          ? <p className="perf-nothing muted">{nothing}</p>
+          : <>
+              <div className="wc-bands">{children}</div>
+              {foot && <p className="perf-foot muted">{foot}</p>}
+            </>}
+      </div>
       <div className="perf-card-foot">
+        {/* GOOD OR BAD, IN WORDS AS WELL AS IN COLOUR. The colour is read at
+            a glance across ten cards; the words say what it was measured
+            against, which is the thing somebody deciding whether to act
+            actually needs. A colour on its own is also no use to a reader
+            who cannot tell these five hues apart. */}
+        {grade && grade.grade !== "unknown" && (
+          <span className={`perf-grade ${gradeClass(grade.grade)}`}>
+            {grade.said}
+          </span>
+        )}
         <Link to={to} className="btn secondary small">
           <ArrowSquareOut size={15} /> Open
         </Link>
@@ -224,6 +267,46 @@ export default function Performance() {
   const short = Math.round((drawers || []).reduce(
     (n, b) => n + (b.cashup?.short || 0), 0) * 100) / 100;
 
+  /* WHAT IS GOOD, AND ON WHAT BASIS.
+   *
+   * Only where there is a real basis. Three of these have a target that is
+   * not a judgement call but a definition - every counted drawer should
+   * balance, every request should become a supply, every shop should have
+   * every measure set - so `againstTarget` is reading a committed number
+   * rather than a threshold somebody invented on this screen.
+   *
+   * The other trackers have no target in what their endpoint returns and no
+   * way to ask for the window before (they take `days`, not a date range),
+   * so they pass no grade and draw no chip. A colour on a figure with
+   * nothing behind it is a claim, and grade.ts refuses to make it. Giving
+   * those cards their colour means each service returning its prior window,
+   * the way command_centre already does for takings. */
+  const exact = (drawers || []).reduce(
+    (n, b) => n + (b.cashup?.exact || 0), 0);
+  const drawersGrade = card
+    ? againstTarget(exact, counted,
+                    { what: "the drawers", higherIsBetter: true })
+    : undefined;
+  const requestsGrade = asked
+    ? againstTarget(asked.supplied, asked.asked,
+                    { what: "what was asked for", higherIsBetter: true })
+    : undefined;
+  const targetsGrade = aiming
+    ? againstTarget(aiming.planned, aiming.measures,
+                    { what: "the month's measures", higherIsBetter: true })
+    : undefined;
+  /* Spent against taken has one real bar and it is nought: a window that
+     took less than it spent is a loss, whatever the rate. Not a threshold -
+     the sign of the number. */
+  const spendGrade = spend?.recorded
+    ? (spend.net_profit > 0
+        ? { grade: "good" as const,
+            said: `${money(spend.net_profit)} left after expenses` }
+        : { grade: "poor" as const,
+            said: `${money(Math.abs(spend.net_profit))} short of covering `
+                + `expenses` })
+    : undefined;
+
   const mtd = dispensary?.mtd;
   const totals = card?.totals ?? {};
   const shops = card?.branches?.length ?? 0;
@@ -248,6 +331,7 @@ export default function Performance() {
       <div className="perf-grid">
         <Tracker
           title="The dispensary, this month"
+          says="Taken, dispensed and earned this month"
           what={`What the dispensary has taken in ${dispensary?.month_label
             || "the month"}, day by day, against its target.`}
           icon={<ChartLineUp size={18} />}
@@ -267,6 +351,7 @@ export default function Performance() {
 
         <Tracker
           title="Scripts by dispenser"
+          says="Who dispensed what, and how much"
           what="Who dispensed what, and what it came to. Read for workload and
                 for cover, not as a league table."
           icon={<Users size={18} />}
@@ -289,6 +374,7 @@ export default function Performance() {
 
         <Tracker
           title="Every branch, measured"
+          says="Each shop's takings, money and drawers"
           what="Each shop against the others: what it took, how the money
                 arrived, and where a drawer did not balance."
           icon={<ChartBar size={18} />}
@@ -313,6 +399,8 @@ export default function Performance() {
         {/* ---------------------------------------------- the month end */}
         <Tracker
           title="What each branch is aiming at"
+          grade={targetsGrade}
+          says="This month's target, shop by shop"
           what="The month's target, shared across the shops that have to meet
                 it. A shop with no figure of its own is being graded against
                 the group's."
@@ -338,6 +426,8 @@ export default function Performance() {
         {/* ------------------------------------------- what patients asked for */}
         <Tracker
           title="Requests that did not become a supply"
+          grade={requestsGrade}
+          says="What was asked for and never supplied"
           what="What patients asked for through the app and did not get, and
                 what it was worth. Kept apart by reason, because only one of
                 the three is anybody's to fix."
@@ -365,6 +455,7 @@ export default function Performance() {
         {/* ------------------------------------------------- how long they wait */}
         <Tracker
           title="How long patients wait"
+          says="Asked to answered, and asked to in hand"
           what="Asked to answered, and asked to the medicine actually being
                 handed over. Read the usual wait rather than the average: one
                 long weekend drags a mean past two days."
@@ -391,6 +482,8 @@ export default function Performance() {
         {/* ------------------------------------------------ spent against taken */}
         <Tracker
           title="Spent, against taken"
+          grade={spendGrade}
+          says="Running costs against what came in"
           what="Every expense account with something posted to it, against
                 what came through the till over the same window."
           icon={<Scales size={18} />}
@@ -413,6 +506,8 @@ export default function Performance() {
         {/* ------------------------------------------------------- the drawers */}
         <Tracker
           title="What the drawers are out by"
+          grade={drawersGrade}
+          says="Every counted drawer, over and short"
           what="Every counted drawer in the group. Over and short are never
                 netted: forty over at one till and forty short at another is
                 two mistakes worth eighty dollars."
@@ -436,6 +531,7 @@ export default function Performance() {
         {/* ------------------------------------------------- months before us */}
         <Tracker
           title="Months from the old system"
+          says="Headline months this software did not see"
           what="Headline figures for months this software did not measure.
                 They draw beside a measured month and are never mixed with
                 one."
@@ -452,6 +548,7 @@ export default function Performance() {
 
         <Tracker
           title="Stock movement by branch"
+          says="What moved, what earned, what sat still"
           what="What moved through each shop, and what is sitting still. The
                 buying conversation."
           icon={<Package size={18} />}

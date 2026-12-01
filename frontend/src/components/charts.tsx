@@ -6,7 +6,7 @@
  *  chroma floor and the normal-vision separation floor, which in practice meant
  *  two adjacent slices of a donut that nobody could tell apart. It also had no
  *  dark variant, so on a dark surface the indigo slot all but vanished. */
-import { ReactNode } from "react";
+import { Fragment, ReactNode } from "react";
 import { useChartPalette } from "../chartPalette";
 
 /** The palette, for pages that assign colours to their own series.
@@ -445,5 +445,203 @@ export function LineChart({ points, series, target, targetLabel, format,
         <p className="muted small">{targetLabel}</p>
       )}
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ heat */
+
+export type HeatRow = {
+  label: string;
+  /** One cell per column, in the same order as `columns`. `null` is "no
+   *  trading that day", which is not the same as nought and must not shade
+   *  like it. */
+  cells: (number | null)[];
+  /** Optional verdict for the row, which tints the row's hue. */
+  tone?: "good" | "watch" | "poor";
+};
+
+/** A measurement over two categories at once, read as a field of colour.
+ *
+ *  THE THIRD VARIABLE IS IN THE CELL, NOT IN A PERSPECTIVE TRICK. Branch
+ *  against day against takings is three things, and a grouped column chart
+ *  can show two of them before it becomes unreadable - four shops over
+ *  fourteen days is fifty-six columns, which is a picket fence. Here each
+ *  shop is a row, each day a column, and the value is how dark the cell is.
+ *  The eye picks out a quiet Tuesday across every shop, or one shop that is
+ *  quiet all fortnight, in about a second, and neither is visible in a table
+ *  of fifty-six numbers.
+ *
+ *  SHADE IS VOLUME, HUE IS VERDICT. They are deliberately different
+ *  channels: a shop can be busy and behind target at the same time, and
+ *  collapsing both into one scale loses whichever one the reader needed.
+ *
+ *  NOTHING TRADED IS NOT NOUGHT TRADED. A day the shop was shut is drawn as
+ *  a hatched blank with a title saying so, because an unfilled cell and a
+ *  cell holding nought are different facts and shading both pale says they
+ *  are the same.
+ */
+export function HeatGrid({
+  rows, columns, format, label = "value", cell = 26, gap = 3,
+}: {
+  rows: HeatRow[];
+  columns: string[];
+  format: (n: number) => string;
+  /** What one cell measures, for the hover readout. */
+  label?: string;
+  cell?: number;
+  gap?: number;
+}) {
+  const every = rows.flatMap((r) => r.cells)
+    .filter((v): v is number => v !== null && v !== undefined);
+  const top = Math.max(...every, 0) || 1;
+
+  if (!rows.length || !columns.length) {
+    return <p className="muted">There is nothing to lay out yet.</p>;
+  }
+
+  /* A floor under the lightest shade. A cell at two per cent of the busiest
+     day is all but invisible against the surface, so a day that DID trade
+     cannot be told from one that did not - which is the one distinction
+     this chart has to keep. */
+  const shade = (v: number) => 0.14 + 0.86 * Math.sqrt(Math.max(v, 0) / top);
+
+  return (
+    <div className="heat" role="group" aria-label={`${label} by day`}>
+      <div className="heat-grid"
+           style={{ gridTemplateColumns: `max-content repeat(${columns.length}, ${cell}px)`,
+                    gap: `${gap}px` }}>
+        <span />
+        {columns.map((c) => (
+          <span key={c} className="heat-col" title={c}>{c}</span>
+        ))}
+        {rows.map((row) => (
+          <Fragment key={row.label}>
+            <span className="heat-row-label" title={row.label}>{row.label}</span>
+            {row.cells.map((v, i) => {
+              const quiet = v === null || v === undefined;
+              const title = quiet
+                ? `${row.label}, ${columns[i]}: nothing traded`
+                : `${row.label}, ${columns[i]}: ${format(v)} ${label}`;
+              return (
+                <span
+                  key={i}
+                  className={`heat-cell${quiet ? " is-quiet" : ""}`
+                           + (row.tone ? ` is-${row.tone}` : "")}
+                  style={quiet ? undefined : { opacity: shade(v as number) }}
+                  title={title}
+                  aria-label={title}
+                />
+              );
+            })}
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- the hero */
+
+/** Columns with a face, a side and a cap - and the value on the front edge.
+ *
+ *  THE DEPTH IS DECORATION AND THE FRONT EDGE IS THE MEASUREMENT, which is
+ *  the whole of what makes this safe to draw. The report pack has a class
+ *  called `Columns3D` that is flat, and its own comment says why it stopped
+ *  being extruded: the lit cap was painted at `high + depth * 0.62`, above
+ *  the value it marked, so every column overstated itself and the tallest
+ *  overstated itself most.
+ *
+ *  So the cap here rises BACKWARD from a front face whose top edge sits
+ *  exactly on the value, the gridlines are drawn in that same front plane,
+ *  and the figure is printed on the front edge. A reader taking the highest
+ *  painted pixel is still reading `depth` too high, and that is the honest
+ *  cost of the effect - which is why `depth` is small, constant, and why
+ *  nothing but this one hero chart uses it. Everything else on the page is
+ *  flat, and the grid above is where the real third variable lives.
+ */
+export function SolidColumns({
+  columns, format, height = 260, depth = 9,
+}: {
+  columns: { label: string; value: number; colour: string;
+             tone?: "good" | "watch" | "poor" }[];
+  format: (n: number) => string;
+  height?: number;
+  depth?: number;
+}) {
+  if (!columns.length) {
+    return <p className="muted">There is nothing to draw yet.</p>;
+  }
+  /* A FIXED DESIGN CANVAS THAT SCALES AS ONE.
+     The first cut sized the viewBox to its own content and pinned `height`
+     in pixels, so the browser could not scale it up: a four-column chart
+     drew 419 units wide and then sat marooned in the middle of a
+     thousand-pixel card. The house `ColumnChart` solves this with an X axis
+     in per cent and `preserveAspectRatio="none"`, and puts every label in
+     HTML beside the SVG precisely because that stretch would smear text.
+     This one carries its labels and its figures inside the drawing, so it
+     takes the other road: one canvas at a constant aspect, scaled
+     uniformly, with the height following the width. Nothing is distorted
+     and nothing is stranded. */
+  const padL = 56, padR = 10 + depth, padT = 22 + depth, padB = 38;
+  const width = 900;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+  const { max, steps } = niceScale(Math.max(...columns.map((c) => c.value), 0));
+  const band = plotW / columns.length;
+  /* Capped, or three categories become three slabs a third of the card
+     wide - which reads as a design decision rather than as data. */
+  const barW = Math.min(Math.max(26, band * 0.42), 96);
+  const y = (v: number) => padT + plotH - (v / max) * plotH;
+
+  return (
+    <svg className="chart solid-columns" viewBox={`0 0 ${width} ${height}`}
+         role="img">
+      {steps.map((v) => (
+        <g key={v}>
+          {/* The gridline is drawn in the FRONT plane, because that is the
+              plane the value is read in. */}
+          <line x1={padL} x2={padL + plotW} y1={y(v)} y2={y(v)}
+                className="chart-grid" />
+          <text x={padL - 8} y={y(v) + 4} textAnchor="end"
+                className="chart-axis">{format(v)}</text>
+        </g>
+      ))}
+      {columns.map((c, i) => {
+        const x = padL + band * i + (band - barW) / 2;
+        const topY = y(c.value);
+        const h = Math.max(1, padT + plotH - topY);
+        /* THE VERDICT WINS THE COLOUR WHERE THERE IS ONE.
+           Four shops in four palette hues tells the reader which column is
+           which, which the label under it already does. Ahead, level or
+           behind is the thing they came for and the thing no label carries,
+           so where a column has been graded it is painted in the verdict
+           and the palette slot is the fallback for an ungraded one. */
+        const hue = c.tone
+          ? (c.tone === "good" ? "var(--ok)"
+             : c.tone === "watch" ? "var(--warn)" : "var(--danger)")
+          : c.colour;
+        return (
+          <g key={c.label}>
+            {/* cap, receding up and to the right from the front top edge */}
+            <polygon points={`${x},${topY} ${x + depth},${topY - depth} `
+                           + `${x + barW + depth},${topY - depth} ${x + barW},${topY}`}
+                     fill={hue} opacity={0.55} />
+            {/* side */}
+            <polygon points={`${x + barW},${topY} ${x + barW + depth},${topY - depth} `
+                           + `${x + barW + depth},${padT + plotH - depth} `
+                           + `${x + barW},${padT + plotH}`}
+                     fill={hue} opacity={0.78} />
+            {/* face - its top edge IS the value */}
+            <rect x={x} y={topY} width={barW} height={h} fill={hue} />
+            <text x={x + barW / 2} y={topY - depth - 6} textAnchor="middle"
+                  className="chart-value">{format(c.value)}</text>
+            <text x={x + barW / 2} y={height - 14} textAnchor="middle"
+                  className="chart-label">{c.label}</text>
+          </g>
+        );
+      })}
+      <line x1={padL} x2={padL + plotW} y1={padT + plotH} y2={padT + plotH}
+            className="chart-axis-line" />
+    </svg>
   );
 }
