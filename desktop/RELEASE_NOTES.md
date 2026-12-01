@@ -1,89 +1,67 @@
-# The cash office closes, and a name says what it is
+# Escape closes the dialog you are looking at
 
-## The cash office's dialogs would not close
+## Escape now closes a dialog, on all of them
 
-Both of them. The X in the corner of the X read, the Z read and the
-*Count this drawer* dialog did nothing at all — you could still leave by
-pressing the dimmed area behind, but the button people actually aim for was
-dead.
+Last release said this was outstanding: the X and the dimmed area behind
+worked, Escape did not, and the component carried a comment claiming it did.
+It now works on every dialog in the product — a hundred and four of them —
+because mounting the X is now mounting the key. The two cannot disagree
+again.
 
-The cause is worth writing down because nothing was broken. Both dialogs were
-wired to a function called `close`, which neither of them has, so it fell
-through to the browser's own `window.close` — a thing a page is not permitted
-to do. It is a real function with the right shape, so nothing complained:
-it type-checked, it bundled, the button drew, and pressing it ran a function
-that is allowed to do nothing and did.
+It closes **the dialog you are looking at, and nothing else**. A dialog opened
+over another closes first and leaves the one underneath where it was. Press
+Escape again and that one closes.
 
-Both now close. There is a check that reads every dialog in the product and
-asks whether the thing its X calls actually exists in that file, so this
-cannot come back under another short English word — `print`, `stop`, `open`
-and `focus` would all have done exactly the same thing.
+A dialog you must not leave by a stray keypress can withhold the key and keep
+its X, and the screen that does so has to say so deliberately rather than by
+leaving something out.
 
-**What this does not include:** Escape still does not close a dialog. The X
-and the backdrop do. The component had a comment claiming Escape worked, and
-it did not — about a dozen dialogs had written their own and the rest had
-none. The comment has been corrected rather than the claim quietly left
-standing, and making it true across the product is its own piece of work.
+### Why this took a release of its own
 
-## The Sheet button did nothing, and so did five others
+A menu, a search list, a date panel or a pinned tooltip inside a dialog also
+closes on Escape. Written the obvious way, the dialog's own handler runs
+*first* — before the menu's — so pressing Escape to shut a dropdown shut the
+whole dialog behind it, and whatever had been typed into it went with it. That
+is worse than the key not working, and it does not look like a fault: the
+dialog simply closes.
 
-Press **Sheet** on a counted shift and nothing happened. Not an error — the
-cash-up PDF really was built on the server and really did arrive. It was then
-handed to a browser instruction for opening a new tab, and the till app has no
-tabs, so it went nowhere and said nothing.
+So the key is now read before anything else gets it, and the decision about
+what to close is taken *after* everything else has run. Thirty-five places in
+the product use Escape; sixteen of them took it without saying so, and all
+sixteen now say so. There is a check that reads every one of them and fails on
+a new handler that stays quiet.
 
-Six buttons did this. The cash-up sheet in two places, a compliance
-certificate in two places, the dosage code sheet, and — the one that mattered
-most — the claim form and the claim copy on a till with no printer routed for
-claims, which could therefore neither print the form nor let anybody look at
-it.
+### The one that would have cost a script
 
-All six now ask the machine to open the document, which also means every kind
-of file opens in whatever opens that kind of file, and the machine's own
-viewer is also its print dialogue. On the rare browser that blocks it, the
-file is downloaded and that is said out loud, because a blocked window and a
-broken button look identical from the outside.
+The dispensary binds Escape to **"close, or clear the script"** and the till to
+**"clear the sale"**. Both of them kept a hand-written list of the dialogs they
+must not fire behind — and a dialog that was not on that list cleared the
+basket instead of closing. That list could never be kept correct: it needed a
+new entry every time anyone added a dialog, and nothing said so.
 
-## A name in a table says what kind of thing it is
+A dialog in front now owns Escape outright, and both screens stand down while
+one is open. The lists stay where they are: they still cover the inline panels
+on those screens, which are not dialogs.
 
-A patient is navy, a prescriber bottle green, a script violet, a medicine
-raspberry, money bronze. The idea is that the colour is learnt once and every
-screen afterwards reads faster.
+### What is in the box
 
-**It reached about half the tables.** A link can be written two ways — by
-naming the record, or by writing the address — and only the first carried a
-colour. Sixty-five links across the stock, ordering, ledger, claims and CRM
-screens were written the second way and drew plain grey. So the same medicine
-was raspberry in the repeats table and grey on the goods receipt, for a reason
-nobody could see and nothing explained, which teaches less than having no
-colours at all.
+Three checks, two of which drive a real browser rather than read the source,
+because every part of this is about *ordering* and ordering is not visible in
+the text. Each was proved by breaking it on purpose and watching the check
+catch it. One of them found a real fault during the work: with a dialog's X
+written after a dialog nested inside it, Escape closed the **outer** one and
+left the inner one sitting on top of nothing. That is now decided by looking
+at the page instead of by the order things happened to start in, so where the
+X is written no longer matters.
 
-A link now takes its colour from where it goes. Sixty-one of the sixty-five
-gained one; the other four point at list screens rather than at records, and
-a list is not a record. Nine kinds of record that had pages but had never been
-given a colour — a goods received note, a supplier return, a request for
-quotation, a stock take, a bin, a remittance, a claim receivable, a ledger
-account and a will-call bag — were given one.
+**What this removes:** nothing was taken away, but Escape on a dialog holding a
+part-filled form now discards it, the same way pressing the dimmed area behind
+it always has. If there is a particular dialog where that is too easy to do by
+accident — a drawer being counted is the obvious candidate — say so and it will
+be given a confirmation rather than the key.
 
-Fifteen more places that print a patient, a prescriber or a medicine as plain
-text rather than as a link now carry the colour too, and **the dispensary
-worklist** on the right of the dispensing screen colours its names and
-medicines the way the dispensing register does.
+## Still outstanding
 
-## Also in this release
-
-- **The dispensary worklist's search box** stood twelve pixels shorter than
-  the Patient, Prescriber and Medicine fields it is read beside. It is now the
-  same height as every other box in the product that you type into.
-- **The drawers-still-open notice** drew as a red box with a second, square
-  grey box starting a pixel inside it — reported as the panel below the red
-  one having no top corners. It was written to be one block all along; the red
-  banner was simply never told, so it kept its rounded bottom. One block now.
-- **The X read and the Z read** no longer draw a box inside a box inside a
-  box, and the figures are a till slip rather than a register table wearing a
-  register table's sticky headings with no headings in it. Printing one now
-  prints the read: it used to print the dimmed background and the whole cash
-  office behind it, with the read itself cut off at the height of its own
-  scroll box.
-- The X read no longer announces that it "has gone to the printer" when the
-  print dialogue was cancelled. It cannot tell, so it no longer says.
+**Three drawers are still open** on the cash office screen, the oldest since
+20 November. They are listed at the top of that screen with how long each has
+been open, and the takings below span all of them.

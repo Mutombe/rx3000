@@ -115,7 +115,13 @@ export default function AssistantDock({ open, onClose }: {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) onClose();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // AND SPENT, so a dialog opened from inside the dock does not go with
+      // it. `ModalClose` now carries Escape for every dialog in the product
+      // (modalEscape.ts), and the rule it reads is `preventDefault` - so a
+      // layer that takes the key has to say that it took it.
+      e.preventDefault();
+      onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

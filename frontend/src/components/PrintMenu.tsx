@@ -61,7 +61,10 @@ export default function PrintMenu({
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setOpen(false); return; }
+      // SPENT, so the dialog this may be inside does not close too.
+      if (e.key === "Escape") {
+        e.preventDefault(); setOpen(false); return;
+      }
       // The accelerators, live only while the menu is open. Deliberately not
       // global: a dispensary types into every field on this screen, and a
       // single-letter shortcut that fires while somebody is typing a patient's

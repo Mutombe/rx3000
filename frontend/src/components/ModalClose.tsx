@@ -20,30 +20,32 @@
  *  than what it looks like, and a caller whose dialog is mid-way through
  *  something says so instead ("Stop the count").
  *
- *  IT IS ONE OF TWO WAYS OUT, NOT THREE.
+ *  IT IS THREE WAYS OUT, AND NOW REALLY IS.
  *
- *  This comment used to say "Escape and a press on the backdrop still shut the
- *  dialog, and they were already there". The backdrop is. Escape is not:
- *  about a dozen dialogs wrote their own key handler and the rest — the cash
- *  office's two among them — have none, so that sentence was false on most of
- *  the product and unfalsifiable by reading a page, because it was written
- *  here rather than where the dialogs are.
+ *  This comment said for a long time that "Escape and a press on the backdrop
+ *  still shut the dialog, and they were already there". The backdrop was.
+ *  Escape was not: about a dozen dialogs had written their own key handler and
+ *  the other fifty had none, so the sentence was false on most of the product
+ *  and unfalsifiable by reading a page, because it was written here rather
+ *  than where the dialogs are.
  *
- *  It is deliberately NOT fixed by putting a document listener in here, which
- *  is the obvious move and the wrong one. A menu, a suggestion list and a
- *  date panel inside a dialog register their own Escape when they OPEN, which
- *  is always after the dialog mounted — and document listeners run in the
- *  order they were added, so this component's would fire first and shut the
- *  whole dialog while somebody was only trying to close a dropdown inside it.
- *  Making that safe means every inner control spending the key
- *  (`e.preventDefault()`, the convention `hooks/useHotkeys` already relies
- *  on), and thirteen of them do not. That is a piece of work, not a line
- *  here, so the promise is withdrawn until it is done.
+ *  Mounting an X is now mounting Escape, so the two cannot disagree again.
+ *
+ *  The mechanism is in `modalEscape.ts` rather than inlined here, because a
+ *  plain listener in this file is the obvious move and the wrong one — it
+ *  fires before the menus and pickers INSIDE the dialog and shuts the whole
+ *  thing while somebody is closing a dropdown. What it takes to be safe is
+ *  written there, and driven in a real browser by
+ *  qa/escape-shuts-one-thing.mjs.
  */
+import { useCallback, useRef } from "react";
+
 import { X } from "@phosphor-icons/react";
 
+import { useEscapeShuts } from "../modalEscape";
+
 export default function ModalClose({
-  onClose, label = "Close without doing it",
+  onClose, label = "Close without doing it", escape = true,
 }: {
   /** WHAT SHUTS THE DIALOG, AND IT MUST BE THE CALLER'S OWN.
    *
@@ -57,9 +59,28 @@ export default function ModalClose({
   /** What a screen reader announces, where leaving means something more
    *  specific than "close". */
   label?: string;
+  /** Set false for a dialog that must not be left by a stray keypress — a
+   *  count being committed, a signature half drawn. The X and the backdrop
+   *  are still there; only the key is withheld, and the caller then says so
+   *  deliberately rather than by omission. */
+  escape?: boolean;
 }) {
+  /* WHICH DIALOG THIS IS, so Escape can tell a nested one from the one
+     behind it by looking at the page rather than by trusting the order the
+     effects happened to run in. See `inFront` in modalEscape.ts: with the X
+     written after a nested dialog instead of before it, the order inverts
+     and Escape shut the wrong one. */
+  const me = useRef<HTMLButtonElement | null>(null);
+  const within = useCallback(
+    () => me.current?.closest(".modal, .modal-backdrop, [role=\"dialog\"]")
+          ?? me.current?.parentElement
+          ?? null,
+    []);
+
+  useEscapeShuts(onClose, escape, within);
   return (
     <button
+      ref={me}
       type="button"
       className="modal-shut"
       aria-label={label}

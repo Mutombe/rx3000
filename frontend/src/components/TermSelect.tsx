@@ -225,7 +225,10 @@ export default function TermSelect({
       const opt = shown[highlight];
       if (highlight < shown.length) { if (opt && !already(opt.name)) pick(opt.name); }
       else if (canAdd) addNew();
-    } else if (e.key === "Escape") { setOpen(false); setQuery(""); }
+    } else if (e.key === "Escape" && open) {
+      // SPENT, and only while the list is down. See LookupInput.
+      e.preventDefault(); setOpen(false); setQuery("");
+    }
     else if (e.key === "Backspace" && !query && chosen.length) {
       // The ordinary behaviour of a field made of chips.
       remove(chosen[chosen.length - 1]);

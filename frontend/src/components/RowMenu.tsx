@@ -132,7 +132,8 @@ export default function RowMenu({ actions, label = "More actions" }: {
       }
     }
     function key(e: KeyboardEvent) {
-      if (e.key === "Escape") { setOpen(false); }
+      // SPENT, so the dialog this row may be inside does not close too.
+      if (e.key === "Escape") { e.preventDefault(); setOpen(false); }
     }
     /* Capture, because a row is usually itself clickable - this list sits
        inside a `RowLink` - and letting the event reach it would close the

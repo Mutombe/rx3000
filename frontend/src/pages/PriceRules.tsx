@@ -296,7 +296,10 @@ export default function PriceRules() {
                        onChange={(e) => setNewGroup(e.target.value)}
                        onKeyDown={(e) => {
                          if (e.key === "Enter") makeGroup();
-                         if (e.key === "Escape") setNewGroup(null);
+                         // SPENT: this cancels the inline form, not the page.
+                         if (e.key === "Escape") {
+                           e.preventDefault(); setNewGroup(null);
+                         }
                        }} />
                 <button className="btn small" onClick={makeGroup}
                         disabled={!newGroup.trim()}>Make it</button>

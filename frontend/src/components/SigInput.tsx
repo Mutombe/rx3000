@@ -398,7 +398,11 @@ export default function SigInput({
   // would close the book the moment somebody pressed a code in it.
   useEffect(() => {
     if (!showBook) return;
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setShowBook(false); };
+    const key = (e: KeyboardEvent) => {
+      // SPENT: this field is nearly always inside a dialog, and closing the
+      // code book must not close the dialog with it. See modalEscape.ts.
+      if (e.key === "Escape") { e.preventDefault(); setShowBook(false); }
+    };
     const away = (e: MouseEvent) => {
       const t = e.target as Node;
       if (bookPanel.current?.contains(t)) return;

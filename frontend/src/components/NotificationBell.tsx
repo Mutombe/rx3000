@@ -140,7 +140,8 @@ export default function NotificationBell() {
       if (!box.current?.contains(e.target as Node)) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      // SPENT, so the dialog this may be inside does not close too.
+      if (e.key === "Escape") { e.preventDefault(); setOpen(false); }
     }
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);

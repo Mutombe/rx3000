@@ -137,7 +137,11 @@ export default function LookupInput({
       e.preventDefault();
       const it = items[highlight];
       if (it) choose(it);
-    } else if (e.key === "Escape") { setOpen(false); setQuery(""); }
+    } else if (e.key === "Escape" && open) {
+      // SPENT, and only while the list is actually down: this field is
+      // often inside a dialog, and a closed list has no claim on the key.
+      e.preventDefault(); setOpen(false); setQuery("");
+    }
   }
 
   // A value the record holds but the list does not recognise. It is shown

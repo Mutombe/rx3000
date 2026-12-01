@@ -15,6 +15,8 @@
  */
 import { useEffect, useMemo } from "react";
 
+import { openDialogs } from "../modalEscape";
+
 export interface Hotkey {
   /** "F2", "Ctrl+R", "Escape", "?" */
   combo: string;
@@ -74,6 +76,24 @@ export function useHotkeys(keys: Hotkey[], enabled = true) {
       // itself — is spent. Letting it through as well closed the dialog the
       // list was in, or cleared the script behind it.
       if (isEscape && e.defaultPrevented) return;
+
+      // AND A DIALOG IN FRONT OWNS ESCAPE OUTRIGHT.
+      //
+      // The dispensary binds Escape to "close, or clear the script" and the
+      // till to "clear the sale". Both of them kept a hand-written list of
+      // the dialogs they must not fire behind — `if (cancelTarget) return
+      // ...; if (holding) ...; if (finishing) ...` — and a dialog that was
+      // not on the list emptied the basket instead of closing. Which is a
+      // counter losing a six-line script to the key everybody presses to
+      // shut a window.
+      //
+      // That list cannot be kept correct: it has to gain an entry every time
+      // anybody adds a dialog, and nothing says so. `modalEscape` already
+      // knows how many dialogs are open, because it is what closes them, so
+      // the rule is one line and needs no maintenance. The lists are left
+      // where they are: they still cover the inline panels, which are not
+      // dialogs and which `openDialogs` does not count.
+      if (isEscape && openDialogs() > 0) return;
 
       e.preventDefault();
       e.stopPropagation();

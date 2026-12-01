@@ -117,14 +117,20 @@ def the_promise_matches_the_component() -> list[str]:
     """
     src = SHUT.read_text(encoding="utf-8")
     body = src[src.find("export default function"):]
-    listens = "keydown" in body or "addEventListener" in body
 
-    # Quoting the old promise in order to withdraw it is not making it, so
-    # the withdrawal is what is looked for rather than the words themselves.
-    # "ONE OF TWO WAYS OUT" is the sentence that has to be edited by anybody
-    # who adds the key, which is the point: the heading and the behaviour
-    # cannot drift apart without this failing.
+    # Escape is MOUNTED here and MECHANISED in modalEscape.ts, so listening
+    # means either: a key handler in this file, or the hook that carries one.
+    # (It was briefly the first and is now the second. The point of this check
+    # is that the sentence in the file tracks whichever it is.)
+    listens = ("keydown" in body or "addEventListener" in body
+               or "useEscapeShuts" in body)
+
+    # The two headings this file may carry, and they are opposites. Quoting
+    # the old promise in order to withdraw it is not making it, so what is
+    # read is the heading, which somebody adding or removing the key has to
+    # edit either way.
     withdrawn = "ONE OF TWO WAYS OUT" in src
+    kept = "THREE WAYS OUT" in src
     mentions = "Escape" in src
 
     if mentions and not listens and not withdrawn:
@@ -132,9 +138,13 @@ def the_promise_matches_the_component() -> list[str]:
                 "key, and does not say it has not got one - so the sentence "
                 "is a promise to whoever reads it next and it is not kept"]
     if listens and withdrawn:
-        return ["FAIL ModalClose listens for Escape and still says it is one "
-                "of TWO ways out. The heading is now wrong, and it is the "
+        return ["FAIL ModalClose mounts Escape and still says it is one of "
+                "TWO ways out. The heading is now wrong, and it is the "
                 "sentence somebody will read instead of the code"]
+    if kept and not listens:
+        return ["FAIL ModalClose says Escape is one of three ways out and "
+                "mounts nothing. See qa/escape-is-spent-where-it-is-used.py "
+                "and qa/escape-shuts-one-thing.mjs"]
     return []
 
 

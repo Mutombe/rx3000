@@ -1014,7 +1014,9 @@ export default function Layout({ children }: { children: ReactNode }) {
       if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setMenuOpen(false);
+      // SPENT, so a dialog this menu was opened over does not close too.
+      // See modalEscape.ts.
+      if (e.key === "Escape") { e.preventDefault(); setMenuOpen(false); }
     }
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);

@@ -210,7 +210,11 @@ export default function SettleSale({
       const el = e.target as HTMLElement | null;
       const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA"
                             || el.isContentEditable);
-      if (e.key === "Escape") { onCancel(); return; }
+      /* ESCAPE IS NOT HANDLED HERE ANY MORE. `ModalClose` carries it for
+         every dialog in the product now (modalEscape.ts), and a second copy
+         in this file would be a second answer to one question — the kind
+         that drifts the first time either is touched. The X above calls
+         `onCancel`, and so does the key. */
       if (typing) return;
       const pick = { "1": "cash", "2": "mobile_money", "3": "card" }[e.key];
       if (pick && lines.length === 1) {

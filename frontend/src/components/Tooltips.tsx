@@ -112,7 +112,23 @@ export default function Tooltips() {
     const onOver = (e: PointerEvent) => { if (!pinned.current) consider(e.target); };
     const onFocus = (e: FocusEvent) => { if (!pinned.current) consider(e.target); };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { pinned.current = false; hide(); }
+      if (e.key !== "Escape") return;
+      /* SPENT ONLY IF A TIP WAS ACTUALLY PINNED.
+         Escape now shuts whatever dialog is in front (modalEscape.ts), and
+         the rule it reads is `preventDefault`. This handler is mounted for
+         the life of the app and runs on EVERY Escape in the product, pinned
+         tip or not — so taking the key here unconditionally would swallow it
+         everywhere and no dialog would ever close again. It is the one
+         Escape handler in the product that must NOT spend by default.
+
+         A PINNED tip was put there on purpose and is the thing in front of
+         the reader, so that key is its own. A tip that is merely hovering is
+         still hidden — that is what this did before and it is not worth
+         changing — but the key goes on to the dialog, which is what somebody
+         pressing Escape with a tooltip under the pointer actually meant. */
+      if (pinned.current) e.preventDefault();
+      pinned.current = false;
+      hide();
     };
 
     // PRESSED, IT STAYS UNTIL SOMETHING ELSE IS PRESSED.

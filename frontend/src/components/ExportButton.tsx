@@ -62,7 +62,10 @@ export default function ExportButton({
     const away = (e: MouseEvent) => {
       if (!box.current?.contains(e.target as Node)) setOpen(false);
     };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const key = (e: KeyboardEvent) => {
+      // SPENT, so the dialog this may be inside does not close too.
+      if (e.key === "Escape") { e.preventDefault(); setOpen(false); }
+    };
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", key);
     return () => {

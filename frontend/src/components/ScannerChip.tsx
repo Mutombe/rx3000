@@ -144,7 +144,10 @@ export default function ScannerChip() {
     function away(e: MouseEvent) {
       if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
     }
-    function esc(e: KeyboardEvent) { if (e.key === "Escape") setOpen(false); }
+    function esc(e: KeyboardEvent) {
+      // SPENT, so the dialog this may be inside does not close too.
+      if (e.key === "Escape") { e.preventDefault(); setOpen(false); }
+    }
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", esc);
     return () => {

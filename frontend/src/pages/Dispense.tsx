@@ -12685,7 +12685,14 @@ ${d.action}`}
                      onKeyDown={(e) => {
                        // Handled here, so the page's own Escape - which clears
                        // the whole script when nothing is open - never sees it.
-                       if (e.key === "Escape") { e.stopPropagation(); setDxPop(null); }
+                       if (e.key === "Escape") {
+                          // SPENT. `stopPropagation` alone is not the
+                          // signal: modalEscape.ts sees the key in the
+                          // capture phase, before this runs, and reads
+                          // `defaultPrevented` afterwards.
+                          e.preventDefault();
+                          e.stopPropagation(); setDxPop(null);
+                        }
                      }}>
                   <div className="rx-dx-pop-head">
                     <span>{items[dxPop.idx].product.name}</span>
