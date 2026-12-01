@@ -220,7 +220,8 @@ def _earned(db: Session, since: date, days: int) -> dict:
     }
 
 
-def _people(db: Session, since: date, days: int) -> dict:
+def _people(db: Session, since: date, days: int,
+            upto: date | None = None) -> dict:
     """Who is doing the work, and how much of it.
 
     TWO ATTRIBUTIONS, NEVER ADDED TOGETHER. `whose_sale` in
@@ -244,6 +245,12 @@ def _people(db: Session, since: date, days: int) -> dict:
     reason - it is the first thing that explains a small total.
     """
     start = datetime.combine(since, datetime.min.time())
+    # AND AN END, which this never had. `created_at >= start` alone means
+    # "from then until whenever", so once the Command Centre started anchoring
+    # its window on the last day that took money, the people panel silently
+    # went on counting everything after that window as well - a per-person
+    # figure that does not belong to the period the page says it is showing.
+    stop = (datetime.combine(upto, datetime.max.time()) if upto else None)
 
     # Sales, takings and days worked, off whose sale it was.
     sold = dict()
@@ -253,6 +260,7 @@ def _people(db: Session, since: date, days: int) -> dict:
                  func.coalesce(func.sum(Sale.total), 0.0),
                  func.count(func.distinct(func.date(Sale.created_at))))
         .filter(Sale.status == "paid", Sale.created_at >= start,
+                *( [Sale.created_at <= stop] if stop else [] ),
                 Sale.cashier_id.isnot(None))
         .group_by(Sale.cashier_id)
         .all())
@@ -266,7 +274,8 @@ def _people(db: Session, since: date, days: int) -> dict:
     dispensed = dict()
     rows = (
         db.query(Dispensing.dispensed_by_id, func.count(Dispensing.id))
-        .filter(Dispensing.dispensed_at >= start)
+        .filter(Dispensing.dispensed_at >= start,
+                *( [Dispensing.dispensed_at <= stop] if stop else [] ))
         .group_by(Dispensing.dispensed_by_id)
         .all())
     for who, n in rows:
@@ -340,7 +349,39 @@ def _people(db: Session, since: date, days: int) -> dict:
 
 
 def overview(db: Session, *, days: int = 14) -> dict:
+    # THE WINDOW FOLLOWS THE TRADE, NOT THE CALENDAR.
+    #
+    # This anchored on `date.today()` and nothing else, so a pharmacy whose
+    # last sale was four weeks ago opened the one screen that answers "how
+    # much are we making" and read $0.00, under an empty chart, beside "no
+    # branch took anything in this period". Measured on the CareXpress
+    # snapshot on 02 Dec 2026: the most recent sale is 04 Nov, so every
+    # headline on the page was nought and the page looked broken rather than
+    # quiet. A screen that cannot tell "we sold nothing" from "you are
+    # looking at the wrong fortnight" is not answering the question.
+    #
+    # So: ask when trade last happened. If the window the calendar gives has
+    # none in it, move the window to end on that day and SAY SO - the page
+    # prints the sentence under its title. It is not a control the user has
+    # to find and set; the system knows the answer and works it out.
     today = date.today()
+    anchored = None
+    # THE LAST DAY THAT TOOK MONEY, not the last row written. Anchoring on
+    # `max(created_at)` alone landed on 20 Sep, where the only three paid
+    # sales on file total $0.00 - so the window moved and the page still read
+    # nought, which is the worst of both: it had been told where the trade is
+    # and went somewhere else. The last day with takings is 29 Aug, and the
+    # fortnight before that holds about 1,700 sales.
+    last_sale = (
+        db.query(func.max(Sale.created_at))
+        .filter(Sale.status == "paid", Sale.total > 0).scalar())
+    if last_sale is not None:
+        traded = (last_sale.date() if isinstance(last_sale, datetime)
+                  else date.fromisoformat(str(last_sale)[:10]))
+        if traded < today - timedelta(days=days - 1):
+            anchored = traded
+            today = traded
+
     since = today - timedelta(days=days - 1)
     prior = since - timedelta(days=days)
 
@@ -393,11 +434,14 @@ def overview(db: Session, *, days: int = 14) -> dict:
     # 1.9 million loss on this very estate. Writing a second margin query
     # here is how two screens come to give different answers to the same
     # question.
-    moved = movement.by_branch(db, days=days)
+    # `upto` so the stock panel reads the SAME fortnight as the headline
+    # above it. Without it the two disagreed by three months and the page
+    # said nineteen thousand came in and nothing moved to earn it.
+    moved = movement.by_branch(db, days=days, upto=today)
     group = moved.get("group", {})
 
     # ---- which shop is working ---------------------------------------------
-    board = branch_scorecard.scorecard(db, days=days)
+    board = branch_scorecard.scorecard(db, days=days, upto=today)
     branches = [{
         "branch_id": b["branch_id"],
         "branch": b["branch"],
@@ -454,6 +498,17 @@ def overview(db: Session, *, days: int = 14) -> dict:
     return {
         "as_at": today,
         "days": days,
+        # WHERE THE WINDOW ACTUALLY SITS, and whether it had to move.
+        # `ends` is always the last day counted, so the page can name it
+        # rather than saying "the last 14 days" and being wrong by a month.
+        # `anchored` is the sentence, and it is null on the ordinary day -
+        # a screen that explains itself when there is nothing to explain is
+        # noise, and the counter stops reading the line that is always there.
+        "ends": today.isoformat(),
+        "anchored": (
+            f"Nothing has been taken since {anchored:%d %b %Y}, so this is "
+            f"the {days} days to then, not the {days} days to today."
+            if anchored else None),
         "today": {
             "value": todays[1],
             "sales": todays[0],
@@ -546,7 +601,7 @@ def overview(db: Session, *, days: int = 14) -> dict:
         },
         # ARE MY EMPLOYEES PRODUCTIVE - with the standing warning that this
         # is two facts about what happened, not a ranking of people.
-        "people": _people(db, since, days),
+        "people": _people(db, since, days, upto=today),
         "drawers": _drawers(board.get("branches", [])),
         "shelf": {
             "short_lines": int(short[0] or 0),

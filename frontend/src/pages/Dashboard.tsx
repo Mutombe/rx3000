@@ -62,6 +62,9 @@ interface Split {
 }
 interface Data {
   as_at: string; days: number;
+  /** The last day counted, and why it is not today - null on the
+   *  ordinary day, when the window needs no explaining. */
+  ends?: string; anchored?: string | null;
   today: Trend & { value: number; sales: number };
   period: Trend & { value: number };
   series: Day[];
@@ -153,8 +156,20 @@ export default function Dashboard() {
            "Loading the morning's figures" and then become something else,
            which is a subtitle that describes the software's state rather than
            the pharmacy's, and it moved the page when it changed. */
+        /* AND WHY THAT DATE, when it is not today's.
+           The window follows the trade: if nothing has been taken in the
+           last fortnight, the page shows the last fortnight that took
+           something rather than a screen of noughts. `as_at` already moves
+           with it, so the subtitle reads the right date by itself - but a
+           date four weeks old with no explanation reads as a stale page, and
+           somebody would refresh it rather than believe it. The server sends
+           the sentence only when the window actually moved, so on an
+           ordinary day there is nothing extra here to learn to ignore. */
         sub={<>The last <Figure ready={!!data} w="2ch">{data?.days}</Figure> days,
-          to <Figure ready={!!data} w="11ch">{data && fmtDate(data.as_at)}</Figure></>}
+          to <Figure ready={!!data} w="11ch">{data && fmtDate(data.as_at)}</Figure>
+          {data?.anchored && (
+            <span className="cc-anchored"> · {data.anchored}</span>
+          )}</>}
         also={
           <RefreshButton onRefresh={load}
                          what="the dashboard" />

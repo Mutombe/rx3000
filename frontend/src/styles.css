@@ -11610,7 +11610,24 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* A hairline between segments, and none before the first. `:first-child` is
    not enough on a row that wraps, so the rule is drawn on the left of each
    segment and the row's own border closes the ends. */
-.filter-bar > *, .dt-filters > *, .toolbar > * {
+/* A BUTTON NEVER TAKES THE SEGMENT HAIRLINE, BECAUSE A BUTTON HAS ITS OWN
+   BORDER AND THE TWO ARE NOT THE SAME EDGE.
+   This painted the divider on EVERY child and then took it off again further
+   down with `.toolbar > .btn { border-left: none }`. For a span or a label
+   that is exactly right - they have no border, so the hairline is the only
+   thing being added or removed. For a `.btn` it is not: the removal lands on
+   the button's OWN left edge, and the button renders as a three-sided box
+   with its left side missing.
+   Measured on /targets: "Work out the split" and "Carry last month forward"
+   both computed `border-left: 0px none` against `1px solid` on the other
+   three sides. On an outline button that reads as a control somebody has
+   sliced the side off - which is what was reported, with a screenshot, as
+   "something is eating these buttons".
+   So the hairline is simply never applied to a button. Nothing then needs to
+   be un-applied, which is why the `border-left: none` lower down went with
+   it: a fix that removes a property twice is a fix waiting to disagree with
+   itself. */
+.filter-bar > *:not(.btn), .dt-filters > *:not(.btn), .toolbar > *:not(.btn) {
   border-left: 1px solid var(--line-soft);
 }
 .filter-bar > :first-child, .dt-filters > :first-child, .toolbar > :first-child {
@@ -11714,7 +11731,11 @@ table.dt.sub th { font-size: var(--t-xs); }
  * at an end there is no neighbour, only the rail's border, and a segment
  * meets that. */
 .filter-bar > .btn, .dt-filters > .btn, .toolbar > .btn {
-  margin: 0 var(--s2); border-left: none;
+  /* The margin stays; `border-left: none` went. The hairline is no longer
+     applied to a button at all (see the rule above), so there is nothing
+     here to take off - and taking it off was removing the button's own
+     left edge, not a divider. */
+  margin: 0 var(--s2);
 }
 :is(.filter-bar, .dt-filters, .toolbar) > .btn:first-child { margin-left: 0; }
 :is(.filter-bar, .dt-filters, .toolbar) > .btn:last-child { margin-right: 0; }
@@ -11993,9 +12014,12 @@ table.dt.sub th { font-size: var(--t-xs); }
   min-height: 0;
   gap: var(--s3);
 }
-/* No hairlines: there are no segments to divide. */
+/* No hairlines: there are no segments to divide. A button is excluded for
+   the same reason as above - on a short rail this was the OTHER way a
+   button lost its own left edge, and a fix to one of the two leaves the
+   bug alive on half the screens. */
 :is(.filter-bar, .dt-filters, .toolbar):is(:not(:has(> :nth-child(3))), :has(> .fd))
-  > * {
+  > *:not(.btn) {
   border-left: none;
 }
 /* No segment padding either - the gap above does that work now, and padding
@@ -14033,9 +14057,20 @@ table.dt.sub th { font-size: var(--t-xs); }
  * contents. */
 .disp-dense .disp-grid .st-foot {
   display: grid;
+  /* FOUR AREAS, NOT THE TABLE'S TEN.
+     This mirrored the table's ten columns so every footer cell sat under the
+     column it was about. True of Cost and Margin, which must stay under the
+     amount and margin columns, and false of Gross - the figure is at the LEFT
+     of a cell spanning Medicine, Qty and Directions, about 750px wide. The
+     warning began at the far side of all that, roughly 650px from the number
+     it is about, up against Cost. Reported twice: the message should be just
+     after the Gross number, not at the far right end.
+     So Gross takes only the room it needs, the warning starts where Gross
+     ends and takes the slack, and the last two areas keep exactly the widths
+     they had - `--c-amt + --c-mgn` for Cost, `--c-act` for Margin - so
+     nothing under the table's own columns moves by a pixel. */
   grid-template-columns:
-    var(--c-med) var(--c-qty) var(--c-sig) var(--c-dx) var(--c-rpt)
-    var(--c-days) var(--c-auto) var(--c-amt) var(--c-mgn) var(--c-act);
+    auto minmax(0, 1fr) calc(var(--c-amt) + var(--c-mgn)) var(--c-act);
   transition: grid-template-columns 120ms ease;
   align-items: stretch; justify-content: initial; flex-wrap: nowrap;
   padding: 0;
@@ -14062,7 +14097,7 @@ table.dt.sub th { font-size: var(--t-xs); }
    Measured exactly that way before `grid-row` was added: warning at y=27,
    all three figures at y=44, strip 59px instead of 41px. */
 .disp-dense .disp-grid .st-foot > .st-foot-warn {
-  grid-row: 1; grid-column: 4 / 8; border-left: 0;
+  grid-row: 1; grid-column: 2; border-left: 0;
   align-self: center; white-space: nowrap;
   /* CLIPPED TO ITS OWN COLUMNS. A grid item's `min-width` is `auto`, which
      means "as wide as my content" - so a long medicine name ran straight
@@ -14104,11 +14139,11 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* Gross takes the left three columns, leaving 4-8 for the warning beside it.
    With nothing wrong there is no warning element at all, so Gross spreads
    into the space rather than leaving a gap where a message is not. */
-.disp-dense .disp-grid .st-foot > .st-foot-gross { grid-row: 1; grid-column: 1 / 4; }
+.disp-dense .disp-grid .st-foot > .st-foot-gross { grid-row: 1; grid-column: 1; }
 .disp-dense .disp-grid .st-foot:not(:has(> .st-foot-warn))
-  > .st-foot-gross { grid-row: 1; grid-column: 1 / 9; }
-.disp-dense .disp-grid .st-foot > .st-foot-cost { grid-row: 1; grid-column: 8 / 10; }
-.disp-dense .disp-grid .st-foot > .st-foot-margin { grid-row: 1; grid-column: 10; }
+  > .st-foot-gross { grid-row: 1; grid-column: 1 / 3; }
+.disp-dense .disp-grid .st-foot > .st-foot-cost { grid-row: 1; grid-column: 3; }
+.disp-dense .disp-grid .st-foot > .st-foot-margin { grid-row: 1; grid-column: 4; }
 /* Under the two numeric columns, read down the column as the rows above are.
    Gross stays left because its cell is the wide one: a figure pinned to the
    far right of eight columns reads as the total of whichever column it is
@@ -26389,3 +26424,10 @@ tbody[aria-busy="true"] td {
 .table td.is-good  { color: var(--ok); }
 .table td.is-watch { color: var(--warn); }
 .table td.is-poor  { color: var(--danger); }
+
+/* THE COMMAND CENTRE'S WINDOW, WHEN IT HAD TO MOVE.
+   Said in the subtitle rather than in a bar of its own: it is a fact about
+   the dates already on that line, not a separate announcement, and a banner
+   for it would be furniture by the second visit. It is only ever rendered
+   when the window moved, so there is no quiet day on which this is noise. */
+.cc-anchored { color: var(--ink-faint); }

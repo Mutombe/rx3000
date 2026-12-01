@@ -1,57 +1,46 @@
 # What is new
 
-## The trackers are one card, repeated
+## The Command Centre follows the trade, not the calendar
 
-The ten cards on **Performance** were ten different sizes — 210 to 296 pixels
-tall, four ragged rows — because each one carried however much description
-somebody wrote for it. Every card now has the same three parts: a heading with
-its explanation behind the info icon, one short line saying what it measures,
-and the figures. They stand **299 by 616 pixels, every one of them, with no
-ragged row at any window width**.
+The page that answers *"how much are we making"* was reading **$0.00** — an
+empty chart, "no branch took anything in this period", every drawer nought.
+Nothing was broken. The window was the last 14 days of the *calendar*, and the
+last day that took money was weeks earlier, so the page was looking at empty
+air and had no way to say so.
 
-Each card also says how it is doing, where there is something to compare it
-with — against the target first, then against the period before, then against
-the other branches. A card with nothing to compare says nothing rather than
-showing green.
+The window now ends on the last day the pharmacy actually took money, and the
+page says which fortnight it is showing and why — in one line under the title,
+and only on the days when that needs saying. The same window now runs through
+every panel: the headline, the branch table, the stock figures and the people
+figures all count the same fortnight. They did not before, which is how the
+page came to say nineteen thousand came in and nothing moved to earn it.
 
-## The Command Centre answers four more questions
+On the same data, the page went from four noughts to **$1,206.77 taken,
+11% ahead of the fortnight before**, 687 stock lines moved, and a branch
+table with figures in it.
 
-How much are we making, which branches are performing, what the stock is doing,
-and who is doing the work — each from the figures already in the system, none
-of them invented. Alongside them, the one chart in RX5000 with real depth: the
-front face's top edge **is** the value, the figure prints on that edge, and the
-solid recedes behind it.
+## A nothing draws nothing
 
-## Every download is named the same way
-
-A folder of exports used to read as though four different programs had written
-them — three casings, two separators, and only one of the four naming the
-branch. Every file now comes out as
-
-    Payment-Mix-01-Nov-2026-to-30-Nov-2026-Care-Xpress-Chinamano.xlsx
-
-Title Case, dashes, the branch it is about and the date it covers. Claim
-documents sent to a funder keep the names the funder already knows.
-
-## A screen is called the same thing everywhere
-
-Of 77 entries in the sidebar, 8 were Title Case and 69 were not, sitting next
-to each other in the same list. All of them read as titles now, and so do the
-32 breadcrumbs and page headings that name the same screens, the 25 names a
-page uses for itself where that differs from the rail's, and the command
-palette. Headings that are sentences — "Correct what the shelf says" — are
-left as sentences, and so are the palette's instructions.
-
-## The patient list opens on Medical Aid
-
-A patient on a scheme is the one whose record has to be right, because their
-claim is raised from it. "All" is still the first button in the row with its
-count beside it, so the wider list is one tap away.
+A shop that earned $0.00 was drawing a solid coloured slab lying across the
+axis, the same colour as a shop that earned something. The figure and the
+label stay; the solid is gone.
 
 ## Fixed
 
-- **The below-cost warning on a script now sits against the Gross figure** it
-  is about, instead of at the opposite end of the strip from it.
-- **Buttons at the end of a toolbar no longer drift** to the far edge on their
-  own, which left as much as 788 pixels of empty rail between a button and the
-  controls it belongs with.
+- **Buttons are no longer missing their left edge.** A toolbar painted a
+  divider line on every item and then removed it again from buttons — but on
+  a button that line *is its own border*, so the control rendered as a
+  three-sided box with the side sliced off. It is now never drawn on a button
+  in the first place.
+- **The below-cost warning sits against the Gross figure** in the dispensary
+  console. Its cell spanned Medicine, Qty and Directions, so the message
+  began about 650 pixels from the number it is about, up against Cost. Gross
+  now takes only the room it needs and the message starts where it ends.
+  Cost and Margin have not moved.
+- **The patient list opens on Medical Aid**, with All still first in the row.
+- **Every download is named the same way** — Title Case, dashes, the branch
+  and the date. Claim documents sent to a funder keep the names the funder
+  already knows.
+- **A screen is called the same thing everywhere** — the sidebar, the
+  breadcrumbs, the page headings and the command palette. Headings that are
+  sentences stay sentences.

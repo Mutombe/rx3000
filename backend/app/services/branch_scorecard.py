@@ -33,8 +33,17 @@ from ..models import (
 )
 
 
-def _window(days: int) -> datetime:
-    return datetime.utcnow() - timedelta(days=max(1, days))
+def _window(days: int, upto: date | None = None) -> datetime:
+    """The start of the window, counting back from `upto` or from now.
+
+    `upto` exists so a caller that has ALREADY worked out which fortnight is
+    worth showing can hand it over. The Command Centre anchors its window on
+    the last day that took money; without this the scorecard underneath it
+    kept counting back from today and reported every branch at nought beside
+    a headline of nineteen thousand."""
+    end = (datetime.combine(upto, datetime.max.time()) if upto
+           else datetime.utcnow())
+    return end - timedelta(days=max(1, days))
 
 
 def _rows(query) -> dict[int, tuple]:
@@ -42,9 +51,10 @@ def _rows(query) -> dict[int, tuple]:
     return {r[0]: tuple(r[1:]) for r in query.all() if r[0] is not None}
 
 
-def scorecard(db: Session, *, days: int = 30) -> dict:
+def scorecard(db: Session, *, days: int = 30,
+              upto: date | None = None) -> dict:
     """Every branch, every measure, in a handful of grouped queries."""
-    since = _window(days)
+    since = _window(days, upto)
 
     branches = db.query(Branch).order_by(Branch.name).all()
     out: dict[int, dict] = {

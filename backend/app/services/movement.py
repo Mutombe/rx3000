@@ -185,9 +185,18 @@ def _stats(db: Session, *, start: datetime, end: datetime,
 
 
 def analyse(db: Session, *, days: int = 90, branch_id: int | None = None,
-            limit: int = 200, category_id: int | None = None) -> dict:
-    """Every line that moved, with what it earned and how fast it turns."""
-    end = datetime.utcnow()
+            limit: int = 200, category_id: int | None = None,
+            upto: date | None = None) -> dict:
+    """Every line that moved, with what it earned and how fast it turns.
+
+    `upto` ends the window somewhere other than now, for a caller that has
+    already decided which period is worth looking at - the Command Centre
+    anchors on the last day that took money, and without this the stock
+    panel beneath its headline kept counting back from today and reported
+    nothing moving at all.
+    """
+    end = (datetime.combine(upto, datetime.max.time()) if upto
+           else datetime.utcnow())
     start = end - timedelta(days=max(1, days))
     months = max(days / MONTH, 0.1)
 
@@ -342,7 +351,8 @@ def _summary(rows, moved, priced, dead, total_profit, days) -> dict:
     }
 
 
-def by_branch(db: Session, *, days: int = 90, limit: int = 12) -> dict:
+def by_branch(db: Session, *, days: int = 90, limit: int = 12,
+              upto: date | None = None) -> dict:
     """The same question per shop, because a group average hides both answers.
 
     A line that flies in one branch and is dead in another averages to
@@ -353,7 +363,8 @@ def by_branch(db: Session, *, days: int = 90, limit: int = 12) -> dict:
                 .order_by(Branch.name).limit(limit).all())
     rows = []
     for branch in branches:
-        result = analyse(db, days=days, branch_id=branch.id, limit=5)
+        result = analyse(db, days=days, branch_id=branch.id, limit=5,
+                         upto=upto)
         rows.append({
             "branch_id": branch.id, "branch": branch.name,
             "revenue": result["revenue"], "profit": result["profit"],
@@ -366,7 +377,7 @@ def by_branch(db: Session, *, days: int = 90, limit: int = 12) -> dict:
         })
     rows.sort(key=lambda r: -(r["profit"] or 0))
 
-    group = analyse(db, days=days, limit=0)
+    group = analyse(db, days=days, limit=0, upto=upto)
     best = rows[0] if rows else None
     worst = min(rows, key=lambda r: r["gmroi"] if r["gmroi"] is not None else 1e9,
                 default=None) if rows else None

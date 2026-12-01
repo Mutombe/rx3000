@@ -620,6 +620,28 @@ export function SolidColumns({
           ? (c.tone === "good" ? "var(--ok)"
              : c.tone === "watch" ? "var(--warn)" : "var(--danger)")
           : c.colour;
+        // A NOTHING DRAWS NOTHING, and this did not.
+        // At zero the face has no height, but the CAP is a parallelogram of
+        // its own and was still painted - so a shop that earned nothing got
+        // a solid slab lying across the axis, in the same colour as a shop
+        // that earned something. Seen on the Command Centre: Bulawayo took
+        // $0.00 and drew a filled orange lozenge, which reads as a quantity.
+        // The figure and the label stay, because "$0.00" under the shop's
+        // name is the answer; the solid is what was lying.
+        // Tested on the VALUE, not on `h`: `h` is `Math.max(1, ...)`, so it
+        // is never zero and a guard on it never fires. A real but tiny
+        // amount still draws its sliver - it is a quantity, and hiding it
+        // would be the opposite mistake.
+        if (!(c.value > 0)) {
+          return (
+            <g key={c.label}>
+              <text x={x + barW / 2} y={topY - 8} textAnchor="middle"
+                    className="chart-value">{format(c.value)}</text>
+              <text x={x + barW / 2} y={height - 14} textAnchor="middle"
+                    className="chart-label">{c.label}</text>
+            </g>
+          );
+        }
         return (
           <g key={c.label}>
             {/* cap, receding up and to the right from the front top edge */}
