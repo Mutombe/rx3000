@@ -1,6 +1,54 @@
-# A claim form can be taken away as a file
+# A child's claim no longer carries a fingerprint
 
-## Download the filled form, for the day the printer is the broken thing
+## Why children's claims were being refused
+
+Two claims for children were rejected on 30 November, and the funder's reply
+said both of these things at once:
+
+> Claim has been allowed without biometrics because the beneficiary is under
+> 6 years old
+>
+> No match found for biometric
+
+Which is the whole fault in two lines. The claim needed no fingerprint. It
+carried one anyway, the fingerprint could not match, and the claim died on the
+thing it did not need. USD 45.00 between them, after the medicine had gone out.
+
+**It was ours, not the funder's.** The system already knew: the dispensing
+dialog said *"A child under 6 is not enrolled, and the fund allow the claim as
+it is"*, and no bypass was attached. But the claim itself never asked the
+question. A print taken at the counter for any reason went onto it, and a print
+on a claim is the funder's first mode — it overrides everything else.
+
+A child under six cannot be enrolled with the medical aid at all, so there is
+nothing in their records to match a print against. A print on a child's claim
+is therefore not an unlucky refusal; it is a certain one.
+
+The age rule is now asked in one place and read by all three — the sentence on
+the screen, the bypass, and the claim that goes to the funder — so they cannot
+disagree again.
+
+## The "Who is collecting" dialog has been taken out
+
+It asked for the dependant code of whoever came instead of the patient, checked
+the name with the fund, and took that person's fingerprint.
+
+It could not work, and it was the button that took the print on both of the
+children's claims. The medical aid matches a fingerprint against **the person
+the claim is for**, not against whoever gave it — so a brother verified
+perfectly under his own code still signs his sister's claim as his sister, and
+is refused. The funder's own platform has no such feature either.
+
+**What a counter does now is simpler and is what the platform does.** Whoever is
+at the counter puts a finger on the reader, it is matched against the patient
+the claim is for, and **Going without a print** sits beside it on the funds that
+accept a claim without one. Both of those were already on the screen.
+
+What goes with it: the dependant code of the collector is no longer recorded on
+the claim's trail. Nothing else changes — the card, the claim, the fund and the
+money were never the collector's and never moved.
+
+## A claim form can be taken away as a file
 
 Every route to a medical aid claim form ended at a printer. Which is fine until
 the printer is the problem — and the dot-matrix pad is the oldest machine in the
@@ -29,94 +77,11 @@ two things this form can be are not files anybody can use:
 So what comes down opens on any computer, attaches to any mail, and prints on
 any printer.
 
-## A ZiG payment says ZiG, on the screen and on the receipt
-
-### The receipt names the money that came in
-
-A customer who paid the whole bill on a ZiG bank card got a receipt that
-mentioned only US dollars. The payment itself was always recorded correctly —
-the amount in ZiG, the rate it was taken at, and what the shop counts it as
-were all on the record — but none of it reached the paper.
-
-The reason is worth saying plainly, because it was the wrong way round: the
-receipt broke a payment down currency by currency **only when there were two
-or more payments**. Somebody settling the whole bill on one ZiG card has
-exactly one, so the one case where naming the currency matters most was the
-one case it was left out.
-
-A receipt now reads:
-
-```
-Card                     ZWG 1,505.00
-   converted at 35            $43.00
-```
-
-Both the figure the customer handed over and the figure the shop counts it as,
-with the rate that joins them. A bill paid in the shop's own currency still
-prints one figure, because repeating it under itself is noise.
-
-The same fault was in both printers — the A4 slip and the thermal roll — and
-both are fixed from one rule, so they cannot drift apart again.
-
-### Switching a payment to ZiG now converts the amount
-
-At the till, a new payment row opens with the balance already filled in and
-the shop's own currency on it. Changing the currency to ZiG used to leave the
-figure alone, so `42.54` stopped meaning forty-two dollars and started meaning
-forty-two ZiG — about a dollar and a quarter. The amount looked settled, and
-the counter had to work out 42.54 × 35 by hand to find a figure the system
-already held.
-
-Change the currency now and the figure comes with it. The system knows what is
-owed and it knows today's rate, so it works it out.
-
-**A figure somebody typed is left alone.** This only converts a row that was
-covering exactly what is left to pay. An operator who keys 1505 meaning ZiG
-and then corrects the currency picker will not have it multiplied by
-thirty-five.
-
-### The front shop says what it will charge on the card
-
-Pick a card and ZiG in the front shop's payment panel and it now says, under
-the controls:
-
-> Charge **ZWG 1,489.00** on the card, which is $42.54 at 35 to the USD.
-
-The conversion was always correct going out, which is why these sales are
-recorded in ZiG properly. It just ran silently when the payment was taken, so
-the operator chose ZiG and the panel went on showing dollars - leaving them to
-work out a figure the system already held before keying it into a terminal.
-
-### A ZiG sale is no longer labelled like a dollar one
-
-In the sales history, a patient's history and a shift's register, a bill
-settled on a ZiG card read "Swipe (card)" beside a total in US dollars, and
-looked identical to a dollar sale. It now reads **"Swipe (card) in ZWG"**.
-
-On the sale's own page, Tendered leads with what the customer handed over -
-**ZWG 1,505.00** - and gives the rate and the base figure underneath.
-
-**The cash-up was never affected by any of this.** A drawer reconciles per
-instrument and per currency, so a ZiG swipe has always sat in its own ZWG row,
-separate from the dollar one. What was missing was any way for a person
-reading a screen to see it.
-
-## Looking at one branch no longer hides head office
-
-Choosing a single branch to look at was removing Head office, Branch
-performance and Pharmacies from the sidebar, and saying nothing about why.
-Worse, the branch picker itself turned into a plain label at the same moment,
-so there was no way back to the whole group without signing out.
-
-Both came from asking the wrong question — what this screen is currently
-filtered to, rather than what this person is allowed to see. They are asked of
-the person now, so filtering a screen no longer changes what is on the menu.
-
 ## Also in this release
 
-- A forgotten till code is cleared from Head office and set again from
-  Profile, and the prompt in between accepts a password, so a forgotten code
-  never locks anybody out of the screen that clears it.
-- Supporting documents are reaching medical aids again. A hundred
-  prescriptions that had been refused for a fortnight are now with their
-  funders.
+- A ZiG payment says ZiG — on the till, on the receipt, in the sales history
+  and on the sale's own page. The cash-up was never affected: a drawer has
+  always reconciled per instrument and per currency.
+- Looking at one branch no longer hides Head office from the sidebar, and the
+  branch picker stays a picker.
+- A forgotten till code is cleared from Head office and set again from Profile.
