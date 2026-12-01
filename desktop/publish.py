@@ -190,16 +190,45 @@ def _built_from() -> str:
     happened on 1.6.30: the bundle was built at 13:48 from 9848568 and stamped
     ce17458, committed eight minutes into the compile.
 
-    So the stamp is HEAD as it was when this run started, and a move is said
-    out loud rather than silently resolved either way.
+    So the stamp is HEAD as it was when this run started.
+
+    AND IT CANNOT CLAIM MORE THAN THAT, which this said for a while and was
+    wrong about on 1.8.125. The front end is not built by this script: it is
+    built by `beforeBuildCommand` inside `tauri build`, several minutes in,
+    once cargo has resolved. A commit that lands between this script starting
+    and that step running IS in the bundle. One that lands after it is not.
+    From here, after the fact, there is no way to tell which happened - so it
+    says which two commits it is between rather than asserting one of them.
+
+    It can still be precise in the common case: if nothing the bundle is made
+    of changed between the two, the stamp is right whichever way it went.
     """
     now = _head_commit()
     if _HEAD_AT_START and now and now != _HEAD_AT_START:
+        # Does the move touch anything that ends up IN an installer?
+        moved = subprocess.run(
+            ["git", "diff", "--name-only", _HEAD_AT_START, now,
+             "--", "frontend/", "desktop/"],
+            cwd=ROOT, capture_output=True, text=True)
+        touched = [f for f in moved.stdout.split() if f.strip()]
         print(f"  NOTE      the branch moved during the build "
               f"({_HEAD_AT_START[:7]} to {now[:7]}).")
-        print(f"            Stamped {_HEAD_AT_START[:7]}, which is what these "
-              f"installers actually contain.")
-        print(f"            Build again to ship what is on the branch now.")
+        if moved.returncode == 0 and not touched:
+            print(f"            Nothing in frontend/ or desktop/ changed "
+                  f"between them, so {_HEAD_AT_START[:7]} describes these "
+                  f"installers either way.")
+        else:
+            print(f"            The front end is built by tauri's "
+                  f"beforeBuildCommand, minutes in, so these installers hold "
+                  f"one of the two and this cannot tell which.")
+            print(f"            Stamped {_HEAD_AT_START[:7]}. Treat the "
+                  f"bundle as somewhere between {_HEAD_AT_START[:7]} and "
+                  f"{now[:7]}, and build again from a settled branch to be "
+                  f"certain.")
+            for f in touched[:6]:
+                print(f"              {f}")
+            if len(touched) > 6:
+                print(f"              and {len(touched) - 6} more")
     return _HEAD_AT_START or now
 
 

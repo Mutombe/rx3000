@@ -10589,7 +10589,9 @@ ${d.action}`}
                                       <span className="badge muted">Over the maximum</span>
                                     </div>
                                     {doseMajors.map((f) => (
-                                      <p key={f.product}><b>{f.product}</b>: {f.detail}</p>
+                                      <p key={f.product}>
+                                        <b className="tone-medicine">{f.product}</b>: {f.detail}
+                                      </p>
                                     ))}
                                   </div>
                                   <div className="fin-item-act">

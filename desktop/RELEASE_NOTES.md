@@ -33,6 +33,14 @@ green.
 to draw script numbers, which beat the family colour the same way the bold
 rule did.
 
+### Not only the tables
+
+Three lists on the staff side are built as rows of `div`s rather than as
+tables and hold the same facts: the dispensary's finish panel, where the
+medicine and the dose-check warnings are read before a script is handed over,
+and the till's scan feed and its "adding to" row, which carries a script
+number and a patient. Those are coloured too.
+
 ### Two smaller things that follow from it
 
 A record with nothing to link to — a will-call bag with no patient on file, a
@@ -67,6 +75,19 @@ proved by putting the stock take's grey medicine back and watching it fail.
 The colours themselves were measured in a browser against the built
 stylesheet, not reasoned about, because reasoning about a cascade is how this
 got shipped grey in the first place.
+
+## And the release stamp stopped overclaiming
+
+Every build prints the commit its installers were made from, which is how a
+download five days behind the code gets caught. It said "this is what these
+installers actually contain" about the commit the branch was on when the build
+*started* — and the front end is not built then. It is built by tauri a few
+minutes in, once cargo has resolved, so a commit landing in between is in the
+bundle and the sentence was false.
+
+It now says which two commits the bundle is between and that it cannot tell
+which, unless nothing in `frontend/` or `desktop/` changed between them — in
+which case it says so and the stamp is right either way.
 
 ## Still outstanding
 
