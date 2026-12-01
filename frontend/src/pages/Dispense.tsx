@@ -52,7 +52,6 @@ import { closeThenSave } from "../hooks/useOptimisticList";
 import AttachBarcode from "../components/AttachBarcode";
 import FingerprintCheck from "../components/FingerprintCheck";
 import FingerprintEnrol from "../components/FingerprintEnrol";
-import CollectingFor from "../components/CollectingFor";
 import type { Fingerprint as Print } from "../deviceAgent";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useAsk, useConfirm } from "../components/Confirm";
@@ -6598,7 +6597,6 @@ export default function Dispense() {
             // claim is unchanged - it is still the patient's, on the
             // patient's code - and this goes on its trail, which is where a
             // "we never received it" is answered from.
-            collected_by: collector.trim(),
             hold: aidWhen === "hold",
             hold_reason: aidWhen === "hold" ? aidHoldReason.trim() : "",
             // The print, where one was taken a moment ago on this counter's
@@ -6949,11 +6947,8 @@ export default function Dispense() {
    *  Their vault is keyed on the membership number AND the dependant code,
    *  so matching Peter means asking about Peter's suffix. The card, the
    *  claim and the fund stay the patient's. Empty is the ordinary case. */
-  const [collector, setCollector] = useState("");
-  /** The chooser, which is only ever opened from the button beside Enrol. */
-  const [collecting, setCollecting] = useState(false);
 
-  async function matchPrint(taken: Print, presenting = collector) {
+  async function matchPrint(taken: Print, presenting = "") {
     const scheme = Number(aidScheme) || claimingAgainst;
     if (!scheme || !taken.template) return;
     setPrintCheck({ state: "asking", said: "" });
@@ -11264,52 +11259,37 @@ ${d.action}`}
                                       Enrol Member
                                     </button>
                                   )}
-                                  {/* AND THE OTHER WAY OUT OF THE SAME FACT.
-                                      Enrolling takes six prints and a patient
-                                      well enough to give them. The person at
-                                      the counter is often not the patient:
-                                      "usually in most cases, one member would
-                                      have enrolled their fingerprints, but the
-                                      other would not have had their
-                                      fingerprints enrolled. Sometimes an
-                                      enrolled member can go and take medicine
-                                      for the member who is not enrolled."
+                                  {/* THE COLLECTING-MEMBER SCAN IS GONE,
+                                      AND IT WAS NOT A SMALL LOSS - IT WAS A
+                                      FAULT.
 
-                                      So beside Enrol, a way to say who IS
-                                      here. Their vault is keyed on the
-                                      membership number and the dependant
-                                      code, so a sibling's print is matched
-                                      under the sibling's suffix while the
-                                      card, the claim and the fund stay the
-                                      patient's.
+                                      "for the who is collection modal, is it
+                                      really necessary, becuase in NH263
+                                      platform they dont even have it".
 
-                                      NOT GATED ON THE ENROLMENT STATE. A
-                                      patient whose print NH263 do hold can
-                                      still be too ill to come, so a button
-                                      that appeared only when the funder had
-                                      nothing on file would be missing on
-                                      exactly the scripts where somebody
-                                      healthy came instead. */}
-                                  <button type="button"
-                                          className={`btn small secondary${
-                                            collector ? " is-on" : ""}`}
-                                          onClick={() => setCollecting(true)}>
-                                    Scan Collecting Member
-                                  </button>
-                                  {/* THE LABEL IS FIXED, SO THE STATE IS SAID
-                                      BESIDE IT. The button used to read
-                                      "Collecting: 01" once somebody was
-                                      chosen, which carried the fact but moved
-                                      the words under the pointer. A button
-                                      whose text changes is also a button a
-                                      person has to re-read before pressing.
-                                      The pair is named, so the standing fact
-                                      stands on its own. */}
-                                  {!!collector && (
-                                    <span className="fin-collecting" data-said>
-                                      {collector} is collecting
-                                    </span>
-                                  )}
+                                      It is not, and worse than that. Their
+                                      vault is keyed on the membership number
+                                      AND the dependant code, and NH263 match
+                                      whatever print arrives against the
+                                      beneficiary THE CLAIM NAMES. So a
+                                      sibling's print, matched perfectly under
+                                      the sibling's own suffix, still arrives
+                                      on the patient's claim as the patient's
+                                      signature - and is refused 123, "No
+                                      match found for biometric". On a child
+                                      under their age bar it was worse again:
+                                      the claim needed no print at all and the
+                                      print turned an allowed claim into a
+                                      refused one. CLM261100336 and
+                                      CLM261100334, 30 November 2026.
+
+                                      The scan that remains is the one in the
+                                      row below: whoever is at the counter puts
+                                      a finger on the reader, it is matched
+                                      against the beneficiary the claim is for,
+                                      and "Going without a print" is beside it
+                                      where the funder takes one. Which is what
+                                      their own platform does. */}
                                 </div>
                               )}
                               {needsPrint && (
@@ -12441,35 +12421,6 @@ ${d.action}`}
               />
             )}
 
-            {/* WHO IS COLLECTING, when it is not the patient.
-                A suffix typed into a box is a number with nobody attached to
-                it, and a wrong one answers as somebody else - which is how
-                two patients were confused before. So the code goes to the
-                funder first and their NAME comes back before any finger
-                touches a reader. */}
-            {collecting && (
-              <CollectingFor
-                scheme={schemeName}
-                schemeId={Number(aidScheme) || claimingAgainst || 0}
-                member={aidMember.trim()}
-                patientCode={aidDep.trim() || "00"}
-                patientName={patient
-                  ? `${patient.first_name} ${patient.last_name}`.trim()
-                  : "this patient"}
-                patientId={patient?.id ?? null}
-                chosen={collector}
-                onClose={() => setCollecting(false)}
-                onChosen={(suffix) => {
-                  setCollector(suffix);
-                  setCollecting(false);
-                  // THE PRINT IS NOW SOMEBODY ELSE'S, so a match already on
-                  // the screen is about the wrong person and must not sit
-                  // there looking settled.
-                  setPrintCheck(null);
-                  if (suffix) setTakingPrint(true);
-                }}
-              />
-            )}
 
             {/* The prescriber's own record, opened from the lane. Saved
                 straight onto the list the lane reads, so the AHFoZ number

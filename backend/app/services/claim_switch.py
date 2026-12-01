@@ -1224,8 +1224,7 @@ def bypass_reason(db: Session, sale: Sale, funder=None) -> str:
             within_hours=hours):
         return ""
 
-    years = biometric_mode._age_on(getattr(patient, "date_of_birth", None))
-    if years is not None and years < biometric_mode.CHILD_UNDER:
+    if biometric_mode.under_their_age_bar(patient):
         return ""
 
     if str(getattr(patient, "biometric_enrolment", "") or "") == "NO_READABLE_PRINTS":
@@ -1455,7 +1454,29 @@ def payload(db: Session, sale: Sale, patient: Patient, claim, funder: Funder,
         # is not the same fact as something-allowed - and every other claim
         # goes with no biometric object, which is their 6.3.3 linking mode.
         "no_override": not biometric_mode.the_bypass_is_enabled_here(funder),
-        "biometric": _print_block(biometric),
+        # A CHILD'S CLAIM CARRIES NO PRINT, WHATEVER WAS TAKEN AT THE
+        # COUNTER.
+        #
+        # The two lines above this already treat a child under their age bar
+        # as their 6.3 linking mode: no bypass reason, and the dialog says
+        # "no print is asked for". But a print that reached here anyway won,
+        # because `nexus_claim._biometric` reads the template FIRST - it is
+        # their first mode, and it overrides the other two.
+        #
+        # That is how CLM261100336 and CLM261100334 came back rejected on
+        # 30 November 2026 carrying NX1230 and 123 together: "allowed without
+        # biometrics because the beneficiary is under 6 years old", and "no
+        # match found for biometric", in one reply. USD 45.00, after the
+        # medicine had gone out. See `biometric_mode.under_their_age_bar`.
+        #
+        # DROPPED HERE RATHER THAN ONLY ON THE SCREEN. The screen should not
+        # offer the scan either and no longer does, but the claim is the
+        # thing the funder adjudicates and this is the last place it can be
+        # true. A print taken for some other reason - an enrolment check, a
+        # sibling verified a moment earlier - must not become the child's
+        # signature on the way past.
+        "biometric": ({} if biometric_mode.under_their_age_bar(patient)
+                      else _print_block(biometric)),
         "patient_details": {
             # See `_on_the_wire`. A claim filed under the glued form is a
             # claim about nobody, and it is refused after the medicine has

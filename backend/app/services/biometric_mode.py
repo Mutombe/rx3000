@@ -147,6 +147,44 @@ def _age_on(born, today: date | None = None) -> int | None:
     return years
 
 
+def under_their_age_bar(patient=None, date_of_birth=None) -> bool:
+    """Is this beneficiary too young for NH263 to hold a print for?
+
+    THE ONE PLACE THAT ANSWERS IT, BECAUSE THREE PLACES ANSWERED IT AND ONE
+    OF THEM DID NOT ASK.
+
+    `decide` asked it and said "no print is needed". `bypass_reason` asked it
+    and sent no bypass. The claim payload did not ask it at all, so a print
+    somebody took anyway went onto the claim - and a print on a claim is
+    NH263's first mode, which overrides both of the other two.
+
+    What that costs, on three claims in two days (30 November 2026):
+
+      CLM261100336  ZAYNA TADISA TAWHA, born 2023-03-13, Cellmed Zimplats
+      CLM261100334  SAMUEL MUTARE, born 2025-08-03, Cimas
+
+    Both came back REJECTED carrying two messages at once: NX1230, "Claim has
+    been allowed without biometrics because the beneficiary is under 6 years
+    old", and 123, "No match found for biometric". The funder said in the
+    same breath that the claim needed no print and that the print did not
+    match. USD 45.00 refused between them, after the medicine had gone out.
+
+    It cannot ever match. Their 4.1 enrols nobody under six, so a child's
+    print is not in the vault and never will be - which makes a print on a
+    child's claim a guaranteed refusal rather than an unlucky one. Whoever's
+    finger it actually was is beside the point: the vault is keyed on the
+    membership number AND the dependant code, so NH263 match whatever arrives
+    against the beneficiary the CLAIM names.
+
+    Takes a patient or a bare date, for the same reason `_age_on` takes three
+    types: the funder's own lookup answers the date as a string, and ours is
+    blank for most dependants.
+    """
+    years = _age_on(date_of_birth if date_of_birth is not None
+                    else getattr(patient, "date_of_birth", None))
+    return years is not None and years < CHILD_UNDER
+
+
 def last_verification(db: Session, *, member_number: str, suffix: str,
                       funder_id: str, within_hours: int = LINK_WINDOW_HOURS):
     """The most recent match for this beneficiary with this funder, if any.
@@ -394,9 +432,7 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
                        "needed for it."}
 
     # ---- their 6.3 mode 3, in the order the document lists the exceptions ---
-    years = _age_on(date_of_birth if date_of_birth is not None
-                    else getattr(patient, "date_of_birth", None))
-    if years is not None and years < CHILD_UNDER:
+    if under_their_age_bar(patient, date_of_birth):
         return {**out, "mode": "link", "child": True,
                 "why": f"A child under {CHILD_UNDER} is not enrolled, and "
                        f"{name} allow the claim as it is. No print is asked "
@@ -545,8 +581,12 @@ def decide(db: Session, *, funder, patient=None, member_number: str = "",
         # So the bypass is a route for somebody who CANNOT enrol, never a
         # shortcut past somebody who simply has not. A member who can put a
         # finger on the reader is enrolled, whatever the funder would tolerate.
-        can_enrol = state == "NOT_ENROLLED" and (years is None
-                                                 or years >= CHILD_UNDER)
+        # The same one fact as the branch at the top of this ladder, asked
+        # the other way round: somebody can be enrolled if they are NOT under
+        # their age bar. `years` used to be a local here; it is one function
+        # now, so this and the claim cannot disagree about who is a child.
+        can_enrol = (state == "NOT_ENROLLED"
+                     and not under_their_age_bar(patient, date_of_birth))
         if can_enrol or not the_bypass_is_enabled_here(funder):
             # TWO REASONS, AND A DISPENSER IS OWED THE RIGHT ONE. A funder
             # that refused an override has said no; a funder nobody has sent

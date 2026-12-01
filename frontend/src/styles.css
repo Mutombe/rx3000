@@ -24969,28 +24969,6 @@ tr.qt-subtotal > td.col-money + td.col-money {
 }
 
 
-/* WHO IS COLLECTING. A short dialog: a code, the funder's answer about who
-   that code is, and a decision. See components/CollectingFor.tsx. */
-.cfor { gap: var(--s3); }
-.cfor .rtt-field { margin: 0; }
-.cfor-roster { display: flex; flex-wrap: wrap; gap: var(--s2); }
-/* The funder's name for the person, which is the one thing worth reading
-   twice before a finger goes on the reader. */
-.cfor-who {
-  display: flex; align-items: flex-start; gap: 6px; margin: 0;
-  padding: var(--s2) var(--s3); border: 1px solid var(--line);
-  border-radius: var(--r2); font-size: var(--t-sm);
-}
-.cfor-who.is-ok { border-color: var(--good, var(--line)); }
-.cfor-who > svg { flex: none; margin-top: 2px; }
-/* A chosen collector is a standing state, so the button that opened the
-   dialog says so rather than looking like it did nothing - and the fact
-   itself stands beside the pair rather than inside a label. */
-.btn.small.secondary.is-on { border-color: var(--ink); font-weight: 600; }
-.fin-collecting {
-  display: inline-flex; align-items: center;
-  font-size: var(--t-sm); color: var(--ink-soft); white-space: nowrap;
-}
 
 /* THE AMOUNT AND ITS AGE, WITH AIR BETWEEN THEM.
  *

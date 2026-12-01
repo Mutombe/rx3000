@@ -199,6 +199,109 @@ def faults() -> list[str]:
                    "asking whether the beneficiary is a child, and a child "
                    "is NOT_ENROLLED in their vault for ever")
 
+    # ---- 8. AND A PRINT TAKEN ANYWAY NEVER REACHES THE CLAIM -----------
+    #
+    # The sections above prove the DECISION is right: mode link, no bypass,
+    # no enrolment offered. None of them looked at what the claim actually
+    # carries, and that is where this was still wrong for a week.
+    #
+    # A print taken at the counter for any reason - the collecting-member
+    # scan, an enrolment check, a sibling verified a moment earlier - was put
+    # on the claim, and `nexus_claim._biometric` reads a template FIRST
+    # because it is their 6.3 mode 1. So the claim arrived signed, NH263
+    # matched the print against the beneficiary the CLAIM names, and a child
+    # their own 4.1 will not enrol has nothing in the vault to match.
+    #
+    #   CLM261100336  ZAYNA TADISA TAWHA, born 2023-03-13, Cellmed Zimplats
+    #   CLM261100334  SAMUEL MUTARE, born 2025-08-03, Cimas
+    #
+    # Both rejected, both carrying NX1230 and 123 in one reply: "allowed
+    # without biometrics because the beneficiary is under 6 years old", and
+    # "No match found for biometric". USD 45.00 after the medicine had gone.
+    #
+    # BUILT THROUGH THE REAL PAYLOAD, not by reading the source. The drop is
+    # one expression and a guard that greps for it would pass on a payload
+    # that never calls it.
+    state2 = build()
+    db2 = state2["db"]
+    with tenancy.unscoped(), branch_scope.every_branch():
+        shop_id = state2["baby"].pharmacy_id
+        aid = models.MedicalAid(name=f"Cellmed Zimplats {_NTH}",
+                                scheme_code=f"CLZ{_NTH}")
+        small = models.Patient(first_name="Zayna", last_name="Tawha",
+                               date_of_birth=date.today() - timedelta(days=900),
+                               pharmacy_id=shop_id)
+        big = models.Patient(first_name="Simon", last_name="Udemba",
+                             date_of_birth=date.today() - timedelta(days=365 * 34),
+                             pharmacy_id=shop_id)
+        db2.add_all([aid, small, big])
+        db2.commit()
+        taken = {"template": "AAAA", "format": "ISO_19794_2", "quality": 96,
+                 "finger": "right_index", "device_id": "H64240200521"}
+
+        def claim_for(person, nth):
+            sale = models.Sale(sale_number=f"GS{_NTH}-{nth}",
+                               pharmacy_id=shop_id, patient_id=person.id,
+                               total=30)
+            db2.add(sale)
+            db2.commit()
+            raised = models.Claim(claim_number=f"GCLM{_NTH}-{nth}",
+                                  sale_id=sale.id, patient_id=person.id,
+                                  medical_aid_id=aid.id, authorisation="",
+                                  pharmacy_id=shop_id)
+            db2.add(raised)
+            db2.commit()
+            return claim_switch.payload(db2, sale, person, raised,
+                                        state2["funder"], claimable=[],
+                                        document=False, biometric=taken)
+
+        childs = claim_for(small, 1)
+        adults = claim_for(big, 2)
+
+    if childs["biometric"].get("template"):
+        bad.append("a print taken at the counter is on a three-year-old's "
+                   "claim, and NH263 match it against the beneficiary the "
+                   "claim names - a child they will not enrol, so it cannot "
+                   "match and the claim is refused 123")
+    if nexus_claim._biometric(childs) is not None:
+        bad.append("a child's claim still carries a biometric object on the "
+                   "wire, which is not their 6.3 linking mode")
+    if childs["bypass_reason"]:
+        bad.append("a child's claim carries a bypass reason as well")
+    # AND THE FIX MUST NOT TAKE THE PRINT OFF EVERYBODY ELSE'S CLAIM. Their
+    # 6.3 mode 1 is the default and a signed claim is the one that gets paid.
+    if not adults["biometric"].get("template"):
+        bad.append("an adult's print has been dropped from their claim too, "
+                   "so no claim this pharmacy sends is signed any more")
+    if (nexus_claim._biometric(adults) or {}).get("type") != "FPI":
+        bad.append("an adult's signed claim no longer carries FPI")
+
+    # ---- 9. and the counter has no collecting-member scan at all -------
+    #
+    # The Enrol button was already hidden from a child by section 6. The
+    # collecting-member scan beside it was not, and it is the button that
+    # was actually pressed: it is the one that takes a print.
+    #
+    # It is gone rather than hidden, because it could not work for anybody.
+    # NH263's vault is keyed on the membership number AND the dependant
+    # code, and they match whatever print arrives against the beneficiary
+    # THE CLAIM names - so a sibling verified perfectly under their own
+    # suffix still signs the patient's claim as the patient, and is refused
+    # 123. On a child it also destroyed a claim their platform had already
+    # said it would allow.
+    dialog = (ROOT / "frontend" / "src" / "pages" / "Dispense.tsx").read_text(
+        encoding="utf-8", errors="replace")
+    if "Scan Collecting Member" in dialog:
+        bad.append("the dispensing dialog still offers Scan Collecting "
+                   "Member, and a print taken there is matched by NH263 "
+                   "against the beneficiary the CLAIM names - so a sibling's "
+                   "print is refused 123, and a child's claim that needed no "
+                   "print at all is refused along with it")
+    if (ROOT / "frontend" / "src" / "components" / "CollectingFor.tsx").exists():
+        bad.append("CollectingFor.tsx is back, and its whole premise - type "
+                   "a suffix, verify that person, claim under another - is "
+                   "not something their vault supports")
+
     # ---- 7. their own answer is written onto the record ----------------
     standing = (ROOT / "backend" / "app" / "services"
                 / "member_standing.py").read_text(encoding="utf-8",
@@ -226,8 +329,21 @@ PLANTS = {
     ),
     "the age bar is skipped altogether": (
         "backend/app/services/biometric_mode.py",
-        "    if years is not None and years < CHILD_UNDER:",
-        "    if False:",
+        "    return years is not None and years < CHILD_UNDER",
+        "    return False",
+    ),
+    "a print taken anyway goes onto a child's claim": (
+        "backend/app/services/claim_switch.py",
+        """        "biometric": ({} if biometric_mode.under_their_age_bar(patient)
+                      else _print_block(biometric)),""",
+        '        "biometric": _print_block(biometric),',
+    ),
+    "the collecting-member scan comes back": (
+        "frontend/src/pages/Dispense.tsx",
+        "                                      their own platform does. */}",
+        ("                                      their own platform does. */}\n"
+         "                                  <button type=\"button\">"
+         "Scan Collecting Member</button>"),
     ),
     "NX1225 teaches nothing": (
         "backend/app/services/claim_switch.py",
