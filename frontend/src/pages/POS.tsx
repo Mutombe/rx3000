@@ -262,6 +262,16 @@ export default function POS() {
   const [lastPaid, setLastPaid] = useState<Sale | null>(null);
   /** What the cashier is looking for: a script number, an invoice, or a name. */
   const [pendingQ, setPendingQ] = useState("");
+  /** How many bags are waiting IN ALL, and what they come to.
+   *
+   *  Separate from `pending`, which is a page of twenty. The strapline used
+   *  to count and total the page, so a counter owed thousands across nearly
+   *  two hundred bags was told "At least 20 ... 413.60 in all" - and the bag
+   *  that was twenty-first was not on the screen at all, which is what the
+   *  dispensary reported as a sale that "sometimes does not appear". */
+  const [waiting, setWaiting] = useState<{ count: number; owed: number } | null>(null);
+  /** Show everything rather than the newest twenty. */
+  const [showAllPending, setShowAllPending] = useState(false);
   /** Bags still owed for that match a script number typed into the till box. */
   const [scriptHits, setScriptHits] = useState<Sale[]>([]);
   const [history, setHistory] = useState<Sale[]>([]);
@@ -547,7 +557,9 @@ export default function POS() {
   useEffect(() => {
     const t = window.setTimeout(loadPending, pendingQ ? 300 : 0);
     return () => window.clearTimeout(t);
-  }, [pendingQ]);
+    // `showAllPending` belongs here too, or pressing "show all" changes the
+    // limit and nothing fetches until the next twenty-second tick.
+  }, [pendingQ, showAllPending]);
   // Optional hardware — absent agent simply means manual capture and browser printing
   useEffect(() => {
     deviceAgent.probe().then(setAgent).catch(() => setAgent(null));
@@ -602,8 +614,15 @@ export default function POS() {
     // collects it — while `pay_sale` on the server went on accepting it. The
     // balance was findable through the patient's "owes" banner and nowhere
     // else. A shortfall settled in two goes is an ordinary afternoon.
+    // THE WHOLE LIST'S SHAPE, which the page of rows cannot tell us. One
+    // cheap request beside the page, on the same twenty-second beat.
+    api.get<{ count: number; owed: number }>("/api/pos/sales/waiting")
+      .then(setWaiting)
+      // A figure that cannot be read is not allowed to be a figure that is
+      // wrong: the strapline falls back to counting the page and says so.
+      .catch(() => setWaiting(null));
     api.get<Sale[]>("/api/pos/sales?status=pending,part_paid"
-      + `&limit=${PENDING_PAGE}`
+      + `&limit=${showAllPending ? 200 : PENDING_PAGE}`
       + (pendingQ.trim() ? `&q=${encodeURIComponent(pendingQ.trim())}` : ""))
       .then((r) => {
         // FRESH FIRST. A bag the counter was called about and somebody chose
@@ -2830,17 +2849,48 @@ export default function POS() {
               column by eye. And the list is the twenty newest, so on a busy
               afternoon the count was a floor rather than a figure; it says
               "at least" when it is one of those. */}
+          {/* THE WHOLE LIST, NOT THE PAGE OF IT.
+              This counted and totalled the twenty rows it had fetched and
+              ended the sentence "in all", so a counter waiting on 194 bags
+              read "At least 20 ... 413.60 in all". Both halves were wrong and
+              the second claimed to be complete. `waiting` is answered from
+              every unpaid bag this branch can see; the page under it stays
+              capped, because fetching four hundred sales with their tenders
+              to draw twenty of them is slow when somebody is at the counter.
+              Where the summary could not be read it falls back to the page
+              and says "at least", rather than printing a figure it cannot
+              stand behind. */}
           <span className="muted small">
             {tab === "till"
               ? (pendingUnknown
                   ? "What is waiting to be settled could not be read"
-                  : pending.length
-                    ? `${pendingCapped ? "At least " : ""}${pending.length} `
-                      + `dispensary sale${pending.length === 1 ? "" : "s"} `
-                      + `waiting to be settled, ${money(waitingFor)} in all`
+                  : (waiting ? waiting.count : pending.length)
+                    ? waiting
+                      ? `${waiting.count} dispensary sale`
+                        + `${waiting.count === 1 ? "" : "s"} waiting to be `
+                        + `settled, ${money(waiting.owed)} in all`
+                      : `At least ${pending.length} dispensary sale`
+                        + `${pending.length === 1 ? "" : "s"} waiting to be `
+                        + `settled, ${money(waitingFor)} on this page`
                     : "Nothing is waiting to be settled")
               : "Ringing up over the counter"}
           </span>
+          {/* AND A WAY TO REACH THE REST OF THEM.
+              Until now the only route to the twenty-first bag was the search
+              box, which needs the name of a bag the cashier cannot see. */}
+          {tab === "till" && !showAllPending && !pendingQ.trim()
+            && waiting && waiting.count > pending.length && (
+            <button type="button" className="btn link small"
+                    onClick={() => setShowAllPending(true)}>
+              Show all {waiting.count}
+            </button>
+          )}
+          {tab === "till" && showAllPending && !pendingQ.trim() && (
+            <button type="button" className="btn link small"
+                    onClick={() => setShowAllPending(false)}>
+              Show the newest {PENDING_PAGE}
+            </button>
+          )}
           {/* THE LAST SLIP, AGAIN, FROM WHERE THE TILL ALREADY IS.
               Far right of this line, which is the one piece of furniture on
               the screen that is on both of the till's two states - so the

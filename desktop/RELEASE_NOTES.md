@@ -1,50 +1,46 @@
 # What is new
 
-## A claim form no longer stops at five medicines
+## Every bag waiting to be paid for is on the list
 
-**A script with more medicines than the form holds now prints on as many
-sheets as it needs.** The claim form has five drug rows, and a sixth medicine
-was being dropped without a word — on the copy that goes to the funder and the
-copy the patient is handed.
+**The till was showing the twenty newest sales awaiting payment, and nothing
+said so.** On a busy counter the twenty-first bag simply was not on the
+screen — it could not be scrolled to, and the only way to reach it was to
+search for a patient whose name the cashier had no way of knowing. That is
+the dispensing that "sometimes does not appear in the queue". It had not gone
+anywhere. It was never on the page.
 
-On your own records this affected **3,887 scripts**, the largest of them 22
-medicines on one claim.
+The count and the total beside it were worked out from those twenty rows and
+the sentence ended **"in all"**, so a counter waiting on a hundred and
+ninety-four bags read *"At least 20 … 413.60 in all"*. Both figures were
+wrong and the second claimed to be complete.
 
-It is fixed on all three ways the form comes out: the PDF you download, the
-PDF that prints onto the pre-printed pad, and the stream sent straight to the
-dot-matrix printer.
+Now the line says what the whole list holds — every bag, and what they
+actually come to — with **Show all** beside it to bring the rest onto the
+screen. Cash, a claim, or the shortfall a scheme left: they are the same sale
+and they are all counted, cash at its full price and a claim at the patient's
+share rather than the gross.
 
-Each continuation sheet carries **who the claim is for** — patient, scheme,
-membership number, suffix, date of birth, script number and pharmacy — so a
-sheet separated in a funder's post room can be put back. It does **not**
-repeat the postal address, and it does not repeat the **amount claimed**: that
-figure prints once, on the last sheet, because a total on every sheet reads as
-a claim made more than once. Every sheet says which it is: *"Page 2 of 3 — 3
-more medicines on the next sheet."*
+Nothing was being lost. Across every dispensing recorded by a named member of
+staff, the number with no sale behind them is **zero**.
 
-## The same bag cannot reach the till twice
+## A dispensing belongs to the shop that dispensed it
 
-**Sending a script to the till twice by accident no longer raises a second
-sale.** Pressed again within two minutes, the dispensary returns the bag it
-already sent instead of ringing up another — which also means the stock comes
-off the shelf once, not twice.
+**A sale raised at the dispensary now records which branch it came from.** It
+never did, and the gap was filled on the way out only when the person
+dispensing was placed at exactly one shop — so a pharmacist who covers three
+produced a sale belonging to no branch at all, which then appeared on **every**
+branch's awaiting-payment list.
 
-Later than that it may be a real further supply, so you are asked rather than
-stopped: the dispensary names the sale already waiting — *"already at the till
-on INV261100082, 5 lines, 149.00, rung up 28 minutes ago and not yet paid
-for"* — and **Send it anyway** goes through.
+It now uses the same answer the till uses for a counter sale: where somebody
+is placed decides it. Where that genuinely cannot be settled — somebody
+covering several shops who has not said which they are standing in — the sale
+is still left unplaced and visible everywhere, because a bag filed to the
+wrong shop disappears from the one that is owed for it.
 
-Measured on your own awaiting-payment list: 11 pairs of look-alike sales, ten
-of them from one person pressing twice, and one patient's bag on three
-separate invoices 1.8 seconds apart.
+## Debtors belong to a branch
 
-## Stock that is on the shelf but cannot go out yet
+**An account customer can now be kept by one branch.** Until now a debtor
+belonged to the whole pharmacy, so every branch saw one list.
 
-**A shelf waiting for an expiry date no longer reads as an empty one.** Where
-a branch holds stock that cannot be dispensed because no expiry has been
-recorded against it, the dispensary search and the stock list now say so —
-"287,935 units need an expiry date off the pack" — instead of showing a bare
-**0**.
-
-The date is supplied at the counter from the pack in hand the first time the
-medicine goes out, after which that batch is dated for good.
+An account with no branch stays visible everywhere, which is what a
+head-office account needs and what every existing one keeps.

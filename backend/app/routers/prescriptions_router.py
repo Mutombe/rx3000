@@ -1022,6 +1022,10 @@ def _dispense(
                 "Take another pack from the shelf."))
         helpers.date_undated_stock(db, item.product, expiry, user.id)
 
+    # Imported here rather than at module scope, following this file's own
+    # habit: `branches` reaches back into the models and a top-level import
+    # makes a cycle.
+    from ..services import branches as branch_svc
     sale = Sale(
         sale_number=helpers.next_number(db, Sale, "INV", "sale_number"),
         patient_id=rx.patient_id,
@@ -1042,6 +1046,24 @@ def _dispense(
         # not have, or one since closed, would be a debt owed by nobody.
         account_id=_billed_to(db, getattr(body, "account_id", None)),
         status="pending",
+        # WHICH SHOP DISPENSED IT.
+        #
+        # This route never filled the column. `branch_scope.stamp` caught
+        # most of it on the way out - it fills a missing branch from the
+        # request's scope - but ONLY where that names exactly one shop, so a
+        # pharmacist who covers three and is placed at one produced a sale
+        # belonging nowhere. The read filter keeps a NULL branch deliberately,
+        # so such a bag appears on EVERY branch's awaiting-payment list, which
+        # is the overlap the dispensary reported.
+        #
+        # `standing_branch` is the same answer the till uses for a counter
+        # sale, and it is a better one than the stamp can reach: where a
+        # person is PLACED wins, before the request's scope is consulted at
+        # all. It still answers None for somebody covering several shops who
+        # has not said which they are in, and None is right there - a bag
+        # filed to the wrong shop disappears from the one that is owed for it,
+        # which is worse than one that shows up in both.
+        branch_id=branch_svc.standing_branch(db, acting or user),
         # THE CURRENCY, SET HERE AND NOT AT THE TILL, BECAUSE THE CLAIM LEAVES
         # HERE. The till has always written `sale.currency_code or base_code()`
         # when the money is taken, which is long after `claims_engine` has

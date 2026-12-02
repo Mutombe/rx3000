@@ -1754,6 +1754,62 @@ def _sale_graph():
     )
 
 
+@router.get("/sales/waiting")
+def what_is_waiting(db: Session = Depends(get_db),
+                    _: User = Depends(get_current_user)):
+    """How many bags are awaiting payment, and what they come to. ALL of them.
+
+    THE FAULT THIS EXISTS FOR
+
+    The till asked `/sales?status=pending,part_paid&limit=20` and said what
+    came back: "At least 20 dispensary sales waiting to be settled, 413.60 in
+    all". On the live estate the real figures were 194 bags. The twenty-first
+    oldest bag was not on the screen, could not be scrolled to, and could only
+    be reached by searching for a patient whose name the cashier had no way of
+    knowing - which is the dispensary's report that a sale "sometimes does not
+    appear in the awaiting payments queue". It had not gone anywhere. It was
+    never on the page.
+
+    "IN ALL" WAS THE WORSE HALF. The money was summed over the twenty rows
+    that had been fetched, so a counter owed several thousand was told it was
+    owed a few hundred, under a sentence ending "in all". A figure that is
+    wrong is better than a figure that is wrong and claims to be complete.
+
+    This answers from the whole list rather than a page of it. It is a
+    separate request on purpose: the page of rows stays capped, because a till
+    that fetches four hundred sales with their tenders and claims to draw
+    twenty of them is slow at exactly the moment somebody is waiting to pay.
+
+    SCOPED LIKE EVERYTHING ELSE. `Sale` is branch-filtered, so a counter is
+    told what ITS shop is waiting on. A bag with no branch is counted here
+    for the same reason it is listed: the filter keeps it, and a figure that
+    disagreed with the list under it would be a third number to reconcile.
+    """
+    from ..services import till
+
+    rows = (db.query(Sale)
+            .options(joinedload(Sale.claim),
+                     selectinload(Sale.tenders))
+            .filter(Sale.status.in_(("pending", "part_paid")),
+                    Sale.transferred_at.is_(None))
+            .all())
+    # ONE QUERY FOR WHAT HAS BEEN COLLECTED, not one per bag. `collected_on`
+    # takes the whole list of ids and answers with a map for exactly this
+    # reason: a part-paid bag is common, and asking per row would be four
+    # hundred round trips behind a figure drawn at the top of a screen.
+    taken = till.collected_on(db, [sale.id for sale in rows])
+    owed = 0.0
+    for sale in rows:
+        owed += till.owed_on(sale, taken.get(sale.id, 0.0))
+    return {
+        "count": len(rows),
+        # Rounded once, at the end. Summing figures already rounded to the
+        # cent is right here: each is what one counter will actually be
+        # handed, and the total is the sum of those, not a re-derivation.
+        "owed": round(owed, 2),
+    }
+
+
 @router.get("/sales", response_model=list[schemas.SaleOut])
 def list_sales(status: str = "", q: str = "", limit: int = 100,
                on_account: str = "",
