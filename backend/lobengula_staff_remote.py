@@ -188,8 +188,22 @@ with unscoped():
         print("     Each gets a server-generated temporary password, written "
               "to a\n     handover file and shown nowhere else.")
 
+    # WHO STILL HAS NO TILL CODE. Printed on every run, write or not, because
+    # it is the thing to chase after a roster change and it cannot be done for
+    # them: `POST /auth/pin` refuses to let anybody set somebody else's, and
+    # an administrator may only CLEAR one. A new colleague with no code cannot
+    # answer an authorisation prompt or unlock a quiet till, and the only
+    # person who can fix that is them, on their own profile.
+    print(f"\n  till codes at {BRANCH_CODE}:")
+    for u in (db.query(m.User)
+              .filter(m.User.pharmacy_id == PHARMACY,
+                      m.User.branch_id == branch.id)
+              .order_by(m.User.role, m.User.full_name).all()):
+        code = "has a code" if u.pin_hash else "NO CODE YET"
+        print(f"    {u.role:12} {u.full_name:24} {code}")
+
     if not moves and not opening:
-        print("\nnothing to do.")
+        print("\nnothing to move or open.")
         db.close()
         raise SystemExit(0)
 
@@ -234,11 +248,14 @@ with unscoped():
               "terminal has\n  been copied into whatever that terminal keeps.")
 
     print("\nwritten. Reading it back - everybody now at " + BRANCH_CODE + ":")
+    print("  (a PIN is the person's own to choose; this only says who has "
+          "one yet)")
     for u in (db.query(m.User)
               .filter(m.User.pharmacy_id == PHARMACY,
                       m.User.branch_id == branch.id)
               .order_by(m.User.role, m.User.full_name).all()):
         gone = "" if u.active else "  (deactivated)"
-        print(f"  {u.role:12} {u.full_name}{gone}")
+        code = "has a PIN" if u.pin_hash else "no PIN yet"
+        print(f"  {u.role:12} {u.full_name:24} {code}{gone}")
 
 db.close()

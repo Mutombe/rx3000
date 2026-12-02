@@ -84,7 +84,10 @@ export default function Profile() {
         pin: newPin, password: pinPassword,
         ...(pinState?.pin_set ? { current_pin: currentPin } : {}),
       });
-      toast.ok(pinState?.pin_set ? "Your till PIN is changed." : "Your till PIN is set.");
+      // The same two acts, said the same way as the button that started them.
+      toast.ok(pinState?.pin_set
+        ? "Your till PIN is replaced."
+        : "Your till PIN is created. It is yours and nobody else can read it.");
       setNewPin(""); setConfirmPin(""); setPinPassword(""); setCurrentPin("");
       setPinState({ pin_set: true });
     } catch (err) {
@@ -397,8 +400,19 @@ export default function Profile() {
             somebody else chose records the wrong person against an action.
           </p>
           <div>
+            {/* CREATE, OR REPLACE. Never the same word for both.
+                "Replace PIN" offered to somebody who has never had one names
+                an act they cannot perform and asks them to find a code they
+                do not have. The condition was already here and already right
+                - `pin_set` is `bool(user.pin_hash)` on the server - but the
+                first-time label said "Set PIN", which reads as a setting
+                being adjusted rather than a code being made for the first
+                time. The two halves of this button are two different acts and
+                now say so. */}
             <button className="btn secondary" disabled={pinBusy}>
-              {pinBusy ? "Saving…" : pinState?.pin_set ? "Replace PIN" : "Set PIN"}
+              {pinBusy
+                ? "Saving…"
+                : pinState?.pin_set ? "Replace PIN" : "Create PIN"}
             </button>
           </div>
         </form>
