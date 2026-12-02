@@ -84,3 +84,7 @@ backend/scripts/record-lobengula-*.json
 backend/scripts/lobengula-prices-*.csv
 backend/scripts/lobengula-missing-codes-*.csv
 backend/scripts/central-prices-*.csv
+
+# Guards write their scratch pages here and delete them again; a crashed
+# run should not leave one behind to be committed.
+qa/.tmp-*

@@ -38,7 +38,7 @@
  *
  *     node qa/a-button-keeps-its-own-edges.mjs [--plant]
  */
-import { readdirSync, writeFileSync, readFileSync } from "node:fs";
+import { readdirSync, writeFileSync, readFileSync, unlinkSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -110,6 +110,11 @@ const out = execFileSync("node", [
 
 const json = out.slice(out.indexOf("script     ") + 11);
 const got = JSON.parse(json.slice(0, json.lastIndexOf("}") + 1));
+
+// Tidy up after itself. The first run of this guard left its two scratch
+// files in qa/ and they went into a commit - a guard that litters the tree
+// it is guarding is a guard somebody turns off.
+try { unlinkSync(page); unlinkSync(script); } catch { /* best effort */ }
 
 let passed = 0, failed = 0;
 const check = (said, ok, detail) => {
