@@ -1,60 +1,43 @@
 # What is new
 
-## The worklist rail
+## The code boxes are back to full size
 
-**It pages.** Every panel used to lay out every row it held and let the box
-scroll. That is fine at today's sizes and a trap at tomorrow's — these lists
-grow with the pharmacy, not with the screen, and the rail reloads itself every
-two minutes all day beside the till. Twelve rows a page, with a footer that
-says which rows these are out of how many. Where a list is short, nothing
-appears.
+Last release made them smaller. It meant to make them bigger, compared them
+against the wrong number, and took 16 pixels off the height of every PIN in
+the product. They are 66×80 again, and the size is now settled in one place
+for every dialog that asks for a code — the till lock, the authorisation
+prompt in front of a price change, and the dialog that sets a new code — so
+there is nowhere for a second opinion to be written.
 
-**It remembers.** Leaving the console and coming back used to show six grey
-bars while it asked for an answer it had thirty seconds earlier. It now paints
-the last copy immediately and refreshes underneath. Nothing older than two
-minutes is painted at all: a stale queue is worse than an empty one, because
-it reads as current.
+**And the dialogs around them are shorter.** The room came off padding and
+spacing, never off anything that is read. The authorisation prompt's closing
+sentence is behind the info icon on its heading. The till lock no longer
+carries the reassurance or the signed-in name; both are in its info icon,
+and that any colleague's own code opens it is now the first thing that icon
+says.
 
-**It says what puts a row on it.** Waiting, Asked, Chronic and Due are each
-defined in exactly one place, and those definitions were on the tab's hover —
-which is a definition nobody reads. There is now an info icon beside the
-search that answers for whichever list is open.
+## Colour in two more dialogs
 
-**An unfinished script can be thrown away.** The one list here whose rows can
-be: a draft holds no Rx number and nothing was dispensed against it. Left for
-ever, the abandoned capture hides the one somebody meant to come back to this
-afternoon. A finished script is still cancelled, never deleted.
+**Pay & dispense** wore the medicine colour on one list of medicines and not
+on the next one in the same dialog. The pack-expiry list and the per-line
+scheme billing now carry it, and so does the patient in the header.
 
-## The dispensary console's three searches
+**Alter a script** had no colour at all. The patient, the script number and
+every medicine in it now carry theirs. Correcting a line is the one place in
+this product where the wrong medicine can be put on a script that has already
+been handed over, so of all the lists it is the one that has to say what kind
+of thing each row is.
 
-Patient, prescriber and medicine are three identical boxes stacked on top of
-one another. The mark at the end of each already carried its colour; what a
-dispenser actually looks at — the name being typed, and the names underneath —
-was plain ink in all three.
+## Targets and Month End
 
-Both ends now wear it. The typed text and the matched name take the colour
-that record wears everywhere else in the product, so choosing a prescriber
-never looks like choosing a medicine.
-
-## The paper behind a cash script
-
-The link column was blank on every cash row, on the reasoning that a cash sale
-has no paper. A pharmacy keeps the doctor's writing because an inspector can
-ask for it, because a dispute about what was handed over is settled by the
-writing and not by our typing, and because a cash patient claims it back
-themselves and comes to us a year later. None of that involves a funder.
-
-Those rows now file against the script itself, and the dialog says plainly
-that the page is kept here and nothing is sent to a funder.
+**"Work out the split" and "Carry last month forward" sit at the far end of
+their row**, where this page already puts the two buttons on the rail at its
+foot. They were crowding the left with a third of the rail empty.
 
 ## Fixed
 
-- **Refused claims have left the unlinked-claims pile.** That list is worked
-  down as "what have we not filed yet", and nobody ever asks for the
-  prescription behind a claim they rejected. They keep their own tab.
-- **The options menu lines up.** Its five items each started at a different
-  place — 95, 15, 94, 50 and 18 pixels in — because a menu item is a button,
-  and a button centres what is inside it. An item with a greyed reason
-  underneath was also squeezed into a single control's height.
-- **"Claim form" is now "Print the claim form"**, beside "Download the claim
-  form". It is one sheet and two ways of getting it out of the building.
+- **A spacer in a filter rail was drawing a divider**, so a hairline stood in
+  the middle of the empty run with nothing on either side of it.
+- **Shorter names on the claim-form actions**: Print Claim and Download Claim,
+  two words like every other item on that menu, and the same two names in the
+  dispensary console's print menu — it is the same sheet.
