@@ -17,7 +17,7 @@
  */
 import {
   ArrowCounterClockwise, ArrowSquareOut, Copy, DownloadSimple, Eye,
-  PencilSimple, Plus, Printer, SlidersHorizontal, Trash, X,
+  EyeSlash, PencilSimple, Plus, Printer, SlidersHorizontal, Trash, X,
 } from "@phosphor-icons/react";
 import ClaudeIcon from "./ClaudeIcon";
 
@@ -35,6 +35,16 @@ const ACTIONS = {
   copy:     { Icon: Copy,                label: "Duplicate" },
   undo:     { Icon: ArrowCounterClockwise, label: "Undo" },
   review:   { Icon: ClaudeIcon,          label: "AI review" },
+  // TAKING A LINE OFF A BRANCH'S SEARCHES, and putting it back.
+  //
+  // `unhide` reuses the eye that `view` carries, which is the one place in
+  // this map two verbs share a glyph. It is not an oversight: the eye here
+  // means VISIBLE, and both verbs are about visibility - one looks at a
+  // thing, the other makes it findable again. A second drawing of an eye
+  // would be the same picture with a different line weight, which is how an
+  // icon set stops meaning anything.
+  hide:     { Icon: EyeSlash,            label: "Hide from searches" },
+  unhide:   { Icon: Eye,                 label: "Show in searches again" },
 } as const;
 
 export type IconAction = keyof typeof ACTIONS;

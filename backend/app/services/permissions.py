@@ -79,6 +79,25 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # So anything the till holds, the shelf and the floor hold too.
 ("stock.write_off", "Write off stock that is expired, damaged or recalled",
      ("admin", "manager", "supervisor", "pharmacist", "cashier")),
+    # TAKING A LINE OFF THE SHOP FLOOR WITHOUT TOUCHING THE STOCK FIGURE.
+    #
+    # A recalled batch, a line whose price is wrong, a shelf holding nothing
+    # but expired packs: the manager wants it to stop being findable at their
+    # branch today, and none of those is a write-off. A write-off destroys the
+    # quantity, which is a different and much larger claim than "do not offer
+    # this to anybody until I say".
+    #
+    # The pharmacist holds it as well as the manager, and deliberately. The
+    # person who learns at nine in the morning that a batch has been recalled
+    # is the pharmacist, and a hide that waits for a manager to come in is a
+    # hide that did not happen. The cashier does not: a till operator taking
+    # a line off the dispensary's search is a decision reaching well past
+    # their own counter.
+    #
+    # It is branch-scoped in the data, so holding it does not let somebody at
+    # one shop decide for the other two.
+    ("product.hide", "Take a product off this branch's searches, and put it "
+     "back", ("admin", "manager", "pharmacist")),
     # The pharmacist is the person standing at the shelf with the box in their
     # hand. Withholding this meant the one member of staff who can SEE that the
     # count is wrong had to find a manager to say so, and a correction nobody

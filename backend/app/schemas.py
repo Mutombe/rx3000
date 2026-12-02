@@ -503,6 +503,27 @@ class ProductOut(ORM, ProductBase):
     #: that has not asked the question does not show a confident zero.
     here: Optional[int] = None
     here_undated: Optional[int] = None
+    #: TAKEN OFF THIS BRANCH'S SEARCHES, and why, in words.
+    #:
+    #: Only the products list fills these: it is the one screen that returns a
+    #: hidden line at all, marked, because it is where the hiding is undone.
+    #: Every other search omits the row entirely, so `hidden` there is None -
+    #: not False. A screen that never asked must not show a confident "on the
+    #: floor" on a line nobody checked.
+    hidden: Optional[bool] = None
+    hidden_reason: Optional[str] = None
+
+
+class HideProduct(BaseModel):
+    """Why a branch is taking a line off its searches.
+
+    The reason is required and comes from a closed list, so that "what is off
+    the floor and why" is a report rather than a read of somebody's typing. A
+    recall and a price query need telling apart without reading prose.
+    """
+
+    reason: str
+    note: str = ""
 
 
 class StockAdjust(BaseModel):

@@ -227,7 +227,8 @@ def _match(db: Session, keys: list[str]) -> tuple[Product | None, int, str]:
     return rows[0][0], 1, "NAPPI code"
 
 
-def _suggestions(db: Session, scan: bc.Scan, limit: int = 5) -> list[dict]:
+def _suggestions(db: Session, scan: bc.Scan, branch_id: int | None,
+                 limit: int = 5) -> list[dict]:
     """What to offer when the code is unknown.
 
     A bare 'not found' makes the operator start again somewhere else. If the
@@ -240,9 +241,13 @@ def _suggestions(db: Session, scan: bc.Scan, limit: int = 5) -> list[dict]:
     if len(text) < 3:
         return []
     like = f"%{text}%"
+    # A scan is a search, so a line this branch has hidden is not offered as
+    # a candidate either. Scanning the pack of a recalled batch should find
+    # nothing, which is the honest answer, rather than offering it.
+    from ..services import product_visibility
     rows = (
-        db.query(Product)
-        .filter(Product.active)
+        product_visibility.only_visible(
+            db.query(Product).filter(Product.active), db, branch_id)
         .filter(or_(
             Product.name.ilike(like),
             Product.barcode.ilike(like),
@@ -367,7 +372,7 @@ def _answer(body: "ScanIn", scan: bc.Scan, branch_id: int | None,
                 out["warnings"] = warnings + [out["prescription"]["refuse"]]
             return out
 
-        out["suggestions"] = _suggestions(db, scan)
+        out["suggestions"] = _suggestions(db, scan, branch_id)
         # The checksum note is noise when we found the item anyway — a pharmacy's
         # own repack labels fail it routinely. It only earns its place here.
         out["message"] = (

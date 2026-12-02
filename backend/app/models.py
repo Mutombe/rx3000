@@ -4202,6 +4202,73 @@ class BranchStockLevel(Base, TenantMixin):
     set_by = relationship("User")
 
 
+class HiddenProduct(Base, TenantMixin):
+    """A line one branch has taken off its searches, and why.
+
+    WHAT THIS IS FOR
+
+    "The manager should be able to hide certain stock, so the product is not
+    visible when it is searched in that branch - not in the dispensary, not
+    anywhere else. There should be a modal where they click their reason."
+
+    A batch is recalled at nine in the morning. A line's selling price is
+    wrong and must not go out until somebody has looked at it. A shelf holds
+    nothing but expired packs and the good stock is a week away. In each case
+    the medicine must stop being findable TODAY, and in none of them is a
+    write-off the right answer - a write-off destroys the quantity, which is
+    a much larger claim than "do not offer this to anybody until I say".
+
+    WHY A ROW RATHER THAN A FLAG ON THE PRODUCT
+
+    `Product.active` exists and is pharmacy-wide, so one manager hiding a
+    line would decide it for every other shop. The catalogue has no branch:
+    all three Care Xpress shops read the same sixteen thousand rows. So the
+    hiding lives here, keyed by the pair, exactly as `BranchStockLevel`
+    above keeps a reorder level that differs from the group's.
+
+    A row existing is the whole state: there is no `hidden` boolean to get
+    out of step with it. Unhiding deletes the row, and the audit trail keeps
+    the history - which is where a question about who hid what belongs,
+    rather than in a table that grows a dead row per decision.
+
+    DELIBERATELY NOT IN `branch_scoped_models`
+
+    Every other branch-owned table is filtered automatically against the
+    reader's visible branches. This one is read to ANSWER a question about a
+    named branch - "what is hidden at CX-LOB" - which is asked while serving
+    somebody whose own scope may be wider or narrower. An automatic filter
+    would silently answer about the reader instead of about the branch, and
+    the one reading is sometimes head office looking at all three. So
+    `branch_id` is always passed explicitly, and `product_visibility` is the
+    only module that queries this table.
+    """
+
+    __tablename__ = "hidden_products"
+    __table_args__ = (
+        UniqueConstraint("branch_id", "product_id",
+                         name="uq_hidden_product"),
+    )
+    id = Column(Integer, primary_key=True)
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False,
+                       index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False,
+                        index=True)
+    #: One of `product_visibility.REASONS`. A closed set rather than free
+    #: text, so "what is hidden and why" is a report rather than a read of
+    #: somebody's typing. The sentence shown on screen lives in that module;
+    #: only the code is stored, so the wording can be improved later without
+    #: a migration over rows people are relying on.
+    reason = Column(String(40), nullable=False, default="")
+    #: Anything the person wanted to add. Optional, and never the reason.
+    note = Column(String(300), default="")
+    hidden_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    hidden_at = Column(DateTime, default=datetime.utcnow)
+
+    branch = relationship("Branch")
+    product = relationship("Product")
+    hidden_by = relationship("User")
+
+
 class GoodsReceipt(Base, TenantMixin):
     """One delivery, as a document. The GRV.
 

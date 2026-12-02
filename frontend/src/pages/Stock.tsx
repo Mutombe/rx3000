@@ -4,7 +4,7 @@ import { useScheduleCodes } from "../schedules";
 import ModalClose from "../components/ModalClose";
 import { useToast } from "../components/Toast";
 import { useSession } from "../session";
-import { useConfirm } from "../components/Confirm";
+import { useAsk, useConfirm } from "../components/Confirm";
 import { api, fmtDate, fmtDateTime, money, errorText  } from "../api";
 import StockUpload from "../components/StockUpload";
 import StockReconcile from "../components/StockReconcile";
@@ -337,8 +337,66 @@ export default function Stock() {
   }, []);
   useScanFeed("Inventory", (code) => void fromPhone(code), !adjusting);
   const confirm = useConfirm();
+  const ask = useAsk();
   const session = useSession();
   const mayRetire = session.can("stock.deactivate");
+  /** TAKING A LINE OFF THIS BRANCH'S SEARCHES.
+   *
+   *  Held by the manager and the pharmacist. The pharmacist deliberately:
+   *  the person who learns at nine in the morning that a batch is recalled
+   *  is the pharmacist, and a hide that waits for a manager to come in is a
+   *  hide that did not happen. */
+  const mayHide = session.can("product.hide");
+  /** The reasons, from the server, so there is one list rather than two.
+   *  Fetched once with the page and not when the modal opens: a round trip
+   *  between pressing the button and seeing the choices is a round trip
+   *  somebody waits through. */
+  const [hideReasons, setHideReasons] = useState<
+    { code: string; said: string }[]>([]);
+  useEffect(() => {
+    if (!mayHide) return;
+    api.get<{ code: string; said: string }[]>("/api/products/hide-reasons")
+      .then(setHideReasons).catch(() => setHideReasons([]));
+  }, [mayHide]);
+
+  /** Hide it, having asked why.
+   *
+   *  The reason is the record, so it is required and comes from the list -
+   *  "a role typed 'pharmasist' is an account with no permissions at all".
+   *  The body says what the hide does AND what it does not: the stock
+   *  figure is untouched and a script already written still dispenses.
+   *  Without that sentence a manager cannot tell this apart from a write-off,
+   *  and the two are very different claims about the same shelf. */
+  async function hideFromSearches(p: Product) {
+    const { ok, value } = await ask({
+      title: `Hide ${p.name} from searches?`,
+      body: "Nobody at this branch will find it in the dispensary, at the "
+          + "till or on a counter search until somebody puts it back, which "
+          + "is done from this screen. The stock figure does not change, and "
+          + "a script already written for it still dispenses.",
+      choices: hideReasons.map((r) => ({ value: r.code, says: r.said })),
+      required: true,
+      confirmLabel: "Hide it here",
+    });
+    if (!ok || !value) return;
+    try {
+      const said = await api.post<{ said: string }>(
+        `/api/products/${p.id}/hide`, { reason: value });
+      toast.ok(said.said);
+      load();
+    } catch (e) { toast.error(errorText(e)); }
+  }
+
+  /** And put it back. No reason asked for: making a medicine findable again
+   *  is the shop's normal state, and the trail already carries who did it. */
+  async function showInSearches(p: Product) {
+    try {
+      const said = await api.delete<{ said: string }>(
+        `/api/products/${p.id}/hide`);
+      toast.ok(said.said);
+      load();
+    } catch (e) { toast.error(errorText(e)); }
+  }
   const [filters, setFilters] = useState<FilterState>(emptyFilters);
 
   /** The one field: it searches while you type and scans on Enter.
@@ -474,6 +532,18 @@ export default function Stock() {
             {[p.dosage_form, p.pack_size, p.category.replace(/_/g, " "), p.barcode]
               .filter(Boolean).join(" · ")}
           </div>
+          {/* HIDDEN, SAID IN WORDS. The icon in the actions column changes
+              too, but an icon eight columns away is not how somebody
+              scanning a list learns that this line is not being offered.
+              The reason comes with it: a recall and a price query are
+              different situations and the manager is usually dealing with
+              one of them specifically. */}
+          {p.hidden && (
+            <span className="cell-note">
+              Hidden from searches at this branch
+              {p.hidden_reason ? ` — ${p.hidden_reason.toLowerCase()}` : ""}
+            </span>
+          )}
         </>
       ) },
     /* Explicit widths from here on. Left to share the table by weight these six
@@ -578,6 +648,17 @@ export default function Stock() {
               Offered only to somebody who may actually do it, because a
               disabled button that never explains itself is worse than no
               button. */}
+          {/* OFF THE FLOOR WITHOUT TOUCHING THE STOCK. Beside Retire and
+              distinct from it: retiring takes a line out of the catalogue
+              for the whole pharmacy, this takes it off ONE branch's
+              searches and is undone from this same column. */}
+          {mayHide && (p.hidden
+            ? <IconButton action="unhide"
+                          title={`Show ${p.name} in searches again`}
+                          onClick={() => void showInSearches(p)} />
+            : <IconButton action="hide"
+                          title={`Hide ${p.name} from this branch's searches`}
+                          onClick={() => void hideFromSearches(p)} />)}
           {mayRetire && p.active !== false && (
             <IconButton action="delete" title="Retire this line"
                         onClick={() => void retire(p)} />
@@ -705,7 +786,12 @@ export default function Stock() {
   ];
 
   function load() {
-    api.get<Product[]>(`/api/products?q=${encodeURIComponent(q)}${lowOnly ? "&low_stock=true" : ""}`).then(setProducts).catch((e) => toast.error(errorText(e)))
+    // `include_hidden` IS THIS SCREEN'S ALONE. A line hidden at this branch
+    // is returned here, marked, because this is the only place the hiding
+    // can be undone - everywhere else it is simply not in the catalogue.
+    // Leaving it out here would mean a manager hid something and then could
+    // not find it to put it back.
+    api.get<Product[]>(`/api/products?q=${encodeURIComponent(q)}${lowOnly ? "&low_stock=true" : ""}&include_hidden=true`).then(setProducts).catch((e) => toast.error(errorText(e)))
       .finally(() => setLoading(false));
   }
 

@@ -35,8 +35,20 @@ router = APIRouter(prefix="/api", tags=["stock"], dependencies=[Depends(get_curr
 
 # ---------- products ----------
 def _product_search(db: Session, q: str, category: str, low_stock: bool,
-                    category_id: int = 0):
+                    category_id: int = 0, branch_id: int | None = None,
+                    include_hidden: bool = False):
+    """Every product search on this router.
+
+    `include_hidden` is for the products list and NOTHING else. A manager has
+    to see what they have hidden in order to put it back - "the only place
+    where they can undo that action is in the product" - so that one screen
+    gets the row back, marked. A picker, a typeahead or a counter search gets
+    a catalogue with the hidden lines simply not in it.
+    """
     query = db.query(Product).filter(Product.active)
+    if not include_hidden:
+        from ..services import product_visibility
+        query = product_visibility.only_visible(query, db, branch_id)
     if q:
         like = f"%{q}%"
         query = query.filter(or_(
@@ -61,7 +73,7 @@ def _product_search(db: Session, q: str, category: str, low_stock: bool,
 @router.get("/products", response_model=list[schemas.ProductOut])
 def list_products(q: str = "", category: str = "", category_id: int = 0,
                   low_stock: bool = False, limit: int = 300,
-                  counter_only: bool = False,
+                  counter_only: bool = False, include_hidden: bool = False,
                   db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
     """Capped list, for pickers and typeaheads that want a shortlist.
@@ -82,7 +94,13 @@ def list_products(q: str = "", category: str = "", category_id: int = 0,
     questions: the group holds forty, and this counter can reach none of them.
     Filled in one query for the page rather than one per row.
     """
-    search = _product_search(db, q, category, low_stock, category_id)
+    # The same branch the stock figures below are counted at, deliberately.
+    # A row saying "12 in stock here" beside a line hidden somewhere else
+    # would be two answers to "where am I standing".
+    standing = _branch_of(db, user)
+    search = _product_search(db, q, category, low_stock, category_id,
+                             branch_id=standing,
+                             include_hidden=include_hidden)
     if counter_only:
         from .. import schedule_policy
         over_the_counter = schedule_policy.schedules_for_route("otc")
@@ -92,7 +110,21 @@ def list_products(q: str = "", category: str = "", category_id: int = 0,
         # the filter exists to protect.
         search = search.filter(Product.schedule.in_(over_the_counter))
     rows = search.limit(limit).all()
-    branch_id = _branch_of(db, user)
+    branch_id = standing
+    # WHAT IS HIDDEN, AND WHY, on the one screen that is shown it. Asked once
+    # for the whole page rather than per row.
+    if include_hidden and rows:
+        from ..services import product_visibility
+        from ..models import HiddenProduct
+        marks = {h.product_id: h for h in db.query(HiddenProduct)
+                 .filter(HiddenProduct.branch_id == standing,
+                         HiddenProduct.product_id.in_(
+                             [r.id for r in rows])).all()}
+        for row in rows:
+            mark = marks.get(row.id)
+            row.hidden = mark is not None
+            row.hidden_reason = (product_visibility.said(mark.reason)
+                                 if mark is not None else None)
     if branch_id is not None and rows:
         from ..services import branches as branch_svc
         ids = [r.id for r in rows]
@@ -159,14 +191,34 @@ def deactivate_product(product_id: int, db: Session = Depends(get_db),
 def list_products_paged(
     q: str = "", category: str = "", low_stock: bool = False,
     page: int = 1, per_page: int = paging.DEFAULT_PER_PAGE,
+    include_hidden: bool = False,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     """The browse list, which reports how many products there are.
 
     542 products behind a cap of 300 is not a shorter answer, it is a wrong one:
     242 lines of stock that the screen said nothing about.
     """
-    result = paging.page(_product_search(db, q, category, low_stock), page=page, per_page=per_page)
+    # The browse list is the manager's screen, so it is shown what it has
+    # hidden - marked by the envelope below - rather than quietly short.
+    standing = _branch_of(db, user)
+    result = paging.page(
+        _product_search(db, q, category, low_stock, branch_id=standing,
+                        include_hidden=include_hidden),
+        page=page, per_page=per_page)
+    if include_hidden:
+        from ..models import HiddenProduct
+        from ..services import product_visibility
+        marks = {h.product_id: h for h in db.query(HiddenProduct)
+                 .filter(HiddenProduct.branch_id == standing,
+                         HiddenProduct.product_id.in_(
+                             [r.id for r in result.items])).all()}
+        for row in result.items:
+            mark = marks.get(row.id)
+            row.hidden = mark is not None
+            row.hidden_reason = (product_visibility.said(mark.reason)
+                                 if mark is not None else None)
     return result.envelope(
         lambda x: schemas.ProductOut.model_validate(x, from_attributes=True).model_dump()
     )
@@ -333,6 +385,87 @@ def _branch_of(db: Session, user: User) -> int:
         return int(user.branch_id)
     from ..services import branches as branch_svc
     return branch_svc.default_branch(db).id
+
+
+@router.get("/products/hide-reasons")
+def hide_reasons(_: User = Depends(get_current_user)):
+    """The reasons a line may be taken off a branch's searches.
+
+    Served rather than written into the screen, so there is one list. The
+    codes are stored on the row and the sentences are shown; keeping the
+    wording here means it can be improved without migrating rows that
+    managers are relying on.
+
+    Mounted ABOVE `/products/{product_id}`: a path parameter would otherwise
+    swallow "hide-reasons" and answer 422 for a word.
+    """
+    from ..services import product_visibility
+    return [{"code": code, "said": said}
+            for code, said in product_visibility.REASONS.items()]
+
+
+@router.post("/products/{product_id}/hide")
+def hide_product(product_id: int, body: schemas.HideProduct,
+                 db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user),
+                 _may=Depends(auth.requires("product.hide"))):
+    """Take this line off this branch's searches.
+
+    NOT A WRITE-OFF, and the difference is the point. The quantity on hand
+    is untouched; what changes is whether anybody can FIND the line to put
+    it in a bag. A recalled batch, a line whose price is wrong, a shelf
+    holding nothing but expired packs - in each case the medicine has to
+    stop being offered today and none of them destroys stock.
+
+    Branch-scoped, so a manager at one shop is not deciding for the other
+    two. The row carries who, when and why.
+    """
+    from ..services import product_visibility
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if product is None:
+        raise HTTPException(status_code=404, detail="No such product.")
+    if body.reason not in product_visibility.REASONS:
+        # Named rather than silently accepted. A reason outside the list
+        # would be stored and then read back as "no reason was recorded",
+        # which is worse than refusing.
+        raise HTTPException(
+            status_code=400,
+            detail="Pick one of the reasons on the list: "
+                   + ", ".join(product_visibility.REASONS.values()) + ".")
+    branch_id = _branch_of(db, user)
+    row = product_visibility.hide(db, product_id, branch_id, body.reason,
+                                  user, body.note)
+    db.commit()
+    where = db.query(Branch).filter(Branch.id == branch_id).first()
+    return {
+        "hidden": True,
+        "said": f"{product.name} is no longer offered at "
+                f"{(where.name if where else 'this branch')}. "
+                f"{product_visibility.said(row.reason)}. The stock figure is "
+                f"unchanged, and a script already written for it still "
+                f"dispenses.",
+        "reason": product_visibility.said(row.reason),
+    }
+
+
+@router.delete("/products/{product_id}/hide")
+def show_product(product_id: int, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user),
+                 _may=Depends(auth.requires("product.hide"))):
+    """Put it back on this branch's searches."""
+    from ..services import product_visibility
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if product is None:
+        raise HTTPException(status_code=404, detail="No such product.")
+    branch_id = _branch_of(db, user)
+    was = product_visibility.show(db, product_id, branch_id)
+    db.commit()
+    return {
+        "hidden": False,
+        "said": (f"{product.name} can be found again."
+                 if was else
+                 f"{product.name} was already being offered here."),
+    }
 
 
 @router.get("/products/{product_id}", response_model=schemas.ProductDetail)

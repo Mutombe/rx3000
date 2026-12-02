@@ -132,6 +132,14 @@ export interface Product {
   /** Units here with no expiry recorded — real stock the counter cannot draw
    *  until somebody reads the date off the pack. */
   here_undated?: number | null;
+  /** TAKEN OFF THIS BRANCH'S SEARCHES, and why, in words.
+   *
+   *  Only the products list ever sees a hidden row at all - it is where the
+   *  hiding is undone - so everywhere else this is undefined rather than
+   *  false. A screen that never asked must not draw a confident "on the
+   *  floor" on a line nobody checked. */
+  hidden?: boolean | null;
+  hidden_reason?: string | null;
   reorder_level: number;
   /** The ceiling to the reorder level's floor. Zero means nobody has set one. */
   max_level?: number;

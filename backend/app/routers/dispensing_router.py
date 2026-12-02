@@ -198,6 +198,19 @@ def products_by_route(route: str = "", q: str = "", limit: int = 40,
 
     controlled = schedule_policy.schedules_for_route("controlled")
     query = db.query(Product).filter(Product.active)
+    # LINES THIS BRANCH HAS TAKEN OFF THE FLOOR.
+    #
+    # This is the search the request was about - "once they make it
+    # invisible it should not be visible in the dispensary console". A
+    # recalled batch that is still offered here is offered to the one person
+    # who can put it in a bag, which is the whole point of hiding it.
+    #
+    # Searches only. A script line already written against a hidden product
+    # still opens and still dispenses: see `product_visibility`. Hiding
+    # stops a medicine being FOUND, it does not reach back into work
+    # somebody is already responsible for.
+    from ..services import product_visibility
+    query = product_visibility.only_visible(query, db, _branch_of(db, user))
 
     if may_prescribe:
         # Scheduled prescription medicines, and the unclassified ones.

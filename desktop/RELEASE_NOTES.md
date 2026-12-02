@@ -1,5 +1,39 @@
 # What is new
 
+## A manager can take a line off this branch's searches
+
+**A batch is recalled at nine in the morning.** Until now the only controls
+were a write-off, which destroys the quantity, and retiring the line, which
+takes it out of the catalogue for the whole pharmacy. Neither says the thing
+the manager actually means: *do not offer this to anybody here until I say.*
+
+There is now a **Hide** action on every row of the products list. Hiding a
+line takes it off **every search at that branch** — the dispensary console,
+the till, a counter search, a scanned pack. It stops being findable.
+
+**What hiding does not do**, and the difference matters:
+
+- The **stock figure is untouched.** This is not a write-off. Nothing is
+  destroyed and nothing is adjusted.
+- A **script already written for it still dispenses.** Hiding stops a medicine
+  being *found*; it never reaches back into work a pharmacist is already
+  responsible for. A repeat written yesterday opens exactly as before.
+- **The other branches are unaffected.** A manager decides for their own shop.
+
+**Hiding asks why, from a list:** recalled or quarantined, price or cost under
+review, or expired or damaged stock only. The reason is picked rather than
+typed, so what is off the floor and why is a report rather than a read of
+somebody's handwriting — and it is shown on the row, in words, beside the
+product name.
+
+**Put it back from the same place.** The products list is the one screen that
+still shows a hidden line, marked, because it is where the hiding is undone.
+
+Held by the manager and the pharmacist, and not by a cashier. The pharmacist
+deliberately: the person who learns that a batch has been recalled is usually
+the pharmacist, and a hide that waits for a manager to come in is a hide that
+did not happen. Like every permission, the pharmacy can move it.
+
 ## Every bag waiting to be paid for is on the list
 
 **The till was showing the twenty newest sales awaiting payment, and nothing
