@@ -107,7 +107,13 @@ export function useJitAdd<T>({
   /** The caller's own reload, so the rest of its screen catches up. Not
    *  awaited: the field has already settled and a list refreshing behind it
    *  is not something anybody is waiting for. */
-  after?: () => void;
+  /** WIDENED TO CARRY WHAT WAS MADE. It took no argument, so a caller could
+   *  only reload a list - fine for a screen whose supplier picker is just a
+   *  picker, and not enough for goods receiving, where creating the supplier
+   *  is the same request that OPENS the delivery and the reply carries the
+   *  receipt and its standing. Every existing caller passes `() => …`, which
+   *  is assignable to this, so none of the ten had to change. */
+  after?: (made: T) => void;
   /** "a" or "an", for the offer. One word, said once. */
   article?: string;
 }): JitAdd {
@@ -156,7 +162,7 @@ export function useJitAdd<T>({
         setMade((all) => (all.some((o) => o.value === fresh.value)
           ? all : [...all, fresh]));
         toast.ok(`${fresh.label} is on the ${noun} list now.`);
-        after?.();
+        after?.(row);
         finish(fresh.value);
       })
       .catch((err) => {

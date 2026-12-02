@@ -39,6 +39,7 @@
  *  beside the line so the two are never confused.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useJitAdd } from "../hooks/useJitAdd";
 import {
   Barcode,
   Check,
@@ -58,6 +59,16 @@ import DateField from "../components/DateField";
 import { Figure, GhostRows } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useCan } from "../session";
+
+/** What opening a delivery answers with: the supplier (made or matched),
+ *  the receipt it opened, and where that receipt stands against the invoice.
+ *  Three facts from one request, which is why the just-in-time add reads the
+ *  reply rather than only the option it makes from it. */
+interface Opened {
+  supplier: Supplier;
+  receipt: { id: number };
+  standing: Standing;
+}
 
 interface Supplier {
   id: number;
@@ -161,6 +172,12 @@ export default function ReceiveStock() {
   const [batch, setBatch] = useState("");
   const [expiry, setExpiry] = useState("");
   const [schedule, setSchedule] = useState("");
+  /** Whether the lot being keyed arrived broken.
+   *
+   *  Per LOT, not per delivery: one crushed carton in a pallet of nine is the
+   *  ordinary shape of this, and a flag on the whole receipt would either
+   *  quarantine the eight that are fine or lose the one that is not. */
+  const [damaged, setDamaged] = useState(false);
   const [adding, setAdding] = useState(false);
   const scanBox = useRef<HTMLInputElement>(null);
 
@@ -204,33 +221,62 @@ export default function ReceiveStock() {
     () => (suppliers ?? []).map((s) => ({ value: String(s.id), label: s.name })),
     [suppliers]);
 
-  async function makeSupplier(name: string) {
-    //: Created through the receiving endpoint rather than the Suppliers one,
-    //: so the name is matched case- and spacing-insensitively against what
-    //: is already on file and the same wholesaler keyed twice in a week is
-    //: one supplier, not two.
-    setSupplierId("");
-    setInvoiceNumber((n) => n);
-    try {
-      const got = await api.post<{ supplier: Supplier; receipt: { id: number };
-                                   standing: Standing }>(
-        "/api/goods-receipts",
-        { supplier_name: name, invoice_number: invoiceNumber.trim(),
-          invoice_total: invoiceTotal.trim() === "" ? null : Number(invoiceTotal),
-          delivery_note: deliveryNote.trim() });
+  /** A WHOLESALER NOBODY HAS BOUGHT FROM BEFORE, MADE PROPERLY, HERE.
+   *
+   *  This screen could already create one, and created a NAME and nothing
+   *  else - `supplier_for` took a string. `useJitAdd` is the pattern the rest
+   *  of the product uses for exactly this, and its own first line is "they
+   *  type the name of the wholesaler on the delivery note in their hand": it
+   *  was written with this case in mind and this screen never used it.
+   *
+   *  A telephone number is not paperwork here. It is who gets rung when the
+   *  delivery is short, and the delivery note in somebody's hand at the
+   *  counter is the one moment it is to hand. Asked for once, now, or chased
+   *  for a fortnight later.
+   *
+   *  STILL THROUGH THE RECEIVING ENDPOINT, not `/api/suppliers`, for the
+   *  reason the old code gave and which has not changed: the name is matched
+   *  case- and spacing-insensitively against what is on file, so the same
+   *  wholesaler keyed twice in a week is one supplier and not two - and the
+   *  same call opens the delivery, so there is no window in which a supplier
+   *  exists with no receipt against it. That is why `after` is read for the
+   *  receipt: the reply carries three things and the picker only wants one.
+   */
+  const newSupplier = useJitAdd<Opened>({
+    noun: "supplier",
+    path: "/api/goods-receipts",
+    option: (got) => ({ value: String(got.supplier.id),
+                        label: got.supplier.name }),
+    fields: [
+      { key: "supplier_name", label: "Name", required: true },
+      { key: "phone", label: "Telephone", kind: "tel",
+        hint: "Who is rung when a delivery is short" },
+      { key: "contact_person", label: "Their rep",
+        placeholder: "Who stands at the counter" },
+      { key: "account_number", label: "Our account with them",
+        placeholder: "As it appears on their invoice" },
+      { key: "payment_terms", label: "Terms",
+        placeholder: "30 days, cash on delivery…" },
+    ],
+    // The delivery's own facts ride along, so the receipt opens against the
+    // supplier in the same request rather than in a second one that can fail
+    // on its own.
+    body: (v) => ({
+      ...v,
+      invoice_number: invoiceNumber.trim(),
+      invoice_total: invoiceTotal.trim() === "" ? null : Number(invoiceTotal),
+      delivery_note: deliveryNote.trim(),
+    }),
+    after: (got) => {
       setSuppliers((rows) => {
         const kept = (rows ?? []).filter((r) => r.id !== got.supplier.id);
         return [...kept, got.supplier].sort((a, b) => a.name.localeCompare(b.name));
       });
-      setSupplierId(String(got.supplier.id));
       setReceiptId(got.receipt.id);
       setStanding(got.standing);
-      toast.ok(`${got.supplier.name} added, and this delivery is open against it.`);
       scanBox.current?.focus();
-    } catch (err) {
-      toast.error(errorText(err));
-    }
-  }
+    },
+  });
 
   /** Send a corrected invoice total to the delivery that is already open.
    *
@@ -296,6 +342,10 @@ export default function ReceiveStock() {
     setBatch("");
     setExpiry("");
     setSchedule("");
+    // BACK TO GOOD FOR THE NEXT CARTON. A condition left standing from the
+    // last lot would quarantine the rest of the pallet silently, which is
+    // the one way this control could do real harm.
+    setDamaged(false);
   }
 
   /** A scan: resolve the whole string, rather than wait on the search. */
@@ -377,7 +427,7 @@ export default function ReceiveStock() {
           pack_cost: packCost.trim() === "" ? 0 : Number(packCost),
           pack_price: packPrice.trim() === "" ? null : Number(packPrice),
           batch_number: batch.trim(), expiry_date: expiry || null,
-          schedule });
+          schedule, condition: damaged ? "damaged" : "good" });
       setLines((rows) => [...rows, {
         line_id: got.line_id ?? null,
         product_id: picked.id,
@@ -395,7 +445,7 @@ export default function ReceiveStock() {
       (got.says ?? []).forEach((s) => toast.warn(s));
       setPicked(null);
       setPacks(""); setPackCost(""); setMarkup(""); setPackPrice("");
-      setBatch(""); setExpiry(""); setSchedule("");
+      setBatch(""); setExpiry(""); setSchedule(""); setDamaged(false);
       scanBox.current?.focus();
     } catch (err) {
       toast.error(errorText(err));
@@ -482,12 +532,12 @@ export default function ReceiveStock() {
             <Select
               value={supplierId}
               onChange={setSupplierId}
-              options={supplierOptions}
+              options={newSupplier.with(supplierOptions)}
               searchable
               disabled={!!receiptId}
               placeholder={suppliers === null ? "Reading the list…" : "Who delivered"}
-              onCreate={makeSupplier}
-              createLabel={(typed) => `Add ${typed} as a supplier`}
+              onCreate={newSupplier.onCreate}
+              createLabel={newSupplier.label}
               ariaLabel="Supplier"
             />
           </Field>
@@ -614,6 +664,19 @@ export default function ReceiveStock() {
                   <DateField value={expiry}
                     onChange={(e) => setExpiry(e.target.value)} />
                 </Field>
+                {/* BESIDE THE BATCH AND THE EXPIRY, because it is the same
+                    kind of fact: something true of THIS lot rather than of
+                    the delivery or of the catalogue. */}
+                <Field label="Condition" span={2}>
+                  <Select
+                    value={damaged ? "damaged" : "good"}
+                    onChange={(v) => setDamaged(v === "damaged")}
+                    options={[
+                      { value: "good", label: "Good" },
+                      { value: "damaged", label: "Damaged" },
+                    ]}
+                    ariaLabel="The condition this lot arrived in" />
+                </Field>
                 {!(picked.schedule_code || "").trim() && (
                   <Field label="Schedule" span={4}
                     hint="The catalogue has none for this one.">
@@ -627,6 +690,20 @@ export default function ReceiveStock() {
                   {Number(packs)} pack(s) at {money(Number(packCost))} is{" "}
                   {money(Number(packs) * Number(packCost))}, and puts{" "}
                   {Number(packs) * (picked.units_per_pack || 1)} on the shelf.
+                </p>
+              )}
+              {damaged && (
+                /* SAID BEFORE THE BUTTON IS PRESSED, not discovered after.
+                   "Received" and "received and held" are different outcomes
+                   and the second one is the surprising one: the packs go on
+                   the books and do NOT go on the shelf. Somebody who meant
+                   to book good stock and left this on Damaged should find
+                   out here, not when the line will not dispense. */
+                <p className="warn">
+                  <Warning /> Booked in and held, so these packs cannot be
+                  dispensed. They go on the books at cost so the credit can
+                  be claimed off the supplier - which is lost if damage is
+                  written off at the door instead.
                 </p>
               )}
               {Number(packPrice) > 0 && Number(packCost) > 0
@@ -721,6 +798,10 @@ export default function ReceiveStock() {
       {!receiptId && suppliers === null && (
         <Panel title="Suppliers"><GhostRows rows={3} cols={2} /></Panel>
       )}
+
+      {/* The just-in-time supplier's own dialog. It draws nothing until
+          somebody types a wholesaler the list does not hold. */}
+      {newSupplier.modal}
     </div>
   );
 }

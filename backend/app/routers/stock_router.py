@@ -2552,7 +2552,12 @@ def open_goods_receipt(body: dict = Body(...),
                             or "You cannot book stock in.")
     supplier = receiving.supplier_for(
         db, supplier_id=int(body.get("supplier_id") or 0) or None,
-        name=str(body.get("supplier_name") or ""))
+        name=str(body.get("supplier_name") or ""),
+        # WHAT THE COUNTER TYPED ABOUT A WHOLESALER IT HAS NOT BOUGHT FROM
+        # BEFORE. Kept only if the record is actually new - see `supplier_for`.
+        details={k: body.get(k) or "" for k in
+                 ("contact_person", "phone", "email",
+                  "account_number", "payment_terms")})
     total = body.get("invoice_total")
     receipt = receiving.open_receipt(
         db, user=user, supplier=supplier,
@@ -2633,7 +2638,12 @@ def add_receipt_line(receipt_id: int, body: dict = Body(...),
         expiry_date=expiry,
         markup_pct=number("markup_pct"),
         pack_price=number("pack_price"),
-        schedule=str(body.get("schedule") or ""))
+        schedule=str(body.get("schedule") or ""),
+        # GOOD OR DAMAGED. The order path has always sent this; this one had
+        # no way to, so a cracked carton booked in without an order went onto
+        # the shelf as sellable stock and the claim against the wholesaler
+        # went with it. See `receiving.add_line`.
+        condition=str(body.get("condition") or "good"))
     db.commit()
     return {"ok": True,
             # THE LINE IT JUST FILED, so the screen can take it back off.

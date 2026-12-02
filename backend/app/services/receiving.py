@@ -57,6 +57,7 @@ from ..models import (GoodsReceipt, GoodsReceiptLine, Product, StockBatch,
                       Supplier)
 from ..tenancy import current_pharmacy_id
 from . import grv
+from . import quarantine
 
 #: A markup this far above cost is almost always a typed mistake - a cost
 #: keyed into the markup box, or a percentage entered as a multiplier. Not a
@@ -66,8 +67,22 @@ ABSURD_MARKUP_PCT = 900.0
 
 
 def supplier_for(db: Session, *, supplier_id: int | None,
-                 name: str = "") -> Supplier:
+                 name: str = "", details: dict | None = None) -> Supplier:
     """The supplier this delivery is from, created if it is a new one.
+
+    WITH THE DETAILS SOMEBODY TYPED, which it used to throw away. This took a
+    name and made a name-only record - and the module's own note calls that
+    "a thin record", accepted because the alternative was worse. It was only
+    ever half the reason it was thin: the screen never ASKED for anything
+    else. A telephone number is not paperwork here, it is who gets rung when
+    a delivery is short, and the delivery note in somebody's hand is the one
+    moment the number is to hand.
+
+    ONLY ON CREATION. A name that matches a supplier already on file returns
+    that supplier untouched: a delivery is not the place to silently rewrite
+    a wholesaler's bank details or payment terms because somebody typed a
+    different telephone number into a hurry. What was typed is kept for a
+    record that did not exist a moment ago and is discarded for one that did.
 
     MADE HERE RATHER THAN SENT AWAY TO MAKE IT. A rep standing at the counter
     with goods and an invoice is not a moment to open another screen, and the
@@ -92,7 +107,18 @@ def supplier_for(db: Session, *, supplier_id: int | None,
         if " ".join(str(row.name or "").split()).lower() == wanted.lower():
             return row
 
-    made = Supplier(name=wanted[:120], active=True)
+    said = {k: " ".join(str(v or "").split())
+            for k, v in (details or {}).items()}
+    made = Supplier(
+        name=wanted[:120], active=True,
+        # Length-capped to the columns, because this comes off a screen and a
+        # pasted line would otherwise be a 500 at the counter.
+        contact_person=said.get("contact_person", "")[:120],
+        phone=said.get("phone", "")[:30],
+        email=said.get("email", "")[:120],
+        account_number=said.get("account_number", "")[:60],
+        payment_terms=said.get("payment_terms", "")[:60],
+    )
     # STAMPED HERE RATHER THAN LEFT TO THE FLUSH LISTENER.
     #
     # `tenancy.stamp` fills this in on `before_flush`, and `get_db` installs
@@ -174,8 +200,27 @@ def add_line(db: Session, *, user, receipt: GoodsReceipt, product: Product,
              expiry_date: date | None = None,
              markup_pct: float | None = None,
              pack_price: float | None = None,
-             schedule: str = "") -> dict:
-    """Put one lot on the shelf and file it against this delivery."""
+             schedule: str = "", condition: str = "good") -> dict:
+    """Put one lot on the shelf and file it against this delivery.
+
+    DAMAGED GOODS ARRIVE WITHOUT AN ORDER TOO, which this had no way to say.
+
+    `GoodsReceiptLine.condition` has been "good" or "damaged" since it was
+    written, `grv.shape` counts the damaged packs, and the goods receipt's own
+    screen draws the two lists separately. The ORDER path fills it in and does
+    the rest of the job with it - books the stock, marks the line, and puts the
+    batch straight into quarantine so it cannot be dispensed while the credit
+    is chased off the wholesaler. The reasoning is written there and it is
+    right: "a cracked carton is ours the moment it is signed for, and writing
+    it off at the door loses the claim against the wholesaler, which is the
+    money in the box."
+
+    This path had none of it. A cracked carton booked in against an order was
+    quarantined; the same carton booked in without one went onto the shelf as
+    good, sellable stock, and the claim was gone. Receiving without an order
+    is the ordinary case here - that is why this module exists - so the gap
+    was on the commoner path.
+    """
     if receipt.status != "open":
         raise HTTPException(400, f"{receipt.grv_number} has been signed off. "
                                  f"Start another receipt for more goods.")
@@ -225,10 +270,29 @@ def add_line(db: Session, *, user, receipt: GoodsReceipt, product: Product,
             reference=receipt.grv_number, in_packs=True,
             branch_id=receipt.branch_id)
 
+    hurt = (condition or "good") == "damaged"
     line = grv.line(db, receipt, product=product, packs=packs,
                     unit_cost=pack_cost, batch=made,
                     batch_number=(batch_number or "").strip()[:50],
-                    expiry_date=expiry_date)
+                    expiry_date=expiry_date,
+                    condition="damaged" if hurt else "good")
+    if hurt and made is not None:
+        # Flushed so the batch has an id, exactly as the order path notes:
+        # without it the hold is written against nothing.
+        db.flush()
+        quarantine.hold(db, made, reason="damaged", user=user,
+                        note=f"Damaged on arrival, {receipt.grv_number}.")
+        # SAID ON THE SCREEN, because "received" and "received and held" are
+        # different outcomes and the counter has to know which one happened -
+        # the packs are on the books and are NOT on the shelf.
+        says.append(f"{product.name}: {packs} pack(s) booked in damaged and "
+                    f"held, so they cannot be dispensed. On the books, so the "
+                    f"credit can be claimed off the supplier.")
+    elif hurt:
+        # Airtime has no batch to hold. Say so rather than imply a hold that
+        # did not happen.
+        says.append(f"{product.name}: marked damaged on the delivery, but it "
+                    f"carries no batch to hold, so nothing is quarantined.")
 
     # THE CATALOGUE LEARNS WHAT IT COST AND WHAT IT SELLS FOR, which is the
     # whole reason to set a price at goods receipt rather than afterwards.
