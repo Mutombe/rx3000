@@ -521,6 +521,30 @@ def counts_for(db: Session, claim_ids: list[int]) -> dict[int, int]:
     return {claim_id: int(total or 0) for claim_id, total in rows}
 
 
+def counts_for_scripts(db: Session,
+                       prescription_ids: list[int]) -> dict[int, int]:
+    """How many pages are filed against each of these SCRIPTS, in one query.
+
+    The cash half of `counts_for`. That one counts `ClaimDocumentLink`, which
+    is paper hanging off a claim; this counts `ScriptDocument.prescription_id`,
+    which is paper hanging off the script - the only place a cash sale can
+    file anything, because it has no claim to hang it from.
+
+    A page can be both: photographed once against the script and then linked
+    to a claim raised on it. The two counts are different questions - "what
+    would the funder be sent" and "what has this pharmacy got on file" - and
+    a row showing one in place of the other is how a cash script reads as
+    having nothing behind it when its page has been on file for a year.
+    """
+    if not prescription_ids:
+        return {}
+    rows = (db.query(ScriptDocument.prescription_id,
+                     func.count(ScriptDocument.id))
+            .filter(ScriptDocument.prescription_id.in_(prescription_ids))
+            .group_by(ScriptDocument.prescription_id).all())
+    return {int(rx): int(total or 0) for rx, total in rows}
+
+
 def history(db: Session, *, days: int = 30, limit: int = 200) -> list[dict]:
     """Every filing and unfiling, newest first.
 

@@ -47,6 +47,7 @@ import { useRowPicker } from "../hooks/useRowPicker";
 import { printClaimForm, useClaimFormDownload }
   from "../components/ClaimFormButton";
 import ClaimPaper from "../components/ClaimPaper";
+import ScriptPaper, { type ScriptFacts } from "../components/ScriptPaper";
 import RowMenu from "../components/RowMenu";
 import NotDispensed from "../components/NotDispensed";
 
@@ -104,6 +105,11 @@ interface Row {
    *  somebody has to act on; nought on a cash sale is nothing at all, so the
    *  screen never reads this without reading `claim_id` beside it. */
   documents: number;
+  /** And how many are filed against the SCRIPT. The other half of the same
+   *  question, and the only half a cash row has: paper on a claim hangs off
+   *  `ClaimDocumentLink`, paper on a script off `ScriptDocument`. A script
+   *  that raised a claim has both, and they are different numbers. */
+  script_documents: number;
   scheme_pays: number;
   /** What the funder left on the patient. Not `outstanding`: that is what
    *  the till is still owed, and a shortfall somebody has already paid is
@@ -377,6 +383,14 @@ export default function DispensingHistory() {
   const [papering, setPapering] = useState<{
     claimId: number; claimNumber: string; patient: string;
     scheme: string; at: string } | null>(null);
+  /* THE SAME INTENTION ON A CASH ROW, WHICH HAS NO CLAIM TO HANG IT FROM.
+     `ClaimPaper` is built on a claim id and files through
+     `ClaimDocumentLink`, so this column was blank on every cash row - and a
+     cash script is exactly the one a patient comes back for eighteen months
+     later to claim it themselves. `ScriptPaper` already existed for this and
+     was reachable only from the console and the script's own page, which are
+     not where anybody realises the page is missing. This screen is. */
+  const [scriptPaper, setScriptPaper] = useState<ScriptFacts | null>(null);
 
   /* The claim whose paper is being looked at. One at a time, because the
      dialog is about one claim and the row behind it is what was clicked. */
@@ -1150,13 +1164,47 @@ export default function DispensingHistory() {
                             : <LinkSimple size={13} />}
                         </button>
                       ) : (
-                        /* THE SLOT, WITHOUT THE BUTTON. A cash sale has no
-                           paper and never will, but the two controls to its
-                           right have to stay where they are on every row.
-                           `.icon-btn` so the stylesheet's own sizing of this
-                           column - which counts icon buttons - goes on
-                           seeing three of them. */
+                        /* THE SAME BUTTON, FILING SOMEWHERE ELSE.
+                           It used to be a blank slot, on the reasoning that
+                           "a cash sale has no paper and never will". The
+                           first half is a fact about the CLAIM table and the
+                           second half was wrong: a pharmacy keeps the
+                           doctor's writing because an inspector can ask for
+                           it, because a dispute about what was handed over is
+                           settled by the writing and not by our typing, and
+                           because a cash patient claims it back themselves
+                           and comes to us for the paperwork a year later.
+                           None of those involve a funder.
+
+                           So the row files against the SCRIPT, which is where
+                           `ScriptDocument.prescription_id` has pointed all
+                           along and what the two cash chips above this table
+                           already count. The slot stays a slot where there is
+                           no script behind the dispensing - an over-the-
+                           counter sale - because there is then nothing to
+                           file it against. */
+                        r.prescription_id ? (
+                          <button
+                            className={`icon-btn${r.script_documents
+                              ? " has-count" : " wants"}`}
+                            onClick={() => setScriptPaper({
+                              prescriptionId: r.prescription_id as number,
+                              rxNumber: r.rx_number || "",
+                              patient: r.patient,
+                            })}
+                            aria-label={r.script_documents
+                              ? `View the ${r.script_documents} file(s) on ${r.rx_number || "this script"}`
+                              : `Put the script on file against ${r.rx_number || "this dispensing"}`}
+                            title={r.script_documents
+                              ? `${r.script_documents} on file against this script. Kept here; nothing is sent to a funder`
+                              : "Nothing on file. Paid for in cash, so this is the pharmacy's own record of what was written"}>
+                            {r.script_documents
+                              ? <><Paperclip size={13} /> {r.script_documents}</>
+                              : <LinkSimple size={13} />}
+                          </button>
+                        ) : (
                         <span className="icon-btn is-gap" aria-hidden="true" />
+                        )
                       )}
 
                       {/* WHERE IT GOES IS ON THE BUTTON, not discovered after
@@ -1219,7 +1267,12 @@ export default function DispensingHistory() {
                           },
                           {
                             key: "claimform",
-                            label: "Claim form",
+                            /* "Claim form" beside "Download the claim
+                               form" read as a thing and an action, so the
+                               pair looked like two different sheets. It is
+                               one sheet and two ways of getting it out of
+                               the building, and the labels now say which. */
+                            label: "Print the claim form",
                             /* IT WAS ONE OF THE SIX SQUARES AND IT IS STILL
                                HERE. Moving the occasional actions behind the
                                dots was meant to stop the column being a
@@ -1332,6 +1385,15 @@ export default function DispensingHistory() {
         <ClaimPaper
           claim={papering}
           onClose={() => setPapering(null)}
+          onChanged={load} />
+      )}
+      {/* THE SCRIPT ITSELF, for a dispensing with no claim behind it.
+          Reloaded on change for the same reason: the count on the button is
+          the whole point of the column. */}
+      {scriptPaper && (
+        <ScriptPaper
+          script={scriptPaper}
+          onClose={() => setScriptPaper(null)}
           onChanged={load} />
       )}
     </>

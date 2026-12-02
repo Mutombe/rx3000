@@ -69,12 +69,14 @@
  *  due repeats, worst first. Where that is not the whole list the rail says
  *  so, because an absent name must not read as no such patient.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
-import { ArrowClockwise, ArrowsClockwise, MagnifyingGlass, Phone, ShieldCheck,
+import { ArrowClockwise, ArrowsClockwise, CaretLeft, CaretRight,
+         MagnifyingGlass, Phone, ShieldCheck, Trash,
          XCircle } from "@phosphor-icons/react";
 import BusyButton from "./BusyButton";
+import InfoHint from "./InfoHint";
 import RepeatValue from "./RepeatValue";
 import { DRAFT_SCRIPT_PLURAL } from "../terms";
 import { Block, Figure } from "./Skeleton";
@@ -182,6 +184,41 @@ const BAND_CLASS: Record<number, string> = {
  *  the most, which is reading Time-critical as "the controlled drugs".
  *
  *  Keyed by `Panel` where there is one, so the tabs index it directly. */
+/** HOW MANY ROWS OF ANY LIST THE RAIL DRAWS AT ONCE.
+ *
+ *  Every panel used to render every row it had and let the box scroll. That
+ *  is fine at today's sizes and is a trap at tomorrow's: these lists grow
+ *  with the pharmacy, not with the screen, and the queue is already sent
+ *  sixty at a time. A shop with four hundred waiting would have been laying
+ *  out four hundred rows inside a 320px rail on every single refresh - which
+ *  is every two minutes, all day, next to the till.
+ *
+ *  Twelve because the rail holds about that many without scrolling at the
+ *  heights it is actually used at, so the common case gains a footer and
+ *  loses nothing, and the uncommon case stops being a scroll with no end in
+ *  sight. */
+const ROWS_A_PAGE = 12;
+
+/** WHAT THE RAIL REMEMBERS BETWEEN MOUNTS.
+ *
+ *  The rail is mounted by the dispensary console, so it is unmounted and
+ *  remounted every time somebody leaves the console and comes back - and on
+ *  every one of those it painted six grey bars and waited on two requests,
+ *  although the answer it was about to get was almost always the answer it
+ *  had thirty seconds earlier.
+ *
+ *  Kept at module scope rather than in a store: one rail is ever on screen,
+ *  it belongs to one pharmacy, and it dies with the tab. It is painted
+ *  IMMEDIATELY on mount and then refreshed underneath, so what is on screen
+ *  is never older than one request - the opposite of a cache that serves
+ *  stale rows and waits to be asked. `STALE_AFTER` is the point past which
+ *  the remembered copy is not worth painting at all: a queue from an hour
+ *  ago is worse than six grey bars, because it reads as current.
+ *
+ *  NOT a replacement for the two-minute refresh, which still runs. */
+const STALE_AFTER = 120_000;
+let remembered: { at: number; work: Worklist; drafts: any[] } | null = null;
+
 const MEANS: Record<string, string> = {
   waiting:
     "Captured and not yet fully handed out: not a draft, not cancelled, and "
@@ -293,6 +330,11 @@ export default function DispensaryWorklist({
   const [only, setOnly] = useState<"" | "critical" | "overdue">("");
   /** What is typed in the search that replaced the heading. */
   const [find, setFind] = useState("");
+  /** Which page of the open panel is drawn. Reset whenever the panel or the
+   *  search changes: page 4 of a list that has just become eleven rows long
+   *  is an empty rail with a working footer, which reads as a fault. */
+  const [page, setPage] = useState(0);
+  useEffect(() => { setPage(0); }, [panel, find, only]);
   /** Open a panel, optionally narrowed. Every tile and tab goes through here,
    *  so a filter cannot survive a move to a panel it does not apply to. */
   const show = (next: Panel, narrow: "" | "critical" | "overdue" = "") => {
@@ -311,12 +353,20 @@ export default function DispensaryWorklist({
     // is opened: the count is on the tab, and a tab that says nothing until
     // you press it is a tab nobody presses.
     api.get<any[]>("/api/prescriptions/queue/unfinished?limit=50")
-      .then((d) => { setDrafts(d); setDraftsUnknown(false); })
+      .then((d) => {
+        setDrafts(d); setDraftsUnknown(false);
+        remembered = { at: Date.now(), work: remembered?.work as Worklist,
+                       drafts: d };
+      })
       // A half-captured script is somebody still waiting. Saying every one
       // was finished, on a read that failed, is how they keep waiting.
       .catch(() => { setDrafts([]); setDraftsUnknown(true); });
     return api.get<Worklist>("/api/dispensary/worklist")
-      .then((w) => { setData(w); setFailed(""); })
+      .then((w) => {
+        setData(w); setFailed("");
+        remembered = { at: Date.now(), work: w,
+                       drafts: remembered?.drafts ?? [] };
+      })
       .catch((e) => setFailed(errorText(e, "The worklist could not be loaded.")));
   }, []);
 
@@ -383,6 +433,13 @@ export default function DispensaryWorklist({
   }, []);
 
   useEffect(() => {
+    // PAINT WHAT WE HAD, THEN GO AND ASK. Only if it is fresh enough to be
+    // worth looking at - see `STALE_AFTER`. `load()` runs either way, so
+    // this never serves an old list instead of a new one, only before it.
+    if (remembered && Date.now() - remembered.at < STALE_AFTER) {
+      if (remembered.work) setData(remembered.work);
+      if (remembered.drafts.length) setDrafts(remembered.drafts);
+    }
     load();
     // Refreshed rather than left stale: a queue that was right an hour ago is
     // worse than an empty one, because it reads as current.
@@ -392,6 +449,37 @@ export default function DispensaryWorklist({
 
   // And immediately when the page says something changed.
   useEffect(() => { if (reloadOn) load(); }, [reloadOn, load]);
+
+  /** Throw an unfinished script away.
+   *
+   *  Only ever a draft - the server refuses anything with an Rx number on it,
+   *  because a dispensed script is a record and is cancelled, not deleted.
+   *  Asked for before it happens: a half-captured script is somebody's work,
+   *  and the row says nothing about how much of it there is beyond an item
+   *  count. Gone from the list the moment the server agrees, so two people
+   *  working the same rail do not both press it.
+   */
+  const [binning, setBinning] = useState<number | null>(null);
+  const discard = useCallback(async (d: any) => {
+    const named = d.draft_ref || "this unfinished script";
+    const items = d.items?.length ?? 0;
+    if (!window.confirm(
+      `Throw ${named} away?\n\n`
+      + `${items} item${items === 1 ? "" : "s"} captured`
+      + `${d.patient ? ` for ${d.patient.first_name} ${d.patient.last_name}` : ""}.`
+      + `\n\nThis cannot be undone.`)) return;
+    setBinning(d.id);
+    try {
+      await api.delete(`/api/prescriptions/${d.id}/draft`);
+      setDrafts((was) => was.filter((x) => x.id !== d.id));
+      remembered = null;
+      toast.ok(`${named} was thrown away`);
+    } catch (e) {
+      setFailed(errorText(e, "That draft could not be thrown away."));
+    } finally {
+      setBinning(null);
+    }
+  }, [toast]);
 
   if (failed) {
     return (
@@ -443,6 +531,49 @@ export default function DispensaryWorklist({
     find, d.draft_ref,
     d.patient ? `${d.patient.first_name} ${d.patient.last_name}` : ""));
 
+  /* ONE PAGE WINDOW, SHARED BY EVERY PANEL.
+     The window is worked out once rather than per list, so two panels can
+     never disagree about which page they are on, and `setPage(0)` on a panel
+     or search change is the only thing that has to be remembered. */
+  const from = page * ROWS_A_PAGE;
+  const to = from + ROWS_A_PAGE;
+  const pageOf = <T,>(rows: T[]) => rows.slice(from, to);
+
+  /** The footer, drawn only where there is more than one page of anything.
+   *
+   *  A rail 320px wide cannot carry numbered pages, so it carries the two
+   *  arrows and the sentence that stops paging being disorienting: WHICH
+   *  rows these are, out of HOW MANY. Without the total, a dispenser who
+   *  cannot find a patient does not know whether to search or to press
+   *  next, which is the whole reason the rail says how long its lists are
+   *  in the first place. */
+  const pager = (total: number) => (total <= ROWS_A_PAGE ? null : (
+    <div className="wl-pager">
+      <button type="button" className="wl-page-go" disabled={page === 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              aria-label="The page before">
+        <CaretLeft size={12} weight="bold" />
+      </button>
+      <span className="wl-page-said">
+        {from + 1}&ndash;{Math.min(to, total)} of {total}
+      </span>
+      <button type="button" className="wl-page-go" disabled={to >= total}
+              onClick={() => setPage((p) => p + 1)}
+              aria-label="The page after">
+        <CaretRight size={12} weight="bold" />
+      </button>
+    </div>
+  ));
+
+  /* THE ASKED PANEL DRAWS TWO LISTS IN ONE BOX, so they page as one
+     sequence - messages first, then requests. Paging them separately would
+     put page 2 of one beside page 1 of the other in the same scroll, which
+     is a list that cannot be read in order. */
+  const saidShown = saidRows.slice(from, to);
+  const askedFrom = Math.max(0, from - saidRows.length);
+  const askedShown = askedRows.slice(
+    askedFrom, askedFrom + (ROWS_A_PAGE - saidShown.length));
+
   return (
     <aside className="wl">
       <div className="wl-head">
@@ -484,6 +615,22 @@ export default function DispensaryWorklist({
             aria-label="Refresh the worklist"
           />
         </span>
+        {/* WHAT PUTS A ROW ON THE LIST YOU ARE LOOKING AT.
+            Each of these words - Waiting, Asked, Chronic, Due - is one
+            somebody is sure they already understand, which is why every one
+            of them is defined in exactly one place in the backend and
+            `MEANS` carries that definition to the screen. It was on the
+            TAB'S HOVER, and a definition you have to find by resting a mouse
+            on the thing you have already pressed is a definition nobody
+            reads: "I only understand drafts" is what that produces.
+
+            So it is a control, in one fixed place, and it answers for
+            whichever list is open - including the two narrowed ones, where
+            the tab underneath is not even the thing being described. */}
+        <InfoHint label="What puts a row on this list">
+          {MEANS[only === "critical" ? "critical"
+                 : only === "overdue" ? "overdue" : panel]}
+        </InfoHint>
       </div>
 
       {/* The three numbers a dispenser acts on, before any list — and each one
@@ -574,9 +721,9 @@ export default function DispensaryWorklist({
                   + "been finished or cancelled."}
             </p>
           )}
-          {draftRows.map((d) => (
+          {pageOf(draftRows).map((d) => (
+            <div key={d.id} className="wl-row-pair">
             <button
-              key={d.id}
               className="wl-row"
               onClick={() => onPickDraft?.(d)}
               title="Started and never finished"
@@ -596,7 +743,32 @@ export default function DispensaryWorklist({
                 {d.updated_at && ` · last touched ${new Date(d.updated_at).toLocaleDateString()}`}
               </span>
             </button>
+            {/* THE ONE LIST ON THIS RAIL WHOSE ROWS CAN BE THROWN AWAY.
+                Everything else here is a thing that has to be DONE - a line
+                waiting, a repeat due, a question asked - and none of them
+                stop existing because somebody is tired of looking at them.
+                A draft is the exception: it is this shop's own half-finished
+                typing, it holds no Rx number, nothing has been dispensed
+                against it and nobody outside the building knows it exists.
+                Left for ever, the list it is on stops being read, and the
+                genuinely abandoned capture hides the one somebody meant to
+                come back to this afternoon.
+
+                The server refuses anything that is not a draft, so this
+                cannot reach a dispensed script even if the rail is wrong
+                about what it is holding. */}
+            <button
+              type="button"
+              className="wl-row-bin"
+              disabled={binning === d.id}
+              onClick={() => void discard(d)}
+              aria-label={`Throw ${d.draft_ref || "this unfinished script"} away`}
+              title="Throw this unfinished script away">
+              <Trash size={13} />
+            </button>
+            </div>
           ))}
+          {pager(draftRows.length)}
         </div>
       )}
 
@@ -623,7 +795,7 @@ export default function DispensaryWorklist({
                   : "Nothing waiting to be dispensed."}
             </p>
           )}
-          {queueRows.map((row) => (
+          {pageOf(queueRows).map((row) => (
             // One wrapper per line: the row opens the script, and the cancel
             // control beside it cannot live inside it — a button inside a
             // button is not allowed, and the click would open the script too.
@@ -728,6 +900,11 @@ export default function DispensaryWorklist({
                 : `Showing the ${counts.showing} most urgent of ${counts.waiting}.`}
             </p>
           )}
+          {/* UNDER the sentence about the backlog, not instead of it: the
+              two say different things. That one is how much of the whole
+              queue the SERVER sent; this one is where in what it sent you
+              currently are. */}
+          {pager(queueRows.length)}
         </div>
       )}
 
@@ -755,7 +932,7 @@ export default function DispensaryWorklist({
               proposed. Applying one is the only path in this system by which
               the app can change a patient's address or number, and it is
               reached from here, by a person. */}
-          {saidRows.map((row) => (
+          {saidShown.map((row) => (
             <div key={`m${row.id}`} className="wl-row">
               <span className="wl-row-top">
                 <span className="wl-patient tone-person">{row.patient}</span>
@@ -788,7 +965,7 @@ export default function DispensaryWorklist({
               </span>
             </div>
           ))}
-          {askedRows.map((row) => (
+          {askedShown.map((row) => (
             <div key={row.id} className="wl-row">
               <span className="wl-row-top">
                 <span className="wl-patient tone-person">{row.patient}</span>
@@ -826,6 +1003,7 @@ export default function DispensaryWorklist({
               </span>
             </div>
           ))}
+          {pager(saidRows.length + askedRows.length)}
         </div>
       )}
 
@@ -847,7 +1025,7 @@ export default function DispensaryWorklist({
                 : "No chronic patients on file."}
             </p>
           )}
-          {chronicRows.map((row) => (
+          {pageOf(chronicRows).map((row) => (
             <div key={row.patient_id} className={`wl-row wl-state-${row.state.replace(/\s+/g, "-")}`}>
               <span className="wl-row-top">
                 <span className="wl-patient tone-person">{row.patient}</span>
@@ -866,6 +1044,7 @@ export default function DispensaryWorklist({
               </span>
             </div>
           ))}
+          {pager(chronicRows.length)}
         </div>
       )}
 
@@ -895,7 +1074,7 @@ export default function DispensaryWorklist({
               patient by hand. Clicking now loads the line into the form, where
               the checking pharmacist's initials are captured, which is why the
               old shortcut button could never have worked. */}
-          {dueRows.map((row, i) => (
+          {pageOf(dueRows).map((row, i) => (
             <button
               key={`${row.patient_id}-${i}`}
               className={`wl-row${row.overdue ? " wl-band-1" : ""}`}
@@ -957,6 +1136,7 @@ export default function DispensaryWorklist({
                   + `${counts.due} due repeats.`}
             </p>
           )}
+          {pager(dueRows.length)}
         </div>
       )}
     </aside>

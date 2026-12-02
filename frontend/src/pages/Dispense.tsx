@@ -8038,7 +8038,7 @@ export default function Dispense() {
                   )}
                   {patients.length === 0 && patientsNear.map((p, i) => (
                     <div key={`near-${p.id}`}
-                      className={`product-pick is-near${patientList.row(i).className}`}
+                      className={`product-pick pick-person is-near${patientList.row(i).className}`}
                       onMouseEnter={patientList.row(i).onMouseEnter}
                       onClick={() => choosePatient(p)}>
                       <span>
@@ -8060,7 +8060,7 @@ export default function Dispense() {
                   )}
                   {patients.map((p, i) => (
                     <div key={p.id}
-                      className={`product-pick${patientList.row(i).className}`}
+                      className={`product-pick pick-person${patientList.row(i).className}`}
                       onMouseEnter={patientList.row(i).onMouseEnter}
                       onClick={() => choosePatient(p)}>
                       <span>
@@ -8214,7 +8214,7 @@ export default function Dispense() {
                       )}
                       {near.map((d, i) => (
                         <div key={`near-${d.id}`}
-                             className={`product-pick doc-pick is-near${doctorList.row(i).className}`}
+                             className={`product-pick doc-pick pick-prescriber is-near${doctorList.row(i).className}`}
                              onMouseEnter={doctorList.row(i).onMouseEnter}
                              onClick={() => chooseDoctor(d)}>
                           <span>
@@ -8242,7 +8242,7 @@ export default function Dispense() {
                       )}
                       {registered.map((r) => (
                         <div key={`reg-${r.id}`}
-                             className={`product-pick doc-pick is-register${
+                             className={`product-pick doc-pick pick-prescriber is-register${
                                takingOn === r.id ? " is-busy" : ""}`}
                              onClick={() => { if (!takingOn) void useRegistered(r); }}>
                           <span>
@@ -8263,7 +8263,7 @@ export default function Dispense() {
                 }
                 return hits.map((d, i) => (
                   <div key={d.id}
-                       className={`product-pick doc-pick${doctorList.row(i).className}`}
+                       className={`product-pick doc-pick pick-prescriber${doctorList.row(i).className}`}
                        onMouseEnter={doctorList.row(i).onMouseEnter}
                        onClick={() => chooseDoctor(d)}>
                     <span>
@@ -8434,7 +8434,7 @@ export default function Dispense() {
               )}
               {productResults.length === 0 && productsNear.map((p, i) => (
                 <div key={`near-${p.id}`}
-                     className={`product-pick is-near${productList.row(i).className}`}
+                     className={`product-pick pick-medicine is-near${productList.row(i).className}`}
                      onMouseEnter={productList.row(i).onMouseEnter}
                      onClick={() => addItem(p)}>
                   <span>
@@ -8458,7 +8458,7 @@ export default function Dispense() {
               )}
               {productResults.map((p, i) => (
                 <div key={p.id}
-                     className={`product-pick${productList.row(i).className}`}
+                     className={`product-pick pick-medicine${productList.row(i).className}`}
                      onMouseEnter={productList.row(i).onMouseEnter}
                      onClick={() => addItem(p)}>
                   <span>

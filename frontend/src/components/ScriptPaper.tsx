@@ -216,6 +216,21 @@ export default function ScriptPaper({ script, onClose, onChanged }: {
             <Person name={whose.patient}
                     absent="No patient on the script" />
           </span>
+          {/* SAID ON THE DIALOG, NOT BEHIND THE ICON.
+              The house rule is that a standing explanation goes behind an
+              info icon, and the one under "Add the paper" still does. This
+              is not that. Opened from the dispensing history, this dialog is
+              one row away from the IDENTICAL dialog for a claim, where
+              filing a page means the funder can be sent it - and the two
+              look the same, open the same way and take the same file. Six
+              words saying which of the two somebody is in is not furniture;
+              it is the only thing on screen that distinguishes them, and
+              without it the obvious reading of filing a page here is that
+              it has gone somewhere. It has not. There is nobody to send it
+              to. */}
+          <span className="cp-head-only">
+            Kept on file here. Nothing is sent to a funder.
+          </span>
         </h2>
 
         {failed && <div className="alert error">{failed}</div>}

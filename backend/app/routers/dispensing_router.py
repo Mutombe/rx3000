@@ -1014,7 +1014,8 @@ VIEWS: list[tuple[str, str, str]] = [
     # page is filed against the script itself (`ScriptDocument`).
     ("rx_claim_unlinked", "Rx unlinked (claims)",
      "Sent to a funder with no prescription on file. If they ask, there is "
-     "nothing to send."),
+     "nothing to send. Refused claims are not here - nobody asks for the "
+     "script behind one - and they keep their own chip."),
     ("rx_cash_unlinked", "Rx unlinked (cash)",
      "Paid for by the patient with no prescription on file."),
 ]
@@ -1207,7 +1208,28 @@ def view_condition(view: str, paper: str = "", db: Session | None = None):
         where = and_(Claim.id.is_(None),
                      PrescriptionItem.prescription_id.in_(_script_on_file(db)))
     elif view == "rx_claim_unlinked" and db is not None:
+        # A REJECTED CLAIM IS NOT WAITING FOR PAPER.
+        #
+        # This chip is a WORKLIST: the sentence under it is "if they ask,
+        # there is nothing to send", and it is read as the pile to work
+        # down. A rejected claim has been answered and refused. Nobody will
+        # ever ring up asking for the prescription behind a claim they
+        # declined, so filing one buys nothing and the row is only ever in
+        # the way of the rows that do need doing.
+        #
+        # `Rejected` has its own chip, where a refused claim belongs and
+        # where it still appears, so this removes nothing from the screen -
+        # it stops one pile carrying another pile's rows. Same definition as
+        # that chip and as `shortfall`'s exclusion, deliberately: three
+        # places asking "is this refused" and answering it three ways is how
+        # two chips end up disagreeing about the same row.
+        #
+        # NOT extended to the paid-for-in-cash chip beside it. A cash script
+        # has no funder and so cannot be rejected by one, and the page it
+        # wants filed is the pharmacy's own record - which is wanted whatever
+        # anybody said about money.
         where = and_(Claim.id.isnot(None),
+                     Claim.status != "rejected",
                      Claim.id.notin_(_paper_on_file(db)))
     elif view == "rx_cash_unlinked" and db is not None:
         # NOT "no ClaimDocumentLink": a cash sale has no claim, so it could
@@ -1588,6 +1610,21 @@ def dispensing_history(
                          .group_by(ClaimDocumentLink.claim_id).all()):
             papered[cid] = n
 
+    # AND THE SAME QUESTION FOR A SCRIPT PAID FOR IN CASH.
+    #
+    # `papered` counts paper hanging off a CLAIM. A cash sale has no claim to
+    # hang anything from, so that count is nought on every cash row and says
+    # nothing about whether the pharmacy has the page - it has only ever meant
+    # "this claim has nothing to send". The script's own paper is the other
+    # half of the question and the chips above this table have read it since
+    # they were written (`_script_on_file`); the ROW never carried it, so the
+    # screen could not draw a button that knew.
+    #
+    # `rx_ids` is already gathered for the page above, so this is one more
+    # query for the whole page and none per row.
+    from ..services import script_documents as _script_docs
+    script_paper = _script_docs.counts_for_scripts(db, list(rx_ids))
+
     # Which of these were signed for at the door. One query for the page, not
     # one per row: the signature itself is shown on the waybill's own screen,
     # and what a history row needs is only whether there is one.
@@ -1656,6 +1693,12 @@ def dispensing_history(
             # nothing at all, which is why the screen reads this beside
             # `claim_id` and never alone.
             "documents": papered.get(claim.id, 0) if claim else 0,
+            # AND THE SAME QUESTION FOR A CASH ROW, which `documents` cannot
+            # answer: it counts paper on a CLAIM and a cash sale has none.
+            # Sent on every row, not only the cash ones - a script that also
+            # raised a claim has both, they are different numbers, and the
+            # screen should never have to guess which it is looking at.
+            "script_documents": script_paper.get(rx.id, 0) if rx else 0,
             "claim_status": claim.status if claim else "",
             "scheme_pays": round(claim.amount_approved, 2) if claim else 0.0,
             # WHAT THE FUNDER LEFT ON THE PATIENT, which is not the same

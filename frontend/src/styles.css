@@ -25136,6 +25136,25 @@ tr.qt-subtotal > td.col-money + td.col-money {
 .rowmenu-list > button {
   display: flex;
   align-items: flex-start;
+  /* BOTH OF THESE UNDO THE BASE `button` RULE, and both were missing.
+     Measured, not read: the computed style of every item came back
+     `justify-content: center`, from `button, .btn { ... justify-content:
+     center }` - correct for a button, whose contents are a centred face,
+     and wrong for a menu item, whose contents are a row. `text-align:
+     left` was already declared here and does nothing against it, because
+     the icon and the words are flex children and text-align does not place
+     them. Five items sat at five different left edges: 95, 15, 94, 50, 18
+     pixels in from the menu's own edge, so the icons zigzagged down the
+     column and the eye had no line to run along.
+
+     `height` is the same leak. The base rule pins every button to
+     `var(--control)`, 40px, which is right for a control and wrong for an
+     item carrying a greyed reason underneath: those measured 36px of words
+     inside 40px of box with 16px of padding to fit as well. The item is as
+     tall as what is in it. */
+  justify-content: flex-start;
+  height: auto;
+  min-height: 34px;
   gap: 8px;
   width: 100%;
   padding: 8px 10px;
@@ -26506,3 +26525,113 @@ tbody[aria-busy="true"] td {
 /* The dot now sits inside the heading, so it no longer needs to fake a
    baseline offset from outside it. */
 .lock-head h2 > .lock-dot { margin: 0; }
+
+/* ============================================================== */
+/* THE SEARCH WEARS WHAT IT IS SEARCHING FOR, in the field and in */
+/* the results.                                                   */
+/*                                                                */
+/* The mark at the right of each lane already carried the family   */
+/* colour - person, prescriber, medicine - and the border and ring */
+/* answer in it when the cursor is in the field. What somebody was */
+/* actually LOOKING AT did not: the name being typed was plain ink */
+/* and the names underneath were plain ink, so the one colour-coded */
+/* thing in the lane was a 15px glyph at the far end of it, while   */
+/* the twenty characters in the middle of the eye-line said nothing. */
+/*                                                                 */
+/* Both ends now. The typed text takes the colour as it is typed,   */
+/* and the matched name takes it in the list, so choosing a         */
+/* prescriber never looks like choosing a medicine - which is the   */
+/* mistake these three stacked identical boxes make easy. The       */
+/* placeholder is deliberately untouched: `.lane-field > input::    */
+/* placeholder` sets its own colour, so an empty field stays quiet  */
+/* and only a field with something IN it is coloured.               */
+/*                                                                 */
+/* Not `font-weight` as well. The colour is the signal; bolding the */
+/* typing too would make the lane shout at the exact moment a       */
+/* dispenser is reading what they typed for accuracy.               */
+#disp-patient { color: var(--e-person); }
+#disp-doctor  { color: var(--e-prescriber); }
+#disp-product { color: var(--e-medicine); }
+
+/* AND THE RESULTS. The row keeps its ordinary muted details - the
+   ID number, the practice number, the price - because those are
+   facts about the thing, not the thing's name. Only the name takes
+   the colour, which is the same rule `tone-*` follows everywhere
+   else in the product: the colour belongs to the record. */
+.pick-person     > span > b { color: var(--e-person); }
+.pick-prescriber > span > b { color: var(--e-prescriber); }
+.pick-medicine   > span > b { color: var(--e-medicine); }
+/* A highlighted or hovered row inverts its background, and a coloured
+   name on it would be two colours fighting. The row's own ink wins
+   there, which is what every other picker in the app already does. */
+.product-pick.is-on > span > b,
+.product-pick:hover > span > b { color: inherit; }
+
+/* The one line that says which of the two paper dialogs this is. Quiet -
+   it is a standing fact about the dialog, not a warning - but on the
+   dialog, because it is the only thing that tells the two apart. */
+.cp-head-only {
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-faint);
+}
+
+/* ============================================================== */
+/* THE RAIL PAGES ITS LISTS.                                      */
+/*                                                                */
+/* Every panel used to lay out every row it held and let the box   */
+/* scroll. Fine at today's sizes; these lists grow with the        */
+/* pharmacy rather than with the screen, and the rail reloads      */
+/* itself every two minutes all day beside the till. The footer is */
+/* drawn only where there IS a second page, so the common case     */
+/* gains nothing to read.                                          */
+.wl-pager {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s2);
+  /* Sticks to the floor of the list rather than scrolling away with the
+     rows: the control that moves the page must not be something you
+     have to scroll to the bottom to reach. */
+  position: sticky; bottom: 0;
+  margin-top: auto;
+  padding: var(--s2) var(--s1) 0;
+  background: var(--surface);
+  border-top: 1px solid var(--line-soft);
+}
+.wl-page-said {
+  font-size: var(--t-xs); color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+.wl-page-go {
+  display: flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0;
+  background: none; color: var(--ink-soft);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.wl-page-go:hover:not(:disabled) {
+  background: var(--surface-sunk); color: var(--ink);
+}
+.wl-page-go:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* A DRAFT ROW AND THE BIN BESIDE IT.
+   The bin is its own button rather than something inside the row, because
+   the row is itself a button that opens the draft - a control inside a
+   control is a click target nobody can predict. The pair is the grid cell
+   the single row used to be, so the list's own gap and widths are
+   unchanged. */
+.wl-row-pair { display: flex; align-items: stretch; gap: var(--s1); }
+.wl-row-pair > .wl-row { flex: 1 1 auto; min-width: 0; }
+.wl-row-bin {
+  flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  width: 28px; height: auto; padding: 0;
+  background: none; color: var(--ink-faint);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+/* It takes the warning colour ONLY under the hand. Down a column of
+   drafts, seven red bins read as seven problems; the problem is the
+   unfinished script, not the way to be rid of it. */
+.wl-row-bin:hover:not(:disabled) {
+  background: var(--danger-soft); color: var(--danger);
+  border-color: var(--danger-line);
+}
+.wl-row-bin:disabled { opacity: 0.5; cursor: not-allowed; }
