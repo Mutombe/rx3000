@@ -6562,10 +6562,23 @@ export default function Dispense() {
         }
       }
 
-      const dispensed = await guarded<Sale>(
+      // SENT ONCE, OR TWICE ON PURPOSE.
+      //
+      // The server refuses a bag whose script is already sitting at the till
+      // unpaid, and names the sale that is in the way. That refusal is a
+      // prediction, not a rule: a further supply hours later - a balance that
+      // came in on the van, a part-supply the patient came back for - is a
+      // real second bag. So it is put to the dispenser, and `send_anyway`
+      // carries their answer. Inside two minutes the server says nothing at
+      // all and returns the first sale, because a press arriving twice is not
+      // a decision worth asking about.
+      const sendBag = (anyway: boolean) => guarded<Sale>(
         "stock.batch_override",
         (token) => api.post<Sale>(`/api/prescriptions/${rx.id}/dispense`, {
         item_ids: selected,
+        //: Their answer to "this is already at the till", and only ever true
+        //: because somebody was asked and said yes.
+        ...(anyway ? { send_anyway: true } : {}),
         supply: canSupply,
         not_on_aid: notOnAid,
         receipt_private: receiptPrivate,
@@ -6648,6 +6661,30 @@ export default function Dispense() {
         } : {}),
       }, token),
         `${rx.rx_number ?? "this script"} · lot taken out of turn`);
+
+      let dispensed: Sale | typeof CANCELLED;
+      try {
+        dispensed = await sendBag(false);
+      } catch (err) {
+        // 409 AND NOTHING ELSE. Every other refusal in this route - a spent
+        // repeat, a hold somebody placed, a shelf with less on it than the
+        // script asks for - is the dispenser's to read, and offering "send it
+        // anyway" against one of those would be offering to break a real rule.
+        if ((err as any)?.status !== 409) throw err;
+        const anyway = await askConfirm({
+          title: "This script is already at the till",
+          body: String((err as any)?.message ?? ""),
+          confirmLabel: "Send it anyway",
+        });
+        if (!anyway) {
+          // Nothing left the shelf, so there is nothing to put back, and the
+          // dispenser's next move is the till rather than this screen.
+          toast.warn("Nothing was dispensed. The bag already at the till is "
+                   + "unchanged — take the money for that one.");
+          return;
+        }
+        dispensed = await sendBag(true);
+      }
       if (dispensed === CANCELLED) {
         // A decision, not a failure. Nothing has left the shelf and the
         // script is untouched, so there is nothing to undo.

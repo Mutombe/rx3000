@@ -78,6 +78,7 @@ the member's number goes.
 """
 from __future__ import annotations
 
+from . import claim_pages
 from .claim_form import FORM, Box, Form
 
 #: One character at 10 cpi, in millimetres. The LX-350's pica pitch.
@@ -271,7 +272,12 @@ def _cut(text, box: Box) -> tuple[str, float] | None:
 
 def placements(values: dict, lines: list[dict], counselling: list[str], *,
                form: Form = FORM,
-               offset: tuple[int, int] = (0, 0)) -> list[tuple[float, float, str]]:
+               offset: tuple[int, int] = (0, 0),
+               #: Which sheet of the claim this is, and how many there are.
+               #: Defaulted so every existing caller gets the single sheet it
+               #: has always got.
+               page: int = 0,
+               pages: int = 1) -> list[tuple[float, float, str]]:
     """Every value as (millimetres down, millimetres across, text).
 
     THE WHOLE POINT OF THIS FUNCTION is that neither number is rounded to a
@@ -294,11 +300,23 @@ def placements(values: dict, lines: list[dict], counselling: list[str], *,
             said, x = got
             out.append((y_mm + dy, x + dx, said))
 
-    for key, box in form.fields.items():
-        add(values.get(key, ""), box, box.y)
+    # ONE SHEET OF A CLAIM THAT MAY RUN TO SEVERAL.
+    #
+    # This walked `range(form.table.rows)` against a pad holding FIVE rows, so
+    # a sixth medicine never reached the printer. `page` says which sheet of
+    # the claim this is; `render` below feeds the paper and calls again. See
+    # `services/claim_pages.py`.
+    per = form.table.rows
+    here = claim_pages.slice_for(lines, page, per)
+    mine = claim_pages.values_for(values, page, pages)
+    notes = claim_pages.counselling_for(counselling, page, pages,
+                                        form.counselling.rows)
 
-    for n in range(form.table.rows):
-        row = lines[n] if n < len(lines) else {}
+    for key, box in form.fields.items():
+        add(mine.get(key, ""), box, box.y)
+
+    for n in range(per):
+        row = here[n] if n < len(here) else {}
         y = form.table.top + n * form.table.row_height
         for key, col in form.table.columns.items():
             add(row.get(key, ""), col, y)
@@ -306,7 +324,11 @@ def placements(values: dict, lines: list[dict], counselling: list[str], *,
     body = form.counselling.columns["line"]
     for n in range(form.counselling.rows):
         y = form.counselling.top + n * form.counselling.row_height
-        add(counselling[n] if n < len(counselling) else "", body, y)
+        said = notes[n] if n < len(notes) else ""
+        if n == form.counselling.rows - 1:
+            left = max(0, len(lines or []) - (page + 1) * per)
+            said = claim_pages.marker(page, pages, left) or said
+        add(said, body, y)
 
     out.sort(key=lambda p: (round(p[0], 2), p[1]))
     return out
@@ -355,8 +377,19 @@ def render(values: dict, lines: list[dict], counselling: list[str], *,
 
     #: 1/216 inch, the unit `ESC J` feeds in.
     step = 25.4 / 216.0
-    at = 0.0                         # where the paper is, in millimetres
-    places = placements(values, lines, counselling, form=form, offset=offset)
+
+    # A SHEET PER FIVE MEDICINES, AND A FORM FEED BETWEEN THEM.
+    #
+    # The pad is continuous and the printer's own stepper advances it, so a
+    # second sheet costs a form feed and nothing else - which is why the
+    # tractor feed was chosen in the first place. `at` is reset per sheet
+    # because the paper position is measured from the top of the form, and the
+    # form feed has just put a new top of form under the head.
+    sheets = claim_pages.how_many(lines, form.table.rows)
+    for sheet in range(sheets):
+        at = 0.0                     # where the paper is, in millimetres
+        places = placements(values, lines, counselling, form=form,
+                            offset=offset, page=sheet, pages=sheets)
 
     # ONE PASS PER DISTINCT POSITION, and not one per 6 lpi line.
     #
@@ -365,27 +398,27 @@ def render(values: dict, lines: list[dict], counselling: list[str], *,
     # 14.6, so the scheme was printed 0.8mm high to share the name's pass.
     # They are in different columns and the paper costs nothing to feed, so
     # they get a pass each. A form has about thirty of them.
-    from itertools import groupby
+        from itertools import groupby
 
-    for y, items in groupby(places, key=lambda p: round(p[0], 2)):
-        want = max(0.0, y - CAP_MM)
-        # Forward only, and the paper's position is tracked in the printer's
-        # OWN units: rounding each gap on its own would drift a tenth of a
-        # millimetre a line down a form with thirty of them.
-        ticks = int(round((want - at) / step))
-        if ticks > 0:
-            out += _advance(ticks)
-            at += ticks * step
-        out += RETURN
-        for _, x_mm, said in items:
-            out += _across(int(round(x_mm / 25.4 * 60.0)))
-            # CP437 is what every one of these printers has in ROM, and
-            # anything it cannot express is replaced rather than allowed to
-            # abort the print: a claim that does not come out because a
-            # patient's name has an accent in it is worse than one that
-            # spells it without.
-            out += said.encode("cp437", "replace")
-    out += FORM_FEED
+        for y, items in groupby(places, key=lambda p: round(p[0], 2)):
+            want = max(0.0, y - CAP_MM)
+            # Forward only, and the paper's position is tracked in the
+            # printer's OWN units: rounding each gap on its own would drift a
+            # tenth of a millimetre a line down a form with thirty of them.
+            ticks = int(round((want - at) / step))
+            if ticks > 0:
+                out += _advance(ticks)
+                at += ticks * step
+            out += RETURN
+            for _, x_mm, said in items:
+                out += _across(int(round(x_mm / 25.4 * 60.0)))
+                # CP437 is what every one of these printers has in ROM, and
+                # anything it cannot express is replaced rather than allowed
+                # to abort the print: a claim that does not come out because
+                # a patient's name has an accent in it is worse than one
+                # that spells it without.
+                out += said.encode("cp437", "replace")
+        out += FORM_FEED
     return bytes(out)
 
 

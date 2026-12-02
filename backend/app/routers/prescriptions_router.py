@@ -661,7 +661,33 @@ def dispense(
     refusal would not have. See `services/dispense_attempts.py` for why the row
     is written on its own session.
     """
-    from ..services import dispense_attempts
+    from ..services import dispense_attempts, already_at_the_till
+
+    # THE SAME BAG, SENT TWICE. Checked before anything moves, because what
+    # this route does cannot be undone by returning early from the middle of
+    # it: it takes stock off the shelf, writes a register entry for a
+    # controlled medicine, spends a repeat and can raise a claim.
+    #
+    # Measured on the live estate: 11 pairs of look-alike sales sat on the
+    # awaiting-payment list, 10 of them from one person pressing twice, and
+    # KUSANGAYA TSITSI had THREE copies 1.8 and 1.3 seconds apart. See
+    # `services/already_at_the_till.py` for the bands and why there are two
+    # answers rather than one.
+    if not getattr(body, "send_anyway", False):
+        standing = already_at_the_till.waiting_for(
+            db, getattr(body, "item_ids", []) or [])
+        if standing is not None:
+            if already_at_the_till.is_the_same_press(standing):
+                # IDEMPOTENT, NOT REFUSED. A press arriving twice wants the
+                # result of the first one, exactly as `pos_router` does with
+                # a repeated `client_ref`: "from the till's point of view the
+                # request succeeded and it needs the result".
+                return standing
+            # Older than that, so it may be a real further supply. Said, with
+            # the sale named, and overrulable - a wall here would send
+            # somebody looking for a way round it.
+            raise HTTPException(status_code=409,
+                                detail=already_at_the_till.said(standing))
 
     try:
         return _dispense(rx_id, body, db, user, x_step_up, acting)

@@ -772,6 +772,16 @@ class DispenseClaim(BaseModel):
 
 class DispenseRequest(BaseModel):
     item_ids: list[int]
+    #: Send this bag to the till even though the same script's items are
+    #: already sitting there unpaid.
+    #:
+    #: Off by default, and the dispenser only ever sees it after being told
+    #: which sale is in the way. A further supply hours later is a real
+    #: second bag - a balance that came in on the van, a part-supply the
+    #: patient came back for - so the check predicts and says so rather than
+    #: forbidding. Inside two minutes nothing is asked: that is one press
+    #: arriving twice and the first sale is returned.
+    send_anyway: bool = False
     # Blocking counter messages the pharmacist acknowledged at the counter, by
     # id. Recorded against this script in the dispensing user's name before the
     # guard runs, so a new script can be acknowledged and dispensed in one act.

@@ -511,6 +511,9 @@ def _put(c: canvas.Canvas, text: str, box: Box, dx: float, dy: float,
     c.drawString(x, y, text)
 
 
+from . import claim_pages
+
+
 def render(values: dict, lines: list[dict], counselling: list[str], *,
            form: Form = FORM, offset: tuple[float, float] = (0.0, 0.0),
            show_boxes: bool = False) -> bytes:
@@ -535,36 +538,61 @@ def render(values: dict, lines: list[dict], counselling: list[str], *,
         c.setLineWidth(0.3)
         c.setDash(1, 2)
 
-    for key, box in form.fields.items():
-        if show_boxes:
-            _outline(c, box, dx, dy, form.height, key)
-        else:
-            _put(c, values.get(key, ""), box, dx, dy, form.height)
+    # AS MANY SHEETS AS THERE ARE MEDICINES.
+    #
+    # This loop used to be `for n in range(form.table.rows)` against a form
+    # holding FIVE rows, so a sixth medicine was dropped without a word - on
+    # the sheet that goes to the funder and the one the patient is handed.
+    # See `services/claim_pages.py` for what a continuation sheet carries and
+    # why the total is not on it.
+    per = form.table.rows
+    pages = 1 if show_boxes else claim_pages.how_many(lines, per)
+    for page in range(pages):
+        here = (lines if show_boxes
+                else claim_pages.slice_for(lines, page, per))
+        mine = (values if show_boxes
+                else claim_pages.values_for(values, page, pages))
 
-    for n in range(form.table.rows):
-        row = lines[n] if n < len(lines) else {}
-        dy_row = dy + n * form.table.row_height
-        for key, col in form.table.columns.items():
-            at = Box(x=col.x, y=form.table.top, width=col.width,
-                     size=col.size, align=col.align)
+        for key, box in form.fields.items():
             if show_boxes:
-                _outline(c, at, dx, dy_row, form.height,
-                         key if n == 0 else "")
+                _outline(c, box, dx, dy, form.height, key)
             else:
-                _put(c, row.get(key, ""), at, dx, dy_row, form.height)
+                _put(c, mine.get(key, ""), box, dx, dy, form.height)
 
-    for n in range(form.counselling.rows):
-        said = counselling[n] if n < len(counselling) else ""
-        at = Box(x=form.counselling.columns["line"].x, y=form.counselling.top,
-                 width=form.counselling.columns["line"].width,
-                 size=form.counselling.columns["line"].size)
-        if show_boxes and n == 0:
-            _outline(c, at, dx, dy, form.height, "counselling")
-        elif not show_boxes:
-            _put(c, said, at, dx, dy + n * form.counselling.row_height,
-                 form.height)
+        for n in range(per):
+            row = here[n] if n < len(here) else {}
+            dy_row = dy + n * form.table.row_height
+            for key, col in form.table.columns.items():
+                at = Box(x=col.x, y=form.table.top, width=col.width,
+                         size=col.size, align=col.align)
+                if show_boxes:
+                    _outline(c, at, dx, dy_row, form.height,
+                             key if n == 0 else "")
+                else:
+                    _put(c, row.get(key, ""), at, dx, dy_row, form.height)
 
-    c.showPage()
+        notes = (counselling if show_boxes
+                 else claim_pages.counselling_for(
+                     counselling, page, pages, form.counselling.rows))
+        line_box = form.counselling.columns["line"]
+        for n in range(form.counselling.rows):
+            said = notes[n] if n < len(notes) else ""
+            # THE LAST ROW CARRIES THE PAGE MARKER, on a paginated claim only.
+            # That strip is the one place on this layout known to be blank, so
+            # it is the only place a marker can go without guessing about
+            # somebody else's pre-printed stationery.
+            if not show_boxes and n == form.counselling.rows - 1:
+                left = max(0, len(lines or []) - (page + 1) * per)
+                said = claim_pages.marker(page, pages, left) or said
+            at = Box(x=line_box.x, y=form.counselling.top,
+                     width=line_box.width, size=line_box.size)
+            if show_boxes and n == 0:
+                _outline(c, at, dx, dy, form.height, "counselling")
+            elif not show_boxes:
+                _put(c, said, at, dx, dy + n * form.counselling.row_height,
+                     form.height)
+
+        c.showPage()
     c.save()
     return buffer.getvalue()
 
@@ -607,55 +635,63 @@ def render_full(values: dict, lines: list[dict], counselling: list[str], *,
         """Template millimetres to points on this paper, top left origin."""
         return ((ox + x * scale) * mm, (h - oy - y * scale) * mm)
 
-    c.setStrokeColorRGB(0.45, 0.45, 0.45)
-    c.setLineWidth(0.4)
-    for rule in form.rules:
-        px, py = at(rule.x, rule.y)
-        if rule.height:
-            c.rect(px, py - rule.height * scale * mm,
-                   rule.width * scale * mm, rule.height * scale * mm)
-        else:
-            c.line(px, py, px + rule.width * scale * mm, py)
-
-    c.setFillColorRGB(0.1, 0.1, 0.1)
-    for cap in form.captions:
-        px, py = at(cap.x, cap.y)
-        font = "Helvetica-Bold" if cap.bold else "Helvetica"
-        size = cap.size * scale
-        c.setFont(font, size)
-        if cap.width:
-            px += (cap.width * scale * mm - c.stringWidth(cap.text, font, size)) / 2
-        c.drawString(px, py, cap.text)
-
-    # The drug table as a real grid, which the overlay never draws because the
-    # stationery already has one.
+    # THE BOXES AND CAPTIONS, DRAWN PER SHEET.
+    #
+    # This was straight-line code run once, which was right while a
+    # claim was one page. A continuation sheet has to be a whole form
+    # on its own - a page of bare medicine rows is not something a
+    # funder's clerk can read - so it is a function now and the page
+    # loop calls it for every sheet.
     g = form.table
-    cols = sorted(g.columns.values(), key=lambda b: b.x)
-    left, right = cols[0].x - 1, cols[-1].x + cols[-1].width + 1
-    # Where the row's top rule sits above its baseline. Measured, like the
-    # pitch: a value on the stationery sits 1.7mm above the line under it, so
-    # the line above it is a row height further up.
-    lift = g.row_height - 1.7
-    c.setLineWidth(0.4)
-    for n in range(g.rows + 1):
-        y = g.top - lift + n * g.row_height
-        x1, y1 = at(left, y)
-        x2, _ = at(right, y)
-        c.line(x1, y1, x2, y1)
-    # The heading band above it, so the column names sit in cells like the
-    # funder's do rather than floating over the first rule.
-    head_y = top_y = at(left, g.top - lift)[1]
-    if g.head:
-        head_y = at(left, g.top - lift - g.head)[1]
-        x1, _ = at(left, 0)
-        x2, _ = at(right, 0)
-        c.line(x1, head_y, x2, head_y)
-    bot_y = at(left, g.top - lift + g.rows * g.row_height)[1]
-    for b in cols:
-        x1, _ = at(b.x - 1, 0)
+
+    def frame() -> None:
+        c.setStrokeColorRGB(0.45, 0.45, 0.45)
+        c.setLineWidth(0.4)
+        for rule in form.rules:
+            px, py = at(rule.x, rule.y)
+            if rule.height:
+                c.rect(px, py - rule.height * scale * mm,
+                       rule.width * scale * mm, rule.height * scale * mm)
+            else:
+                c.line(px, py, px + rule.width * scale * mm, py)
+
+        c.setFillColorRGB(0.1, 0.1, 0.1)
+        for cap in form.captions:
+            px, py = at(cap.x, cap.y)
+            font = "Helvetica-Bold" if cap.bold else "Helvetica"
+            size = cap.size * scale
+            c.setFont(font, size)
+            if cap.width:
+                px += (cap.width * scale * mm - c.stringWidth(cap.text, font, size)) / 2
+            c.drawString(px, py, cap.text)
+
+        cols = sorted(g.columns.values(), key=lambda b: b.x)
+        left, right = cols[0].x - 1, cols[-1].x + cols[-1].width + 1
+        # Where the row's top rule sits above its baseline. Measured, like the
+        # pitch: a value on the stationery sits 1.7mm above the line under it, so
+        # the line above it is a row height further up.
+        lift = g.row_height - 1.7
+        c.setLineWidth(0.4)
+        for n in range(g.rows + 1):
+            y = g.top - lift + n * g.row_height
+            x1, y1 = at(left, y)
+            x2, _ = at(right, y)
+            c.line(x1, y1, x2, y1)
+        # The heading band above it, so the column names sit in cells like the
+        # funder's do rather than floating over the first rule.
+        head_y = top_y = at(left, g.top - lift)[1]
+        if g.head:
+            head_y = at(left, g.top - lift - g.head)[1]
+            x1, _ = at(left, 0)
+            x2, _ = at(right, 0)
+            c.line(x1, head_y, x2, head_y)
+        bot_y = at(left, g.top - lift + g.rows * g.row_height)[1]
+        for b in cols:
+            x1, _ = at(b.x - 1, 0)
+            c.line(x1, head_y, x1, bot_y)
+        x1, _ = at(right, 0)
         c.line(x1, head_y, x1, bot_y)
-    x1, _ = at(right, 0)
-    c.line(x1, head_y, x1, bot_y)
+
 
     # And the values, through the same placement the overlay uses.
     c.setFillColorRGB(0, 0, 0)
@@ -677,27 +713,43 @@ def render_full(values: dict, lines: list[dict], counselling: list[str], *,
             px += (box.width * scale * mm - c.stringWidth(text, "Courier", size)) / 2
         c.drawString(px, py - size * 0.25, text)
 
-    for key, box in form.fields.items():
-        value(values.get(key, ""), box)
-    for n in range(g.rows):
-        row = lines[n] if n < len(lines) else {}
-        for key, col in g.columns.items():
-            # The line number is pre-printed on the stationery, so the overlay
-            # never supplies one. On blank paper nothing has printed it yet.
-            text = row.get(key, "")
-            if key == "line_no" and not text:
-                text = f"{n + 1:02d}"
-            value(text,
-                  Box(x=col.x, y=g.top, width=col.width, size=col.size,
-                      align=col.align), n * g.row_height)
-    line = form.counselling.columns["line"]
-    for n in range(form.counselling.rows):
-        if n < len(counselling):
-            value(counselling[n],
-                  Box(x=line.x, y=form.counselling.top, width=line.width,
-                      size=line.size), n * form.counselling.row_height)
-
-    c.showPage()
+    # AS MANY SHEETS AS THERE ARE MEDICINES; see the overlay above and
+    # `services/claim_pages.py`. The whole form is drawn again on each one,
+    # which is what makes a continuation sheet usable on its own.
+    per = g.rows
+    pages = claim_pages.how_many(lines, per)
+    for page in range(pages):
+        frame()
+        here = claim_pages.slice_for(lines, page, per)
+        mine = claim_pages.values_for(values, page, pages)
+        for key, box in form.fields.items():
+            value(mine.get(key, ""), box)
+        for n in range(per):
+            row = here[n] if n < len(here) else {}
+            for key, col in g.columns.items():
+                # The line number is pre-printed on the stationery, so the
+                # overlay never supplies one. On blank paper nothing has
+                # printed it yet - and it counts THROUGH the pages, or row
+                # one of sheet two is numbered 01 alongside sheet one's.
+                text = row.get(key, "")
+                if key == "line_no" and not text:
+                    text = claim_pages.line_number(page, n, per)
+                value(text,
+                      Box(x=col.x, y=g.top, width=col.width, size=col.size,
+                          align=col.align), n * g.row_height)
+        line = form.counselling.columns["line"]
+        notes = claim_pages.counselling_for(counselling, page, pages,
+                                            form.counselling.rows)
+        for n in range(form.counselling.rows):
+            said = notes[n] if n < len(notes) else ""
+            if n == form.counselling.rows - 1:
+                left = max(0, len(lines or []) - (page + 1) * per)
+                said = claim_pages.marker(page, pages, left) or said
+            if said:
+                value(said,
+                      Box(x=line.x, y=form.counselling.top, width=line.width,
+                          size=line.size), n * form.counselling.row_height)
+        c.showPage()
     c.save()
     return buffer.getvalue()
 
