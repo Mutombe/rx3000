@@ -288,6 +288,18 @@ export default function Targets() {
                  placeholder="The group's figure"
                  value={groupFigure}
                  onChange={(e) => setGroupFigure(e.target.value)} />
+          {/* THE ACTIONS GO TO THE FAR END, which is this page's own
+              convention and was missing on this one rail. The load rail at
+              the foot of the page already pushes its two buttons over with
+              exactly this span; here the Select, the figure and the two
+              actions all crowded the left and left a third of the rail
+              empty, so the pair read as unfinished rather than as the end
+              of the row.
+
+              NOT done as a rule on every rail in the product: measured, that
+              would move the buttons on 12 rails across 11 other screens
+              nobody asked about. */}
+          <span className="spacer" />
           <button className="btn primary" onClick={propose}>
             <ArrowsSplit size={15} weight="bold" /> Work out the split
           </button>

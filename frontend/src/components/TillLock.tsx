@@ -362,21 +362,26 @@ export default function TillLock({
                   shift - it made the card taller than the thing it is asking
                   for, which is four digits. */}
               <InfoHint label="How the till lock works">
+                Any colleague&rsquo;s own code opens this - a code belongs to
+                one person, so it answers who is there by itself and nobody
+                has to find their name first.{" "}
                 {everyWrite
                   ? "This counter asks who is there before anything is written. "
                   : "The till locks after five quiet minutes. "}
+                Nothing has been lost: the basket and any open script are
+                still here.{" "}
                 Unlocking does not start a new session, and whatever happens
                 next is recorded against whoever unlocked it — on their own
                 permissions, not the ones this machine was signed in with.
               </InfoHint>
             </h2>
-            {/* NOT behind an icon. Somebody looking at a locked till wants to
-                be told nothing has gone, and a reassurance you have to press
-                for is not one. */}
-            <p className="muted" data-said>
-              Nothing has been lost. The basket and any open script are still
-              here.
-            </p>
+            {/* THE REASSURANCE IS GONE. "Nothing has been lost. The basket
+                and any open script are still here" was argued for here on
+                the grounds that a reassurance you have to press for is not
+                one - which is true the first time somebody sees this dialog
+                and furniture every time after, and a till locks several
+                times a shift. It is in the info icon above with the rest of
+                what is true-but-standing. */}
           </div>
         </div>
 
@@ -436,25 +441,21 @@ export default function TillLock({
               Not me
             </button>
           </p>
-        ) : (
-          /* WHOSE SESSION IT IS, AND THAT ANY COLLEAGUE'S CODE ALSO WORKS.
-             This named the signed-in person and nothing else, which read as
-             "this prompt is for you" - so a pharmacist stepping up to a
-             cashier's till pressed "Someone else is taking over" and tapped
-             their own name out of a grid before typing the code that
-             identifies them anyway. The code is unique to one person, so it
-             answers who is there on its own; the server now reads it that
-             way, and this line says so. The roster is still one press away
-             for the cases a code cannot settle: nobody has set one yet, or
-             two people share digits in a demonstration tenant. */
-          <p className="lock-who">
-            <b>{user?.full_name ?? "Signed in"}</b>
-            <span className="muted">{user?.role}</span>
-            <span className="lock-anyone muted small">
-              or any colleague&rsquo;s own code
-            </span>
-          </p>
-        )}
+        ) : null}
+        {/* THE SIGNED-IN NAME IS GONE FROM THE FACE OF THE DIALOG.
+            It read "CareXpress Administrator / admin / or any colleague's own
+            code" - three lines about WHO, on a dialog whose answer settles
+            who by itself, because a code belongs to one person and the
+            server reads it that way.
+
+            The load-bearing half of it has not been lost, it has moved: that
+            any colleague's code also works is now the first thing the info
+            icon says. Dropping that fact outright is what once had a
+            pharmacist stepping up to a cashier's till press "Someone else is
+            taking over" and tap their own name out of a grid before typing
+            the code that identifies them anyway - so it is said, just not in
+            three lines above the boxes. The roster is still one press away
+            for the cases a code cannot settle. */}
 
         {error && <div className="alert error">{error}</div>}
 

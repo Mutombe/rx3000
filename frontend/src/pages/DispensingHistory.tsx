@@ -1272,7 +1272,7 @@ export default function DispensingHistory() {
                                pair looked like two different sheets. It is
                                one sheet and two ways of getting it out of
                                the building, and the labels now say which. */
-                            label: "Print the claim form",
+                            label: "Print Claim",
                             /* IT WAS ONE OF THE SIX SQUARES AND IT IS STILL
                                HERE. Moving the occasional actions behind the
                                dots was meant to stop the column being a
@@ -1292,7 +1292,7 @@ export default function DispensingHistory() {
                           },
                           {
                             key: "claim-form-file",
-                            label: "Download the claim form",
+                            label: "Download Claim",
                             /* THE PRINTER IS THE BROKEN THING. A shortfall is
                                found on this screen and the pad printer is
                                dead, or the form has to be emailed to the

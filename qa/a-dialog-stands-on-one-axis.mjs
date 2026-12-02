@@ -59,15 +59,23 @@ writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>${css}</style>
  <div class="lock-card" id="card">
   <div class="lock-head">${outerDot}<div>
     <h2 id="h">${dot}Till locked <span class="ih"><button class="ih-btn">i</button></span></h2>
-    <p class="muted">Nothing has been lost. The basket and any open script are still here.</p>
   </div></div>
-  <p class="lock-who" id="who"><b>Care Xpress Administrator</b><span class="muted">ADMIN</span>
-    <span class="lock-anyone muted small">or any colleague's own code</span></p>
+  <!-- THE SIGNED-IN NAME USED TO SIT HERE and is deliberately not drawn:
+       "CareXpress Administrator / admin / or any colleague's own code" was
+       three lines about WHO, on a dialog whose answer settles who by
+       itself. The axis checks below cover the heading, the boxes and the
+       actions, which is everything now on it. -->
   <div class="pin" id="pin"><input class="pin-box"><input class="pin-box"
     ><input class="pin-box"><input class="pin-box"></div>
   <div class="lock-actions" id="act"><button class="ghost small">Someone else is taking over</button
     ><button class="ghost small">Not now</button></div>
- </div></div></body>`);
+ </div></div>
+<form class="modal modal-narrow su" id="su" style="position:absolute;left:-9999px">
+  <h2>Authorisation required</h2>
+  <div class="su-pin"><span class="su-pin-label">Your code</span>
+    <div class="pin"><input class="pin-box" id="subox"><input class="pin-box"
+      ><input class="pin-box"><input class="pin-box"></div></div>
+</form></body>`);
 
 const script = join(ROOT, "qa", ".tmp-dialog-axis.mjs");
 writeFileSync(script, `export default async function run(page) {
@@ -80,11 +88,17 @@ writeFileSync(script, `export default async function run(page) {
     const cs = getComputedStyle(document.querySelector(".pin-box"));
     return {
       cardHeight: Math.round(card.h),
-      off: { heading: c("#h").cx - card.cx, who: c("#who").cx - card.cx,
+      off: { heading: c("#h").cx - card.cx,
              pin: c("#pin").cx - card.cx, actions: c("#act").cx - card.cx },
       pin: { w: Math.round(box.width), h: Math.round(box.height),
              border: parseFloat(cs.borderTopWidth),
              weight: parseInt(cs.fontWeight, 10) },
+      suPin: (() => { const b = document.getElementById("subox")
+                        .getBoundingClientRect();
+                      return { w: Math.round(b.width), h: Math.round(b.height) }; })(),
+      // Neither sentence may be back on the face of the dialog.
+      prose: /Nothing has been lost|colleague/.test(
+               document.querySelector("#card").innerText),
     };
   });
 }`);
@@ -110,11 +124,34 @@ for (const [what, off] of Object.entries(got.off)) {
   check(`the ${what} stands on the card's axis`, Math.abs(off) <= 0.6,
         `${off.toFixed(1)}px off centre`);
 }
+check("no standing prose has crept back onto the dialog", !got.prose,
+      "the reassurance and the signed-in name belong behind the info icon");
 check("the card stays short enough to be a question, not a page",
-      got.cardHeight <= 320, `${got.cardHeight}px (was 409 with the prose in it)`);
-check("the code boxes are the loudest thing on it",
-      got.pin.w >= 50 && got.pin.h >= 60 && got.pin.border >= 2
-      && got.pin.weight >= 700, JSON.stringify(got.pin));
+      got.cardHeight <= 260,
+      `${got.cardHeight}px (409 with the prose in it, 280 with the name)`);
+
+/* THE SIZE IS A NUMBER, NOT A FLOOR - and this is why.
+ *
+ * This read `w >= 50 && h >= 60`, and a later release set the boxes to 54x64
+ * believing it was ENLARGING them from the generic 46x54. It had not noticed
+ * that every code dialog was already on 66x80, so two equally weighted
+ * classes landed later in the stylesheet and took 16px off the height of
+ * every PIN in the product. 54 is more than 50 and 64 is more than 60, so
+ * this guard watched it happen and said nothing.
+ *
+ * A floor cannot catch a shrink. The standard is one size, written in one
+ * place, shared by the till lock, the authorisation prompt and the dialog
+ * that sets a code - "that should be the standard for all pin/authorisation
+ * modals" - so the number is asserted, and `.su-pin` is measured in the same
+ * breath to prove the two really are the same rule and not two copies of it. */
+const PIN_IS = { w: 66, h: 80 };
+check(`a code box is ${PIN_IS.w}x${PIN_IS.h}, the one size every code dialog uses`,
+      got.pin.w === PIN_IS.w && got.pin.h === PIN_IS.h, JSON.stringify(got.pin));
+check("and it is bold, with the 2px edge that makes it a control",
+      got.pin.border >= 2 && got.pin.weight >= 700, JSON.stringify(got.pin));
+check("the authorisation prompt's boxes are the same size, not a second copy",
+      got.suPin && got.suPin.w === got.pin.w && got.suPin.h === got.pin.h,
+      `lock ${JSON.stringify(got.pin)} vs step-up ${JSON.stringify(got.suPin)}`);
 
 try { unlinkSync(page); unlinkSync(script); } catch { /* best effort */ }
 

@@ -29,6 +29,7 @@ import { api, setActing } from "../api";
 import ModalClose from "./ModalClose";
 import { useSession } from "../session";
 import BusyButton from "./BusyButton";
+import InfoHint from "./InfoHint";
 import ChooseACode from "./ChooseACode";
 import PinInput from "./PinInput";
 import { toast } from "./Toast";
@@ -370,7 +371,23 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
       <form className="modal modal-narrow su" onClick={(e) => e.stopPropagation()}
             onSubmit={submit}>
         <ModalClose onClose={onCancel} />
-        <h2>{spec ? spec.name : "Authorisation required"}</h2>
+        {/* THE SENTENCE THAT USED TO SIT AT THE FOOT IS NOW ON THE HEADING.
+            "This one action, and it is recorded" is worth reading once and is
+            furniture by the twentieth code of a shift - and it was the last
+            thing on a dialog whose whole job is four digits, holding the card
+            20px taller than the question needs. Same move as the till lock's
+            prose, and the same reason: a standing explanation goes behind the
+            icon, where this product keeps every other one. */}
+        <h2>
+          {spec ? spec.name : "Authorisation required"}
+          {spec && (
+            <InfoHint label="What authorising this does">
+              This one action, and it is recorded against your name - not the
+              next one, and not the rest of the shift. The digits are masked as
+              they are typed and the code is checked on the server.
+            </InfoHint>
+          )}
+        </h2>
 
         {madeFor && (
           <div className="alert ok su-made" role="status">
@@ -563,12 +580,11 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
           )}
         </div>
 
-        {/* Kept, because it is the sentence that makes typing a code
-            reasonable rather than a nuisance, and cut to the two facts it
-            actually carries: once, and on the record. */}
-        {spec && (
-          <p className="muted small">This one action, and it is recorded.</p>
-        )}
+        {/* THE SENTENCE MOVED UP, to the InfoHint on the heading. It was
+            kept here "because it is the sentence that makes typing a code
+            reasonable rather than a nuisance" - still true, and still
+            carried, one press away rather than permanently at the foot of a
+            dialog that exists to take four digits. */}
 
         {/* NO AUTHORISE BUTTON ON THE ORDINARY PATH, because the fourth digit
             already submits - see `onComplete` on the PinInput above. A button

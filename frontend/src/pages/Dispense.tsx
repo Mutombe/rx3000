@@ -4788,7 +4788,13 @@ export default function Dispense() {
        same A4 form to the machine's Downloads folder, so a dead pad, a till
        with nothing routed for claims, or a funder who wants it by mail all
        have a route. See claimFormFile for why it is never the overlay. */
-    { key: "d", label: "Download the claim form",
+    /* THE SAME NAME THE DISPENSING HISTORY'S MENU USES. It is the same
+       action - `saveClaimForm` - and one action with two names in one
+       product is what the naming guard exists to stop. Its siblings here
+       name different PAPER (the bought form, plain paper); this one names
+       the file, so the shorter name distinguishes it rather than breaking
+       their pattern. */
+    { key: "d", label: "Download Claim",
       hint: "The whole form as a PDF, saved to Downloads. For a dead printer, "
           + "or to email.",
       unavailable: lastRxId ? undefined : "Nothing dispensed on this screen yet",
@@ -10467,7 +10473,7 @@ ${d.action}`}
                         </span>
                       )}
                       <span className="disp-entry-of">
-                        {patient.first_name} {patient.last_name} · {items.length} line{items.length === 1 ? "" : "s"} · {money(gross)}
+                        <span className="tone-person">{patient.first_name} {patient.last_name}</span> · {items.length} line{items.length === 1 ? "" : "s"} · {money(gross)}
                       </span>
                     </h2>
 
@@ -10550,7 +10556,7 @@ ${d.action}`}
                                       className={`fin-item ${!value || past ? "is-stop" : "is-done"}`}>
                                     <span className="fin-item-icon"><CalendarBlank size={16} /></span>
                                     <div className="fin-item-body">
-                                      <p><b>{l.name}</b></p>
+                                      <p><b className="tone-medicine">{l.name}</b></p>
                                       <p className="muted small">
                                         {l.undated_units} on the shelf with no expiry recorded
                                         {l.dated_units ? `, ${l.dated_units} dated` : ""}
@@ -11146,7 +11152,7 @@ ${d.action}`}
                                           onSaved={reloadSchemeCodes}
                                         />
                                         <span className="fin-code-name">
-                                          {i.product.name} {i.product.strength}
+                                          <span className="tone-medicine">{i.product.name}</span>{" "}{i.product.strength}
                                           {/* WHERE IT IS GOING INSTEAD. An
                                               unticked line dimmed on a list
                                               headed "what the scheme will be

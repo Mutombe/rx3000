@@ -369,7 +369,9 @@ export default function AlterScript({ onClose, onAltered, rxId,
                       <span className={`badge ${h.state === "ONHOLD" ? "danger"
                         : h.state === "COLLECTED" ? "muted" : "warn"}`}>{h.state}</span>
                     </span>
-                    <span className="alt-hit-who">{h.patient || "no patient on file"}</span>
+                    <span className="alt-hit-who tone-person">
+                      {h.patient || "no patient on file"}
+                    </span>
                     <span className="alt-hit-meta">
                       <CalendarBlank size={12} /> {when(h.created_at)}
                       {" · "}{h.items} line{h.items === 1 ? "" : "s"}
@@ -420,7 +422,7 @@ export default function AlterScript({ onClose, onAltered, rxId,
             ) : (
               <>
                 <div className="alt-chosen">
-                  <b>{rx.rx_number || rx.draft_ref}</b>
+                  <b className="tone-script">{rx.rx_number || rx.draft_ref}</b>
                   <span className="muted">
                     {rx.patient ? ` · ${rx.patient.first_name} ${rx.patient.last_name}` : ""}
                   </span>
@@ -457,7 +459,7 @@ export default function AlterScript({ onClose, onAltered, rxId,
                                   + "corrected; the medicine cannot"
                                 : undefined}
                               onClick={() => setItemId(i.id)}>
-                        <span className="alt-line-name">
+                        <span className="alt-line-name tone-medicine">
                           {i.product?.name ?? `#${i.product_id}`}
                           {i.product?.strength ? ` ${i.product.strength}` : ""}
                         </span>
@@ -495,7 +497,7 @@ export default function AlterScript({ onClose, onAltered, rxId,
                       {swapTo ? (
                         <div className="product-pick">
                           <span>
-                            <b>{swapTo.name}</b> {swapTo.strength ?? ""}
+                            <b className="tone-medicine">{swapTo.name}</b> {swapTo.strength ?? ""}
                             <span className="muted"> · swapping in</span>
                           </span>
                           <button type="button" className="btn ghost small"
@@ -507,7 +509,9 @@ export default function AlterScript({ onClose, onAltered, rxId,
                         <>
                           <div className="product-pick is-current">
                             <span>
-                              <b>{line.product?.name ?? `#${line.product_id}`}</b>{" "}
+                              <b className="tone-medicine">
+                                {line.product?.name ?? `#${line.product_id}`}
+                              </b>{" "}
                               {line.product?.strength ?? ""}
                             </span>
                             <span className="muted small">on the script now</span>
@@ -527,7 +531,7 @@ export default function AlterScript({ onClose, onAltered, rxId,
                                      setSwapTo(p); setSwapQ("");
                                    }
                                  }}>
-                              <span><b>{p.name}</b> {p.strength ?? ""}</span>
+                              <span><b className="tone-medicine">{p.name}</b> {p.strength ?? ""}</span>
                               <span className="muted small">
                                 {p.here ?? p.quantity_on_hand ?? 0} on the shelf
                               </span>
