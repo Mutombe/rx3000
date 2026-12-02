@@ -1937,6 +1937,28 @@ class CreditAccount(Base, TenantMixin):
     #: What the account is called. A hospital's name, or a person's.
     name = Column(String(160), nullable=False, index=True)
     account_number = Column(String(30), nullable=False, index=True)
+
+    #: WHICH BRANCH KEEPS THIS DEBTOR, where one does.
+    #:
+    #: NULL IS THE GROUP, as it is on `JournalEntry.branch_id`, and it is the
+    #: right answer in three different cases: a head-office account any
+    #: branch may bill, a pharmacy with one shop, and every row written
+    #: before this column existed. The filter keeps NULLs, so nothing left a
+    #: screen on the day this shipped.
+    #:
+    #: WHY IT WAS NEEDED. A debtor belonged to the whole pharmacy, so all 416
+    #: on the live account showed at every branch - and 316 of those were
+    #: loaded from "Debtors Age Analysis for Trading period 202609, Care
+    #: Xpress Cen". Lobengula was therefore being shown Central Avenue's
+    #: book, which is what the dispensary reported: "the ones it has right
+    #: now are not its own". No amount of loading Lobengula's debtors fixes
+    #: that while every branch shares one list.
+    #:
+    #: Note what this is NOT: a restriction on who may be billed. A sale
+    #: still names its payer by id, and nothing here refuses one.
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True,
+                       index=True)
+
     #: Set when the account IS a person - "that person will be called an
     #: account holder". Null for an institution, which has a contact rather
     #: than a patient record.

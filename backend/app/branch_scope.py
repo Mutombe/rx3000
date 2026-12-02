@@ -250,6 +250,19 @@ def branch_scoped_models() -> list[type]:
         "StockTakeLine",
         # Work handed to somebody standing in one shop.
         "Driver", "Waybill",
+        # WHO ONE SHOP BILLS RATHER THAN CHARGES AT THE COUNTER.
+        #
+        # A debtor had no place at all, so every branch saw one list - and on
+        # the live account that list was 416 rows, 316 of them loaded from
+        # Central Avenue's own age analysis. Lobengula was reading Central's
+        # debtors and reported it.
+        #
+        # NULL is the group and the filter above keeps it, which is the
+        # behaviour this wants and not one it tolerates: a head-office account
+        # any branch may bill stays billable everywhere, a single-shop
+        # pharmacy is unaffected, and so is every row written before the
+        # column existed.
+        "CreditAccount",
     ]
     #
     # Three tables carry `branch_id` and are deliberately absent:

@@ -193,6 +193,19 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     # group, and is the right answer for a bank charge as well as for every
     # entry posted before this column existed.
     "journal_entries": {"branch_id": "INTEGER"},
+    # WHICH BRANCH A DEBTOR BELONGS TO.
+    #
+    # A debtor had no place at all until now, so all 416 on the live account
+    # showed at every branch - and the 316 of them loaded from "Debtors Age
+    # Analysis for Trading period 202609, Care Xpress Cen" are Central
+    # Avenue's book, which is what Lobengula was being shown.
+    #
+    # NULL is the group, exactly as it is for a journal entry: a head-office
+    # account that any branch may bill, and the right answer for every row
+    # written before this column existed. Nothing disappears from a screen on
+    # the day this ships, which matters on fifteen other pharmacies that never
+    # asked for branch debtors at all.
+    "credit_accounts": {"branch_id": "INTEGER"},
     # Till PINs. Nullable throughout: every user that existed before this has no
     # PIN, and the password path has to keep working for them rather than
     # locking them out of a prompt they have always answered with a password.
