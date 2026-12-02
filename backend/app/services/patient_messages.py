@@ -30,9 +30,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from ..models import Patient, PatientLink, PatientMessage
+from ..models import Patient, PatientLink, PatientMessage, Prescription
 
 KINDS = ("question", "detail")
 #: What a patient may propose a correction to. Deliberately short.
@@ -141,8 +142,28 @@ def waiting(db: Session, *, limit: int = 40) -> list[dict]:
     """What patients have asked, oldest first: somebody is waiting on each."""
     rows = (db.query(PatientMessage)
             .options(joinedload(PatientMessage.patient))
-            .filter(PatientMessage.status == "asked")
-            .order_by(PatientMessage.asked_at.asc()).limit(limit).all())
+            .filter(PatientMessage.status == "asked"))
+    # READ BY THE SHOP THAT KNOWS THEM.
+    #
+    # A message carries a patient and no branch, and the patient deliberately
+    # has none either - see the note in `branch_scope`. So the narrowing is by
+    # whose scripts they are: the console that has been dispensing to this
+    # person is the one that can answer what they asked.
+    #
+    # A message from somebody with no script anywhere stays visible to every
+    # branch rather than to none. A question nobody can see is worse than one
+    # two people can.
+    from .worklist import started_here
+
+    mine = started_here()
+    if mine is not None:
+        rows = rows.filter(or_(
+            PatientMessage.patient_id.is_(None),
+            PatientMessage.patient_id.in_(
+                select(Prescription.patient_id).where(mine)),
+            ~PatientMessage.patient_id.in_(select(Prescription.patient_id)),
+        ))
+    rows = rows.order_by(PatientMessage.asked_at.asc()).limit(limit).all()
     out = []
     for row in rows:
         patient = row.patient

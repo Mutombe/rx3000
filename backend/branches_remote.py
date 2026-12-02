@@ -58,6 +58,7 @@ from sqlalchemy import func                                  # noqa: E402
 from app.database import SessionLocal                        # noqa: E402
 from app import models as m                                  # noqa: E402
 from app.tenancy import unscoped                             # noqa: E402
+from app import branch_scope as _reach                       # noqa: E402
 
 print(f"target: {os.environ['DATABASE_URL'].split('@')[-1].split('/')[0]}")
 print(f"pharmacy {PHARMACY}\n")
@@ -159,7 +160,73 @@ with unscoped():
             print("    nobody is assigned to this branch")
         for u in staff:
             gone = "" if u.active else "  (deactivated)"
-            print(f"    {u.role:12} {u.full_name or u.username}{gone}")
+            # WHAT THEY CAN ACTUALLY SEE, not where they are filed. These are
+            # different questions and the gap between them is the only way a
+            # branch leaks on a correctly written query: `branch_scope.for_user`
+            # returns None - meaning EVERY shop - for `all_branches`, for a
+            # platform admin, and for anybody with no branch, and it widens
+            # for every unexpired `UserBranch` cover row.
+            reach = _reach.for_user(db, u)
+            if reach is None:
+                sees = "  <- SEES EVERY BRANCH"
+            elif reach == {b.id}:
+                sees = ""
+            else:
+                other = sorted(reach - {b.id})
+                sees = f"  <- also sees branch {', '.join(map(str, other))}"
+            print(f"    {u.role:12} {u.full_name or u.username}{gone}{sees}")
+
+    # CAN THE DISPENSARY QUEUE BE PLACED AT ALL?
+    #
+    # A prescription has no branch column, so the only link to a counter is
+    # `started_by_id` - the dispenser who captured it - and through them their
+    # branch. That makes this the measurement that decides whether the queue
+    # can be compartmentalised: a waiting line whose script has no starter, or
+    # whose starter is in no branch, cannot be placed, and shows on every
+    # console rather than vanishing from all of them.
+    print("\nwhere the waiting dispensary work can be placed")
+    counted: dict[str, int] = {}
+    rows = (db.query(m.Prescription.started_by_id, m.PrescriptionItem.id)
+            .join(m.PrescriptionItem,
+                  m.PrescriptionItem.prescription_id == m.Prescription.id)
+            .filter(m.Prescription.pharmacy_id == PHARMACY,
+                    m.Prescription.status.notin_(("draft", "cancelled")),
+                    m.PrescriptionItem.not_dispensed.is_(False)).all())
+    homes = {u.id: u.branch_id for u in db.query(m.User)
+             .filter(m.User.pharmacy_id == PHARMACY).all()}
+    at = {b.id: (b.code or str(b.id)) for b in branches}
+    for started_by, _item in rows:
+        if started_by is None:
+            key = "no starter at all - shows everywhere"
+        elif started_by not in homes:
+            key = "starter is not a user of this shop"
+        elif homes[started_by] is None:
+            key = "starter is in no branch - shows everywhere"
+        else:
+            key = at.get(homes[started_by], f"branch {homes[started_by]}")
+        counted[key] = counted.get(key, 0) + 1
+    for key, n in sorted(counted.items(), key=lambda kv: -kv[1]):
+        print(f"    {key:42} {n:>8,}")
+    if not rows:
+        print("    nothing is waiting to be dispensed.")
+
+    # HOW OLD THAT WORK IS, which decides whether it is a queue or a history.
+    # A dispensary queue is today's and this week's. Six figures of it spread
+    # over past years is an import that was never marked dispensed, and
+    # scoping it by branch would tidy a list that should not exist.
+    from sqlalchemy import extract
+    print("\n    the same waiting work, by the year of the script:")
+    yr = extract("year", m.Prescription.date_prescribed).label("yr")
+    years = (db.query(yr, func.count(m.PrescriptionItem.id))
+             .join(m.PrescriptionItem,
+                   m.PrescriptionItem.prescription_id == m.Prescription.id)
+             .filter(m.Prescription.pharmacy_id == PHARMACY,
+                     m.Prescription.status.notin_(("draft", "cancelled")),
+                     m.PrescriptionItem.not_dispensed.is_(False))
+             .group_by(yr).order_by(yr).all())
+    for year, n in years:
+        label = str(int(year)) if year is not None else "no date"
+        print(f"      {label:>8}  {n:>8,}")
 
     loose = (db.query(m.User)
              .filter(m.User.pharmacy_id == PHARMACY,

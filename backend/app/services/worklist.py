@@ -21,12 +21,63 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from ..models import Dispensing, Patient, Prescription, PrescriptionItem, Product
+from ..models import (Dispensing, Patient, Prescription, PrescriptionItem,
+                      Product, User)
+from .. import branch_scope
 from .. import schedule_policy
 from . import sig
+
+
+def started_here():
+    """Work waiting at a counter this person may stand at. None means all.
+
+    WHY THIS HAS TO EXIST, AND WHY IT IS NOT A `branch_id` COLUMN
+
+    `branch_scope.install` filters every query on a model in
+    `branch_scoped_models`, and the dispensary worklist is made of
+    `Prescription` and `PrescriptionItem`, which are in neither that list nor
+    able to be: a prescription HAS no branch. There is no column. So the
+    automatic filter, which is the thing that makes a missed `WHERE` harmless
+    everywhere else in this codebase, could not reach this screen, and the
+    whole dispensary queue was answered group-wide to everybody.
+
+    Measured before the fix, on the two-branch tenant: a dispenser scoped to
+    Bulawayo alone was served all 456 of Central's waiting lines, while the
+    till's awaiting-payment list beside it correctly returned 0. Same session,
+    same scope - one screen honoured it because `Sale` carries the column and
+    one could not.
+
+    THE ONLY HONEST LINK TO A PLACE IS WHO CAPTURED IT
+
+    A waiting script has no sale yet, no dispensing yet and no branch of its
+    own. What it has is `started_by_id`, the dispenser who typed it in, and
+    that person was standing somewhere. The medicine is going over that
+    counter, which is exactly the rule `branch_scope` already applies to a
+    `Waybill`: "work handed to somebody standing in one shop."
+
+    TWO THINGS STAY VISIBLE EVERYWHERE, DELIBERATELY
+
+    A script with no starter at all (imported, or captured by a job), and one
+    started by somebody who is not placed in a branch - head office, the
+    group pharmacist, a locum nobody has assigned. Both are the NULL-is-the-
+    group reading `branch_scope` already takes for a `JournalEntry`, and both
+    fail safe in the direction that matters here: work stays visible to
+    somebody rather than disappearing out of every queue in the group. A
+    prescription nobody can see is a patient nobody serves.
+    """
+    reach = branch_scope.visible_branch_ids()
+    if reach is None or branch_scope.is_unscoped():
+        return None
+    return or_(
+        Prescription.started_by_id.is_(None),
+        Prescription.started_by_id.in_(
+            select(User.id).where(or_(User.branch_id.is_(None),
+                                      User.branch_id.in_(reach)))
+        ),
+    )
 
 # Conditions where a missed dose matters within hours rather than days. Held
 # here as a list rather than a column because it is clinical judgement that a
@@ -94,10 +145,17 @@ def _pending_base(db: Session):
     One expression, used by the list and by the count, so the sidebar badge and
     the worklist panel cannot answer the same question differently.
     """
-    return (db.query(PrescriptionItem)
-            .join(Prescription, PrescriptionItem.prescription_id == Prescription.id)
-            .filter(Prescription.status.notin_(("draft", "cancelled")))
-            .filter(PrescriptionItem.not_dispensed.is_(False)))
+    query = (db.query(PrescriptionItem)
+             .join(Prescription,
+                   PrescriptionItem.prescription_id == Prescription.id)
+             .filter(Prescription.status.notin_(("draft", "cancelled")))
+             .filter(PrescriptionItem.not_dispensed.is_(False)))
+    # BRANCH, HERE RATHER THAN IN THE TWO CALLERS. The list and the badge both
+    # come through this expression precisely so they cannot disagree, and a
+    # queue scoped in one of them and not the other would put a number on the
+    # tab that the panel below it never explains.
+    mine = started_here()
+    return query if mine is None else query.filter(mine)
 
 
 def _handed_out():
@@ -185,8 +243,25 @@ def pending(db: Session, *, limit: int = 60) -> tuple[list[dict], int, list[dict
         .filter(Prescription.status.notin_(("draft", "cancelled")))
         .filter(PrescriptionItem.not_dispensed.is_(False))
         .filter(func.coalesce(PrescriptionItem.quantity, 0) > already)
-        .all()
     )
+    # THE SAME BRANCH RULE, WRITTEN AGAIN, AND WHY.
+    #
+    # `_pending_base` says it exists so "the sidebar badge and the worklist
+    # panel cannot answer the same question differently" - but this query does
+    # not call it. It repeats the two filters by hand and shares only
+    # `_handed_out`, so the guarantee in that docstring was already only half
+    # true, and scoping `_pending_base` alone moved the badge to 134 while
+    # this panel still showed all 456. Measured, not supposed.
+    #
+    # Left as two expressions rather than merged, because this query selects
+    # four entities and that one selects one, and `with_entities` across the
+    # join would be a bigger change than the leak warrants. The guard
+    # `qa/a-queue-belongs-to-one-counter.py` asserts the two agree, which is
+    # the protection the shared helper was supposed to provide.
+    mine = started_here()
+    if mine is not None:
+        rows = rows.filter(mine)
+    rows = rows.all()
     if not rows:
         # Zero, written out. This line read `return [], total, []` and `total`
         # is not defined here - it is a name from `due_reminders` further down
@@ -343,8 +418,26 @@ def chronic_patients(db: Session, *, limit: int = 50) -> list[dict]:
         db.query(Patient)
         .filter(Patient.chronic_conditions.isnot(None))
         .filter(Patient.chronic_conditions != "")
-        .all()
     )
+    # A PATIENT IS NOT SCOPED, AND THIS LIST IS.
+    #
+    # `branch_scope` is deliberate that patients belong to the group and not
+    # to a shop: "a patient who registered at Avondale and collects at
+    # Borrowdale on her way home is one patient, not two", and scoping the
+    # patient record "would hide her repeat from the pharmacist standing in
+    # front of her". That reasoning is right and is not touched here.
+    #
+    # This is not the patient record. It is a WORK LIST - who to chase before
+    # they arrive - and the work belongs to whoever has been dispensing to
+    # them. So the narrowing is by that and not by the patient: a chronic
+    # patient appears on the console of the shop that has their scripts, and
+    # a patient looked after at two shops appears at both, which is correct
+    # and is what the lookup in front of her would have shown anyway.
+    mine = started_here()
+    if mine is not None:
+        rows = rows.filter(Patient.id.in_(
+            select(Prescription.patient_id).where(mine)))
+    rows = rows.all()
     people = [p for p in rows if _is_chronic(p)]
     if not people:
         return []
@@ -451,6 +544,13 @@ def due_reminders(db: Session, *, within_days: int = REPEAT_HORIZON_DAYS,
         .filter(PrescriptionItem.next_repeat_date <= horizon)
         .filter(PrescriptionItem.repeats_used < PrescriptionItem.repeats_allowed)
     )
+    # The same branch rule as the queue. A repeat due at another shop is that
+    # shop's patient to ring, and a reminder acted on twice is worse than one
+    # acted on once - the patient is telephoned by two pharmacies about the
+    # same box of tablets.
+    mine = started_here()
+    if mine is not None:
+        due = due.filter(mine)
     # The tab reports the whole repeat book, so the total is counted rather
     # than measured off the page — one cheap aggregate, no rows built.
     total = due.count()

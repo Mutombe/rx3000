@@ -30,9 +30,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from ..models import (Patient, PatientLink, PrescriptionItem, RepeatRequest)
+from ..models import (Patient, PatientLink, Prescription, PrescriptionItem,
+                      RepeatRequest)
 
 #: What a patient may ask for.
 WANTS = ("collect", "deliver")
@@ -192,8 +194,31 @@ def waiting(db: Session, *, limit: int = 40) -> list[dict]:
             .options(joinedload(RepeatRequest.patient),
                      joinedload(RepeatRequest.item)
                      .joinedload(PrescriptionItem.product))
-            .filter(RepeatRequest.status == "asked")
-            .order_by(RepeatRequest.asked_at.asc()).limit(limit).all())
+            .filter(RepeatRequest.status == "asked"))
+    # ANSWERED BY THE SHOP THAT HOLDS THE SCRIPT.
+    #
+    # `RepeatRequest` has no branch and should not grow one: the patient asked
+    # the pharmacy, from an app, and did not choose a counter. But somebody has
+    # to answer it, and a request sitting on three consoles is one that either
+    # gets answered three times or gets left for the other two. The script it
+    # is about has a shop - see `worklist.started_here` - so that shop answers.
+    #
+    # A request whose item cannot be traced to a script stays visible to
+    # everybody rather than to nobody, for the reason given there: an
+    # unanswerable request is a patient who is never told.
+    from .worklist import started_here
+
+    mine = started_here()
+    if mine is not None:
+        rows = rows.filter(or_(
+            RepeatRequest.prescription_item_id.is_(None),
+            RepeatRequest.prescription_item_id.in_(
+                select(PrescriptionItem.id)
+                .join(Prescription,
+                      PrescriptionItem.prescription_id == Prescription.id)
+                .where(mine)),
+        ))
+    rows = rows.order_by(RepeatRequest.asked_at.asc()).limit(limit).all()
     out = []
     for row in rows:
         patient = row.patient
