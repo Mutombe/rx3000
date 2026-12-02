@@ -204,11 +204,32 @@ def on_hand_many(db: Session, product_ids, branch_id: int | None,
         # `consume_stock_fefo` answered "0 available at this branch" in the
         # same breath. With a date on the batch both answered 4.
         #
-        # The old note's fear - that a freshly imported catalogue would read
-        # as empty - is real in principle and empty in fact: every one of the
-        # 3,624 batches holding stock across the live estate carries a date,
-        # so nothing on any screen moves. What changes is that undated stock
-        # can no longer be counted as available, which it never was.
+        # THE OLD NOTE'S FEAR CAME TRUE, AND THIS IS WHAT IT COST.
+        #
+        # It said: "that a freshly imported catalogue would read as empty is
+        # real in principle and empty in fact: every one of the 3,624 batches
+        # holding stock across the live estate carries a date, so nothing on
+        # any screen moves." That was true when it was written and is not any
+        # more. Two branches have been loaded since, from a stock export whose
+        # columns are StockCd, Descr, Pack Size, StockOH, TP0Retail, TP0Cost -
+        # no batch, no expiry - so their opening stock is undated by design:
+        #
+        #   CX-CHI   738,988 sellable        0 undated   (trading since Sept)
+        #   CX-CEN    75,830 sellable  236,474 undated   (loaded 26 Nov)
+        #   CX-LOB       234 sellable  287,935 undated   (loaded 25 Nov)
+        #
+        # Chinamano is dated because it has been TRADING: the counter supplies
+        # the date off the pack on first dispense and the batch is dated for
+        # good, which is the flow `carexpress_stock_on_hand` describes and
+        # proof it works. A branch that has not opened yet has none of it.
+        #
+        # This filter is still right - undated stock is not available, and
+        # promising it would only move the refusal to the counter. What was
+        # wrong is that callers showed the result as a bare "0", which reads
+        # as "none here" on a shelf holding 287,935 units and sends somebody
+        # to reorder it. So every caller that displays this figure must also
+        # say what is here and waiting for a date; `here_undated` carries it
+        # and `packs.needsADate` is the sentence.
         query = query.filter(StockBatch.expiry_date.isnot(None),
                              StockBatch.expiry_date >= date.today())
     held = {pid: int(qty or 0) for pid, qty in query.group_by(StockBatch.product_id).all()}

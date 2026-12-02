@@ -54,11 +54,13 @@ def _target() -> str:
 os.environ["DATABASE_URL"] = _target()
 PHARMACY = int(sys.argv[1]) if len(sys.argv) > 1 else 5
 
+from datetime import date as _today                         # noqa: E402
 from sqlalchemy import func, select                          # noqa: E402
 from app.database import SessionLocal                        # noqa: E402
 from app import models as m                                  # noqa: E402
 from app.tenancy import unscoped                             # noqa: E402
 from app import branch_scope as _reach                       # noqa: E402
+from app.services.quarantine import HELD as _q_held          # noqa: E402
 
 print(f"target: {os.environ['DATABASE_URL'].split('@')[-1].split('/')[0]}")
 print(f"pharmacy {PHARMACY}\n")
@@ -113,10 +115,39 @@ with unscoped():
     free = dict(db.query(m.StockBatch.branch_id,
                          func.sum(m.StockBatch.quantity_remaining))
                 .filter(m.StockBatch.pharmacy_id == PHARMACY,
-                        m.StockBatch.status != "held")
+                        m.StockBatch.status != _q_held)
                 .group_by(m.StockBatch.branch_id).all())
     line = "  ".join(f"{int(free.get(b.id) or 0):>{wide},}" for b in branches)
     print(f"{'not quarantined':16}  {line}")
+
+    # WHAT A DISPENSER CAN ACTUALLY BE OFFERED, which is a narrower question
+    # than "what is here" and is the one the dispensary and inventory screens
+    # ask. `branches.on_hand_many(sellable_only=True)` requires a batch to be
+    # un-quarantined AND to carry an expiry date that has not passed, because
+    # the FEFO walk refuses undated and expired stock by name. So a branch can
+    # hold a shelf full of goods and offer zero of it.
+    from app.services import quarantine as _q
+    rules = {
+        "sellable": lambda q: q.filter(
+            m.StockBatch.status != _q.HELD,
+            m.StockBatch.expiry_date.isnot(None),
+            m.StockBatch.expiry_date >= _today.today()),
+        "  no expiry date": lambda q: q.filter(
+            m.StockBatch.expiry_date.is_(None)),
+        "  expired": lambda q: q.filter(
+            m.StockBatch.expiry_date.isnot(None),
+            m.StockBatch.expiry_date < _today.today()),
+        "  quarantined": lambda q: q.filter(m.StockBatch.status == _q.HELD),
+    }
+    for label, narrow in rules.items():
+        got = dict(narrow(db.query(m.StockBatch.branch_id,
+                                   func.sum(m.StockBatch.quantity_remaining))
+                          .filter(m.StockBatch.pharmacy_id == PHARMACY,
+                                  m.StockBatch.quantity_remaining > 0))
+                   .group_by(m.StockBatch.branch_id).all())
+        line = "  ".join(f"{int(got.get(b.id) or 0):>{wide},}"
+                         for b in branches)
+        print(f"{label:16}  {line}")
 
     # ------------------------------------------- and what is NOT per branch
     P = m.Product

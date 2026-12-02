@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { Product } from "../types";
+import { needsADate } from "../packs";
 
 export default function CellMedicineSearch({
   route, current, takenIds, onPick, onCancel, onTab, adding = false,
@@ -108,9 +109,17 @@ export default function CellMedicineSearch({
                   <b>{p.name}</b> {p.strength}{" "}
                   <span className="muted">{p.dosage_form}</span>
                 </span>
+                {/* A ZERO THAT MEANS "NEEDS A DATE" IS NOT A ZERO.
+                    This read "0 in stock" for 287,935 units sitting at
+                    Lobengula, because `here` counts only what can be handed
+                    over and their opening stock is deliberately undated. The
+                    server has sent `here_undated` with every row of this
+                    search all along; nothing read it. See `needsADate`. */}
                 <span className="muted">
                   {taken ? "Already on the script"
                          : `${p.here ?? p.quantity_on_hand} in stock`}
+                  {!taken && needsADate(p.here_undated)
+                    && ` · ${needsADate(p.here_undated)}`}
                 </span>
               </li>
             );

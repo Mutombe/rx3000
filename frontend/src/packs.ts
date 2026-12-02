@@ -80,3 +80,38 @@ export function saidLong(units: number, perPack: number): string {
   if (loose === 0) return `${units} ${unitWord}. ${packs} ${packWord} of ${perPack}.`;
   return `${units} ${unitWord}. ${packs} ${packWord} of ${perPack}, and ${loose} loose.`;
 }
+
+/** Stock that is here and cannot be handed over yet, in words.
+ *
+ *  WHY A ZERO NEEDS A SENTENCE BESIDE IT.
+ *
+ *  `here` is what this branch can actually dispense, and the dispensing path
+ *  refuses a batch it cannot show is in date - "N unit(s) have no expiry date
+ *  recorded. Enter the expiry printed on the pack to dispense them." That
+ *  refusal is right, and it is also the last thing anybody sees, because the
+ *  search above it already said "0 in stock" and nobody tries.
+ *
+ *  CareXpress's own stock sources carry no expiry at all. Their count file
+ *  says how many and never which batch, and the Bin Location Report has no
+ *  such column either, so opening stock lands as one undated `OPENING` batch
+ *  per product ON PURPOSE - `carexpress_stock_on_hand` is explicit that
+ *  "inventing a plausible expiry here would be worse than leaving it blank,
+ *  because it would be a date nobody checked, printed on a label."
+ *
+ *  The plan was always that the counter supplies the date off the pack in
+ *  hand, after which the batch is dated for good. Measured on the live
+ *  estate: Lobengula holds 288,170 units and can offer 234, because 287,935
+ *  of them are undated. A bare "0" says there is none, which is false and
+ *  sends somebody to order what is already on the shelf.
+ *
+ *  The server has sent `here_undated` all along - the dispensary search, the
+ *  scanner and the product page all compute it - and no screen read it.
+ *  Returns "" when there is nothing to add, so a caller can drop it in
+ *  without a conditional.
+ */
+export function needsADate(undated: number | null | undefined): string {
+  const waiting = Number(undated ?? 0);
+  if (!(waiting > 0)) return "";
+  const word = waiting === 1 ? "unit needs" : "units need";
+  return `${waiting} ${word} an expiry date off the pack`;
+}

@@ -34,7 +34,7 @@ import BusyButton from "../components/BusyButton";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import ReportsPicker from "../components/ReportsPicker";
-import { packsMatter, perPackOf, saidLong, saidShort } from "../packs";
+import { needsADate, packsMatter, perPackOf, saidLong, saidShort } from "../packs";
 import DateField from "../components/DateField";
 
 type Tab = "products" | "watch" | "bins" | "quarantine" | "deliveries" | "returns" | "batches" | "movements" | "scans" | "reconcile" | "upload";
@@ -537,6 +537,14 @@ export default function Stock() {
             )}
             {here <= 0 && elsewhere > 0 && (
               <span className="cell-note">{elsewhere} at another branch</span>
+            )}
+            {/* HERE, AND NOT YET DISPENSABLE. Same shape as the line above
+                and the same purpose: a bare "0" sends somebody to reorder
+                stock that is already on the shelf. CareXpress's opening
+                count carries no expiry by design, so the date comes off the
+                first pack somebody picks up. */}
+            {needsADate(p.here_undated) && (
+              <span className="cell-note">{needsADate(p.here_undated)}</span>
             )}
           </>
         );

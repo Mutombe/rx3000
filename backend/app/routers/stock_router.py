@@ -95,14 +95,30 @@ def list_products(q: str = "", category: str = "", category_id: int = 0,
     branch_id = _branch_of(db, user)
     if branch_id is not None and rows:
         from ..services import branches as branch_svc
+        ids = [r.id for r in rows]
         here = branch_svc.on_hand_many(
-            db, [r.id for r in rows], branch_id, sellable_only=True)
+            db, ids, branch_id, sellable_only=True)
+        # WHAT IS HERE AND CANNOT GO OUT YET, alongside what can.
+        #
+        # `sellable_only` is right for `here` and is only half the answer on a
+        # stock list. The dispensary search and the scanner have both sent
+        # `here_undated` since they were written; this list, which is where
+        # somebody decides whether to reorder, sent `here` alone - so a shelf
+        # holding 287,935 undated units read "0 on hand" and the next action
+        # was to order more of what was already there.
+        everything = branch_svc.on_hand_many(db, ids, branch_id)
         for row in rows:
             # Set on the ORM object so the response model picks it up. The
             # attribute is not a column, which is exactly why it has to be set
             # here rather than left to a default: `response_model` drops what
             # it is not given and the field would silently stay null.
             row.here = here.get(row.id, 0)
+            # The difference, floored at zero. Quarantined and expired stock
+            # is in it too, which is honest: all of it is here and none of it
+            # can be handed over, and the product page breaks it down further
+            # for anybody who needs to know which.
+            row.here_undated = max(
+                0, int(everything.get(row.id, 0)) - int(here.get(row.id, 0)))
     return rows
 
 
