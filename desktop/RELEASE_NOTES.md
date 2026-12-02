@@ -1,43 +1,27 @@
 # What is new
 
-## The code boxes are back to full size
+## Receiving a delivery
 
-Last release made them smaller. It meant to make them bigger, compared them
-against the wrong number, and took 16 pixels off the height of every PIN in
-the product. They are 66×80 again, and the size is now settled in one place
-for every dialog that asks for a code — the till lock, the authorisation
-prompt in front of a price change, and the dialog that sets a new code — so
-there is nowhere for a second opinion to be written.
+**A wholesaler nobody has bought from before is now added properly, here.**
+This screen could already create one and created a name and nothing else. It
+now asks for the telephone number, their rep, our account number and the
+terms, in the same small dialog the rest of the product uses. A telephone
+number is not paperwork — it is who gets rung when a delivery is short, and
+the delivery note in somebody's hand is the one moment it is to hand.
 
-**And the dialogs around them are shorter.** The room came off padding and
-spacing, never off anything that is read. The authorisation prompt's closing
-sentence is behind the info icon on its heading. The till lock no longer
-carries the reassurance or the signed-in name; both are in its info icon,
-and that any colleague's own code opens it is now the first thing that icon
-says.
+A name that matches a wholesaler already on file still returns that one
+untouched. A delivery is not the place to rewrite somebody's details because
+a number was typed in a hurry.
 
-## Colour in two more dialogs
+**A carton that arrived broken can be said to have arrived broken.** There was
+no way to say it, so every lot was filed as good. The same cracked carton
+booked in *against a purchase order* has always been handled properly — on to
+the books, then straight into quarantine so it cannot be dispensed while the
+credit is chased off the wholesaler. Booked in **without** an order it went
+onto the shelf as sellable stock and the claim went with it. Receiving without
+an order is the ordinary case here, so the gap was on the commoner path.
 
-**Pay & dispense** wore the medicine colour on one list of medicines and not
-on the next one in the same dialog. The pack-expiry list and the per-line
-scheme billing now carry it, and so does the patient in the header.
-
-**Alter a script** had no colour at all. The patient, the script number and
-every medicine in it now carry theirs. Correcting a line is the one place in
-this product where the wrong medicine can be put on a script that has already
-been handed over, so of all the lists it is the one that has to say what kind
-of thing each row is.
-
-## Targets and Month End
-
-**"Work out the split" and "Carry last month forward" sit at the far end of
-their row**, where this page already puts the two buttons on the rail at its
-foot. They were crowding the left with a third of the rail empty.
-
-## Fixed
-
-- **A spacer in a filter rail was drawing a divider**, so a hairline stood in
-  the middle of the empty run with nothing on either side of it.
-- **Shorter names on the claim-form actions**: Print Claim and Download Claim,
-  two words like every other item on that menu, and the same two names in the
-  dispensary console's print menu — it is the same sheet.
+It is set per lot, beside the batch and the expiry, because one crushed box in
+a pallet of nine is the shape of this. The screen says what will happen before
+the button is pressed: the packs go on the books at cost, and they do **not**
+go on the shelf.
