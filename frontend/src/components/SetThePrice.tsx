@@ -17,7 +17,7 @@
  *  Only the dispenser knows which they are doing, so they are asked — and it is
  *  one checkbox, not a second dialog.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Tag, Warning, X } from "@phosphor-icons/react";
 import { money } from "../api";
 import ModalClose from "./ModalClose";
@@ -65,6 +65,23 @@ export default function SetThePrice({
   const [each, setEach] = useState(current.toFixed(2));
   const [margin, setMargin] = useState(String(marginOf(current, cost) ?? ""));
   const [keep, setKeep] = useState(false);
+
+  // THE FIRST FIELD TAKES THE CARET WITHOUT ANYBODY REACHING FOR THE MOUSE.
+  // `autoFocus` is on the input and is not enough: React applies it while
+  // the node is mounting, and a dialog that mounts behind its own backdrop
+  // or inside a transition can take the attribute and lose the focus a frame
+  // later - which is why this reads as "sometimes" rather than "never".
+  // Asked for directly: the field should get focus when the modal opens.
+  // Selecting as well as focusing, because the field already holds the
+  // current price and the first thing anybody does is replace it.
+  const firstField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      firstField.current?.focus();
+      firstField.current?.select();
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
   // NO "WHY". The code says who, and who is the answer.
   //
   // This asked for a free-text reason, optional, and it was the only place in
@@ -138,6 +155,7 @@ export default function SetThePrice({
           <div className="field">
             <label htmlFor="price-each">Price each</label>
             <input id="price-each" type="number" min={0} step="0.01" autoFocus
+                   ref={firstField}
                    value={each} disabled={busy}
                    onFocus={(e) => e.currentTarget.select()}
                    onChange={(e) => typePrice(e.target.value)} />

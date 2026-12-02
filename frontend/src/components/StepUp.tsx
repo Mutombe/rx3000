@@ -570,17 +570,34 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
           <p className="muted small">This one action, and it is recorded.</p>
         )}
 
-        <div className="modal-actions">
-          <BusyButton
-            type="submit"
-            className="btn primary"
-            disabled={!ready}
-            busyLabel="Checking…"
-            onClick={submit}
-          >
-            Authorise
-          </BusyButton>
-        </div>
+        {/* NO AUTHORISE BUTTON ON THE ORDINARY PATH, because the fourth digit
+            already submits - see `onComplete` on the PinInput above. A button
+            that is only ever reached by people who did not notice the dialog
+            had already acted is not a second way to do the thing; it is a
+            second thing to read before doing it, on a dialog whose whole job
+            is to take four keystrokes. Asked for directly: "it should not
+            have the 'authorise' button too, i think we dont need it."
+
+            IT STAYS WHEN A SECOND PERSON IS REQUIRED, and that is not a
+            hedge. On that path the approver's username is typed first, so
+            the four digits can be complete BEFORE the name is - and
+            `onComplete` fires once, on the fourth keystroke. Without the
+            button the dialog would sit there with a correct code in it and
+            no way to send it, which is the exact fault the comment above
+            `onComplete` records having already been fixed once. */}
+        {needsSecondPerson && (
+          <div className="modal-actions">
+            <BusyButton
+              type="submit"
+              className="btn primary"
+              disabled={!ready}
+              busyLabel="Checking…"
+              onClick={submit}
+            >
+              Authorise
+            </BusyButton>
+          </div>
+        )}
       </form>
     </div>
   );

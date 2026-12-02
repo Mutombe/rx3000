@@ -26431,3 +26431,78 @@ tbody[aria-busy="true"] td {
    for it would be furniture by the second visit. It is only ever rendered
    when the window moved, so there is no quiet day on which this is noise. */
 .cc-anchored { color: var(--ink-faint); }
+
+/* THE END OF THE PICKER SEPARATES FROM WHAT FOLLOWS IT.
+   Measured on the dispensary console: the suggestion rows sit 8px apart, and
+   then the last one - or the dashed "No medicine on file matches" box after
+   them - met the items table with a gap of EXACTLY ZERO. So a list with its
+   own rhythm ran straight into a table header with none, and the join read
+   as the search results having been cut off rather than having ended.
+   The rule puts the space on whatever comes NEXT rather than on the picker
+   rows themselves: giving every row a bottom margin would have doubled the
+   8px between rows to separate the one place that needed it. The `:not`
+   pair is what keeps a following row out of it. */
+:is(.product-pick, .pick-none) + :not(.product-pick):not(.pick-none) {
+  margin-top: var(--s3);
+}
+
+/* ---------------------------------------------- the till lock, squared up
+   Asked for directly, with a screenshot: symmetry and alignment, the
+   descriptive text behind an info icon, the boxes prominent and bold, and a
+   shorter card.
+   What the screenshot showed: the heading sat left, the signed-in name wrapped
+   to two lines against a left edge while the role and "or any colleague's own
+   code" floated beside it at a third and fourth alignment, the four boxes were
+   centred, and the two actions were centred under them. Five elements, four
+   different alignments, and three lines of standing prose at the foot making
+   the card twice the height of the question it asks.
+   Everything is now centred on the one axis the boxes already sat on. The
+   prose moved behind the icon in the heading, which is where this product puts
+   a standing explanation everywhere else. */
+.lock-head { justify-content: center; text-align: center; }
+.lock-head > div { display: flex; flex-direction: column; align-items: center; }
+.lock-head h2 { display: flex; align-items: center; gap: var(--s2); }
+/* The dot is a status light, not a bullet: it keeps its own line-height so it
+   sits on the heading's centre rather than on its first baseline. */
+.lock-dot { margin-top: 0; align-self: center; }
+
+.lock-who {
+  justify-content: center; flex-wrap: wrap; text-align: center;
+  row-gap: 2px;
+}
+/* On a narrow card the three parts stack; the name keeps its own line. */
+.lock-who > b { flex: 0 0 auto; }
+.lock-anyone { flex: 1 0 100%; }
+
+/* PROMINENT AND BOLD. 46x54 with a hairline read as four disabled inputs
+   rather than as the one thing on the dialog to do. The box is the control
+   here - there is no label, no placeholder and no button - so it carries the
+   weight that a label and a button would carry elsewhere. */
+.lock .pin-box, .su .pin-box {
+  width: 54px; height: 64px;
+  font-size: var(--t-2xl);
+  border-width: 2px; border-color: var(--line-strong);
+}
+.lock .pin, .su .pin { gap: var(--s3); }
+
+/* SHORTER. The card's own rhythm was --s4 between five blocks and --s6 of
+   padding; with the prose gone it only needs enough to separate three. */
+.lock-card { gap: var(--s4); padding: var(--s5) var(--s5) var(--s4); }
+
+/* THE PRICE FIELDS CARRY THE WEIGHT OF THE DIALOG.
+   Asked for with the till lock: bolder fields. This modal asks for one
+   number and everything else on it is context, so the two inputs should be
+   the loudest thing on the card rather than the quietest. Same treatment as
+   the lock's boxes, for the same reason - the control IS the question. */
+.price-modal .field > input,
+.price-modal .price-margin > input {
+  height: 52px; font-size: var(--t-xl); font-weight: 700;
+  border-width: 2px; border-color: var(--line-strong);
+}
+.price-modal .field > label {
+  font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  font-size: var(--t-xs); color: var(--ink-soft);
+}
+/* The dot now sits inside the heading, so it no longer needs to fake a
+   baseline offset from outside it. */
+.lock-head h2 > .lock-dot { margin: 0; }

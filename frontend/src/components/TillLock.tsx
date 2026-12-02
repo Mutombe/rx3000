@@ -23,11 +23,11 @@ import { Key } from "@phosphor-icons/react";
 import { api, errorText, setActing } from "../api";
 import Blobatar from "./Blobatar";
 import ChooseACode from "./ChooseACode";
+import InfoHint from "./InfoHint";
 import PinInput from "./PinInput";
 import { useSession } from "../session";
 import type { User } from "../types";
 import { lockGate } from "../lockGate";
-import InfoHint from "./InfoHint";
 
 /** Long enough not to interrupt a slow transaction, short enough that a till
  *  left alone while somebody walks to the dispensary is not readable. */
@@ -343,9 +343,33 @@ export default function TillLock({
     <div className="lock" role="dialog" aria-modal="true" aria-label="Till locked">
       <div className="lock-card">
         <div className="lock-head">
-          <span className="lock-dot" aria-hidden="true" />
+          {/* THE DOT BELONGS TO THE HEADING LINE, not beside the block that
+              holds it. As a flex sibling of the text it pushed that text off
+              the card's centre by half its own width plus the gap - measured
+              at exactly 11px, while the name, the boxes and the two actions
+              all sat dead on the axis. One element out of four is the kind of
+              asymmetry nobody can name and everybody can see. Moving it
+              inside the heading makes the whole row centre as one thing. */}
           <div>
-            <h2>Till locked</h2>
+            <h2>
+              <span className="lock-dot" aria-hidden="true" />
+              Till locked
+              {/* THE STANDING EXPLANATION GOES BEHIND THE ICON.
+                  Three lines of it sat at the foot of this dialog: how long
+                  the lock waits, that unlocking does not start a session, and
+                  whose permissions the next action runs under. All true, all
+                  worth saying once, and furniture by the tenth unlock of a
+                  shift - it made the card taller than the thing it is asking
+                  for, which is four digits. */}
+              <InfoHint label="How the till lock works">
+                {everyWrite
+                  ? "This counter asks who is there before anything is written. "
+                  : "The till locks after five quiet minutes. "}
+                Unlocking does not start a new session, and whatever happens
+                next is recorded against whoever unlocked it — on their own
+                permissions, not the ones this machine was signed in with.
+              </InfoHint>
+            </h2>
             {/* NOT behind an icon. Somebody looking at a locked till wants to
                 be told nothing has gone, and a reassurance you have to press
                 for is not one. */}
@@ -501,20 +525,6 @@ export default function TillLock({
           </button>
         </div>
 
-        <p className="muted small lock-note">
-          {/* Said plainly, because an operator who does not know this will fight
-              the lock rather than use it. And said according to which rule is
-              actually in force: telling somebody it locks after five quiet
-              minutes while it is in fact asking on every sale is how a
-              correct explanation becomes a reason to distrust the screen. */}
-          {everyWrite
-            ? "This counter asks who is there before anything is written. "
-            : "The till locks after five quiet minutes. "}
-          Unlocking does not start a new
-          session, and whatever happens next is recorded against whoever unlocked
-          it &mdash; on their own permissions, not the ones this machine was
-          signed in with.
-        </p>
       </div>
     </div>
   );

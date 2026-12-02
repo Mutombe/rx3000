@@ -457,9 +457,19 @@ export default function Stock() {
 
   const productCols: Column<Product>[] = [
     { key: "name", header: "Product", sortable: true, value: (p) => p.name,
+      // RASPBERRY, THE SAME AS EVERY OTHER MEDICINE IN THE PRODUCT.
+      // This rendered a bare `<b>`, while the batches table forty lines
+      // below - on the SAME screen - wears `tone-medicine`. So the one page
+      // whose whole subject is medicines was the page where a medicine had
+      // no colour, and a product and its batches looked like two different
+      // kinds of thing.
+      // `a-named-record-wears-its-colour` passed throughout, because it
+      // checks names rendered through `EntityLink`/`RecordLink` and a plain
+      // bold name is invisible to it. The colour belongs to the record, not
+      // to the link.
       render: (p) => (
         <>
-          <b>{p.name}</b> {p.strength}
+          <span className="tone-medicine"><b>{p.name}</b> {p.strength}</span>
           <div className="muted small">
             {[p.dosage_form, p.pack_size, p.category.replace(/_/g, " "), p.barcode]
               .filter(Boolean).join(" · ")}
