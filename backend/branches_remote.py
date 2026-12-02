@@ -54,7 +54,7 @@ def _target() -> str:
 os.environ["DATABASE_URL"] = _target()
 PHARMACY = int(sys.argv[1]) if len(sys.argv) > 1 else 5
 
-from sqlalchemy import func                                  # noqa: E402
+from sqlalchemy import func, select                          # noqa: E402
 from app.database import SessionLocal                        # noqa: E402
 from app import models as m                                  # noqa: E402
 from app.tenancy import unscoped                             # noqa: E402
@@ -186,12 +186,30 @@ with unscoped():
     # console rather than vanishing from all of them.
     print("\nwhere the waiting dispensary work can be placed")
     counted: dict[str, int] = {}
+    # ALL THREE CONDITIONS, AS `worklist.pending` APPLIES THEM.
+    #
+    # This counted only two of them - not draft or cancelled, and not marked
+    # `not_dispensed` - and left out the one that does the actual work: the
+    # quantity ordered must still exceed the quantity already handed out.
+    # Without it this reported 265,897 lines "waiting" at CareXpress, which
+    # is their entire dispensing history, and I read that as an import that
+    # had never been marked dispensed. It was nothing of the kind: 265,833 of
+    # those lines are fully dispensed and the real queue is 64. A count that
+    # restates two thirds of a rule answers a different question confidently.
+    handed = (select(m.Dispensing.prescription_item_id.label("item_id"),
+                     func.coalesce(func.sum(m.Dispensing.quantity), 0)
+                     .label("qty"))
+              .group_by(m.Dispensing.prescription_item_id).subquery())
+    already = func.coalesce(handed.c.qty, 0)
     rows = (db.query(m.Prescription.started_by_id, m.PrescriptionItem.id)
             .join(m.PrescriptionItem,
                   m.PrescriptionItem.prescription_id == m.Prescription.id)
+            .outerjoin(handed, handed.c.item_id == m.PrescriptionItem.id)
             .filter(m.Prescription.pharmacy_id == PHARMACY,
                     m.Prescription.status.notin_(("draft", "cancelled")),
-                    m.PrescriptionItem.not_dispensed.is_(False)).all())
+                    m.PrescriptionItem.not_dispensed.is_(False),
+                    func.coalesce(m.PrescriptionItem.quantity, 0) > already)
+            .all())
     homes = {u.id: u.branch_id for u in db.query(m.User)
              .filter(m.User.pharmacy_id == PHARMACY).all()}
     at = {b.id: (b.code or str(b.id)) for b in branches}
@@ -220,9 +238,11 @@ with unscoped():
     years = (db.query(yr, func.count(m.PrescriptionItem.id))
              .join(m.PrescriptionItem,
                    m.PrescriptionItem.prescription_id == m.Prescription.id)
+             .outerjoin(handed, handed.c.item_id == m.PrescriptionItem.id)
              .filter(m.Prescription.pharmacy_id == PHARMACY,
                      m.Prescription.status.notin_(("draft", "cancelled")),
-                     m.PrescriptionItem.not_dispensed.is_(False))
+                     m.PrescriptionItem.not_dispensed.is_(False),
+                     func.coalesce(m.PrescriptionItem.quantity, 0) > already)
              .group_by(yr).order_by(yr).all())
     for year, n in years:
         label = str(int(year)) if year is not None else "no date"
