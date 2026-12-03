@@ -33,6 +33,9 @@ import Orbit from "./Orbit";
 
 type State = "working" | "done" | "failed";
 
+/** Somewhere this piece of work can go, offered rather than taken. */
+export interface Offer { label: string; go: () => void }
+
 interface Job {
   id: number;
   /** What a person would call it: "Cancelling RX38468". */
@@ -47,8 +50,32 @@ interface Job {
   /** Where this leads, offered rather than taken: a dispensing sent to the till
    *  used to navigate there by itself, which was fine while somebody stood
    *  waiting for it and is theft of the screen once they have moved on. */
-  next?: { label: string; go: () => void };
-  nextOf?: (result: any) => { label: string; go: () => void } | null;
+  next?: Offer;
+  nextOf?: (result: any) => Offer | null;
+  /** TAKING IT BACK, FROM WHEREVER THE DISPENSER HAS GOT TO.
+   *
+   *  Asked for from the counter: "we are having challenges with accessing the
+   *  reverse button... the dispense result page just disappears when they
+   *  leave that page". A reversal is the one thing a dispenser wants from a
+   *  dispensing after they have walked away from it - the medical aid sent a
+   *  wrong code, the price was wrong, the patient changed their mind - and
+   *  until now the only screen offering it was the one screen that does not
+   *  survive a route change.
+   *
+   *  So it sits on the chip, which does. Red, and it does NOT close the chip
+   *  when pressed: the dialog behind it can be cancelled, and a chip that
+   *  vanished on the press would take the offer away from somebody who had
+   *  not used it. The chip goes when the reversal actually happens - see
+   *  `retire`. */
+  back?: Offer;
+  backOf?: (result: any) => Offer | null;
+  /** What this chip is ABOUT, so that undoing the thing somewhere else
+   *  retires it. A sale reversed from the claim's own page, from the
+   *  dispensing's page or from the console leaves a chip in the corner still
+   *  offering to reverse it; `retire` is how those screens say so, and this
+   *  is the name they say it by. */
+  about?: string;
+  aboutOf?: (result: any) => string | null;
 }
 
 export interface DoingApi {
@@ -59,8 +86,17 @@ export interface DoingApi {
     run: () => Promise<unknown>;
     done?: (result: any) => void;
     undo?: (why: string) => void;
-    next?: (result: any) => { label: string; go: () => void } | null;
+    next?: (result: any) => Offer | null;
+    back?: (result: any) => Offer | null;
+    about?: (result: any) => string | null;
   }) => void;
+  /** Take the chip away because what it reports has been undone.
+   *
+   *  "I actually think that each and every time that we reverse a claim, that
+   *  toast in the bottom left should disappear. It should retire." A chip
+   *  still offering Go to till for a sale that has been withdrawn is an offer
+   *  to collect money nobody owes. */
+  retire: (about: string) => void;
   /** Whether anything is in flight, for a screen that wants to wait for quiet. */
   busy: boolean;
 }
@@ -80,13 +116,44 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
     timers.current.push(t);
   }, []);
 
+  /** THE CORNER IS NOT A FILING CABINET.
+   *
+   *  An offer waits until it is taken or put down, which is right - see the
+   *  note in `start` - and it means a chip no longer leaves on its own. A
+   *  dispensary doing thirty scripts before lunch would stack thirty of them
+   *  up the side of the screen, over the very work they were raised from.
+   *
+   *  So the standing ones are capped, oldest first. Three is how far back a
+   *  dispenser plausibly means when they say "the one I just did": the
+   *  patient in front of them, the one before, and the one they are still
+   *  thinking about. Anything older is reversed from the dispensing's own
+   *  page, which is where a reversal lives for the rest of time.
+   *
+   *  Work still in flight is never trimmed, and nor is a failure: one is
+   *  happening and the other is the only record that something did not.
+   */
+  const STANDING = 3;
+
+  function trim(all: Job[]): Job[] {
+    const offered = all.filter((j) => j.state === "done" && (j.next || j.back));
+    if (offered.length <= STANDING) return all;
+    const dropping = new Set(offered.slice(0, offered.length - STANDING)
+                                    .map((j) => j.id));
+    return all.filter((j) => !dropping.has(j.id));
+  }
+
   const start = useCallback((job: Job) => {
     setJobs((all) => [...all, job]);
     job.run()
       .then((result: any) => {
         const next = job.nextOf?.(result) ?? null;
-        setJobs((all) => all.map((j) => (
-          j.id === job.id ? { ...j, state: "done" as const, next: next ?? undefined } : j)));
+        const back = job.backOf?.(result) ?? null;
+        const about = job.aboutOf?.(result) ?? null;
+        setJobs((all) => trim(all.map((j) => (
+          j.id === job.id
+            ? { ...j, state: "done" as const, next: next ?? undefined,
+                back: back ?? undefined, about: about ?? undefined }
+            : j))));
         toast.ok(job.said ?? `${job.label}. Done.`);
         // WORK THAT IS FINISHED FADES. AN OFFER WAITS.
         //
@@ -102,7 +169,7 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
         // So an offer stays until it is taken or put down. Nothing else
         // changes: work with nowhere to go still fades on its own, because
         // that is a receipt rather than a question.
-        if (!next) forget(job.id, 2600);
+        if (!next && !back) forget(job.id, 2600);
         return result;
       })
       .catch((e) => {
@@ -114,17 +181,25 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
       });
   }, [forget, toast]);
 
+  /** Named rather than identified by id, because the screen that undoes the
+   *  work is not the screen that started it and has never heard of the chip. */
+  const retire = useCallback((about: string) => {
+    if (!about) return;
+    setJobs((all) => all.filter((j) => j.about !== about));
+  }, []);
+
   const api = useMemo<DoingApi>(() => ({
     busy: jobs.some((j) => j.state === "working"),
-    run: ({ label, said, run, done, undo, next }) => {
+    retire,
+    run: ({ label, said, run, done, undo, next, back, about }) => {
       seq += 1;
       start({
         id: seq, label, said, state: "working", detail: "",
         run: () => run().then((r) => { done?.(r); return r; }),
-        undo, nextOf: next,
+        undo, nextOf: next, backOf: back, aboutOf: about,
       });
     },
-  }), [jobs, start]);
+  }), [jobs, start, retire]);
 
   return (
     <DoingContext.Provider value={api}>
@@ -168,15 +243,28 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
                   </button>
                 </>
               )}
-              {job.state === "done" && job.next && (
+              {job.state === "done" && (job.next || job.back) && (
                 <>
-                  <button type="button" className="doing-act"
-                          onClick={() => {
-                            setJobs((all) => all.filter((j) => j.id !== job.id));
-                            job.next!.go();
-                          }}>
-                    {job.next.label}
-                  </button>
+                  {job.next && (
+                    <button type="button" className="doing-act"
+                            onClick={() => {
+                              setJobs((all) => all.filter((j) => j.id !== job.id));
+                              job.next!.go();
+                            }}>
+                      {job.next.label}
+                    </button>
+                  )}
+                  {/* THE RED ONE STAYS WHERE IT IS WHEN PRESSED. It opens a
+                      dialog that asks for a reason and can be cancelled, so
+                      closing the chip here would take the offer away from
+                      somebody who then said no. The chip goes when the thing
+                      is actually undone, through `retire`. */}
+                  {job.back && (
+                    <button type="button" className="doing-act is-danger"
+                            onClick={() => job.back!.go()}>
+                      {job.back.label}
+                    </button>
+                  )}
                   {/* It waits rather than expiring, so there has to be a way
                       to say no. Without this the tray would carry every offer
                       of the morning. */}
@@ -210,6 +298,7 @@ export function useDoing(): DoingApi {
   const toast = useToast();
   return api ?? {
     busy: false,
+    retire: () => undefined,
     run: ({ label, said, run, done, undo }) => {
       run()
         .then((r) => { done?.(r); toast.ok(said ?? `${label}. Done.`); })

@@ -48,6 +48,8 @@ import Person from "../components/Person";
 import Th from "../components/Th";
 import { badgeOf } from "../verdict";
 import { REVERSAL_REASONS } from "../reversal";
+import { useDoing } from "../components/Doing";
+import { bagName } from "../components/TakeItBack";
 
 interface Line {
   product_id: number | null; product: string; quantity: number; line_total: number;
@@ -105,6 +107,7 @@ export default function ClaimDetail() {
   const [attaching, setAttaching] = useState(false);
   const toast = useToast();
   const askFor = useAsk();
+  const doing = useDoing();
   /** A refusal that stays on the page until something else happens.
    *
    *  A toast was not enough. Refusing a reversal is a result somebody has to
@@ -159,6 +162,9 @@ export default function ClaimDetail() {
       const said = await api.post<{ sale_number: string; said: string }>(
         `/api/claiming/capture/${d.id}/reverse`, { reason: answer.value });
       toast.ok(`${said.sale_number} reversed. ${said.said}`);
+      // A work chip may still be offering to reverse this very sale, or to
+      // walk to a till for a shortfall that no longer exists.
+      doing.retire(bagName(d.sale_id));
       loadClaim();
     } catch (e) {
       const said = errorText(e, "That claim could not be reversed.");

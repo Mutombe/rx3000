@@ -1,40 +1,40 @@
 # What is new
 
-## One bag, one set of labels
+## Reverse it from wherever you are
 
-**A script dispensed twice was printing the labels from both times.** Three
-medicines go out in the morning. The claim is reversed, the sale taken back.
-That afternoon the same patient is served again — two lines taken off the
-screen, one medicine in the bag — and three stickers came off the roll. One
-right, and two naming medicine that had gone back on the shelf.
+**The reverse button lived on the one screen that disappears.** A dispensing
+is finished, the bag is handed over, and the dispenser walks off to check a
+patient's history or look something up. The medical aid then comes back with a
+wrong code, or the price was wrong, or the patient changes their mind — and
+the result bar carrying Reverse claim and Not dispensed went with the page
+they left. There was nowhere to press.
 
-The two wrong ones were not blank or obviously stale. They carried the
-patient's name, the date, directions and a batch number, and there was no box
-in the bag to put them on.
+**It is on the chip in the corner now.** The little message that says
+"Dispensed." at the bottom left is not part of any page: it survives walking
+from screen to screen. It now carries a second, red button beside Go to till:
 
-**A label belongs to a dispensing, and it was being asked for by script.** The
-request walked every line the script had ever carried and, for each, took the
-newest dispensing of that line whether or not it still stood. Reversing a
-claim, and voiding the sale, both leave the dispensing record standing — as
-they should; the medicine really did leave the counter that morning and a
-schedule 5 register has already said so — so nothing in the data looked wrong.
-Only the question did.
+- **Reverse**, where a medical aid was billed. The funder is told to take the
+  claim back, the sale is withdrawn, the stock goes back, and the script comes
+  up on the console again to be corrected and sent.
+- **Non-Dispense**, where nobody was billed. There is no claim to reverse, so
+  the bag is withdrawn and the bill with it.
 
-**What changed.** The dispensary now says which bag it has just dispensed, and
-the reprint button says which dispensing it is sitting on. So:
+Which word it is comes off the sale's own claim, not off how the dispenser
+said it would be paid. It asks the same question, in the same words, with the
+same list of reasons, as the button on the result bar — and the dialog opens
+over whatever screen you happen to be on.
 
-- The bag that was just handed over prints **its own** labels, and nothing
-  else.
-- **Reprint from the dispensing history** prints that bag — a reprint of
-  Monday's supply comes out with Monday's batch and Monday's date, rather than
-  being quietly restamped with today's.
-- **A bag that was voided or credited prints nothing.** That medicine is back
-  on the shelf.
-- A script nobody has dispensed yet still previews every line, which is how
-  somebody looks at a label before the medicine goes in the bag.
+**Pressing it does not commit you to anything.** It opens the question; say no
+and the chip is still there. The chip goes when the bag actually comes back —
+and it goes whichever screen took it back, so a claim reversed from the
+claim's own page, from the dispensing's page or from the console all retire
+the offer in the corner. A chip still saying "Go to till" for a sale that has
+been withdrawn is an offer to collect money nobody owes.
 
-**One thing is deliberately different from before.** Printing from a script
-rather than from a bag — the patient's own record, say — now gives the
-**newest** bag rather than every line the script has ever carried. A script
-supplied in two parts has two bags, and each is reprinted from its own row in
-the dispensing history or on the dispensing's own page.
+**One thing is different from before.** A dispensing's chip no longer fades
+after a couple of seconds — it has an offer on it now, and an offer that
+expires is a button that reads as broken when you press where it was. So it
+waits. To stop the corner filling up over a morning, **only the last three
+standing offers are kept**; older ones drop off, and anything further back is
+reversed from the dispensing's own page, which is where a reversal lives for
+good.

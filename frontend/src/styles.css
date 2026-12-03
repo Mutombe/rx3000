@@ -17666,6 +17666,24 @@ button.fin-ack { cursor: pointer; }
   font-size: var(--t-sm); font-weight: 600; color: var(--doing-ink);
 }
 .doing-act:hover { background: var(--doing-fill-hi); border-color: var(--doing-line-hi); }
+/* TAKING IT BACK IS RED, AND IT IS THE ONLY RED ON THE CHIP.
+   Asked for in those words - "of course it should be red" - and it earns it:
+   every other control here moves somebody to a screen, and this one undoes a
+   dispensing that has physically left the shelf. The chip's state rail uses
+   the same hue for a failure, which is the point; a tray of chips reads its
+   reds as "something to put right".
+
+   Tinted rather than filled. A solid red block beside a solid action is two
+   primaries competing on a 34px chip, and the thing a dispenser presses most
+   is the one that is not this. */
+.doing-act.is-danger {
+  color: var(--doing-danger);
+  border-color: var(--doing-danger-line);
+  background: var(--doing-danger-fill);
+}
+.doing-act.is-danger:hover {
+  background: var(--doing-danger-hi); border-color: var(--doing-danger);
+}
 /* The dismiss is a square the size of the action's height, so the two read as
    a pair rather than as two buttons of unrelated shape, and the chip ends on
    the same measure it begins with. */
@@ -17700,6 +17718,13 @@ button.fin-ack { cursor: pointer; }
      #f06ba8 because this chip is DARK in the light theme - the chip inverts,
      which is why the colour is declared twice rather than once. */
   --doing-orb: #f9b3d1;
+  /* The chip is DARK in the light theme, so the red has to come up off it -
+     the same lift `--doing-orb` makes, and the same hue the failed rail
+     already wears. */
+  --doing-danger: #ff9b9b;
+  --doing-danger-line: rgba(255, 140, 140, .5);
+  --doing-danger-fill: rgba(255, 109, 109, .16);
+  --doing-danger-hi: rgba(255, 109, 109, .28);
 }
 :root[data-theme="dark"] {
   --doing-bg: #eef0f3;
@@ -17713,6 +17738,11 @@ button.fin-ack { cursor: pointer; }
   /* The chip is LIGHT in the dark theme, so the same hue has to come down
      rather than up: #f9b3d1 on #eef0f3 is a pink nobody can see. */
   --doing-orb: #c9377b;
+  /* And down again, because the chip is LIGHT in the dark theme. */
+  --doing-danger: #b3261e;
+  --doing-danger-line: rgba(179, 38, 30, .42);
+  --doing-danger-fill: rgba(179, 38, 30, .1);
+  --doing-danger-hi: rgba(179, 38, 30, .18);
 }
 @media (prefers-reduced-motion: reduce) {
   .doing-chip { animation: none; }

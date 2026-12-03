@@ -46,6 +46,7 @@ interface Suggested {
 }
 import MixAtTheCounter, { MadeUp } from "../components/MixAtTheCounter";
 import { useDoing } from "../components/Doing";
+import { takeItBack, bagName } from "../components/TakeItBack";
 import { usePharmacy } from "../hooks/usePharmacy";
 import { ScanCamera, cameraSupported, useWedgeScanner } from "../components/Scanner";
 import { fetchProduct } from "../products";
@@ -3700,6 +3701,8 @@ export default function Dispense() {
     if (said === CANCELLED) return;
     toast.ok(`${sale.sale_number} reversed. The stock is back and `
       + `${schemeName} is not billed.`);
+    // THE OFFER IN THE CORNER IS NOW A LIE. See `Doing.retire`.
+    doing.retire(bagName(sale.id));
     setDoneSale(null);
   }
 
@@ -3844,6 +3847,7 @@ export default function Dispense() {
           + `${(said.funder_name || "The funder").trim()} sent back: ${theirs}`
         : `${said.sale_number} reversed. ${said.said}`);
       const rxId = said.prescription_id;
+      doing.retire(bagName(capture.sale_id));
       setCapture(null); setCapturePaper(false);
       setDoneSale(null); setDoneRxId(null);
       // THE LABELS ARE NOT WAITING FOR ANYTHING ANY MORE. The dispensing has
@@ -6340,6 +6344,40 @@ export default function Dispense() {
         }
         return null;
       },
+      // AND THE WAY BACK OUT, WHICH IS THE OTHER HALF OF "WHERE DOES THIS
+      // GO NEXT".
+      //
+      // Asked for from the counter: a dispenser who has moved on to another
+      // page and then needs to reverse what they just did had nothing to
+      // press. The result bar carries both of these acts and the result bar
+      // is gone the moment they navigate; the chip is not. So the same two
+      // acts ride on the chip, in the two words the counter uses for them -
+      // Reverse where a funder was billed, Non-Dispense where nobody was and
+      // there is therefore nothing to reverse.
+      //
+      // The dialog is opened by `TakeItBack`, at the root, because this page
+      // is exactly what has unmounted by the time the button is pressed.
+      back: (sale: any) => {
+        if (!sale?.id) return null;
+        const claimed: number | null = sale.claim?.id ?? null;
+        return {
+          label: claimed ? "Reverse" : "Non-Dispense",
+          go: () => takeItBack({
+            saleId: sale.id,
+            saleNumber: sale.sale_number || "",
+            claimId: claimed,
+            funder: sale.claim?.scheme_name || schemeName || "",
+            // The script, so a reversal lands back on the console with the
+            // lines outstanding again rather than on an empty dispensary.
+            rxId: already?.id ?? null,
+          }),
+        };
+      },
+      // WHAT THE CHIP IS ABOUT, so that reversing this sale from the claim's
+      // page, from the dispensing's page or from the console's own bar takes
+      // the chip away too. A chip still offering Go to till for a sale that
+      // has been withdrawn is an offer to collect money nobody owes.
+      about: (sale: any) => bagName(sale?.id),
       undo: () => {
         // Back exactly as it was, down to the packs already scanned.
         setPatient(before.patient); setDoctorId(before.doctorId); setItems(before.items);
@@ -7798,9 +7836,10 @@ export default function Dispense() {
       {cancelBag !== null && (
         <NotDispensed dispensingId={cancelBag}
                       onClose={() => setCancelBag(null)}
-                      onDone={(said) => {
+                      onDone={(said, saleId) => {
                         setCancelBag(null);
                         toast.ok(said || "The bag was withdrawn.");
+                        doing.retire(bagName(saleId));
                         setCapture(null); setCapturePaper(false);
                         setDonePaper(false); setDoneSale(null);
                         setWorklistNonce((n) => n + 1);

@@ -51,8 +51,10 @@ interface Props {
   /** Any dispensing on the bag. The whole bag is what comes back. */
   dispensingId: number;
   onClose: () => void;
-  /** The list reloads; the row is gone. */
-  onDone: (said: string) => void;
+  /** The list reloads; the row is gone. The sale is named because the work
+   *  chip in the corner may still be offering to take this very bag back, and
+   *  the caller would otherwise have to work out which sale it was. */
+  onDone: (said: string, saleId: number) => void;
 }
 
 export default function NotDispensed({ dispensingId, onClose, onDone }: Props) {
@@ -76,7 +78,7 @@ export default function NotDispensed({ dispensingId, onClose, onDone }: Props) {
       const res = await api.post<{ said: string }>(
         `/api/dispensing/${dispensingId}/not-dispensed`,
         { reason, cancel_script: killScript });
-      onDone(res.said);
+      onDone(res.said, plan?.sale_id ?? 0);
     } catch (e: any) {
       setRefused(errorText(e));
       setBusy(false);

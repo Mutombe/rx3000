@@ -76,6 +76,7 @@ import { DoingProvider } from "./components/Doing";
 import { ConfirmProvider } from "./components/Confirm";
 import { ConnectionProvider, RequiresConnection } from "./components/Connection";
 import { ScannerProvider } from "./components/ScannerHub";
+import { TakeItBackHost } from "./components/TakeItBack";
 import { watchForNames } from "./lib/caps";
 import { SessionProvider } from "./session";
 
@@ -236,6 +237,10 @@ export default function Staff() {
     <ConnectionProvider>
       <ScannerProvider>
     <EscapeGoesBack />
+    {/* The reverse dialog the work chip opens. Here and not on the console,
+        because the console is the one screen that is gone by the time
+        somebody wants it. */}
+    <TakeItBackHost />
     <LearnThePrinters />
     <ReadTheCellsThatDidNotFit />
     <Routes>

@@ -33,6 +33,8 @@ import { useLabelPrinter } from "../hooks/useLabelPrinter";
 import ClaimFormButton, { ClaimFormDownload }
   from "../components/ClaimFormButton";
 import { REVERSAL_REASONS } from "../reversal";
+import { useDoing } from "../components/Doing";
+import { bagName } from "../components/TakeItBack";
 
 /** A bill the till can still add to. A settled sale cannot be changed: the
  *  receipt has been handed over. The server refuses the same states in
@@ -167,6 +169,7 @@ export default function DispensingDetail() {
   const incomplete = controlled && !(d!.id_verified && d!.script_sighted);
 
   const toast = useToast();
+  const doing = useDoing();
   const ask = useAsk();
   /** A refusal that stays until the page is left. See `reverseClaim`. */
   const [refusal, setRefusal] = useState("");
@@ -324,6 +327,7 @@ export default function DispensingDetail() {
       const said = await api.post<{ sale_number: string; said: string }>(
         `/api/claiming/capture/${claim.id}/reverse`, { reason: value });
       toast.ok(`${said.sale_number} reversed. ${said.said}`);
+      doing.retire(bagName(d.sale?.id));
       setRefusal("");
       load();
     } catch (e) {

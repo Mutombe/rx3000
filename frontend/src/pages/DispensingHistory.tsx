@@ -50,6 +50,8 @@ import ClaimPaper from "../components/ClaimPaper";
 import ScriptPaper, { type ScriptFacts } from "../components/ScriptPaper";
 import RowMenu from "../components/RowMenu";
 import NotDispensed from "../components/NotDispensed";
+import { useDoing } from "../components/Doing";
+import { bagName } from "../components/TakeItBack";
 
 /** How much each column of each of this screen's three tables holds.
  *
@@ -438,6 +440,7 @@ export default function DispensingHistory() {
   /** The bag being withdrawn, if any. See components/NotDispensed. */
   const [withdrawing, setWithdrawing] = useState<number | null>(null);
   const toast = useToast();
+  const doing = useDoing();
 
   /** ONE CLICK, AND THE LABEL COMES OFF THE ROLL.
    *
@@ -1375,7 +1378,11 @@ export default function DispensingHistory() {
         <NotDispensed
           dispensingId={withdrawing}
           onClose={() => setWithdrawing(null)}
-          onDone={(said) => { setWithdrawing(null); toast.ok(said); load(); }} />
+          onDone={(said, saleId) => {
+            setWithdrawing(null); toast.ok(said);
+            doing.retire(bagName(saleId));
+            load();
+          }} />
       )}
       {/* The list is reloaded on every change rather than on close, because
           the count on the row behind it is the whole point of the column and
