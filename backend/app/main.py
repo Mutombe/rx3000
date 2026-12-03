@@ -144,6 +144,14 @@ def _take_the_boot_lock():
         # quieter face: the worker would sit in "Waiting for application
         # startup" for ever and the platform would report a timeout instead
         # of a deadlock. `lock_timeout` covers the advisory wait.
+        # NO STATEMENT CEILING ON THIS ONE. `database._PG_CONNECT_ARGS`
+        # puts a two-minute `statement_timeout` on every connection, and
+        # waiting for an advisory lock IS a statement - so without this the
+        # wait below would be cancelled at two minutes however long
+        # `lock_timeout` says, and the second worker would barge into a
+        # migration the first one is still running. That is the deadlock this
+        # whole function exists to prevent.
+        conn.exec_driver_sql("SET statement_timeout = 0")
         conn.exec_driver_sql(f"SET lock_timeout = '{BOOT_LOCK_WAIT}'")
         # `exec_driver_sql` with the constant interpolated rather than a
         # bound parameter: BOOT_LOCK is a module constant integer, and the

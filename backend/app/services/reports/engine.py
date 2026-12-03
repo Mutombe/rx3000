@@ -694,6 +694,38 @@ def compare(db: Session, key: str, given: dict, totals: dict | None = None
     }
 
 
+#: The most rows an export will put in one file.
+#:
+#: NOT A PREFERENCE. A paged report is paged because it is too large to hold,
+#: and this function used to ask one for `total` rows in a single call - the
+#: exact thing the paging exists to prevent. On 3 December 2026 that took the
+#: production API down: memory went from 400 MB to the 2 GB instance limit
+#: between two samples of the metrics graph, so the graph showed one vertical
+#: line and no climb, and the request died before uvicorn could log it. Every
+#: till read "No connection to the server" and dispensing was closed.
+#:
+#: A hundred thousand rows is past any spreadsheet somebody reads and inside
+#: what Excel will open. Beyond it the honest answer is to say how many there
+#: are and let them narrow the dates - which is a sentence, not an outage.
+EXPORT_CEILING = 100_000
+
+
+def _too_many(count: int, report: "Report") -> ValueError:
+    """What to say instead of dying. Counted, not rounded, and actionable."""
+    return ValueError(
+        f"{report.title} covers {count:,} rows for the period you chose, and "
+        f"an export holds {EXPORT_CEILING:,}. Narrow the dates - or a branch, "
+        "or a person - and run it again. Nothing is wrong with the report."
+    )
+
+
+#: How many rows to fetch from a paged report at a time while building a file.
+#: Windowed rather than one call so the database never has to hold the whole
+#: answer either, and so a report that grows past the ceiling is stopped by the
+#: count below before any of it is fetched.
+EXPORT_WINDOW = 5_000
+
+
 def _all_rows(db: Session, key: str, given: dict, sort: str = "", desc: bool = False):
     """Every row, for export. Deliberately shares `run`'s query.
 
@@ -703,13 +735,28 @@ def _all_rows(db: Session, key: str, given: dict, sort: str = "", desc: bool = F
     report = REGISTRY[key]
     params = resolve_params(report, given)
     if report.paged_rows:
-        # Everything, for an export. A spreadsheet of one page is not an export.
+        # ASK HOW MANY FIRST. A spreadsheet of one page is not an export, but
+        # neither is one the server cannot survive building: see
+        # `EXPORT_CEILING`.
         total, _first = report.paged_rows(db, params, 0, 1)
-        _t, rows = report.paged_rows(db, params, 0, max(total, 1))
+        if total > EXPORT_CEILING:
+            raise _too_many(total, report)
+        rows = []
+        for offset in range(0, max(total, 1), EXPORT_WINDOW):
+            _t, window = report.paged_rows(db, params, offset, EXPORT_WINDOW)
+            if not window:
+                break
+            rows.extend(window)
     else:
         with in_one_shop(params.get("branch")):
             rows = report.rows(db, params)
         rows = _only_this_person(report, rows, params.get("user") or "")
+        # The same ceiling for a report that is not paged. Later than for one
+        # that is - these have already been materialised, and bounding them at
+        # the query would mean changing a hundred and one definitions - but it
+        # still stops the file being built, which is where the cost multiplies.
+        if len(rows) > EXPORT_CEILING:
+            raise _too_many(len(rows), report)
     if sort:
         rows = sorted(rows, key=lambda r: (r.get(sort) is None, r.get(sort)), reverse=desc)
     return report, params, rows
@@ -816,74 +863,52 @@ def to_xlsx(db: Session, key: str, given: dict, **kw) -> bytes:
     Every one of the incumbent's report screens has an Excel button and the
     pharmacy's taskbar has a spreadsheet permanently open. This is not a
     nice-to-have; it is how the finance work actually gets done, so the output
-    has to arrive formatted — money as money, dates as dates, a frozen header
-    and a totals row — rather than as text that needs cleaning up first.
+    has to arrive formatted - money as money, dates as dates, a frozen header
+    and a totals row - rather than as text that needs cleaning up first.
+
+    WRITE-ONLY, AND THAT IS THE WHOLE POINT OF THIS FUNCTION'S SHAPE.
+
+    openpyxl's ordinary `Workbook` keeps a live Python object for every cell,
+    roughly a kilobyte each. A report of a quarter of a million rows across ten
+    columns is two and a half million of them, so the workbook alone wanted
+    more than the whole instance had, and it wanted it in one go: on
+    3 December 2026 the hosted API went from 400 MB to its 2 GB limit between
+    two samples of the metrics graph, and every till in the pharmacy read "No
+    connection to the server".
+
+    `Workbook(write_only=True)` streams each row to the file and keeps none of
+    them. The cost is the API: rows may only be `append`ed, in order, so
+    anything that needs to look at the sheet as a whole - column widths, the
+    totals row - has to be worked out from the rows BEFORE they are written,
+    which is what the two passes below are. `rows` is already bounded by
+    `EXPORT_CEILING`, so holding it is affordable; holding the workbook was not.
     """
     from openpyxl import Workbook
+    from openpyxl.cell import WriteOnlyCell
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
 
     report, params, rows = _all_rows(db, key, given, **kw)
-    book = Workbook()
-    sheet = book.active
-    sheet.title = report.title[:31] or "Report"
-
-    heading = Font(bold=True, size=13)
-    sheet.cell(row=1, column=1, value=report.title).font = heading
-    stamp = ", ".join(
-        f"{k}: {v.isoformat() if isinstance(v, (date, datetime)) else v}"
-        for k, v in params.items() if v not in (None, "")
-    )
-    sheet.cell(row=2, column=1,
-               value=f"{stamp}    generated {datetime.now():%Y-%m-%d %H:%M}")
-    sheet.cell(row=2, column=1).font = Font(size=9, italic=True, color="777777")
-
-    header_row = 4
-    head_font = Font(bold=True, color="FFFFFF")
-    head_fill = PatternFill("solid", fgColor="2F2F3A")
-    thin = Side(style="thin", color="DDDDDD")
-
-    for i, column in enumerate(report.columns, start=1):
-        cell = sheet.cell(row=header_row, column=i, value=column.header)
-        cell.font = head_font
-        cell.fill = head_fill
-        cell.alignment = Alignment(horizontal="center")
+    book = Workbook(write_only=True)
+    sheet = book.create_sheet(report.title[:31] or "Report")
 
     money_format = '#,##0.00'
-    for r, row in enumerate(rows, start=header_row + 1):
-        for i, column in enumerate(report.columns, start=1):
-            value = row.get(column.key)
-            if column.kind in ("money", "number", "percent") and value is not None:
-                try:
-                    value = float(value)
-                except (TypeError, ValueError):
-                    pass
-            cell = sheet.cell(row=r, column=i, value=value)
-            cell.border = Border(bottom=thin)
-            if column.kind == "money":
-                cell.number_format = money_format
-            elif column.kind == "percent":
-                cell.number_format = '0.0"%"'
-            elif column.kind in ("date", "datetime"):
-                cell.number_format = "yyyy-mm-dd"
-            elif column.kind == "code":
-                cell.alignment = Alignment(horizontal="left")
+    thin = Side(style="thin", color="DDDDDD")
+    head_font = Font(bold=True, color="FFFFFF")
+    head_fill = PatternFill("solid", fgColor="2F2F3A")
+    centred = Alignment(horizontal="center")
+    left = Alignment(horizontal="left")
 
-    total_row = header_row + len(rows) + 1
-    wrote_total = False
-    for i, column in enumerate(report.columns, start=1):
-        if not column.total:
-            continue
-        wrote_total = True
-        total = round(sum(float(r.get(column.key) or 0) for r in rows), 2)
-        cell = sheet.cell(row=total_row, column=i, value=total)
-        cell.font = Font(bold=True)
-        cell.number_format = money_format
-        cell.border = Border(top=Side(style="double"))
-    if wrote_total:
-        label = sheet.cell(row=total_row, column=1, value="Total")
-        label.font = Font(bold=True)
+    def styled(value, **attrs):
+        cell = WriteOnlyCell(sheet, value=value)
+        for name, setting in attrs.items():
+            setattr(cell, name, setting)
+        return cell
 
+    # FIRST PASS: everything that has to be decided before a row is written.
+    # Widths come from the first four hundred rows, as they always did - a
+    # column sized by the longest value in a quarter of a million is sized by
+    # its worst outlier.
     for i, column in enumerate(report.columns, start=1):
         longest = max(
             [len(str(column.header))]
@@ -892,8 +917,68 @@ def to_xlsx(db: Session, key: str, given: dict, **kw) -> bytes:
         sheet.column_dimensions[get_column_letter(i)].width = min(
             max(column.width or longest + 3, 10), 46)
 
+    header_row = 4
     # So the header stays put on a report that runs to hundreds of rows.
-    sheet.freeze_panes = sheet.cell(row=header_row + 1, column=1)
+    sheet.freeze_panes = f"A{header_row + 1}"
+
+    # SECOND PASS: write, in order, because write-only allows no other order.
+    sheet.append([styled(report.title, font=Font(bold=True, size=13))])
+    stamp = ", ".join(
+        f"{k}: {v.isoformat() if isinstance(v, (date, datetime)) else v}"
+        for k, v in params.items() if v not in (None, "")
+    )
+    sheet.append([styled(
+        f"{stamp}    generated {datetime.now():%Y-%m-%d %H:%M}",
+        font=Font(size=9, italic=True, color="777777"))])
+    sheet.append([])
+    sheet.append([styled(c.header, font=head_font, fill=head_fill,
+                         alignment=centred) for c in report.columns])
+
+    # Totals are accumulated on the way past rather than summed afterwards:
+    # afterwards would mean a second walk of every row, and the point of this
+    # function is to touch each one once.
+    totals = {c.key: 0.0 for c in report.columns if c.total}
+    for row in rows:
+        line = []
+        for column in report.columns:
+            value = row.get(column.key)
+            if column.kind in ("money", "number", "percent") and value is not None:
+                try:
+                    value = float(value)
+                except (TypeError, ValueError):
+                    pass
+            if column.key in totals:
+                try:
+                    totals[column.key] += float(row.get(column.key) or 0)
+                except (TypeError, ValueError):
+                    pass
+            cell = styled(value, border=Border(bottom=thin))
+            if column.kind == "money":
+                cell.number_format = money_format
+            elif column.kind == "percent":
+                cell.number_format = '0.0"%"'
+            elif column.kind in ("date", "datetime"):
+                cell.number_format = "yyyy-mm-dd"
+            elif column.kind == "code":
+                cell.alignment = left
+            line.append(cell)
+        sheet.append(line)
+
+    if totals:
+        double = Border(top=Side(style="double"))
+        bold = Font(bold=True)
+        line = []
+        for i, column in enumerate(report.columns, start=1):
+            if column.key in totals:
+                cell = styled(round(totals[column.key], 2), font=bold,
+                              border=double)
+                cell.number_format = money_format
+            elif i == 1:
+                cell = styled("Total", font=bold)
+            else:
+                cell = styled(None)
+            line.append(cell)
+        sheet.append(line)
 
     out = io.BytesIO()
     book.save(out)

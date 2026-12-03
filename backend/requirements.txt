@@ -1,22 +1,44 @@
-fastapi>=0.115
-uvicorn[standard]>=0.30
-sqlalchemy>=2.0
-pydantic>=2.7
-anthropic>=0.40
-apscheduler>=3.10
-PyJWT>=2.8
-python-multipart>=0.0.9
+# PINNED, AND THE PINS ARE THE POINT.
+#
+# Every line here used to be a floor - `fastapi>=0.115` - so each deploy
+# resolved whatever had been released by that morning. On 3 December 2026 the
+# hosted API went down three times; I reverted the backend to a commit that had
+# been serving happily an hour before, and it came back up as a DIFFERENT
+# BUILD, because the libraries had moved underneath the revert. A rollback that
+# does not roll back is not a rollback, and it cost most of a trading day to
+# find that out.
+#
+# The versions below are what the 3 December build installed - the set that is
+# running now - so pinning them changed nothing on the day it was written. It
+# changes what happens on every day after it: a deploy is reproducible, a
+# revert actually reverts, and a library upgrade becomes something somebody
+# chose, in a commit, that can be bisected when it goes wrong.
+#
+# TO UPGRADE: change the version here, deploy, and watch it. Not by waiting for
+# it to happen on its own.
+#
+# The floors that were here for a reason are kept as comments beside their
+# pins, because the reason outlives the version.
+
+fastapi==0.165.0  # was >=0.115
+uvicorn[standard]==0.55.0  # was >=0.30
+sqlalchemy==2.1.9  # was >=2.0
+pydantic==2.14.4  # was >=2.7
+anthropic==2.16.0  # was >=0.40
+apscheduler==3.11.3  # was >=3.10
+PyJWT==2.15.1  # was >=2.8
+python-multipart==0.0.34  # was >=0.0.9
 # Postgres driver for hosted deployments. SQLite stays the default for a
 # pharmacy running on its own till; a shared server needs a real database.
 # Not pinned to an exact version: the build host runs Python 3.14, and 3.2.3
 # has no wheel for it — pinning it meant pip had nothing to install and the
 # build died. A floor, not a pin.
-psycopg[binary]>=3.2.10
+psycopg[binary]==3.3.9  # was >=3.2.10
 
 # The dispensing shorthand code book prints to PDF for MCAZ inspection. Pure
 # Python, no system libraries, which is why this rather than WeasyPrint: a
 # pharmacy server should not need GTK installed to produce a one-page sheet.
-reportlab>=4.0
+reportlab==5.1.3  # was >=4.0
 
 # EVERY WORKBOOK THIS PRODUCT PRODUCES, AND IT WAS NEVER DECLARED.
 #
@@ -31,7 +53,7 @@ reportlab>=4.0
 # It had been failing since reports were written. Nobody reported it because a
 # 500 from a download link looks like the internet, not like the software, and
 # because the developer's laptop has openpyxl and always will.
-openpyxl>=3.1
+openpyxl==3.1.5  # was >=3.1
 
 # A QUOTATION AS A WORD FILE, WHICH IS HALF OF WHAT WAS ASKED FOR.
 #
@@ -49,7 +71,7 @@ openpyxl>=3.1
 # It is also imported INSIDE the function rather than at module scope, and
 # its absence is reported as a sentence about Word rather than a 500, so a
 # missing optional library can never take a router down again.
-python-docx>=1.1
+python-docx==1.2.0  # was >=1.1
 
 # READING A PHOTOGRAPHED PRESCRIPTION, AND THE DEPLOY THIS BROKE.
 #
@@ -70,8 +92,8 @@ python-docx>=1.1
 # link. This one broke the pharmacy. `ocr_vision` now also survives their
 # absence and reports that photographs cannot be read, so a missing optional
 # library can never stop a dispensing again.
-requests>=2.32
-google-auth>=2.35
+requests==2.34.2  # was >=2.32
+google-auth==2.63.2  # was >=2.35
 
 # PRINTING ONTO A FUNDER'S OWN CLAIM FORM, AND READING ONE BACK.
 #
@@ -80,7 +102,7 @@ google-auth>=2.35
 # it, so their absence 500s that one feature instead of stopping the API. It
 # was still absent on the hosted deployment, which means printing a claim form
 # there has never worked. Pure Python, no system libraries.
-pypdf>=4.2
+pypdf==7.2.0  # was >=4.2
 
 # Off-machine backups to an S3-compatible bucket (DigitalOcean Spaces here;
 # Backblaze, MinIO and AWS all speak the same protocol). Optional at runtime:
@@ -88,4 +110,4 @@ pypdf>=4.2
 # one machine in a back office never calls it. Installed anyway because the
 # hosted deployment is where the local filesystem is ephemeral and a backup
 # written to it is thrown away by the next deploy.
-boto3>=1.34
+boto3==1.44.18  # was >=1.34

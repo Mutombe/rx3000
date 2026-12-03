@@ -1,0 +1,65 @@
+# How this service is deployed, in the repository rather than in a dashboard.
+#
+# WHY THIS FILE EXISTS
+#
+# On 3 December 2026 the hosted API went down three times in a morning. Two of
+# the facts that mattered most were invisible from here:
+#
+#   `WEB_CONCURRENCY=2`, set by the platform by default, so TWO uvicorn workers
+#   each ran the whole startup lifespan against one database - every migration,
+#   every backfill, every seed, concurrently. That is what deadlocked the boot.
+#   It appeared in a deploy log and nowhere else.
+#
+#   The memory limit, against which an export quietly allocated 1.6 GB.
+#
+# Neither was in the repository, so neither could be read, reviewed, diffed or
+# explained by anything in it. A setting nobody can see is a setting nobody
+# maintains.
+#
+# BEFORE WIRING THIS UP, CHECK THE TWO COMMANDS BELOW against the service's
+# current Build and Start commands in the dashboard. They are written from how
+# the project is laid out, not read from the service, and a blueprint with the
+# wrong start command is a failed deploy. Until the service is connected to
+# this blueprint the file changes nothing - it is documentation that happens to
+# be executable.
+
+services:
+  - type: web
+    name: rx3000-api
+    runtime: python
+    plan: standard
+    region: oregon
+    branch: main
+    healthCheckPath: /api/health
+
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+
+    envVars:
+      # ONE WORKER. Two of them each run the startup lifespan - `create_all`,
+      # `run_migrations`, the tenancy and branch backfills, every seed - against
+      # the same database at the same moment. `main._take_the_boot_lock` now
+      # makes that safe rather than a deadlock, so this is no longer load
+      # bearing for correctness; it is here for memory. Each worker is a full
+      # copy of the application, around 400 MB resident, and the instance has
+      # 2 GB for all of them plus whatever a request is holding.
+      #
+      # Raise it when the instance is bigger, not because the API feels slow:
+      # the measured cost of a request is round trips to the database, not CPU
+      # contention between workers.
+      - key: WEB_CONCURRENCY
+        value: "1"
+
+      # Pinned, for the same reason `backend/requirements.txt` is. A runtime
+      # that changes under a redeploy makes a rollback meaningless.
+      - key: PYTHON_VERSION
+        value: "3.14.0"
+
+      # Everything below is set in the dashboard and deliberately NOT written
+      # here: DATABASE_URL, the NH263 pack, the Anthropic key, the Google
+      # service account. `sync: false` means "this service needs it, ask me for
+      # it once" - the value never enters the repository.
+      - key: DATABASE_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

@@ -59,6 +59,31 @@ _PG_CONNECT_ARGS = {
     # costs a plan per execution and buys a server that boots.
     "prepare_threshold": None,
     "connect_timeout": int(os.environ.get("DB_CONNECT_TIMEOUT") or 15),
+    # A CEILING ON ONE STATEMENT, WHICH IS A BACKSTOP AND NOT A POLICY.
+    #
+    # Nothing bounded how long a single query could run. On 3 December 2026 an
+    # export asked a paged report for every row it had, and the process went
+    # from 400 MB to the 2 GB instance limit between two samples of the
+    # metrics graph - one vertical line, no climb, and no entry in the access
+    # log, because uvicorn logs a request when it finishes and that one never
+    # did. Three outages, and each closed dispensing across the pharmacy.
+    #
+    # The export is fixed where it was actually wrong, in
+    # `reports/engine.EXPORT_CEILING` and a streaming workbook. This is for the
+    # one nobody has found yet. Past two minutes a statement is not slow, it is
+    # unbounded, and the difference matters: a slow query inconveniences the
+    # person who asked for it, an unbounded one takes every till offline.
+    # Postgres raises `QueryCanceled`, that one request answers 500, and the
+    # other counters never find out.
+    #
+    # Two minutes rather than thirty seconds because the month-end reports
+    # genuinely take tens of seconds over a year of sales, and a guard that
+    # fires on correct work is a guard somebody switches off. The boot lifts it
+    # for itself - see `main._take_the_boot_lock` and `migrate.run_migrations`,
+    # both of which may legitimately run longer - and `DB_STATEMENT_TIMEOUT=0`
+    # lifts it everywhere for a one-off.
+    "options": "-c statement_timeout="
+               + str(os.environ.get("DB_STATEMENT_TIMEOUT") or 120_000),
     "keepalives": 1,
     "keepalives_idle": 30,
     "keepalives_interval": 10,

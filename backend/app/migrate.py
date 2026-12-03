@@ -2610,6 +2610,14 @@ def run_migrations(engine: Engine) -> int:
     applied = 0
 
     with engine.begin() as conn:
+        # A MIGRATION IS NOT A REQUEST. Every connection carries a two-minute
+        # `statement_timeout` so that one runaway query cannot take the server
+        # down with it (see `database._PG_CONNECT_ARGS`), but backfilling a
+        # column across a table with years of history in it is slow on
+        # purpose, and a migration cancelled half way is worse than a slow
+        # boot. This transaction opts out; nothing else does.
+        if conn.dialect.name == "postgresql":
+            conn.exec_driver_sql("SET statement_timeout = 0")
         # THE INSPECTOR READS DOWN THIS CONNECTION, NOT DOWN THE ENGINE.
         #
         # `inspect(engine)` looks like the same thing and is not: it borrows a
