@@ -132,7 +132,20 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
    *  Work still in flight is never trimmed, and nor is a failure: one is
    *  happening and the other is the only record that something did not.
    */
-  const STANDING = 3;
+  // ONE. NOT THREE.
+  //
+  // This held the last three offers, on the reasoning that a dispenser may
+  // have two scripts in the air and should be able to reach either. In the
+  // room it is a stack of red buttons in the corner, each belonging to a
+  // patient who has already left, and the one at the bottom is the one
+  // nobody meant: "the only toast that can be at the bottom left corner
+  // after dispensary of the recent script ONLY".
+  //
+  // So the newest offer replaces the one before it. Reaching an older
+  // dispensing is what the dispensing history is for, which now carries the
+  // same reversal on every claim row - see `DispensingHistory`. A corner of
+  // the screen is for the thing just done.
+  const STANDING = 1;
 
   function trim(all: Job[]): Job[] {
     const offered = all.filter((j) => j.state === "done" && (j.next || j.back));
