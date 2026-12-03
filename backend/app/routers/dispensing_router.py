@@ -1419,6 +1419,21 @@ def _reversed_query(db: Session, *, q: str = "", days: int = 0):
     """
     query = db.query(Claim).filter(
         or_(Claim.reversed_at.isnot(None), Claim.status == "reversed"))
+    # AND ONLY THIS SHOP'S, which it was not.
+    #
+    # `Claim` is tenant-scoped and nothing more, so this tab showed every
+    # branch's reversals to every branch - the one list on this screen that
+    # names a patient, a funder and an amount somebody took back.
+    #
+    # Scoped through the SALE rather than given a column of its own:
+    # `Claim.sale_id` is NOT NULL, so every claim has exactly one, and an
+    # inner join to a table the session already filters costs nothing a
+    # second column would save. `Sale` is in `branch_scoped_models`, and the
+    # join being inner is what makes the filter reach the claim: on an outer
+    # join the criteria land in the ON clause and the parent row survives
+    # with a null sale beside it, which is the shape that let the dispensing
+    # list leak in the first place.
+    query = query.join(Sale, Claim.sale_id == Sale.id)
     if days:
         since = datetime.utcnow() - timedelta(days=days)
         query = query.filter(
