@@ -3178,17 +3178,44 @@ def _a_dispensing_knows_its_shop(conn) -> int:
     # No `existing_tables` guard: the advisory runner already checks the table
     # named beside this function, and `sales` has existed since the first
     # release - a database without it has no dispensings either.
+    # IN BATCHES, NOT ONE STATEMENT OVER THE WHOLE TABLE.
+    #
+    # Written as a single UPDATE first, and on a dispensary with eighty
+    # thousand dispensings that is one statement locking every row it touches
+    # for as long as it runs. What made that fatal was a second uvicorn worker
+    # running this same migration at the same moment - see
+    # `main._take_the_boot_lock`, which is the actual fix and the reason this
+    # cannot deadlock again.
+    #
+    # It is batched anyway, because serialising the workers is not a reason to
+    # hold a counter's table in one long statement: a dispenser pressing
+    # Finish during a deployment waits for it. Two thousand rows at a time
+    # bounds how long any single statement blocks them.
+    #
+    # The inner SELECT carries the whole condition, so every row it returns is
+    # one this UPDATE will actually change. A row whose sale has no branch is
+    # never selected, so the loop cannot spin on rows it can do nothing with.
+    # `LIMIT` inside `IN (...)` is the portable spelling: Postgres and SQLite
+    # both take it, and `a-migration-runs-on-postgres-too` checks this file.
+    BATCH = 2000
     try:
-        done = conn.execute(text(
-            "UPDATE dispensings SET branch_id = ("
-            "  SELECT s.branch_id FROM sales s WHERE s.id = dispensings.sale_id"
-            ") "
-            "WHERE branch_id IS NULL "
-            "  AND sale_id IS NOT NULL "
-            "  AND EXISTS (SELECT 1 FROM sales s "
-            "              WHERE s.id = dispensings.sale_id "
-            "                AND s.branch_id IS NOT NULL)"
-        )).rowcount or 0
+        done = 0
+        for _ in range(10_000):                    # ~20 million rows, a stop
+            moved = conn.execute(text(
+                "UPDATE dispensings SET branch_id = ("
+                "  SELECT s.branch_id FROM sales s "
+                "   WHERE s.id = dispensings.sale_id"
+                ") "
+                "WHERE id IN ("
+                "  SELECT d.id FROM dispensings d "
+                "    JOIN sales s ON s.id = d.sale_id "
+                "   WHERE d.branch_id IS NULL "
+                "     AND s.branch_id IS NOT NULL "
+                f"  LIMIT {BATCH})"
+            )).rowcount or 0
+            done += moved
+            if moved < BATCH:
+                break
         if done:
             log.info("Filed %d dispensing(s) to the shop their sale was rung "
                      "up in", done)

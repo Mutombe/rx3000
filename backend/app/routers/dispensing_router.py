@@ -365,8 +365,25 @@ def _branch_of(db: Session, user: User) -> int:
 
 
 def _stock_here(db: Session, product_ids: list[int], branch_id: int) -> dict:
-    """In-date units, and undated units, at one branch — for a whole page of
-    products in two queries rather than two per row."""
+    """What this branch may hand over, and how much of it carries no date.
+
+    THE SECOND FIGURE IS A SUBSET OF THE FIRST, and it was not. This counted
+    undated stock as a SEPARATE pile that was not available: at Lobengula that
+    made `here` 234 against 287,935 units sitting on the shelf, so the console
+    drew every line as out of stock and asked the dispenser to override the
+    shelf to hand over medicine that was in front of them.
+
+    Said three times from the counter, the last time as "they shouldn't be
+    asked to override the stock on the table like they don't have stock" -
+    and `helpers.may_go_out` has been the pharmacy's answer since it was
+    written: in date, OR with no date recorded at all. `on_hand_many` already
+    used it, so the pre-Finish check and this disagreed about the same shelf.
+
+    So `here` is now everything that may go out, undated included, and
+    `undated` says how much of that total has no date yet - a note, not a
+    deduction. The date is still asked for at Finish, on the pack, which is
+    where somebody is holding the box.
+    """
     if not product_ids:
         return {}
     today = date.today()
@@ -384,10 +401,15 @@ def _stock_here(db: Session, product_ids: list[int], branch_id: int) -> dict:
                     StockBatch.status != "quarantined")
             .group_by(StockBatch.product_id, StockBatch.expiry_date).all())
     for product_id, expiry, units in rows:
+        n = int(units or 0)
         if expiry is None:
-            counted[product_id][1] += int(units or 0)
+            # AVAILABLE, and also counted in the note. Both, deliberately:
+            # the first number is what the counter may hand over and the
+            # second is why some of it still needs a date off the pack.
+            counted[product_id][0] += n
+            counted[product_id][1] += n
         elif expiry >= today:
-            counted[product_id][0] += int(units or 0)
+            counted[product_id][0] += n
     return {pid: (v[0], v[1]) for pid, v in counted.items()}
 
 
