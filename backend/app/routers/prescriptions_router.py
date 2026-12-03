@@ -1271,6 +1271,19 @@ def _dispense(
         item_policy = schedule_policy.policy_for(product.schedule)
         dispensing = Dispensing(
             prescription_item_id=item.id,
+            # THE SHOP, TAKEN FROM THE SALE RATHER THAN RESOLVED AGAIN.
+            #
+            # The sale above already asked `standing_branch` - where the
+            # person is PLACED, before the request's scope is consulted - and
+            # a second call here could answer differently for somebody who
+            # covers several shops. A dispensing and the sale it is rung up
+            # on disagreeing about which shop they happened in is the exact
+            # fault the sale's own comment records, one table along.
+            #
+            # None when the sale has none, which is right for the same reason
+            # it is right there: a bag filed to the wrong shop disappears
+            # from the one that is owed for it.
+            branch_id=sale.branch_id,
             # WHAT WENT OVER THE COUNTER, NOT WHAT THE SCRIPT ASKED FOR.
             #
             # This was `item.quantity`, so a short supply recorded the full
