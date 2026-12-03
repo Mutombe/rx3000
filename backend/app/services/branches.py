@@ -129,31 +129,9 @@ def ensure_backfilled(db: Session) -> int:
     # has to remember to add to.
     from ..database import Base
 
-    # EXCEPT WHERE NULL IS AN ANSWER RATHER THAN A GAP.
-    #
-    # This walks every model that HAS a `branch_id`, which is right for stock:
-    # a batch belonging to no branch is stock that has vanished while sitting
-    # on a shelf, so giving it the default branch is strictly better than
-    # leaving it nowhere.
-    #
-    # It is wrong for a dispensing, and adding `Dispensing.branch_id` without
-    # this list took production down - the instance ran out of memory stamping
-    # the whole dispensary history at boot, and had it finished it would have
-    # filed every branch's dispensings to ONE shop and hidden them from the
-    # branches that actually did the work. `branch_scope` admits a NULL branch
-    # deliberately there: history written before the column existed has no
-    # honest answer, so it stays readable from every counter rather than being
-    # guessed into one. That is the opposite of what this function is for.
-    #
-    # Named rather than inferred, because "does NULL mean unknown or missing
-    # here" is a fact about the table that no column can carry.
-    NOT_A_GAP = {"Dispensing"}
-
     for mapper in Base.registry.mappers:
         model = mapper.class_
         if not hasattr(model, "branch_id"):
-            continue
-        if model.__name__ in NOT_A_GAP:
             continue
         rows = db.query(model).filter(model.branch_id.is_(None)).count()
         if rows:
