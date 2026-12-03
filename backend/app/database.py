@@ -1,6 +1,7 @@
+import logging
 import os
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from .config import settings
@@ -209,8 +210,62 @@ def job_session():
     return db
 
 
+#: How long one request's statement may run before Postgres cancels it.
+#: `DB_STATEMENT_TIMEOUT=0` turns it off; see `_hold_it_to_two_minutes`.
+STATEMENT_TIMEOUT_MS = int(os.environ.get("DB_STATEMENT_TIMEOUT") or 120_000)
+
+#: Set once the first time the ceiling cannot be applied, so a database that
+#: refuses it says so once rather than on every request for the rest of the day.
+_said_no_ceiling = False
+
+
+def _hold_it_to_two_minutes(db) -> None:
+    """Bound this request's statements. Transaction scoped, and never fatal.
+
+    WHY `SET LOCAL` AND NOT A CONNECTION ARGUMENT.
+
+    This started life as `options: -c statement_timeout=...` in
+    `_PG_CONNECT_ARGS`, which is a STARTUP PARAMETER, and the hosted database
+    is reached through a pooler. A pooled server connection is shared, so a
+    startup parameter would become every tenant's - Neon refuses it outright
+    and the API would not boot at all. It took production down on 3 December
+    2026 before serving a single request, and the refusal was four lines from
+    the bottom of a two-hundred-line traceback that ended in "Network is
+    unreachable", because psycopg had also tried three IPv6 addresses it could
+    not reach and reported everything together.
+
+    `SET LOCAL` is scoped to the transaction, which is exactly the unit a
+    transaction-mode pooler hands out, so it is correct where the startup
+    parameter was dangerous. Executing it also OPENS that transaction, which
+    is why it is applied here rather than lazily.
+
+    WHY IT CANNOT RAISE. This is a backstop against a query nobody has found
+    yet - it is not something any feature depends on. A backstop that can
+    itself refuse a request is a new fault in exchange for an old one, so a
+    database that will not accept it loses the ceiling and keeps serving, and
+    says so once.
+    """
+    global _said_no_ceiling
+    if _is_sqlite or STATEMENT_TIMEOUT_MS <= 0:
+        return
+    try:
+        db.execute(text(f"SET LOCAL statement_timeout = {STATEMENT_TIMEOUT_MS}"))
+    except Exception:                                          # noqa: BLE001
+        db.rollback()
+        if not _said_no_ceiling:
+            _said_no_ceiling = True
+            logging.getLogger(__name__).warning(
+                "This database would not accept SET LOCAL statement_timeout, "
+                "so a runaway query is bounded by nothing. Serving anyway.")
+
+
 def get_db():
     db = SessionLocal()
+    # A CEILING ON ONE STATEMENT. A single query with no bound took the whole
+    # API down three times on 3 December 2026 - see `_hold_it_to_two_minutes`.
+    # Past two minutes a statement is not slow, it is unbounded, and the
+    # difference is whether one person waits or every till goes offline.
+    _hold_it_to_two_minutes(db)
     # New rows get the pharmacy in force. Registered per session rather than on
     # the class so the handler is bound to this session's identity map.
     tenancy.stamp(db)

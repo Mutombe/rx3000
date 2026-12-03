@@ -365,25 +365,8 @@ def _branch_of(db: Session, user: User) -> int:
 
 
 def _stock_here(db: Session, product_ids: list[int], branch_id: int) -> dict:
-    """What this branch may hand over, and how much of it carries no date.
-
-    THE SECOND FIGURE IS A SUBSET OF THE FIRST, and it was not. This counted
-    undated stock as a SEPARATE pile that was not available: at Lobengula that
-    made `here` 234 against 287,935 units sitting on the shelf, so the console
-    drew every line as out of stock and asked the dispenser to override the
-    shelf to hand over medicine that was in front of them.
-
-    Said three times from the counter, the last time as "they shouldn't be
-    asked to override the stock on the table like they don't have stock" -
-    and `helpers.may_go_out` has been the pharmacy's answer since it was
-    written: in date, OR with no date recorded at all. `on_hand_many` already
-    used it, so the pre-Finish check and this disagreed about the same shelf.
-
-    So `here` is now everything that may go out, undated included, and
-    `undated` says how much of that total has no date yet - a note, not a
-    deduction. The date is still asked for at Finish, on the pack, which is
-    where somebody is holding the box.
-    """
+    """In-date units, and undated units, at one branch — for a whole page of
+    products in two queries rather than two per row."""
     if not product_ids:
         return {}
     today = date.today()
@@ -403,9 +386,24 @@ def _stock_here(db: Session, product_ids: list[int], branch_id: int) -> dict:
     for product_id, expiry, units in rows:
         n = int(units or 0)
         if expiry is None:
-            # AVAILABLE, and also counted in the note. Both, deliberately:
-            # the first number is what the counter may hand over and the
-            # second is why some of it still needs a date off the pack.
+            # AVAILABLE, AND ALSO COUNTED IN THE NOTE. Both, deliberately.
+            #
+            # Undated stock used to go in the second bucket ONLY, so `here`
+            # at Lobengula read 234 against 287,935 units on the shelf. The
+            # console marks a line short when `quantity > here`, so every
+            # line drew as out of stock and the dispenser was asked to
+            # override the shelf to hand over medicine in front of them.
+            # Reported three times.
+            #
+            # `on_hand_many(sellable_only=True)` has used `helpers.may_go_out`
+            # - which admits a null expiry - for weeks, so the check at Finish
+            # already counted these and the quantity column did not. Two
+            # screens, one shelf, two answers.
+            #
+            # So the second figure is now a SUBSET of the first: how many of
+            # the units already counted still need a date off the pack, not a
+            # second pile beside them. The console says "(N undated)" rather
+            # than "+N undated" for the same reason.
             counted[product_id][0] += n
             counted[product_id][1] += n
         elif expiry >= today:
@@ -1441,21 +1439,6 @@ def _reversed_query(db: Session, *, q: str = "", days: int = 0):
     """
     query = db.query(Claim).filter(
         or_(Claim.reversed_at.isnot(None), Claim.status == "reversed"))
-    # AND ONLY THIS SHOP'S, which it was not.
-    #
-    # `Claim` is tenant-scoped and nothing more, so this tab showed every
-    # branch's reversals to every branch - the one list on this screen that
-    # names a patient, a funder and an amount somebody took back.
-    #
-    # Scoped through the SALE rather than given a column of its own:
-    # `Claim.sale_id` is NOT NULL, so every claim has exactly one, and an
-    # inner join to a table the session already filters costs nothing a
-    # second column would save. `Sale` is in `branch_scoped_models`, and the
-    # join being inner is what makes the filter reach the claim: on an outer
-    # join the criteria land in the ON clause and the parent row survives
-    # with a null sale beside it, which is the shape that let the dispensing
-    # list leak in the first place.
-    query = query.join(Sale, Claim.sale_id == Sale.id)
     if days:
         since = datetime.utcnow() - timedelta(days=days)
         query = query.filter(

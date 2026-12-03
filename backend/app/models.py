@@ -1778,27 +1778,6 @@ class Dispensing(Base, TenantMixin):
     dispensed_at = Column(DateTime, default=datetime.utcnow)
     is_repeat = Column(Boolean, default=False)
     sale_id = Column(Integer, ForeignKey("sales.id"), nullable=True)
-    # WHICH SHOP HANDED IT OVER.
-    #
-    # Measured before this existed, on the real snapshot: an account scoped
-    # to one branch could see THREE sales and TWO THOUSAND FIVE HUNDRED AND
-    # SEVENTY-EIGHT dispensings - the whole pharmacy's dispensary history,
-    # every patient, every medicine, every controlled line. `Sale` has been
-    # branch-scoped all along and `Dispensing` hung off nothing, so the one
-    # screen a dispenser opens to read the day's work read every shop's.
-    #
-    # ITS OWN COLUMN RATHER THAN THE SALE'S, for two reasons. A dispensing
-    # can exist with no sale behind it - a bag made up and not yet paid for -
-    # and the question "mine or somebody else's" is asked of every row of
-    # every page of this screen, which is not a question worth a join.
-    #
-    # Nullable, and the branch filter admits NULL on purpose: a dispensing
-    # written before this column existed has no honest branch beyond what the
-    # backfill could read off its sale, and hiding those rows from the shop
-    # that actually did the work would be a worse fault than the leak. See
-    # `branch_scope.branch_scoped_models`, which lists this table.
-    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True,
-                       index=True)
 
     # Controlled-substance compliance record (S5/S6 "dangerous drugs")
     dispense_type = Column(String(20), default="prescription")  # prescription | controlled

@@ -776,11 +776,6 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "messages": {"campaign_id": "INTEGER"},
     "deals": {"campaign_id": "INTEGER"},
     "dispensings": {
-        # WHICH SHOP HANDED IT OVER. Backfilled by `_a_dispensing_knows_its_shop`
-        # from the sale it was rung up on, which is the only evidence an
-        # existing row carries. Nullable, and the branch filter admits NULL:
-        # see the column's own comment in models.py.
-        "branch_id": "INTEGER",
         # How it reached them, how it was paid, and what they thought.
         # Columns rather than a JSON bag because every question anybody asks
         # of these is "how many", "which ones" or "against last month", and a
@@ -2615,14 +2610,6 @@ def run_migrations(engine: Engine) -> int:
     applied = 0
 
     with engine.begin() as conn:
-        # A MIGRATION IS NOT A REQUEST. Every connection carries a two-minute
-        # `statement_timeout` so that one runaway query cannot take the server
-        # down with it (see `database._PG_CONNECT_ARGS`), but backfilling a
-        # column across a table with years of history in it is slow on
-        # purpose, and a migration cancelled half way is worse than a slow
-        # boot. This transaction opts out; nothing else does.
-        if conn.dialect.name == "postgresql":
-            conn.exec_driver_sql("SET statement_timeout = 0")
         # THE INSPECTOR READS DOWN THIS CONNECTION, NOT DOWN THE ENGINE.
         #
         # `inspect(engine)` looks like the same thing and is not: it borrows a
@@ -2707,8 +2694,6 @@ def run_migrations(engine: Engine) -> int:
     # server running against a table that is missing a column should stop, not
     # answer 500 to one screen in nine.
     for label, needs, fix in [
-        ("filing dispensings to the shop that made them",
-         "dispensings", _a_dispensing_knows_its_shop),
         ("naming unnamed products", "products", _name_the_nameless),
         ("classifying cash accounts", "accounts", _mark_cash_accounts),
         # Filling in how existing dispensings were supplied and paid for.
@@ -3146,85 +3131,4 @@ def _a_fund_we_asked_under_is_not_a_fund_they_named(
             "than the funder's answer, which reads as a fingerprint refused "
             "for no stated reason. Every lookup from here on records only a "
             "fund their platform named.", exc)
-        return 0
-
-
-def _a_dispensing_knows_its_shop(conn) -> int:
-    """Fill `dispensings.branch_id` from the sale each one was rung up on.
-
-    WHAT THIS CLOSES
-
-    `Dispensing` carried no branch at all, so it was absent from
-    `branch_scope.branch_scoped_models` and the dispensary history was never
-    compartmentalised. Measured on the real snapshot before the fix: an
-    account scoped to one branch saw 3 sales and 2,578 dispensings.
-
-    THE SALE IS THE ONLY EVIDENCE AN OLD ROW CARRIES, and it is good evidence:
-    `prescriptions_router` writes the dispensing in the same transaction as
-    the sale, off the same `standing_branch` answer. A row whose sale has no
-    branch either, or that has no sale at all, is LEFT NULL rather than
-    guessed - and the branch filter admits NULL, so it stays visible
-    everywhere instead of disappearing from the shop that actually did it. A
-    guess here would file somebody's controlled dispensing to the wrong shop
-    permanently, which is worse than the leak it would close.
-
-    ADVISORY, as every backfill in this file is. Left undone, every dispensing
-    from here on is still stamped at the counter; what remains is history.
-
-    SINGLE-BRANCH PHARMACIES ARE UNAFFECTED either way: their sales all carry
-    the one branch, so this fills it, and if it did not the filter's NULL rule
-    would show them everything regardless.
-    """
-    # No `existing_tables` guard: the advisory runner already checks the table
-    # named beside this function, and `sales` has existed since the first
-    # release - a database without it has no dispensings either.
-    # IN BATCHES, NOT ONE STATEMENT OVER THE WHOLE TABLE.
-    #
-    # Written as a single UPDATE first, and on a dispensary with eighty
-    # thousand dispensings that is one statement locking every row it touches
-    # for as long as it runs. What made that fatal was a second uvicorn worker
-    # running this same migration at the same moment - see
-    # `main._take_the_boot_lock`, which is the actual fix and the reason this
-    # cannot deadlock again.
-    #
-    # It is batched anyway, because serialising the workers is not a reason to
-    # hold a counter's table in one long statement: a dispenser pressing
-    # Finish during a deployment waits for it. Two thousand rows at a time
-    # bounds how long any single statement blocks them.
-    #
-    # The inner SELECT carries the whole condition, so every row it returns is
-    # one this UPDATE will actually change. A row whose sale has no branch is
-    # never selected, so the loop cannot spin on rows it can do nothing with.
-    # `LIMIT` inside `IN (...)` is the portable spelling: Postgres and SQLite
-    # both take it, and `a-migration-runs-on-postgres-too` checks this file.
-    BATCH = 2000
-    try:
-        done = 0
-        for _ in range(10_000):                    # ~20 million rows, a stop
-            moved = conn.execute(text(
-                "UPDATE dispensings SET branch_id = ("
-                "  SELECT s.branch_id FROM sales s "
-                "   WHERE s.id = dispensings.sale_id"
-                ") "
-                "WHERE id IN ("
-                "  SELECT d.id FROM dispensings d "
-                "    JOIN sales s ON s.id = d.sale_id "
-                "   WHERE d.branch_id IS NULL "
-                "     AND s.branch_id IS NOT NULL "
-                f"  LIMIT {BATCH})"
-            )).rowcount or 0
-            done += moved
-            if moved < BATCH:
-                break
-        if done:
-            log.info("Filed %d dispensing(s) to the shop their sale was rung "
-                     "up in", done)
-        return 1 if done else 0
-    except Exception as exc:                                   # noqa: BLE001
-        log.warning(
-            "Could not fill in which shop existing dispensings were handed "
-            "over in (%s). Those rows keep no branch, which the branch filter "
-            "treats as the group - so they stay readable from every counter "
-            "rather than vanishing from the one that did the work. Every "
-            "dispensing from here on is stamped where it happens.", exc)
         return 0

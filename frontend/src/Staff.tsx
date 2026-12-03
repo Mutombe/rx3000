@@ -74,7 +74,7 @@ import { DownloadProvider } from "./downloads";
 import { ToastProvider } from "./components/Toast";
 import { DoingProvider } from "./components/Doing";
 import { ConfirmProvider } from "./components/Confirm";
-import { ConnectionProvider, RequiresConnection } from "./components/Connection";
+import { ConnectionProvider } from "./components/Connection";
 import { ScannerProvider } from "./components/ScannerHub";
 import { TakeItBackHost } from "./components/TakeItBack";
 import { watchForNames } from "./lib/caps";
@@ -273,7 +273,7 @@ export default function Staff() {
                 <Route path="/patients" element={<Patients />} />
                 <Route path="/patients/:id" element={<PatientDetail />} />
                 <Route path="/dispense" element={
-                  <RequiresConnection what="Dispensing"><Dispense /></RequiresConnection>} />
+                  <Dispense />} />
                 <Route path="/to-follows" element={<ToFollows />} />
                 <Route path="/will-call" element={<WillCall />} />
                 <Route path="/samples" element={<Samples />} />
@@ -370,7 +370,7 @@ export default function Staff() {
                 <Route path="/orders" element={<Orders />} />
                 <Route path="/orders/:id" element={<OrderDetail />} />
                 <Route path="/register" element={
-                  <RequiresConnection what="The controlled register"><Register /></RequiresConnection>} />
+                  <Register />} />
                 <Route path="/reminders" element={<Reminders />} />
                 <Route path="/shifts" element={<Shifts />} />
                 <Route path="/claim-recovery" element={<ClaimRecovery />} />

@@ -260,6 +260,24 @@ function OfflineBanner({ onRetry, held, waking }: {
         <b>No connection to the server.</b> Cash sales still work and are held on
         this till until the line is back. Card, mobile money and medical aid need
         the server. Dispensing is closed.
+        {/* WHY DISPENSING IS CLOSED, BEHIND THE ICON - and nowhere else.
+            This used to be a card that REPLACED the dispensing console and
+            the controlled register, so a counter with a dropped line lost
+            the screen it works on, mid-script. From the counter: "don't fold
+            the dispensary console, it's bad design, everything should be
+            where it has to be, only the top nav bar will be showing the
+            issue". The screen now draws as it always does; this bar is the
+            only thing that changes, and the reasoning sits behind the icon
+            where somebody can ask for it. */}
+        <InfoHint label="Why dispensing cannot wait for the connection">
+          <b>Repeats.</b> Whether this repeat has already been collected,
+          possibly at another branch - and dispensing it twice is a clinical
+          event, not a record to tidy up later.{" "}
+          <b>Medical aid.</b> Eligibility and the claim are live; offline we
+          would be handing over medicine and hoping the scheme pays.{" "}
+          <b>The controlled register.</b> {scheduleRange(5, 6)} entries are a
+          legal record, and a gap in it is a regulatory problem.
+        </InfoHint>
         {held > 0 && <> <b>{held} sale{held === 1 ? "" : "s"} waiting.</b></>}
       </span>
       <BusyButton className="btn ghost small" onClick={onRetry} icon={ArrowsClockwise} busyLabel="Trying…"><ArrowClockwise size={14} weight="bold" /> 
@@ -269,56 +287,18 @@ function OfflineBanner({ onRetry, held, waking }: {
   );
 }
 
-/** Wraps anything that must not run while the server is unreachable.
+/* `RequiresConnection` USED TO LIVE HERE, and deliberately does not any more.
  *
- *  Deliberately a gate around the whole screen rather than a check at the point
- *  of pressing Dispense. Letting a pharmacist select a patient, pick a script
- *  and choose a batch before telling them none of it can be completed wastes
- *  their time and, worse, teaches them the message is noise.
+ * It was a gate around a whole screen - the dispensing console and the
+ * controlled register - replacing both with a card listing why they could not
+ * run. The reasoning in that card was right and is kept, in the bar above,
+ * behind its icon. Replacing the screen was not: a counter whose line drops
+ * mid-script lost the layout they were working in, and got it back rearranged.
+ *
+ * "don't fold the dispensary console, it's bad design, everything should be
+ * where it has to be, only the top nav bar will be showing the issue... no
+ * more things like this in the UI."
+ *
+ * So nothing in this file replaces a screen. A connection is a fact about the
+ * top bar; what an action can actually do is decided where the action is.
  */
-export function RequiresConnection({
-  children, what = "This",
-}: { children: ReactNode; what?: string }) {
-  const { online, recheck } = useConnection();
-  // Subscribed so the codes below are this country's. Without the hook the
-  // bare helper falls back to "S5 and S6", which is the exact wording this
-  // sentence was changed to stop printing.
-  useScheduleCodes();
-  if (online) return <>{children}</>;
-
-  return (
-    <div className="card conn-blocked">
-      <h3>{what} is unavailable offline
-        <InfoHint label="Why this cannot wait for the connection">
-          Dispensing stays unavailable offline by design, even once offline
-          selling is supported. The three checks below cannot be made without
-          the server, and none of them can safely be deferred.
-        </InfoHint>
-      </h3>
-      {/* This one introduces the list under it. A sentence that hands over to
-          what comes next is not an aside. */}
-      <p data-said>
-        The server cannot be reached, so this screen cannot check the things it
-        has to check before medicine leaves the counter:
-      </p>
-      <ul className="conn-reasons">
-        <li>
-          <b>Repeats.</b> Whether this repeat has already been collected.
-          Possibly at another branch. And dispensing it twice is a clinical
-          event, not a record to tidy up later.
-        </li>
-        <li>
-          <b>Medical aid.</b> Eligibility and the claim are live. Offline we
-          would be handing over medicine and hoping the scheme pays.
-        </li>
-        <li>
-          <b>The controlled register.</b> {scheduleRange(5, 6)} entries are a
-          legal record, and a gap in it is a regulatory problem.
-        </li>
-      </ul>
-      <div className="conn-actions">
-        <button className="small" onClick={recheck}>Check again</button>
-      </div>
-    </div>
-  );
-}
