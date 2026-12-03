@@ -2083,6 +2083,22 @@ export default function Dispense() {
     // Asking for a job releases the one before it. Nothing to decide and
     // nothing to close first.
     setTyping(false);
+    // AND THE OFFER IN THE CORNER GOES WITH THE PATIENT WHO HAS LEFT.
+    //
+    // Asked for: "the toast should also disappear when they press New
+    // script." It is right, and for a sharper reason than tidiness - the
+    // chip offers to reverse a bag and to walk to a till, and both of those
+    // are about the person who has just been served. Starting the next
+    // script is the dispenser saying they are finished with that one, so an
+    // offer still sitting there belongs to nobody on the screen and the next
+    // press of it is a reversal somebody did not mean.
+    //
+    // `lastSaleId` as well as the one on screen: the result can have been
+    // stepped away from - a label printed, a claim looked at - while the
+    // chip it raised is still standing.
+    if (doneSale?.id) doing.retire(bagName(doneSale.id));
+    if (lastSaleId) doing.retire(bagName(lastSaleId));
+    setLastSaleId(null);
     sayIfLabelsWait();
     clearScriptDraft();
     setItems([]); setPatient(null); setPatientQ(""); setDoneSale(null);

@@ -1,40 +1,36 @@
 # What is new
 
-## Reverse it from wherever you are
+## The sidebar learns what you keep opening
 
-**The reverse button lived on the one screen that disappears.** A dispensing
-is finished, the bag is handed over, and the dispenser walks off to check a
-patient's history or look something up. The medical aid then comes back with a
-wrong code, or the price was wrong, or the patient changes their mind — and
-the result bar carrying Reverse claim and Not dispensed went with the page
-they left. There was nowhere to press.
+**Three shortcuts at the very top of the rail, earned rather than set up.**
+Nobody pins anything and there is nothing to configure: the screens somebody
+opens all day rise to the top of their own sidebar, above every section.
 
-**It is on the chip in the corner now.** The little message that says
-"Dispensed." at the bottom left is not part of any page: it survives walking
-from screen to screen. It now carries a second, red button beside Go to till:
+- **A habit, not a look.** A screen has to be opened about three times before
+  it is offered, so the rail does not reorder itself because somebody clicked
+  something once.
+- **It forgets.** What a page has earned is worth half as much every three
+  weeks, so the fortnight spent on stock takes in March does not hold the
+  three most valuable rows in the product in June. The rail follows the job
+  being done now.
+- **It settles.** The list is worked out when somebody signs in and then left
+  alone, so a shortcut is still where the hand left it. Today's work shows up
+  tomorrow, which is the right pace for a habit.
+- **It is yours.** Kept on the machine, per signed-in person, so two people
+  sharing a till do not arrange each other's sidebar — and nothing about what
+  anyone looks at is sent anywhere.
+- **It cannot offer a screen you may not open.** The shortcuts are chosen from
+  the rail's own links, so the same permissions filter both.
 
-- **Reverse**, where a medical aid was billed. The funder is told to take the
-  claim back, the sale is withdrawn, the stock goes back, and the script comes
-  up on the console again to be corrected and sent.
-- **Non-Dispense**, where nobody was billed. There is no claim to reverse, so
-  the bag is withdrawn and the bill with it.
+A shortcut is drawn by exactly the same code as the link it points at — same
+icon, same colour, same count of what is waiting — so the two can never drift.
 
-Which word it is comes off the sale's own claim, not off how the dispenser
-said it would be paid. It asks the same question, in the same words, with the
-same list of reasons, as the button on the result bar — and the dialog opens
-over whatever screen you happen to be on.
+## The dispensing toast lets go when you start the next patient
 
-**Pressing it does not commit you to anything.** It opens the question; say no
-and the chip is still there. The chip goes when the bag actually comes back —
-and it goes whichever screen took it back, so a claim reversed from the
-claim's own page, from the dispensing's page or from the console all retire
-the offer in the corner. A chip still saying "Go to till" for a sale that has
-been withdrawn is an offer to collect money nobody owes.
+Pressing **New script** now clears the message in the bottom-left corner along
+with the screen. It was offering to walk to a till and to reverse a bag, and
+both of those belong to the patient who has just left: left standing, the next
+press of it would be a reversal nobody meant.
 
-**One thing is different from before.** A dispensing's chip no longer fades
-after a couple of seconds — it has an offer on it now, and an offer that
-expires is a button that reads as broken when you press where it was. So it
-waits. To stop the corner filling up over a morning, **only the last three
-standing offers are kept**; older ones drop off, and anything further back is
-reversed from the dispensing's own page, which is where a reversal lives for
-good.
+It already retired when the claim was reversed, from whichever screen did it.
+Now it also retires when the dispenser says they are finished with that script.

@@ -188,6 +188,15 @@ def checks(src: dict) -> list:
             f"a reversal from {how} retires the chip that offers it",
         ))
 
+    # ---- 9a. and so does starting the next patient
+    out.append((
+        "if (doneSale?.id) doing.retire(bagName(doneSale.id));" in console
+        and "if (lastSaleId) doing.retire(bagName(lastSaleId));" in console,
+        "pressing New script retires the offer, because it belongs to the "
+        "patient who has just left and the next press of it would be a "
+        "reversal nobody meant",
+    ))
+
     # ---- 9b. and the withdrawal dialog says WHICH bag came back, rather
     #          than leaving each caller to work it out again
     out.append((
@@ -237,6 +246,9 @@ PLANTS = [
     ("the landing branch forgets to trim, so the corner fills with offers",
      DOING, "setJobs((all) => trim(all.map((j) => (",
      "setJobs((all) => (all.map((j) => ("),
+    ("New script leaves the last patient's offer standing over the next "
+     "patient's script",
+     CONSOLE, "if (doneSale?.id) doing.retire(bagName(doneSale.id));", ""),
     ("the withdrawal dialog does not say which bag it withdrew",
      DIALOG, "onDone(res.said, plan?.sale_id ?? 0);", "onDone(res.said, 0);"),
     ("the chip is named one way here and another way there",

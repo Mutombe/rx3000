@@ -65,7 +65,7 @@ import {
   Target,
 } from "@phosphor-icons/react";
 import React, { ReactNode, useEffect, useRef, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import ActingAs from "./ActingAs";
 import Blobatar from "./Blobatar";
 import BranchPicker from "./BranchPicker";
@@ -75,6 +75,7 @@ import { api, configureLocale, fmtDateTime, setToken, takeTheShopSession,
          terminalToken } from "../api";
 import { User } from "../types";
 import { readStored, writeStored } from "../storage";
+import { mostUsed, opened } from "../mostUsed";
 import { shortCount, useNavCounts } from "../hooks/useNavCounts";
 import { useRailWidth } from "../hooks/useRailWidth";
 import { useSession, WORKS_IN } from "../session";
@@ -805,6 +806,57 @@ export default function Layout({ children }: { children: ReactNode }) {
     }))),
     [visibleNav],
   );
+  /** Every path the rail is drawing for this person, which is also every
+   *  path `mostUsed` is allowed to offer. One list, one answer: a screen
+   *  taken away by the capability matrix stops being counted and stops being
+   *  offered at the same moment. */
+  const railPaths = React.useMemo(
+    () => visibleNav.flatMap((group) => group.links.map((l) => l.to)),
+    [visibleNav]);
+
+  const location = useLocation();
+  const who = session.me?.id ?? 0;
+
+  // WHAT THIS PERSON OPENS, COUNTED WHERE THEY OPEN IT.
+  //
+  // Only the screens the rail itself draws, and only on an exact match. A
+  // patient's own record is where a lot of a morning goes and there is no
+  // version of this that can put `/patients/412` at the top of a sidebar, so
+  // counting it would be collecting something nothing can use.
+  React.useEffect(() => {
+    if (!session.known || !who) return;
+    if (!railPaths.includes(location.pathname)) return;
+    opened(who, location.pathname);
+  }, [session.known, who, railPaths, location.pathname]);
+
+  // AND IT SETTLES ONCE, NOT ON EVERY CLICK.
+  //
+  // A shortcut is worth having because the hand knows where it is. A list
+  // that re-ranked itself as somebody moved around would put a different
+  // screen under the cursor every few minutes, which is worse than no list
+  // at all - so it is worked out when the session becomes known and then
+  // left alone until the next sign-in. Today's clicks show up tomorrow,
+  // which is the right pace for a habit.
+  const [top, setTop] = useState<string[]>([]);
+  const settled = useRef(false);
+  React.useEffect(() => {
+    if (settled.current || !session.known || !who || !railPaths.length) return;
+    settled.current = true;
+    setTop(mostUsed(who, railPaths));
+  }, [session.known, who, railPaths]);
+
+  /** The rail's own definition of a path, for the shortcuts above to draw
+   *  with. Taken from `visibleNav` so the icon, the label and the colour are
+   *  the ones the section below uses - a shortcut that looked different from
+   *  the thing it is a shortcut to would have to be read rather than seen. */
+  const byPath = React.useMemo(() => {
+    const map = new Map<string, NavLinkDef>();
+    for (const group of visibleNav) {
+      for (const l of group.links) if (!map.has(l.to)) map.set(l.to, l);
+    }
+    return map;
+  }, [visibleNav]);
+
   const [, setReady] = useState(0);
   const navigate = useNavigate();
   const [palette, setPalette] = useState(false);
@@ -1058,6 +1110,70 @@ export default function Layout({ children }: { children: ReactNode }) {
     navigate("/login");
   }
 
+  /** ONE LINK, DRAWN ONE WAY.
+   *
+   *  The shortcuts at the top of the rail and the sections below them are the
+   *  same control in two places, so they are the same code in one place: a
+   *  shortcut that drew its own icon, its own colour or its own waiting count
+   *  would drift from the thing it points at, and the day it did nobody would
+   *  know which of the two was right.
+   *
+   *  `where` only keys the element, because the same screen legitimately
+   *  appears twice - once under Most used and once in its own section.
+   */
+  function navLink(l: NavLinkDef, where = "nav") {
+    return (
+    <NavLink key={`${where}:${l.to}`} to={l.to} end={l.to === "/"}
+      // Named whatever the sheet is doing with the label.
+      //
+      // The visible label is hidden by CSS in two places now: the
+      // collapsed desktop rail, and the whole mobile drawer, which
+      // is icons only. `display: none` takes text away from a
+      // screen reader as well as from the eye, so without this the
+      // phone menu would be fifty links called nothing.
+      //
+      // Stated always rather than conditionally, because the
+      // condition is a media query and this is TypeScript: the
+      // component cannot see which of the two rules won.
+      aria-label={l.label}
+      // Collapsed there is no label and no room for a badge, so the
+      // count goes into the title — otherwise the rail would say a
+      // number belonged to an icon without saying which number.
+      title={
+        collapsed
+          ? counts[l.to] ? `${l.label}. ${counts[l.to].toLocaleString()} need attention` : l.label
+          : counts[l.to] ? `${counts[l.to].toLocaleString()} need attention` : undefined
+      }
+      onClick={() => {
+        if (window.matchMedia("(max-width: 860px)").matches) setCollapsed(true);
+      }}
+      className={({ isActive }) =>
+        [isActive ? "active" : "", l.tier === 1 ? "nav-primary" : ""]
+          .filter(Boolean).join(" ")}
+    >
+      {/* The sidebar is the surface somebody looks at every few
+          minutes all day, so it is where the four colours are
+          actually learnt. The icon carries it; the label stays
+          plain, because forty-seven coloured words is a list
+          nobody can scan. */}
+      <span className={`icon ${routeTone(l.to)}`.trim()}>
+        <l.icon size={18} weight={l.tier === 1 ? "fill" : "regular"} />
+        {/* Collapsed to a rail there is no room for a number, but
+            hiding it entirely would mean the one view that shows
+            only icons is also the one that says nothing is waiting.
+            A dot keeps the signal without the digits. */}
+        {collapsed && counts[l.to] > 0 && <span className="nav-dot" aria-hidden="true" />}
+      </span>
+      <span className="nav-label">{l.label}</span>
+      {!collapsed && counts[l.to] > 0 && (
+        <span className="nav-count" aria-hidden="true">
+          {shortCount(counts[l.to])}
+        </span>
+      )}
+    </NavLink>
+    );
+  }
+
   return (
     /* THE BAR SPANS BOTH COLUMNS, so the two header bands still read as one.
        It used to be the first thing inside `.content`, which pushed only that
@@ -1123,59 +1239,32 @@ export default function Layout({ children }: { children: ReactNode }) {
           </button>
         </div>
         <nav className="nav">
+          {/* WHAT THIS PERSON KEEPS OPENING, ABOVE EVERYTHING ELSE.
+              Asked for from the counter: "the tools that someone is
+              constantly using should be the tools that they can constantly
+              access, and they are very near and close."
+
+              It earns its place rather than being configured into it. Nobody
+              is asked to pin anything, there is nothing to set up and there
+              is no screen for it - see `mostUsed.ts` for how a habit is told
+              apart from a look, and why the list settles instead of
+              reshuffling under the cursor.
+
+              Absent until somebody has a habit, which is the whole of its
+              empty state: a heading over nothing would be the product asking
+              to be configured. */}
+          {top.length > 0 && (
+            <div>
+              <div className="nav-section">Most used</div>
+              {top.map((path) => byPath.get(path))
+                  .filter((l): l is NavLinkDef => Boolean(l))
+                  .map((l) => navLink(l, "top"))}
+            </div>
+          )}
           {visibleNav.map((group) => (
             <div key={group.section}>
               <div className="nav-section">{group.section}</div>
-              {group.links.map((l) => (
-                <NavLink key={l.to} to={l.to} end={l.to === "/"}
-                  // Named whatever the sheet is doing with the label.
-                  //
-                  // The visible label is hidden by CSS in two places now: the
-                  // collapsed desktop rail, and the whole mobile drawer, which
-                  // is icons only. `display: none` takes text away from a
-                  // screen reader as well as from the eye, so without this the
-                  // phone menu would be fifty links called nothing.
-                  //
-                  // Stated always rather than conditionally, because the
-                  // condition is a media query and this is TypeScript: the
-                  // component cannot see which of the two rules won.
-                  aria-label={l.label}
-                  // Collapsed there is no label and no room for a badge, so the
-                  // count goes into the title — otherwise the rail would say a
-                  // number belonged to an icon without saying which number.
-                  title={
-                    collapsed
-                      ? counts[l.to] ? `${l.label}. ${counts[l.to].toLocaleString()} need attention` : l.label
-                      : counts[l.to] ? `${counts[l.to].toLocaleString()} need attention` : undefined
-                  }
-                  onClick={() => {
-                    if (window.matchMedia("(max-width: 860px)").matches) setCollapsed(true);
-                  }}
-                  className={({ isActive }) =>
-                    [isActive ? "active" : "", l.tier === 1 ? "nav-primary" : ""]
-                      .filter(Boolean).join(" ")}
-                >
-                  {/* The sidebar is the surface somebody looks at every few
-                      minutes all day, so it is where the four colours are
-                      actually learnt. The icon carries it; the label stays
-                      plain, because forty-seven coloured words is a list
-                      nobody can scan. */}
-                  <span className={`icon ${routeTone(l.to)}`.trim()}>
-                    <l.icon size={18} weight={l.tier === 1 ? "fill" : "regular"} />
-                    {/* Collapsed to a rail there is no room for a number, but
-                        hiding it entirely would mean the one view that shows
-                        only icons is also the one that says nothing is waiting.
-                        A dot keeps the signal without the digits. */}
-                    {collapsed && counts[l.to] > 0 && <span className="nav-dot" aria-hidden="true" />}
-                  </span>
-                  <span className="nav-label">{l.label}</span>
-                  {!collapsed && counts[l.to] > 0 && (
-                    <span className="nav-count" aria-hidden="true">
-                      {shortCount(counts[l.to])}
-                    </span>
-                  )}
-                </NavLink>
-              ))}
+              {group.links.map((l) => navLink(l))}
             </div>
           ))}
         </nav>
