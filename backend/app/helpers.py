@@ -61,7 +61,28 @@ def next_number(db: Session, model, prefix: str, field: str,
     Scoped to the pharmacy automatically: the model carries `TenantMixin`, so
     the query is filtered before it reaches the database, which is the same
     boundary the unique index is drawn on.
+
+    AND READ ACROSS EVERY BRANCH, WHICH IS THE OTHER HALF OF THAT SENTENCE.
+
+    Most of the models numbered here - `Sale`, `LayBy`, `Shift` among them -
+    also carry `BranchScoped`, so an ordinary query against them is filtered
+    to the branches the signed-in person can see. The unique index is NOT:
+    `uq_sales_tenant_sale_number` is (pharmacy_id, sale_number), pharmacy
+    wide. So a dispenser at one shop read the highest number THEIR shop had
+    issued, added one, and collided with a number another shop had already
+    taken - every time, on every attempt, because the next read gave the same
+    answer again.
+
+    Measured at CareXpress on 3 December 2026: Lobengula could not dispense a
+    single script, and both faults the counter quoted were the same key,
+    (5, INV261200026). It was invisible until that day because Lobengula's
+    stock was undated and nothing there reached the point of taking a number.
+
+    `every_branch()` makes the read match the index it is drawn against. It
+    does NOT widen the pharmacy: `tenancy` is a separate scope and still
+    applies, which is the boundary that matters.
     """
+    from . import branch_scope
     stamp = f"{prefix}{datetime.utcnow():{period}}"
     column = getattr(model, field)
     # Two requests reading the same highest number issued the same next one, and
@@ -70,8 +91,9 @@ def next_number(db: Session, model, prefix: str, field: str,
     from . import concurrency
     concurrency.serialise(db, f"number:{model.__tablename__}:{field}:{prefix}")
 
-    highest = (db.query(func.max(column))
-               .filter(column.like(f"{stamp}%")).scalar())
+    with branch_scope.every_branch():
+        highest = (db.query(func.max(column))
+                   .filter(column.like(f"{stamp}%")).scalar())
     n = 1
     if highest:
         tail = str(highest)[len(stamp):]
@@ -100,6 +122,11 @@ def next_number(db: Session, model, prefix: str, field: str,
     #
     # Either of those and it walks, exactly as before. Neither, and the lock
     # is the answer.
+    #
+    # The lock plus `max` is only an answer because `max` is now read across
+    # every branch. While it was not, this short circuit returned a number
+    # another shop held and skipped the one check that would have caught it -
+    # which is how a visibility rule turned into a 500 at a counter.
     sure = (n < 10 ** width
             and (not highest or len(str(highest)[len(stamp):]) == width))
     if sure:
@@ -107,11 +134,12 @@ def next_number(db: Session, model, prefix: str, field: str,
 
     # Walk forward off any number already taken. Bounded, because an unbounded
     # loop against a database is how a slow page becomes a hung one.
-    for _ in range(1000):
-        candidate = f"{stamp}{n:0{width}d}"
-        if not db.query(column).filter(column == candidate).first():
-            return candidate
-        n += 1
+    with branch_scope.every_branch():
+        for _ in range(1000):
+            candidate = f"{stamp}{n:0{width}d}"
+            if not db.query(column).filter(column == candidate).first():
+                return candidate
+            n += 1
     raise RuntimeError(
         f"Could not find a free {field} for {stamp} after 1000 tries. "
         f"Something is issuing numbers faster than they can be recorded.")
