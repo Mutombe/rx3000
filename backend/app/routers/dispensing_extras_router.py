@@ -2429,7 +2429,7 @@ def patient_repeats(patient_id: int, db: Session = Depends(get_db)):
                  func.coalesce(func.sum(StockBatch.quantity_remaining), 0))
         .filter(StockBatch.product_id.in_(wanted),
                 StockBatch.quantity_remaining > 0,
-                StockBatch.expiry_date >= today)
+                helpers.may_go_out())
         .group_by(StockBatch.product_id).all()) if wanted else {}
 
     out, value, overdue_value = [], 0.0, 0.0

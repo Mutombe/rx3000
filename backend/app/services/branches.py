@@ -230,8 +230,8 @@ def on_hand_many(db: Session, product_ids, branch_id: int | None,
         # to reorder it. So every caller that displays this figure must also
         # say what is here and waiting for a date; `here_undated` carries it
         # and `packs.needsADate` is the sentence.
-        query = query.filter(StockBatch.expiry_date.isnot(None),
-                             StockBatch.expiry_date >= date.today())
+        from .. import helpers as _h
+        query = query.filter(_h.may_go_out())
     held = {pid: int(qty or 0) for pid, qty in query.group_by(StockBatch.product_id).all()}
     # Every product asked about gets an answer. A missing key reads as "not
     # known" and a zero reads as "none here", and the caller almost always

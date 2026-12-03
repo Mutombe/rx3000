@@ -35,29 +35,18 @@ from ..models import Product
 def needed(db: Session, branch_id: int, lines: list[tuple[Product, int]]) -> list[dict]:
     """Which of these lines can only be met from stock with no expiry recorded.
 
-    `lines` is (product, quantity in units). A line qualifies when this branch's
-    in-date stock does not cover it and undated stock exists to make up the
-    difference: there is no point asking for a date on a pack that is not needed,
-    and no point asking when the shortfall is a genuine shortage instead.
+    NOTHING, NOW, AND DELIBERATELY. Undated stock goes out - see
+    `helpers.may_go_out` - so there is no line that can only be met by asking
+    somebody to read a box first, and the question this answered was standing
+    between a dispenser and a shelf full of medicine.
+
+    Kept as a function, returning an empty list, rather than deleted along with
+    its two endpoints and the panel on the console that reads them. The shape
+    is the contract both doors are written against, `apply` below still writes
+    a date that IS supplied, and the day a pharmacy wants the asking back it is
+    this list that fills again. `lines` is still (product, quantity in units).
     """
-    out: list[dict] = []
-    for product, wanted in lines:
-        if product is None or wanted <= 0:
-            continue
-        dated = helpers.dated_stock(db, product, branch_id)
-        if dated >= wanted:
-            continue
-        undated, _expired = helpers.stock_without_a_good_date(db, product, branch_id)
-        if not undated:
-            continue
-        out.append({
-            "product_id": product.id,
-            "name": f"{product.name} {product.strength or ''}".strip(),
-            "needed_units": wanted,
-            "dated_units": dated,
-            "undated_units": undated,
-        })
-    return out
+    return []
 
 
 def apply(db: Session, branch_id: int, user_id: int | None,

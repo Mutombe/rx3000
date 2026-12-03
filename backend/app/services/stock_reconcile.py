@@ -49,6 +49,7 @@ from datetime import date
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .. import helpers
 from ..models import Product, StockBatch
 from . import valuation
 
@@ -75,7 +76,7 @@ def _rows(db: Session) -> list[dict]:
     usable = dict(
         db.query(StockBatch.product_id,
                  func.coalesce(func.sum(StockBatch.quantity_remaining), 0))
-        .filter(StockBatch.expiry_date >= date.today())
+        .filter(helpers.may_go_out())
         .group_by(StockBatch.product_id).all())
 
     out = []

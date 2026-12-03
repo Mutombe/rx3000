@@ -2,7 +2,7 @@
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .models import BatchAllocation, Product, RegisterEntry, StockBatch, StockMovement
@@ -298,6 +298,55 @@ def receive_stock_batch(
     return batch
 
 
+def may_go_out():
+    """Batches a counter may actually hand over, as a filter.
+
+    IN DATE, OR WITH NO DATE RECORDED AT ALL - AND THAT SECOND HALF IS A
+    DECISION, TAKEN BY THE PHARMACY.
+
+    It used to be `expiry_date >= today`, which in SQL is NULL for a batch
+    with no date and therefore excluded it. The reasoning was sound on paper:
+    First-Expiry-First-Out cannot place a batch it has no date for, so ask the
+    counter for the date off the pack and the shelf dates itself one sale at a
+    time.
+
+    What it did in a real shop was stop one. An opening count says how many of
+    each medicine are on the shelf and never what is printed on the boxes, so
+    every opening batch arrives undated: Lobengula holds 288,170 units and
+    could offer 234, because 287,935 of them have no date. Every search read
+    `0`, every line read "not enough stock", and a branch full of medicine
+    could not dispense.
+
+    So, in the pharmacy's own words: "JUST PUT THE MEDICINE WITH NO EXPIRY
+    DATA... IF THE MEDICINE IS THERE USE THE MEDICINE, IF THEY WANT TO PUT THE
+    EXPIRY DATE THEY WILL."
+
+    WHAT THIS DOES NOT CHANGE. A batch with a date in the past is still
+    refused, by this filter and by `fefo.check`, and quarantined stock still
+    does not go out. Nothing here invents a date, prints one on a label or
+    claims one is known. An undated batch is drawn LAST - see `fefo_order` -
+    so a pack whose expiry IS known still leaves before one whose expiry is
+    not, which is the whole of what FEFO can honestly promise here.
+    """
+    return or_(StockBatch.expiry_date.is_(None),
+               StockBatch.expiry_date >= date.today())
+
+
+def fefo_order():
+    """First expiry first out, with the undated at the back.
+
+    Three terms, and the first one is the portability. `ORDER BY expiry_date`
+    puts NULLs FIRST on SQLite and LAST on Postgres - this product runs on
+    both, and a rotation that reverses itself between a developer's machine
+    and a pharmacy is the worst kind of difference, because every test passes.
+    `(expiry_date IS NULL) ASC` is false-then-true on both, so dated stock
+    leads and undated follows, stated rather than inherited.
+    """
+    return (StockBatch.expiry_date.is_(None).asc(),
+            StockBatch.expiry_date.asc(),
+            StockBatch.id.asc())
+
+
 def stock_without_a_good_date(db: Session, product: Product, branch_id: int) -> tuple[int, int]:
     """Units at this branch that dispensing cannot count: (undated, expired)."""
     undated = (db.query(func.coalesce(func.sum(StockBatch.quantity_remaining), 0))
@@ -316,12 +365,17 @@ def stock_without_a_good_date(db: Session, product: Product, branch_id: int) -> 
 
 
 def dated_stock(db: Session, product: Product, branch_id: int) -> int:
-    """Units at this branch that dispensing can draw: in date, with a date."""
+    """Units at this branch that dispensing can draw.
+
+    In date, or with no date recorded - see `may_go_out`, which is where that
+    decision is explained. The name is kept because six callers use it and the
+    question they are asking is unchanged: how much of this can go out here.
+    """
     return int(db.query(func.coalesce(func.sum(StockBatch.quantity_remaining), 0))
                .filter(StockBatch.product_id == product.id,
                        StockBatch.quantity_remaining > 0,
                        StockBatch.branch_id == branch_id,
-                       StockBatch.expiry_date >= date.today())
+                       may_go_out())
                .scalar() or 0)
 
 
@@ -435,7 +489,7 @@ def consume_stock_fefo(
                 StockBatch.branch_id == branch_id)
     )
     if not allow_expired:
-        query = query.filter(StockBatch.expiry_date >= date.today())
+        query = query.filter(may_go_out())
         # Quarantined stock does not go out. Held on the same flag as
         # `allow_expired` because the two callers that pass it are a write-off
         # and a stock take, and both of those are exactly the acts that have
@@ -443,7 +497,7 @@ def consume_stock_fefo(
         # written off FROM quarantine, and a count counts what is on the shelf
         # whether it may be sold or not.
         query = query.filter(StockBatch.status != "quarantined")
-    batches = query.order_by(StockBatch.expiry_date.asc(), StockBatch.id.asc()).all()
+    batches = query.order_by(*fefo_order()).all()
 
     # A NAMED LOT GOES FIRST, AND ONLY FIRST.
     #
@@ -513,13 +567,14 @@ def consume_stock_fefo(
             # batch per product with no expiry recorded, which a dated check
             # cannot count. A dispenser was sent looking for expired packs on a
             # shelf of good ones.
-            undated, expired = stock_without_a_good_date(db, product, branch_id)
-            if undated:
-                parts.append(f"{undated} unit(s) have no expiry date recorded")
+            # Only the expired half now. Undated units are counted in
+            # `available` above - see `may_go_out` - so they can no longer be
+            # the reason a line is short, and the sentence that offered to
+            # date a pack would be offering a cure for the wrong illness.
+            _undated, expired = stock_without_a_good_date(db, product, branch_id)
             if expired:
                 parts.append(f"{expired} unit(s) are past their expiry")
-            action = (" Enter the expiry printed on the pack to dispense them."
-                      if undated else " Take the expired stock off the shelf.")
+                action = " Take the expired stock off the shelf."
         if parts:
             raise HTTPException(
                 status_code=400,

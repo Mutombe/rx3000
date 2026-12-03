@@ -43,6 +43,7 @@ from datetime import date
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from .. import helpers
 from ..models import Product, StockBatch
 
 #: Why somebody is taking a lot other than the front one. Deliberately short
@@ -74,10 +75,9 @@ def would_take(db: Session, product: Product, branch_id: int | None,
                      StockBatch.quantity_remaining > 0,
                      StockBatch.branch_id == branch_id))
     if not allow_expired:
-        query = query.filter(StockBatch.expiry_date >= date.today(),
+        query = query.filter(helpers.may_go_out(),
                              StockBatch.status != "quarantined")
-    return query.order_by(StockBatch.expiry_date.asc(),
-                          StockBatch.id.asc()).first()
+    return query.order_by(*helpers.fefo_order()).first()
 
 
 def is_override(db: Session, product: Product, batch_id: int | None,

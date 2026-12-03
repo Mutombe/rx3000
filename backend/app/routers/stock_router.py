@@ -607,7 +607,7 @@ def _shelf_figures(db: Session, product: Product, batches: list, user: User) -> 
                .filter(StockBatch.product_id == product.id,
                        StockBatch.branch_id == branch_id,
                        StockBatch.quantity_remaining > 0,
-                       StockBatch.expiry_date >= date.today()).scalar() or 0)
+                       helpers.may_go_out()).scalar() or 0)
     here_undated = int(db.query(func.coalesce(func.sum(StockBatch.quantity_remaining), 0))
                        .filter(StockBatch.product_id == product.id,
                                StockBatch.branch_id == branch_id,
