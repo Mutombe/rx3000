@@ -270,13 +270,8 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
         <ModalClose onClose={onClose} />
         <h2>{product.name} {product.strength}</h2>
         <p className="muted adj-sub">
-          {/* OF WHICH, NOT AND. This read "holds N in date, and M with
-              no expiry recorded", which adds up to the shelf - and it no
-              longer does: `here` counts undated stock as available, because
-              a branch loaded from a stock export has no dates and its
-              medicine is still medicine. */}
           This branch holds <b>{here}</b>
-          {undated > 0 && <>, of which {undated} have no expiry date yet</>}.
+          {undated > 0 && <> in date, and {undated} with no expiry recorded</>}.
           Correcting it here writes a stock movement with your name on it.
         </p>
 

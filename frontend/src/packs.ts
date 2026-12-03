@@ -100,15 +100,9 @@ export function saidLong(units: number, perPack: number): string {
  *
  *  The plan was always that the counter supplies the date off the pack in
  *  hand, after which the batch is dated for good. Measured on the live
- *  estate: Lobengula holds 288,170 units, 287,935 of them undated.
- *
- *  THE COUNT NO LONGER EXCLUDES THEM. This note used to read "holds 288,170
- *  and can offer 234", which was true and was the fault: the dispensing
- *  table drew every line as out of stock and asked the counter to override
- *  the shelf to hand over medicine in front of them. Undated stock is
- *  available - `helpers.may_go_out` has said so since it was written - and
- *  this sentence is now a note about how many of the units already counted
- *  still need a date, not a second pile beside them.
+ *  estate: Lobengula holds 288,170 units and can offer 234, because 287,935
+ *  of them are undated. A bare "0" says there is none, which is false and
+ *  sends somebody to order what is already on the shelf.
  *
  *  The server has sent `here_undated` all along - the dispensary search, the
  *  scanner and the product page all compute it - and no screen read it.
