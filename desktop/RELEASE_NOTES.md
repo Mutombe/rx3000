@@ -1,34 +1,35 @@
 # What is new
 
-## A branch whose stock has no expiry dates can dispense
+## Twenty-five labels, ready on the first day
 
-**Stock with no expiry recorded is stock, and it goes out.** Opening balances
-arrive as a count of what is on the shelf and never as a reading of what is
-printed on each box, so almost all of it has no date — and every screen was
-quietly leaving it out. Lobengula holds 288,170 units and could offer 234. A
-search said `0`, a line said "not enough stock", and a branch full of medicine
-could not dispense.
+**Type a label** used to open a typewriter with an empty memory. It now opens
+with twenty-five labels already in it — the extemporaneous suspensions, the
+external preparations and the counter analgesics a real Zimbabwean dispensary
+reaches for, taken off a working counter.
 
-- **Nobody is asked for the date off the pack any more.** The question that
-  stood between a dispenser and the shelf is gone, along with the panel and the
-  Finish gate behind it.
-- **An expired pack is still refused**, and quarantined stock still does not go
-  out. Nothing invents a date or prints one on a label.
-- **A pack whose expiry is known still leaves first.** Undated stock is drawn
-  last, so the rotation still does everything it can honestly do.
+- **Offered, never kept.** Nothing is in anybody's list until somebody picks a
+  label and keeps it. They sit under **Ready to use**, below whatever this
+  pharmacy has kept of its own, and the finder searches both.
+- **Your own always wins.** A pharmacy that has kept a label of its own is not
+  offered a ready-made one of the same name, so there is never a pair in the
+  list with no way to tell them apart.
+- **Pick, change, print.** A ready-made label lands in the editor like any
+  other. Change a line, add the shop's details, print one or ten — and keep it
+  if it is worth keeping.
 
-The same rule now answers the search, the branch figure, the product page, the
-repeats list and the reconciliation, because all six read it from one place
-instead of each spelling it out.
+Each is named by the medicine it actually prints. On the counter they came
+from, eleven of the twenty-six were filed under a name that was not what the
+label said — the slot called LORAZEPAM 2MG printed DIAZEPAM 5MG — because a
+dispenser reuses a slot and retypes the body without renaming it.
 
-## Changing the medicine on a line asks for the price again, instead of refusing at the end
+**No batch numbers, no expiry dates, no addresses.** A saved template cannot
+know what is printed on the box in hand, and a wrong expiry on a bottle is not
+a cosmetic fault. The two that are true today are typed at the time; the
+pharmacy's own name and address still go on with the **Shop details** button.
 
-A price set by hand is signed for against **that medicine**. Putting a different
-one on the line kept the old authorisation, and the refusal arrived at Finish —
-after the patient had been served, under a **Try again** that would have failed
-the same way for ever.
+## A long label name is readable in the list
 
-Now the authorisation goes with the medicine it was for and a new one is asked
-for straight away, at the figure already agreed. Approve it and the line keeps
-its price; cancel it and the line is at the shelf price, which the cell shows.
-Neither answer stops the script.
+Every name in the kept-label list was being centred and clipped at both ends
+once it was longer than the column — "DIAZEPAM 5MG TABLETS, REDUCING COURSE"
+read as "ZEPAM 5MG TABLETS, REDUCING COU". The names now start at the left and
+run out with an ellipsis, like every other list in the product.

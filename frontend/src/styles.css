@@ -22116,9 +22116,31 @@ td.actions.dh-actions .icon-btn.has-count { width: 100%; }
   display: flex; flex-direction: column; gap: 2px; min-height: 0;
   max-height: 24rem; overflow-y: auto; overflow-x: clip;
 }
+/* The heading over the labels the product ships, inside the same scroller
+   as the kept ones. Drawn as this product's section label everywhere else is
+   - the rail's own `.nav-section` - rather than invented here, so a list of
+   things to pick from reads the same wherever it is. The top padding is the
+   only difference: it is the gap that separates two groups in one list, and
+   the first group has already been drawn. */
+.ft-group {
+  font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.09em;
+  padding: var(--s4) var(--s2) var(--s1); color: var(--ink-faint);
+  font-weight: 600;
+}
 .ft-item { display: flex; align-items: stretch; gap: 2px; }
 .ft-item > button:first-child {
   flex: 1; min-width: 0; text-align: left;
+  /* STRETCH, BECAUSE THE BUTTON RULE ABOVE CENTRES.
+     `button, .btn` sets `align-items: center`, which is right for a button
+     with a word on it and wrong for a row of a list: it shrinks the name to
+     its own width and centres it, so the ellipsis below can never fire - the
+     span is never narrower than its text - and a long name is clipped at
+     BOTH ends instead. `text-align: left` was already here and could do
+     nothing about it, because the box was the wrong width before the text
+     was laid out in it. Found on the ready-made labels, whose names are the
+     longest this list has held; every kept label with a long name was being
+     drawn the same way. */
+  align-items: stretch;
   display: flex; flex-direction: column; gap: 1px;
   padding: 5px var(--s2); border-radius: var(--radius-sm);
   border: 1px solid transparent; background: transparent;

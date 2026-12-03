@@ -51,6 +51,18 @@ interface Kept {
   times_printed: number;
 }
 
+/** A label the product ships, which this pharmacy has not kept.
+ *
+ *  Deliberately NOT a `Kept` with a null id. It has never been printed, it
+ *  cannot be forgotten, and the moment the two share a type every piece of
+ *  the list below has to ask which one it is holding. They are two lists
+ *  because they are two things; picking one is the only thing they share.
+ */
+interface Starter {
+  description: string;
+  lines: string[];
+}
+
 export default function FreetypeLabel(
   { open, onClose, onPrint, inline = false }: {
     open: boolean;
@@ -76,6 +88,7 @@ export default function FreetypeLabel(
 ) {
   const toast = useToast();
   const [kept, setKept] = useState<Kept[]>([]);
+  const [starters, setStarters] = useState<Starter[]>([]);
   const [says, setSays] = useState("");
   const [find, setFind] = useState("");
   const [description, setDescription] = useState("");
@@ -86,16 +99,21 @@ export default function FreetypeLabel(
   const first = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback((q: string) => {
-    api.get<{ labels: Kept[]; says: string }>(
+    api.get<{ labels: Kept[]; starters?: Starter[]; says: string }>(
       `/api/labels/freetype${q ? `?q=${encodeURIComponent(q)}` : ""}`)
-      .then((r) => { setKept(r.labels); setSays(r.says); })
-      .catch(() => { setKept([]); setSays("The kept labels could not be read."); });
+      .then((r) => {
+        setKept(r.labels); setStarters(r.starters ?? []); setSays(r.says);
+      })
+      .catch(() => {
+        setKept([]); setStarters([]);
+        setSays("The kept labels could not be read.");
+      });
   }, []);
 
   useEffect(() => {
     if (!open) return;
     setDescription(""); setLines(Array(LINES).fill("")); setCopies("1");
-    setChosen(null); setFind(""); setShopLines([]);
+    setChosen(null); setFind(""); setShopLines([]); setStarters([]);
     load("");
     window.setTimeout(() => first.current?.focus(), 60);
   }, [open, load]);
@@ -106,6 +124,22 @@ export default function FreetypeLabel(
     const t = window.setTimeout(() => load(find.trim()), 200);
     return () => window.clearTimeout(t);
   }, [find, open, load]);
+
+  /** A ready-made label into the editor, as a draft of this pharmacy's own.
+   *
+   *  `chosen` stays null on purpose, and it is the whole difference between
+   *  this and `pick`. `chosen` means "this kept row is on screen", and it is
+   *  what the print counts against and what the highlight follows. A starter
+   *  is not a kept row: printing it must not credit a row that does not
+   *  exist, and Keep must write a new one rather than edit nothing.
+   */
+  function start(label: Starter) {
+    setChosen(null);
+    setDescription(label.description);
+    setLines([...label.lines, ...Array(LINES).fill("")].slice(0, LINES));
+    setCopies("1");
+    setShopLines([]);
+  }
 
   function pick(label: Kept) {
     setChosen(label.id);
@@ -262,7 +296,28 @@ export default function FreetypeLabel(
                   </button>
                 </div>
               ))}
-              {kept.length === 0 && <p className="muted ft-none">{says}</p>}
+              {kept.length === 0 && starters.length === 0 && (
+                <p className="muted ft-none">{says}</p>
+              )}
+
+              {/* WHAT THE PRODUCT SHIPS, BELOW WHAT THIS PHARMACY HAS KEPT
+                  AND HEADED SO THAT THE TWO ARE NEVER MISTAKEN. A pharmacy's
+                  own label is the one it trusts and must stay at the top of
+                  its own list; these are an offer. Picking one is the same
+                  act either way - it lands in the editor and can be changed
+                  before anything comes off the roll. */}
+              {starters.length > 0 && (
+                <>
+                  <div className="ft-group">Ready to use</div>
+                  {starters.map((label) => (
+                    <div key={`s:${label.description}`} className="ft-item">
+                      <button type="button" onClick={() => start(label)}>
+                        <span>{label.description}</span>
+                      </button>
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           </div>
 

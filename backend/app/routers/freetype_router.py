@@ -16,6 +16,15 @@ WHAT THIS ADDS OVER A TYPEWRITER
 
 A memory. The same label prints again next week without being retyped, and the
 pharmacy's own details go on without anybody copying them out of a letterhead.
+
+AND A LIST THAT IS NOT EMPTY ON THE FIRST DAY
+
+A pharmacy opening on this system used to find a typewriter and no memory. It
+now finds twenty-five labels a real dispensary was already using - see
+`services/starter_labels` for where they came from and what was changed on the
+way in. They are offered, never kept: nothing is in anybody's list until
+somebody picks one and keeps it, and a starter whose name a pharmacy has
+already used is not offered at all.
 """
 from __future__ import annotations
 
@@ -28,6 +37,7 @@ from .. import audit
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import FreetypeLabel, User
+from ..services import starter_labels
 
 router = APIRouter(prefix="/api/labels/freetype", tags=["labels"],
                    dependencies=[Depends(get_current_user)])
@@ -71,24 +81,44 @@ def saved_labels(q: str = "", db: Session = Depends(get_db)):
         query = query.filter(FreetypeLabel.description.ilike(f"%{needle}%"))
     rows = query.order_by(FreetypeLabel.times_printed.desc(),
                           FreetypeLabel.description).all()
+    # WHAT THIS PHARMACY HAS NOT KEPT, OFFERED SEPARATELY AND SAID TO BE
+    # SEPARATE. Not merged into `labels`: a starter has no id, cannot be
+    # forgotten and has never been printed, so handing it to a caller that
+    # expects a kept row would mean four `if` statements downstream and a
+    # delete button that deletes nothing. Searched here too, because a list
+    # that answers a search with half of itself is worse than one that does
+    # not search.
+    #
+    # The names come from the WHOLE list, not from `rows`: with a search
+    # typed, `rows` is a slice, and a starter would be offered beside the
+    # pharmacy's own label of the same name as soon as the two were filtered
+    # apart.
+    held = {name for (name,) in db.query(FreetypeLabel.description)
+            .filter(FreetypeLabel.active).all()}
+    starters = starter_labels.offered(held, needle, LINES)
     return {
         "labels": [_out(r) for r in rows],
+        "starters": starters,
         "lines": LINES,
-        "says": _says(rows, needle),
+        "says": _says(rows, needle, len(starters)),
     }
 
 
-def _says(rows: list[FreetypeLabel], needle: str) -> str:
+def _says(rows: list[FreetypeLabel], needle: str, starters: int = 0) -> str:
+    ready = (f" {starters} ready-made one{'' if starters == 1 else 's'} "
+             f"below can be printed or kept as {'it is' if starters == 1
+                                                else 'they are'}."
+             if starters else "")
     if needle and not rows:
         return (f"No kept label has “{needle}” in its name. A new one "
-                f"can be typed out and kept under any name.")
+                f"can be typed out and kept under any name.{ready}")
     if not rows:
         return ("Nothing has been kept yet. A label typed here can be printed "
                 "once and forgotten, or kept and printed again next week "
-                "without retyping it.")
+                f"without retyping it.{ready}")
     used = sum(r.times_printed or 0 for r in rows)
     return (f"{len(rows)} kept label{'' if len(rows) == 1 else 's'}, printed "
-            f"{used} time{'' if used == 1 else 's'} between them.")
+            f"{used} time{'' if used == 1 else 's'} between them.{ready}")
 
 
 @router.get("/company")
