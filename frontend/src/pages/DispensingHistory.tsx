@@ -89,7 +89,7 @@ const REFUSED = ["13ch", "11ch", "16ch", "40ch", "8ch"];
  * controls that shifts or crowds cannot be hit without looking at it, which
  * is the same fault `.dh-actions` was written to fix. */
 const DISPENSED = ["4rem", "10ch", "11ch", "16ch", "18ch", "4ch", "12ch",
-                   "9ch", "11rem"];
+                   "9ch", "10.5rem"];
 
 interface Row {
   id: number;

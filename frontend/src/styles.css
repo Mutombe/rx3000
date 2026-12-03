@@ -8074,11 +8074,9 @@ table:has(td.actions .icon-btn + .icon-btn + .icon-btn):not(:has(td.actions butt
  * it is the shape of every action cell in the product that ends in a menu.
  *
  * What it cost on the dispensing history, which is the cell that reported
- * it. `td.actions.dh-actions` is a grid of FIXED tracks - at the time, three:
- * 2.9rem for the counted paperclip, then two `--control-sm` squares, with 2px
- * gaps, coming to 114px, and the column was handing it 112. (It is four
- * tracks and 148.4px now that a reversal sits at the front of that cell; the
- * count is maintained there, beside the tracks.) Two pixels is enough:
+ * it. `td.actions.dh-actions` is a grid of three FIXED tracks - 2.9rem for
+ * the counted paperclip, then two `--control-sm` squares, with 2px gaps -
+ * coming to 114px, and the column was handing it 112. Two pixels is enough:
  * the grid ends `justify-content: end`, so the overflow leaves by the right
  * edge of the last column and the dots were clipped against the table's own
  * border, while the link glyph at the start of a squeezed first track read as
@@ -21198,21 +21196,7 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    the count on exactly the rows that have one. */
 td.actions.dh-actions {
   display: grid;
-  /* FOUR TRACKS, AND THE COUNT IS THE WHOLE RULE.
-     A grid with three fixed columns puts a fourth child on a SECOND ROW, and
-     that is what happened the day the reversal was added to this cell: every
-     claim row in the dispensary history grew to two lines, silently, because
-     nothing overflowed and nothing was clipped. A measurement of the cell's
-     width agreed it fitted - it did fit, on two lines.
-     So the count here is load-bearing, not a width to tune: adding a control
-     to this cell means adding a track, and a `repeat(auto-fit, ...)` would
-     only hide the next one the same way. If you add a fifth, add a fifth.
-     reverse · paper · label · dots
-     32 + 46.4 + 32 + 32 + three 2px gaps = 148.4px, inside the 11rem the
-     column is given in `DISPENSED` (DispensingHistory.tsx) with room for the
-     cell's own padding. */
-  grid-template-columns:
-    var(--control-sm) 2.9rem var(--control-sm) var(--control-sm);
+  grid-template-columns: 2.9rem var(--control-sm) var(--control-sm);
   justify-content: end;
   align-items: center;
   /* THE TRACK IS WIDE; THE BUTTON IN IT IS NOT.
@@ -21233,10 +21217,9 @@ td.actions.dh-actions .icon-btn.has-count { width: 100%; }
 
 /* THE SLOT WITHOUT A BUTTON IN IT. It keeps `.icon-btn` so the stylesheet's
    own sizing of an action column - which counts icon buttons to decide how
-   wide the column is - goes on seeing the same number of them whether or not
-   this row has a claim. `visibility`, not `display: none`, because a grid
-   track with nothing in it still has to be there for the others to line
-   up. */
+   wide the column is - goes on seeing three of them. `visibility`, not
+   `display: none`, because a grid track with nothing in it still has to be
+   there for the other two to line up. */
 .icon-btn.is-gap { visibility: hidden; }
 
 /* THE SENTENCES SOMEBODY WOULD OTHERWISE HAVE TO COMPOSE.

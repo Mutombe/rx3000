@@ -8629,20 +8629,11 @@ export default function Dispense() {
                             onClick={(e) => { e.stopPropagation(); setAdjusting(p); }}>
                       {p.here ?? p.quantity_on_hand} here
                     </button>
-                    {/* OF WHICH, NOT PLUS. This said "+N undated" beside a
-                        count that excluded them, so the two numbers added up
-                        to the shelf. They no longer do: undated stock is
-                        available and is already inside the figure on the
-                        left, because a branch loaded from a stock export has
-                        no dates and its medicine is still medicine. This is
-                        now a note about how much of that total will be asked
-                        for a date at Finish. */}
                     {(p.here_undated ?? 0) > 0 && (
                       <span className="stock-undated"
-                            title={`${p.here_undated} of those carry no expiry date yet. `
-                              + "They can be dispensed; the date is asked for "
-                              + "off the pack at Finish."}>
-                        {" "}({p.here_undated} undated)
+                            title={`${p.here_undated} more here with no expiry recorded. `
+                              + "Dispensing asks for the date off the pack."}>
+                        {" "}+{p.here_undated} undated
                       </span>
                     )}
                     {/* The cash margin, before anything is on the script. This
