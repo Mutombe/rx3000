@@ -421,7 +421,13 @@ export default function DispensingHistory() {
   const [failed, setFailed] = useState("");
   const [spinning, setSpinning] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [reprint, setReprint] = useState<number | null>(null);
+  /** The bag the reprint dialog is about, where the dialog is where this
+   *  till ends up. Kept beside the script because a label belongs to a
+   *  dispensing: a script dispensed twice would otherwise preview the lines
+   *  from both bags. */
+  const [reprint, setReprint] = useState<
+    { rxId: number; saleId: number | null; dispensingId: number | null } | null
+  >(null);
   /** The script of the dispensing being corrected.
    *
    *  "That one went out with the wrong directions" is noticed here, on this
@@ -445,7 +451,9 @@ export default function DispensingHistory() {
    *  The dialog is still where a till with no printer lands, because the
    *  dialog is also where the printer gets chosen.
    */
-  const label = useLabelPrinter(setReprint);
+  const label = useLabelPrinter((rxId, saleId, dispensingId) =>
+    setReprint({ rxId, saleId: saleId ?? null,
+                 dispensingId: dispensingId ?? null }));
 
   /** Whether a control can narrow the view that is open.
    *
@@ -1215,7 +1223,8 @@ export default function DispensingHistory() {
                         className="icon-btn"
                         disabled={!r.prescription_id || label.busy(r.prescription_id)}
                         onClick={() => r.prescription_id
-                          && void label.print(r.prescription_id)}
+                          && void label.print(r.prescription_id,
+                                              r.sale_id ?? null, r.id)}
                         aria-label={label.says}
                         aria-busy={(r.prescription_id
                           && label.busy(r.prescription_id)) || undefined}
@@ -1358,7 +1367,9 @@ export default function DispensingHistory() {
       </div>
 
       {reprint !== null && (
-        <LabelSheet rxId={reprint} onClose={() => setReprint(null)} />
+        <LabelSheet rxId={reprint.rxId} saleId={reprint.saleId}
+                    dispensingId={reprint.dispensingId}
+                    onClose={() => setReprint(null)} />
       )}
       {withdrawing !== null && (
         <NotDispensed

@@ -28,8 +28,19 @@ import { X } from "@phosphor-icons/react";
 import Select from "./Select";
 
 export default function LabelSheet({
-  rxId, onClose,
-}: { rxId: number; onClose: () => void }) {
+  rxId, saleId = null, dispensingId = null, onClose,
+}: {
+  rxId: number;
+  /** WHICH BAG. A label belongs to a dispensing, and a script can have been
+   *  dispensed more than once - a repeat, a further supply, or a claim
+   *  reversed and the script dispensed again with two of the three medicines
+   *  taken off the screen. Without this the dialog previewed every line the
+   *  script had ever carried. Null means the newest bag. */
+  saleId?: number | null;
+  dispensingId?: number | null;
+  onClose: () => void;
+}) {
+  const bag = labelRun.scope({ saleId, dispensingId });
   const toast = useToast();
   const [labels, setLabels] = useState<Label[] | null>(null);
   const [copies, setCopies] = useState(1);
@@ -84,7 +95,7 @@ export default function LabelSheet({
 
   useEffect(() => {
     let live = true;
-    api.get<Label[]>(`/api/prescriptions/${rxId}/labels`)
+    api.get<Label[]>(`/api/prescriptions/${rxId}/labels${bag}`)
       .then((l) => { if (live) setLabels(l); })
       .catch((e) => {
         if (!live) return;
@@ -99,7 +110,7 @@ export default function LabelSheet({
       .then((rows) => { if (live) setBefore(rows.length); })
       .catch(() => undefined);
     return () => { live = false; };
-  }, [rxId]);
+  }, [rxId, bag]);
 
   if (!labels) {
     return (
@@ -118,7 +129,11 @@ export default function LabelSheet({
           <ModalClose onClose={onClose} />
           <h2>Nothing to print</h2>
           <p className="muted" data-said>
-            This script has no dispensed items, so there are no labels for it yet.
+            {saleId || dispensingId
+              ? "Nothing in this bag can be labelled. Either it was taken "
+                + "back, or the medicine was never booked out against it."
+              : "This script has no dispensed items, so there are no labels "
+                + "for it yet."}
           </p>
           <div className="modal-actions">
           </div>
@@ -166,7 +181,7 @@ export default function LabelSheet({
       // screen in the preview, and asking twice invites the preview and the
       // print to be two different documents.
       const sent = await labelRun.sendLabels(rxId, {
-        labels, copies, reason, record: true,
+        labels, copies, reason, record: true, saleId, dispensingId,
       });
       if (sent.refused.length) toast.warn(refusedSummary(sent.refused));
       // Nothing printed, and the dialog stays open: the printer is chosen on

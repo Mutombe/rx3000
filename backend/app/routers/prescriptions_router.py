@@ -1739,14 +1739,119 @@ def _dispenser(dispensing, user) -> str:
     return f"{full} ({initial})"
 
 
+#: A sale that no longer stands. Both words mean cancelled, and reading only
+#: one of them drops the other silently - `services/global_search.py` says the
+#: same thing in the same words, and `reports/definitions.CANCELLED` is where
+#: the pair is kept.
+_NOT_A_SALE = ("void", "credited")
+
+
+def _bag_stands(db: Session, sale_id: int | None,
+                seen: dict[int, bool] | None = None) -> bool:
+    """Whether the sale a dispensing was made on still stands.
+
+    A dispensing with NO sale behind it stands. Those are the imported ones -
+    `importers/carexpress_scripts.py` and `realseed.py` write `Dispensing`
+    rows directly and write no sale - and a 2024 script still has to be able
+    to produce a label.
+    """
+    if not sale_id:
+        return True
+    if seen is not None and sale_id in seen:
+        return seen[sale_id]
+    sale = db.get(Sale, int(sale_id))
+    stands = sale is not None and (sale.status or "") not in _NOT_A_SALE
+    if seen is not None:
+        seen[sale_id] = stands
+    return stands
+
+
+def _label_dispensing(db: Session, item, bag: int = 0, one: int = 0,
+                      seen: dict[int, bool] | None = None):
+    """The dispensing a label for this line speaks for, or None.
+
+    A LABEL IS PRINTED FOR A BAG AND WAS BEING FETCHED FOR A SCRIPT.
+
+    This read `item.dispensings[-1]` - the newest dispensing of the line,
+    whether or not it still stands. A pharmacy reported it: three medicines
+    dispensed, the claim reversed, then the same script dispensed again with
+    two lines taken off the screen, and the one-item bag printed three
+    stickers. Two of them named medicine that had gone back on the shelf,
+    carried the patient's name, the date and a batch number, and belonged to
+    no box in the bag.
+
+    `reversed_at` alone does not find them. Reversing a claim, and voiding
+    the sale, both leave the dispensing row standing - measured on the live
+    estate, 0 dispensings carry `reversed_at` while 20 claims do - so the
+    sale behind the bag has to be looked at as well.
+
+    `bag` narrows to one sale, which is what a reprint button sitting on a
+    dispensing means by "this dispensing". `one` narrows to a single
+    dispensing row, for the imported history that has no sale to name.
+    """
+    runs = sorted(item.dispensings or [],
+                  key=lambda d: (d.dispensed_at or datetime.min, d.id))
+    runs = [d for d in runs if not getattr(d, "reversed_at", None)]
+    if one:
+        runs = [d for d in runs if d.id == int(one)]
+    if bag:
+        runs = [d for d in runs if (d.sale_id or 0) == int(bag)]
+    runs = [d for d in runs if _bag_stands(db, d.sale_id, seen)]
+    return runs[-1] if runs else None
+
+
+def _labelled_items(db: Session, rx, wanted: set[int], bag: int = 0,
+                    one: int = 0, seen: dict[int, bool] | None = None) -> list:
+    """Which lines of this script get a label.
+
+    Three answers, in the order a caller is believed:
+
+      the lines it named     `item_ids`, which the dispensary sends because it
+                             knows exactly what it just handed over
+      the lines in one bag   `sale_id` or `dispensing_id`, which is what a
+                             reprint button on a dispensing is about
+      the newest bag         nothing said. The alternative - every line the
+                             script has ever carried - is the fault above
+
+    A script nobody has dispensed yet answers with all of its lines, because
+    there is no bag to be about and the reprint dialog is also how somebody
+    looks at a label before the medicine goes into a bag.
+    """
+    if wanted:
+        return [i for i in rx.items if i.id in wanted]
+    if seen is None:
+        seen = {}
+    live = {i.id: _label_dispensing(db, i, bag, one, seen) for i in rx.items}
+    out = [i for i in rx.items if live[i.id] is not None]
+    if bag or one:
+        return out
+    if not out:
+        return list(rx.items)
+    newest = max(out, key=lambda i: (live[i.id].dispensed_at or datetime.min,
+                                     live[i.id].id))
+    held = live[newest.id].sale_id
+    if not held:
+        # An imported dispensing has no sale, so there is no bag to group the
+        # rest of the script by. The line itself is the bag.
+        return [newest]
+    return [i for i in out if (live[i.id].sale_id or 0) == held]
+
+
 @router.get("/prescriptions/{rx_id}/labels", response_model=list[schemas.LabelOut])
 def prescription_labels(
     rx_id: int,
     item_ids: str = "",
+    sale_id: int = 0,
+    dispensing_id: int = 0,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """Dispensing-label data for a script — patient, directions, cautions, batch.
+    """Dispensing-label data for one bag — patient, directions, cautions, batch.
+
+    FOR ONE BAG, and not for every line the script has ever carried. See
+    `_labelled_items` for what was wrong and how a caller names the bag:
+    `item_ids` where it knows the lines, `sale_id` or `dispensing_id` where it
+    is about one dispensing, and nothing where it means the newest.
 
     Directions are expanded from shorthand before they leave here. A dispenser
     types `1t tds pc` because typing the sentence forty times a day is what
@@ -1763,7 +1868,22 @@ def prescription_labels(
     if not rx:
         raise HTTPException(status_code=404, detail="Prescription not found")
     wanted = {int(i) for i in item_ids.split(",") if i.strip().isdigit()}
-    items = [i for i in rx.items if not wanted or i.id in wanted]
+    # WHICH BAG. A dispensing names its own sale, so a screen holding a
+    # dispensing row is answered about the bag that row belongs to - every
+    # item that went out together, which is what somebody reprinting a bag
+    # wants - rather than about that one line.
+    bag = int(sale_id or 0)
+    one = int(dispensing_id or 0)
+    if one and not bag:
+        held = db.get(Dispensing, one)
+        if held is not None and held.sale_id:
+            bag, one = int(held.sale_id), 0
+    # ASKED ONCE PER SALE, not once per sticker. `_label_dispensing` has to
+    # know whether the bag behind a dispensing still stands, and a script of
+    # six boxes would otherwise ask the same question six times - plus once
+    # more for the branch. Shared from here down.
+    stands: dict[int, bool] = {}
+    items = _labelled_items(db, rx, wanted, bag, one, stands)
 
     # Which shop is handing this over.
     #
@@ -1771,7 +1891,10 @@ def prescription_labels(
     # script goes out over the same counter, and asking the database again for
     # each of five boxes is five round trips for an answer that cannot change.
     branch = None
-    first_dispensing = next((i.dispensings[-1] for i in items if i.dispensings), None)
+    first_dispensing = next(
+        (d for d in (_label_dispensing(db, i, bag, one, stands)
+                     for i in items)
+         if d is not None), None)
     if first_dispensing is not None and first_dispensing.sale_id:
         sale = db.get(Sale, first_dispensing.sale_id)
         if sale is not None and getattr(sale, "branch_id", None):
@@ -1803,7 +1926,7 @@ def prescription_labels(
     labels = []
     for position, item in enumerate(items, start=1):
         product = item.product
-        dispensing = item.dispensings[-1] if item.dispensings else None
+        dispensing = _label_dispensing(db, item, bag, one, stands)
         batch_number = expiry = None
         # WHICH LINK IN THE CHAIN IS MISSING, NOT "no batch was recorded".
         #

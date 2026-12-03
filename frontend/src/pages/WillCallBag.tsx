@@ -197,7 +197,9 @@ export default function WillCallBag() {
                   disabled={!bag.prescription_id
                             || label.busy(bag.prescription_id)}
                   onClick={() => bag.prescription_id
-                    && void label.print(bag.prescription_id)}
+                    && void label.print(bag.prescription_id,
+                                        bag.sale_id ?? null,
+                                        bag.dispensing_id ?? null)}
                   aria-label={label.says} title={label.says}>
             <Printer size={15} />
           </button>
@@ -405,7 +407,9 @@ export default function WillCallBag() {
       )}
 
       {labels && bag?.prescription_id && (
-        <LabelSheet rxId={bag.prescription_id} onClose={() => setLabels(false)} />
+        <LabelSheet rxId={bag.prescription_id} saleId={bag.sale_id ?? null}
+                    dispensingId={bag.dispensing_id ?? null}
+                    onClose={() => setLabels(false)} />
       )}
     </RecordPage>
   );

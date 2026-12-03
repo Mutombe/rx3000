@@ -1,80 +1,40 @@
 # What is new
 
-## A manager can take a line off this branch's searches
+## One bag, one set of labels
 
-**A batch is recalled at nine in the morning.** Until now the only controls
-were a write-off, which destroys the quantity, and retiring the line, which
-takes it out of the catalogue for the whole pharmacy. Neither says the thing
-the manager actually means: *do not offer this to anybody here until I say.*
+**A script dispensed twice was printing the labels from both times.** Three
+medicines go out in the morning. The claim is reversed, the sale taken back.
+That afternoon the same patient is served again — two lines taken off the
+screen, one medicine in the bag — and three stickers came off the roll. One
+right, and two naming medicine that had gone back on the shelf.
 
-There is now a **Hide** action on every row of the products list. Hiding a
-line takes it off **every search at that branch** — the dispensary console,
-the till, a counter search, a scanned pack. It stops being findable.
+The two wrong ones were not blank or obviously stale. They carried the
+patient's name, the date, directions and a batch number, and there was no box
+in the bag to put them on.
 
-**What hiding does not do**, and the difference matters:
+**A label belongs to a dispensing, and it was being asked for by script.** The
+request walked every line the script had ever carried and, for each, took the
+newest dispensing of that line whether or not it still stood. Reversing a
+claim, and voiding the sale, both leave the dispensing record standing — as
+they should; the medicine really did leave the counter that morning and a
+schedule 5 register has already said so — so nothing in the data looked wrong.
+Only the question did.
 
-- The **stock figure is untouched.** This is not a write-off. Nothing is
-  destroyed and nothing is adjusted.
-- A **script already written for it still dispenses.** Hiding stops a medicine
-  being *found*; it never reaches back into work a pharmacist is already
-  responsible for. A repeat written yesterday opens exactly as before.
-- **The other branches are unaffected.** A manager decides for their own shop.
+**What changed.** The dispensary now says which bag it has just dispensed, and
+the reprint button says which dispensing it is sitting on. So:
 
-**Hiding asks why, from a list:** recalled or quarantined, price or cost under
-review, or expired or damaged stock only. The reason is picked rather than
-typed, so what is off the floor and why is a report rather than a read of
-somebody's handwriting — and it is shown on the row, in words, beside the
-product name.
+- The bag that was just handed over prints **its own** labels, and nothing
+  else.
+- **Reprint from the dispensing history** prints that bag — a reprint of
+  Monday's supply comes out with Monday's batch and Monday's date, rather than
+  being quietly restamped with today's.
+- **A bag that was voided or credited prints nothing.** That medicine is back
+  on the shelf.
+- A script nobody has dispensed yet still previews every line, which is how
+  somebody looks at a label before the medicine goes in the bag.
 
-**Put it back from the same place.** The products list is the one screen that
-still shows a hidden line, marked, because it is where the hiding is undone.
-
-Held by the manager and the pharmacist, and not by a cashier. The pharmacist
-deliberately: the person who learns that a batch has been recalled is usually
-the pharmacist, and a hide that waits for a manager to come in is a hide that
-did not happen. Like every permission, the pharmacy can move it.
-
-## Every bag waiting to be paid for is on the list
-
-**The till was showing the twenty newest sales awaiting payment, and nothing
-said so.** On a busy counter the twenty-first bag simply was not on the
-screen — it could not be scrolled to, and the only way to reach it was to
-search for a patient whose name the cashier had no way of knowing. That is
-the dispensing that "sometimes does not appear in the queue". It had not gone
-anywhere. It was never on the page.
-
-The count and the total beside it were worked out from those twenty rows and
-the sentence ended **"in all"**, so a counter waiting on a hundred and
-ninety-four bags read *"At least 20 … 413.60 in all"*. Both figures were
-wrong and the second claimed to be complete.
-
-Now the line says what the whole list holds — every bag, and what they
-actually come to — with **Show all** beside it to bring the rest onto the
-screen. Cash, a claim, or the shortfall a scheme left: they are the same sale
-and they are all counted, cash at its full price and a claim at the patient's
-share rather than the gross.
-
-Nothing was being lost. Across every dispensing recorded by a named member of
-staff, the number with no sale behind them is **zero**.
-
-## A dispensing belongs to the shop that dispensed it
-
-**A sale raised at the dispensary now records which branch it came from.** It
-never did, and the gap was filled on the way out only when the person
-dispensing was placed at exactly one shop — so a pharmacist who covers three
-produced a sale belonging to no branch at all, which then appeared on **every**
-branch's awaiting-payment list.
-
-It now uses the same answer the till uses for a counter sale: where somebody
-is placed decides it. Where that genuinely cannot be settled — somebody
-covering several shops who has not said which they are standing in — the sale
-is still left unplaced and visible everywhere, because a bag filed to the
-wrong shop disappears from the one that is owed for it.
-
-## Debtors belong to a branch
-
-**An account customer can now be kept by one branch.** Until now a debtor
-belonged to the whole pharmacy, so every branch saw one list.
-
-An account with no branch stays visible everywhere, which is what a
-head-office account needs and what every existing one keeps.
+**One thing is deliberately different from before.** Printing from a script
+rather than from a bag — the patient's own record, say — now gives the
+**newest** bag rather than every line the script has ever carried. A script
+supplied in two parts has two bags, and each is reprinted from its own row in
+the dispensing history or on the dispensing's own page.

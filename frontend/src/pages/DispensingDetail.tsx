@@ -145,8 +145,16 @@ export default function DispensingDetail() {
   const [error, setError] = useState("");
   /** The reprint dialog, opened only where this machine has no printer set —
    *  which is also where the printer gets chosen. */
-  const [reprint, setReprint] = useState<number | null>(null);
-  const label = useLabelPrinter(setReprint);
+  /** The bag the reprint dialog is about, where the dialog is where this
+   *  till ends up. Kept beside the script because a label belongs to a
+   *  dispensing: a script dispensed twice would otherwise preview the lines
+   *  from both bags. */
+  const [reprint, setReprint] = useState<
+    { rxId: number; saleId: number | null; dispensingId: number | null } | null
+  >(null);
+  const label = useLabelPrinter((rxId, saleId, dispensingId) =>
+    setReprint({ rxId, saleId: saleId ?? null,
+                 dispensingId: dispensingId ?? null }));
 
   const load = useCallback(() => {
     api.get<Detail>(`/api/dispensings/${id}`)
@@ -434,7 +442,8 @@ export default function DispensingDetail() {
             <button className="btn secondary"
                     disabled={label.busy(d.prescription.id)}
                     onClick={() => d.prescription
-                      && void label.print(d.prescription.id)}
+                      && void label.print(d.prescription.id,
+                                          d.sale?.id ?? null, d.id)}
                     aria-label={label.says} title={label.says}>
               <Printer size={14} weight="bold" />
               {label.busy(d.prescription.id) ? "Printing…" : "Print the label"}
@@ -889,7 +898,9 @@ export default function DispensingDetail() {
         </div>
       </Panel>
       {reprint !== null && (
-        <LabelSheet rxId={reprint} onClose={() => setReprint(null)} />
+        <LabelSheet rxId={reprint.rxId} saleId={reprint.saleId}
+                    dispensingId={reprint.dispensingId}
+                    onClose={() => setReprint(null)} />
       )}
     </RecordPage>
   );

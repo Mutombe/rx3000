@@ -142,6 +142,32 @@ export interface Run {
    *  false for the labels a dispensing produces, which are the first. */
   record?: boolean;
   reason?: string;
+  /** WHICH BAG. A label belongs to a dispensing, not to a script.
+   *
+   *  A script can be dispensed more than once - a repeat, a further supply,
+   *  or a claim reversed and the script dispensed again with two of the three
+   *  medicines taken off the screen. Printing without saying which bag asked
+   *  for every line the script had ever carried, and a one-item bag came out
+   *  with three stickers: one right and two naming medicine that had gone
+   *  back on the shelf.
+   *
+   *  `itemIds` where the screen knows exactly what it handed over, `saleId`
+   *  or `dispensingId` where it is sitting on one dispensing, and none of
+   *  them where it means the newest bag. */
+  itemIds?: number[];
+  saleId?: number | null;
+  dispensingId?: number | null;
+}
+
+/** The bag, as the server's own question. Empty where nothing was named. */
+export function scope(run: Run): string {
+  const asked: string[] = [];
+  if (run.itemIds && run.itemIds.length) {
+    asked.push(`item_ids=${run.itemIds.join(",")}`);
+  }
+  if (run.saleId) asked.push(`sale_id=${run.saleId}`);
+  if (run.dispensingId) asked.push(`dispensing_id=${run.dispensingId}`);
+  return asked.length ? `?${asked.join("&")}` : "";
 }
 
 /** Print one script's labels, by whichever route this till has.
@@ -153,7 +179,8 @@ export interface Run {
 export async function sendLabels(rxId: number, run: Run = {}): Promise<Sent> {
   const { copies = 1, record = false, reason = "" } = run;
   const labels = run.labels
-    ?? await api.get<Label[]>(`/api/prescriptions/${rxId}/labels`);
+    ?? await api.get<Label[]>(
+      `/api/prescriptions/${rxId}/labels${scope(run)}`);
 
   // A label that cannot name its batch and expiry does not print, by any
   // route. What was held back travels back with the result so the screen can

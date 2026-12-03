@@ -32,16 +32,25 @@ export interface LabelPrinter {
   busy: (rxId: number) => boolean;
   /** What the button promises, in the words of what will happen. */
   says: string;
-  /** Print this script's labels, or hand over to `onDialog` where this till
-   *  has no printer to print them on. */
-  print: (rxId: number) => Promise<void>;
+  /** Print the labels for one BAG, or hand over to `onDialog` where this
+   *  till has no printer to print them on.
+   *
+   *  THE BAG, AND NOT THE SCRIPT. The button reads "Print the labels for
+   *  this dispensing" and used to pass only the prescription, so a script
+   *  dispensed twice reprinted the lines from both - including medicine that
+   *  went back on the shelf when the first claim was reversed. A screen
+   *  sitting on a dispensing row names its sale; one that has only the script
+   *  passes nothing and gets the newest bag. */
+  print: (rxId: number, saleId?: number | null,
+          dispensingId?: number | null) => Promise<void>;
 }
 
 export function useLabelPrinter(
   /** Called instead of printing where nothing is set up on this machine. The
    *  reprint dialog is where a printer gets chosen, so that is the right place
    *  to land — not an error message about a printer somebody never set. */
-  onDialog: (rxId: number) => void,
+  onDialog: (rxId: number, saleId?: number | null,
+             dispensingId?: number | null) => void,
 ): LabelPrinter {
   const toast = useToast();
   const [route, setRoute] = useState<{ how: string; where: string } | null>(null);
@@ -55,7 +64,8 @@ export function useLabelPrinter(
     return () => { live = false; };
   }, []);
 
-  const print = useCallback(async (rxId: number) => {
+  const print = useCallback(async (rxId: number, saleId?: number | null,
+                                   dispensingId?: number | null) => {
     // NOTHING SET MEANS A SENTENCE, NOT A DIALOG.
     //
     // Said without asking the server for labels nobody can print, and said in
@@ -63,12 +73,18 @@ export function useLabelPrinter(
     if (route && route.how === "none") { toast.warn(labelRun.NO_PRINTER); return; }
     // A browser tab has no printer to set, so the reprint dialog is where it
     // goes: that is where the preview and the copies are.
-    if (route && route.how === "dialog") { onDialog(rxId); return; }
+    if (route && route.how === "dialog") {
+      onDialog(rxId, saleId ?? null, dispensingId ?? null);
+      return;
+    }
     setSending(rxId);
     try {
       // Recorded, always. A label printed a second time is how one dispensing
       // comes to look like two, and a convenience must not cost the trail.
-      const sent = await labelRun.sendLabels(rxId, { record: true });
+      const sent = await labelRun.sendLabels(rxId, {
+        record: true, saleId: saleId ?? null,
+        dispensingId: dispensingId ?? null,
+      });
       // Said first: which box is going out without a sticker is the part
       // somebody has to do something about.
       if (sent.refused.length) toast.warn(refusedSummary(sent.refused));

@@ -736,6 +736,13 @@ export default function Dispense() {
   const [tip, setTip] = useState<{
     text: string; sub?: string; x: number; y: number; below: boolean } | null>(null);
   const [lastRxId, setLastRxId] = useState<number | null>(null);
+  /** THE BAG, beside the script. A label belongs to a dispensing and the
+   *  script can have been dispensed before - a repeat, a further supply, or a
+   *  claim reversed and the script dispensed again with two of the three
+   *  medicines taken off the screen. Printing the script alone printed every
+   *  line it had ever carried, so a one-item bag came out with three
+   *  stickers. See `labelRun.Run.saleId`. */
+  const [lastSaleId, setLastSaleId] = useState<number | null>(null);
   const [printing, setPrinting] = useState(false);
   /* The claim form as a file rather than as paper. Through the shared
      download route, because an anchor click does nothing in the shell. */
@@ -4423,8 +4430,9 @@ export default function Dispense() {
    *  till has a label printer the stickers come off it the moment the script
    *  is dispensed, and the dialog is only what happens when it has not.
    */
-  async function printRxLabels(rxId: number) {
+  async function printRxLabels(rxId: number, saleId?: number | null) {
     setLastRxId(rxId);
+    if (saleId) setLastSaleId(saleId);
     try {
       // HOW, AND TO WHICH PRINTER, IS NOT THIS SCREEN'S BUSINESS.
       //
@@ -4434,7 +4442,11 @@ export default function Dispense() {
       // Windows print dialog in front of a patient. `sendLabels` asks the
       // machine what is plugged into it instead, and the dialog is what
       // happens where even that cannot say.
-      const sent = await labelRun.sendLabels(rxId);
+      // WHICH BAG, SAID RATHER THAN LEFT TO BE GUESSED. Without it the
+      // server answers about the whole script, and a script dispensed twice
+      // prints the lines from both - including medicine that went back on the
+      // shelf when the first claim was reversed.
+      const sent = await labelRun.sendLabels(rxId, { saleId: saleId ?? null });
       // Said before the good news: which box is going out without a sticker
       // is the part somebody has to act on.
       if (sent.refused.length) toast.warn(refusedSummary(sent.refused));
@@ -4774,7 +4786,7 @@ export default function Dispense() {
     { key: "l", label: "Re-print dispensing label",
       hint: "The stickers for the box, again.",
       unavailable: lastRxId ? undefined : "Nothing dispensed on this screen yet",
-      run: () => { if (lastRxId) void printRxLabels(lastRxId); } },
+      run: () => { if (lastRxId) void printRxLabels(lastRxId, lastSaleId); } },
     { key: "f", label: "Claim form (onto the bought form)",
       hint: "The values only. Load a pre-printed form and print at 100%.",
       unavailable: lastRxId ? undefined : "Nothing dispensed on this screen yet",
@@ -6797,6 +6809,9 @@ export default function Dispense() {
       }
       if (screenStillOn(before.patient)) {
         setDoneSale(finished); setDoneRxId(rx.id);
+        // The bag, for the print menu, which prints minutes later from a
+        // keystroke and has no `doneSale` in its hand.
+        setLastSaleId(finished.id);
         // WHERE EACH MEDICINE WENT, from the basket this dispensing was built
         // from rather than from the sale that came back: the sale's lines do
         // not carry the decision, and reading it off the script row behind
@@ -9917,7 +9932,7 @@ ${d.action}`}
                         sent. */}
                     {labelsWaiting && doneRxId && (
                       <button type="button" className="linkish is-watch"
-                              onClick={() => void printRxLabels(doneRxId)}>
+                              onClick={() => void printRxLabels(doneRxId, doneSale?.id)}>
                         <Printer size={13} /> Labels are waiting - print them
                       </button>
                     )}
@@ -10177,7 +10192,7 @@ ${d.action}`}
                               className="btn secondary wants-roll"
                               title={"These labels have not printed yet. This "
                                      + "sends them to the roll."}
-                              onClick={() => void printRxLabels(doneRxId)}>
+                              onClick={() => void printRxLabels(doneRxId, doneSale?.id)}>
                         <Printer size={14} weight="bold" /> Print labels
                       </button>
                     ) : (
@@ -10304,7 +10319,7 @@ ${d.action}`}
                               className="btn secondary wants-roll"
                               title={"These labels have not printed yet. This "
                                      + "sends them to the roll."}
-                              onClick={() => void printRxLabels(doneRxId)}>
+                              onClick={() => void printRxLabels(doneRxId, doneSale?.id)}>
                         <Printer size={14} weight="bold" /> Print labels
                       </button>
                     ) : (
