@@ -150,16 +150,33 @@ def build() -> None:
             f"network instead of at this.")
     print("  the address is in the bundle")
 
-    # And the bundle is today's. A build that silently shipped a stale front
-    # end is the fault this check exists for: the installer is only worth
-    # handing to a pharmacy if what is inside it is what is in the repository.
+    # And the bundle is THIS RUN'S. A build that silently shipped a stale
+    # front end is the fault this check exists for: the installer is only
+    # worth handing to a pharmacy if what is inside it is what is in the
+    # repository.
+    #
+    # MEASURED AGAINST WHEN THIS RUN STARTED, NOT AGAINST THE CLOCK. It used
+    # to refuse a bundle more than thirty minutes old, which asks the right
+    # question on a fast machine and the wrong one on a slow one: the front
+    # end is built by `beforeBuildCommand` at the START of `tauri build`, and
+    # everything after it - a cargo compile, candle, light, makensis - is
+    # minutes of work with nothing to do with the bundle. On 1.8.141 that
+    # tail took forty-six minutes on a loaded machine and the publish was
+    # refused over a bundle that had been built correctly, by this very run,
+    # one minute in.
+    #
+    # Built before this script started is the real fault and is still caught,
+    # with no threshold to tune and nothing that gets slower as a machine
+    # gets busier.
     newest = max(f.stat().st_mtime for f in built)
-    age = (datetime.now(timezone.utc).timestamp() - newest) / 60
-    if age > 30:
+    if newest < _STARTED_AT:
+        stale = (_STARTED_AT - newest) / 60
         raise SystemExit(
-            f"The bundled front end is {age:.0f} minutes old, so the build did "
-            f"not rebuild it. Check `beforeBuildCommand` in tauri.conf.json.")
-    print(f"  the bundle was built {age:.0f} minute(s) ago")
+            f"The bundled front end is older than this run by {stale:.0f} "
+            f"minute(s), so the build did not rebuild it. Check "
+            f"`beforeBuildCommand` in tauri.conf.json.")
+    took = (newest - _STARTED_AT) / 60
+    print(f"  the bundle was built {took:.0f} minute(s) into this run")
 
 
 def _head_commit() -> str:
@@ -175,6 +192,11 @@ def _head_commit() -> str:
 #: HEAD as it was when this run started, which is the code the bundle can
 #: possibly contain. Read at import so it is taken before anything is built.
 _HEAD_AT_START = _head_commit()
+
+#: And when that was. Taken at import for the same reason: it is the line
+#: that separates a bundle this run built from one that was already lying
+#: there. See the check in `build`.
+_STARTED_AT = datetime.now(timezone.utc).timestamp()
 
 
 def _built_from() -> str:
