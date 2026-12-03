@@ -82,8 +82,117 @@ from .services import scheduler
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
 
+#: The key for the boot lock. Arbitrary and fixed; it only has to be the same
+#: number in every worker of this service and different from anything else
+#: taking an advisory lock on this database.
+BOOT_LOCK = 7950001
+
+#: How long a worker waits for the one ahead of it to finish migrating.
+#: Generous, because the wait is for a real migration on a real database and
+#: the alternative to waiting is running it twice at once.
+BOOT_LOCK_WAIT = "600s"
+
+
+def _take_the_boot_lock():
+    """Hold a lock so exactly one worker does the startup writes.
+
+    WHAT THIS FIXES, AND IT WAS NEVER A MEMORY PROBLEM
+
+    Render starts uvicorn with `WEB_CONCURRENCY=2` - it says so in the deploy
+    log - so TWO worker processes run this lifespan against one database at
+    the same moment. Every boot write below was therefore being done twice,
+    concurrently: `create_all`, the migrations, the tenancy backfill, the
+    branch backfill, the chart of accounts, every `seed_*_if_empty`.
+
+    Mostly that raced harmlessly: each piece is short and idempotent. It
+    stopped being harmless the day a migration updated a large table.
+
+        psycopg.errors.DeadlockDetected: deadlock detected
+        DETAIL: Process 560319 waits for ShareLock on relation 33317;
+                blocked by process 560317.
+                Process 560317 waits for ShareLock on relation 33317;
+                blocked by process 560319.
+
+    Two workers, one relation, each holding what the other wanted. The
+    lifespan raised, uvicorn restarted the worker, the worker imported the
+    application again - 137 MB a time - and Render killed the instance for
+    using over 2 GB. The memory was the symptom, the restart loop was the
+    mechanism, and this deadlock is the fault. Every till read "No connection
+    to the server" and dispensing was closed.
+
+    A LOCK, NOT A FLAG. An environment variable or a file saying "this one
+    migrates" is another thing to get right at deploy time and is wrong the
+    first time that worker dies. Postgres already has exactly this: an
+    advisory lock belongs to a session and is released when the session ends,
+    including when the process is killed - so a worker that dies halfway
+    through a migration does not leave the next deployment waiting for ever.
+
+    THE SECOND WORKER STILL MIGRATES once it has the lock. It does not skip:
+    it runs against a database the first worker has already brought up to
+    date, where every step is a no-op costing a few milliseconds of
+    inspection. Skipping would mean trusting that the other worker got as far
+    as this one needs, which is the same race with a longer fuse.
+
+    Returns the connection holding the lock, or None where there is nothing
+    to hold it with - SQLite, and anything else with one process.
+    """
+    if engine.dialect.name != "postgresql":
+        return None
+    conn = engine.connect()
+    try:
+        # BOUNDED, because an endless wait is the same outage wearing a
+        # quieter face: the worker would sit in "Waiting for application
+        # startup" for ever and the platform would report a timeout instead
+        # of a deadlock. `lock_timeout` covers the advisory wait.
+        conn.exec_driver_sql(f"SET lock_timeout = '{BOOT_LOCK_WAIT}'")
+        # `exec_driver_sql` with the constant interpolated rather than a
+        # bound parameter: BOOT_LOCK is a module constant integer, and the
+        # two drivers this has to work under spell their placeholders
+        # differently.
+        conn.exec_driver_sql(f"SELECT pg_advisory_lock({BOOT_LOCK})")
+        conn.exec_driver_sql("SET lock_timeout = 0")
+        conn.commit()
+        return conn
+    except Exception:                                          # noqa: BLE001
+        # Timed out, or the lock could not be taken. Another worker has been
+        # migrating for ten minutes, so it is either nearly done or wedged,
+        # and this worker helps in neither case by refusing to start. Go on
+        # and let the migrations find what they find: they are idempotent,
+        # and a server that will not boot is worse than one that checked
+        # twice.
+        log.warning(
+            "Did not get the boot lock within %s. Another worker is still "
+            "migrating; starting anyway and letting the migrations run as "
+            "no-ops.", BOOT_LOCK_WAIT)
+        try:
+            conn.close()
+        except Exception:                                      # noqa: BLE001
+            pass
+        return None
+
+
+def _drop_the_boot_lock(conn) -> None:
+    """Let the next worker in. The lock goes with the session regardless."""
+    if conn is None:
+        return
+    try:
+        conn.exec_driver_sql(f"SELECT pg_advisory_unlock({BOOT_LOCK})")
+        conn.commit()
+    except Exception:                                          # noqa: BLE001
+        log.warning("Could not release the boot lock explicitly; it is "
+                    "released when this connection closes.")
+    try:
+        conn.close()
+    except Exception:                                          # noqa: BLE001
+        pass
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # ONE WORKER AT A TIME, from here to the end of the seeding. See
+    # `_take_the_boot_lock`: everything between these two calls writes, and
+    # two workers doing it at once deadlocked production.
+    _boot_lock = _take_the_boot_lock()
     Base.metadata.create_all(bind=engine)
     run_migrations(engine)
     # Before anything serves a request. The scoping narrows a query with no
@@ -158,6 +267,9 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
         _tenancy.reset_current_pharmacy(_tenant_token)
+        # The writes are done. Everything after this - warming the imports,
+        # starting the scheduler - is per-worker by nature and wants no lock.
+        _drop_the_boot_lock(_boot_lock)
     # EVERY MODULE A COUNTER NEEDS, IN BEFORE THE COUNTER OPENS.
     #
     # Most of the services below are imported inside the handler that uses
