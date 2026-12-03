@@ -36,7 +36,7 @@ import { code128Rects, code128Width } from "./code128";
 import type { Label } from "./types";
 
 /** A PDF point is 1/72 inch; a millimetre is 72/25.4 of one. */
-const PT = 72 / 25.4;
+export const PT = 72 / 25.4;
 
 /** Millimetres from the paper's edge to the BORDER, and from the border to the
  *  text. The printer's own unprintable edge is usually under 1mm.
@@ -172,7 +172,11 @@ export function cssFontFor(font: FontName, size: number, unit: "pt" | "px" = "pt
  *  to produce a label.
  */
 let ruler: CanvasRenderingContext2D | null | undefined;
-function widthOf(text: string, font: FontName, size: number): number {
+/** Exported so a guard can measure a label the way the label was measured.
+ *  A check that asks a second ruler whether the first one was right is not a
+ *  check - it is two rulers, and the day they disagree the guard is green and
+ *  the sticker is wrong. */
+export function widthOf(text: string, font: FontName, size: number): number {
   if (ruler === undefined) {
     try { ruler = document.createElement("canvas").getContext("2d"); }
     catch { ruler = null; }
@@ -535,9 +539,23 @@ export function labelPlacement(l: Label, sticker: Sticker = DEFAULT_STICKER): Pl
  *
  *  IT SHRINKS TO FIT RATHER THAN SPILLING. The sticker is a fixed piece of
  *  paper and sixteen lines of free text have no natural size, so the point
- *  size comes down until the lines fit the height - to a floor, below which
- *  the label is clipped instead, because a sticker nobody can read is worse
- *  than a sticker missing its last line.
+ *  size comes down until the lines fit - to a floor, below which the label is
+ *  clipped instead, because a sticker nobody can read is worse than a sticker
+ *  missing its last line.
+ *
+ *  BOTH WAYS, WHICH IT DID NOT DO. The fit was measured down the paper only:
+ *  four short lines passed at 9pt however long they were, and the longest ran
+ *  straight out through the border and off the die-cut. The comment below
+ *  claimed the right edge was "clipped character by character" and no such
+ *  code was ever written - `shown` was the whole line. Photographed at the
+ *  counter: an ibuprofen label whose directions lost their last word and
+ *  whose address crossed the box.
+ *
+ *  So the widest line is measured too, with `widthOf`, which asks the canvas
+ *  for the real advance of the real face - the same measurement the dispensed
+ *  label and the quote are laid out with. Shrinking is the right answer
+ *  rather than wrapping: a wrap invents a line the person typing never saw,
+ *  and this editor shows them sixteen lines and a preview of the sticker.
  */
 export function typedPlacement(lines: string[],
                                sticker: Sticker = DEFAULT_STICKER): Placed[] {
@@ -558,7 +576,15 @@ export function typedPlacement(lines: string[],
   // at which what was typed actually fits the paper in front of it.
   const FLOOR = 4.5;
   let size = 9;
-  const fits = (pt: number) => rows.length * pt * LEAD <= room.h;
+  // DOWN THE PAPER AND ACROSS IT. A blank row costs height and no width, and
+  // the first line is set bold, which is wider than the rest at the same
+  // point size - so each row is measured in the face it will actually print
+  // in rather than all of them in one.
+  const tall = (pt: number) => rows.length * pt * LEAD <= room.h;
+  const wide = (pt: number) => rows.every(
+    (text, i) => !text.trim()
+      || widthOf(text, i === 0 ? "bold" : "plain", pt) <= room.w);
+  const fits = (pt: number) => tall(pt) && wide(pt);
   while (size > FLOOR && !fits(size)) size -= 0.25;
 
   const out: Placed[] = [];
@@ -568,11 +594,19 @@ export function typedPlacement(lines: string[],
     // Clipped at the bottom edge rather than printed off the paper: a line
     // drawn past the sticker is ink on the next label.
     if (y > top + room.h + size * 0.2) return;
+    if (!text.trim()) return;         // a blank line is height, not ink
     // AND CLIPPED AT THE RIGHT EDGE, character by character, because the
-    // thermal head does not wrap. A line that ran long used to disappear off
-    // the side with no sign on the preview that it had.
+    // thermal head does not wrap and a line drawn past the box is ink on
+    // somebody else's sticker.
+    //
+    // Only reachable at the FLOOR: above it the size came down until every
+    // line fitted, so there is nothing to cut. At the floor there is no room
+    // left to give, and one line losing its tail is better than a line
+    // crossing the border - which is what the counter photographed.
     let shown = text;
-    if (!shown.trim()) return;        // a blank line is height, not ink
+    while (shown.length > 1 && widthOf(shown, font, size) > room.w) {
+      shown = shown.slice(0, -1);
+    }
     out.push({ text: shown, x: left, y, font, size });
   });
   return out;
