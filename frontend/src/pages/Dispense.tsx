@@ -3535,7 +3535,25 @@ export default function Dispense() {
     if (e.key === "Tab") { e.preventDefault(); moveCellEdit(it, idx, col, e.shiftKey ? -1 : 1); }
   }
 
-  /** A different medicine on the same line, keeping everything else about it. */
+  /** A different medicine on the same line, keeping everything else about it.
+   *
+   *  EXCEPT WHAT WAS SIGNED FOR, WHICH BELONGED TO THE OLD MEDICINE.
+   *
+   *  A price set by hand and a claim amount set by hand are each backed by a
+   *  `PriceOverride` row naming a product, and the server checks that name at
+   *  the end: "That price authorisation was given for a different medicine."
+   *  Changing the medicine here and keeping the authorisation left the line
+   *  carrying a code that had been given for something else, and the refusal
+   *  arrived at Finish - after the patient had been served, on a script that
+   *  could not be saved, under a Try again that would fail the same way for
+   *  ever. Reported from the counter against RANGARIRAI KATAMBETAMBE.
+   *
+   *  So the authorisation is dropped with the medicine it was for, and - the
+   *  part that matters - a new one is ASKED FOR straight away, at the figure
+   *  that was already agreed. Approve it and the line carries the same price
+   *  on the new medicine; cancel it and the line is at the shelf price, which
+   *  is visible in the cell. Neither answer stops the script.
+   */
   function swapProduct(idx: number, p: Product) {
     const cur = items[idx];
     if (!cur) return;
@@ -3543,7 +3561,19 @@ export default function Dispense() {
       toast.warn(`${p.name} is already on this script.`);
       return;
     }
-    setItems(items.map((x, j) => (j === idx ? { ...x, product: p } : x)));
+    const wasPriced = cur.price;
+    setItems(items.map((x, j) => (j === idx
+      ? { ...x, product: p,
+          price: undefined, priceOverrideId: undefined,
+          claim: undefined, claimOverrideId: undefined }
+      : x)));
+    if (wasPriced !== undefined) {
+      // The same door the copied-script prices go through, so there is one
+      // place that turns an agreed figure into an authorisation.
+      void authoriseThePastedPrices(
+        [{ product: p, each: wasPriced, quantity: cur.quantity || 1 }],
+        `${cur.product.name} was changed to ${p.name} on the script`);
+    }
     setLineChecks((m) => { const next = { ...m }; delete next[cur.product.id]; return next; });
     cellEditRef.current = null;
     setCellEdit(null);
