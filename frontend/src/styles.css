@@ -8024,20 +8024,6 @@ th.bulk-tick,
    down a column, where the eye is comparing rows, at a weight that does not
    shout in any single one. */
 .icon-btn.wants { color: var(--warn); }
-/* RED BEFORE IT IS TOUCHED, unlike `.is-danger`, which is quiet at rest and
-   reddens on hover. That is right for the six delete icons that use it - a
-   row of filled red boxes reads as furniture - and wrong for this one: a
-   reversal is the one thing on a dispensing row that cannot be undone by
-   pressing it again, and somebody working down the column should see it
-   coming rather than discover it under the cursor. Same reasoning as
-   `.wants` above, which is the precedent for a single glyph carrying a
-   colour. Nothing else about it changes: same square, same size, same
-   quiet background. */
-.icon-btn.is-reverse { color: var(--danger); }
-.icon-btn.is-reverse:hover {
-  background: var(--danger-soft); color: var(--danger);
-  border-color: var(--danger-soft);
-}
 .icon-btn.wants:hover {
   background: var(--warn-soft);
   border-color: var(--warn-soft);
