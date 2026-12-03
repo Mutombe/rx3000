@@ -229,11 +229,19 @@ def _scripts_by_day(db: Session, start: date, end: date, branch_id=None,
     if user_id:
         query = query.filter(Dispensing.dispensed_by_id == int(user_id))
     if branch_id:
-        # A DISPENSING CARRIES NO BRANCH OF ITS OWN, so it is placed by the
-        # sale it became. One that never reached a sale cannot be placed at
-        # all and is left out of a branch view rather than counted everywhere.
-        query = (query.join(Sale, Sale.id == Dispensing.sale_id)
-                 .filter(Sale.branch_id == int(branch_id)))
+        # IT CARRIES ITS OWN BRANCH NOW, and this asks it rather than the sale.
+        #
+        # It used to join through `Sale`, on the true-at-the-time grounds that
+        # "a dispensing carries no branch of its own" - which meant a bag made
+        # up and not yet paid for was in NO branch's figures, and a dispensary
+        # that works ahead of the till under-reported itself every morning.
+        # The join also made this an inner join, so the absence of a sale
+        # removed the script rather than placing it.
+        #
+        # `Dispensing.branch_id` is stamped from the sale at the counter and
+        # backfilled from it for everything older, so this is the same answer
+        # where there was one - and an answer where there was none.
+        query = query.filter(Dispensing.branch_id == int(branch_id))
     return {str(d): {"scripts": int(n or 0), "lines": int(items or 0)}
             for d, n, items in query.group_by(day).all()}
 
@@ -714,12 +722,21 @@ def by_pharmacist(db: Session, start: date, end: date,
         query = query.filter(clock)
     if branch_id:
         # A REVERSAL IS NOT WORK, and a branch that did not do it should not
-        # carry it. `Dispensing` has no branch of its own, so the sale it
-        # settled against is what places it; a script not yet paid for has
-        # no sale and belongs to whoever is reading an unfiltered screen.
-        query = (query.outerjoin(Sale, Sale.id == Dispensing.sale_id)
-                 .filter(or_(Sale.branch_id == int(branch_id),
-                             Dispensing.sale_id.is_(None))))
+        # PLACED BY ITS OWN BRANCH, not by the sale it settled against.
+        #
+        # Every branch filter in this file used to reach through `Sale`,
+        # because a dispensing carried no branch. Two shapes came of that and
+        # both were wrong. An OUTER join admitting `sale_id IS NULL` counted
+        # a bag not yet paid for in EVERY branch's figures at once, so a
+        # dispensary that works ahead of the till inflated all of them. An
+        # INNER join dropped it instead, so the same bag was counted nowhere.
+        #
+        # `Dispensing.branch_id` is stamped at the counter and backfilled
+        # from the sale for everything older. A dispensing with no branch at
+        # all is credited to no branch: it cannot be evidence of what
+        # Lobengula did this morning, and spreading it over every shop is how
+        # four branches each reported the same work.
+        query = query.filter(Dispensing.branch_id == int(branch_id))
 
     names = {u.id: (u.full_name or u.username or f"user {u.id}")
              for u in db.query(User).all()}
@@ -867,9 +884,21 @@ def who_worked(db: Session, start: date, end: date, branch_id=None,
     if hours is not None:
         work = work.filter(hours)
     if branch_id:
-        work = (work.outerjoin(Sale, Sale.id == Dispensing.sale_id)
-                .filter(or_(Sale.branch_id == int(branch_id),
-                            Dispensing.sale_id.is_(None))))
+        # PLACED BY ITS OWN BRANCH, not by the sale it settled against.
+        #
+        # Every branch filter in this file used to reach through `Sale`,
+        # because a dispensing carried no branch. Two shapes came of that and
+        # both were wrong. An OUTER join admitting `sale_id IS NULL` counted
+        # a bag not yet paid for in EVERY branch's figures at once, so a
+        # dispensary that works ahead of the till inflated all of them. An
+        # INNER join dropped it instead, so the same bag was counted nowhere.
+        #
+        # `Dispensing.branch_id` is stamped at the counter and backfilled
+        # from the sale for everything older. A dispensing with no branch at
+        # all is credited to no branch: it cannot be evidence of what
+        # Lobengula did this morning, and spreading it over every shop is how
+        # four branches each reported the same work.
+        work = work.filter(Dispensing.branch_id == int(branch_id))
     for user_id, scripts, items, people in work.all():
         if not user_id:
             continue
@@ -1427,8 +1456,21 @@ def _dispensers(db: Session, start: date, end: date, branch_id=None,
     if clock is not None:
         counts = counts.filter(clock)
     if branch_id:
-        counts = (counts.join(Sale, Sale.id == Dispensing.sale_id)
-                  .filter(Sale.branch_id == int(branch_id)))
+        # PLACED BY ITS OWN BRANCH, not by the sale it settled against.
+        #
+        # Every branch filter in this file used to reach through `Sale`,
+        # because a dispensing carried no branch. Two shapes came of that and
+        # both were wrong. An OUTER join admitting `sale_id IS NULL` counted
+        # a bag not yet paid for in EVERY branch's figures at once, so a
+        # dispensary that works ahead of the till inflated all of them. An
+        # INNER join dropped it instead, so the same bag was counted nowhere.
+        #
+        # `Dispensing.branch_id` is stamped at the counter and backfilled
+        # from the sale for everything older. A dispensing with no branch at
+        # all is credited to no branch: it cannot be evidence of what
+        # Lobengula did this morning, and spreading it over every shop is how
+        # four branches each reported the same work.
+        counts = counts.filter(Dispensing.branch_id == int(branch_id))
     counted = {uid: (int(scripts or 0), int(items or 0), int(days or 0))
                for uid, scripts, items, days
                in counts.group_by(Dispensing.dispensed_by_id).all()}
