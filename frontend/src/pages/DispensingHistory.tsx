@@ -51,8 +51,7 @@ import ScriptPaper, { type ScriptFacts } from "../components/ScriptPaper";
 import RowMenu from "../components/RowMenu";
 import NotDispensed from "../components/NotDispensed";
 import { useDoing } from "../components/Doing";
-import { useSession } from "../session";
-import { bagName, takeItBack } from "../components/TakeItBack";
+import { bagName } from "../components/TakeItBack";
 
 /** How much each column of each of this screen's three tables holds.
  *
@@ -74,22 +73,8 @@ const REFUSED = ["13ch", "11ch", "16ch", "40ch", "8ch"];
    and the column that lost its last pixels was the one holding the controls.
    The last figure is a FLOOR the stylesheet overrides through `--actions-w`,
    not a guess - see `buttonColumns` in Proportions. */
-/* WHERE THE WIDTH GOES, AND WHY IT MOVED.
- *
- *   mark · when · script · patient · medicine · qty · checked by · money · do
- *
- * The date and the script number were each given room for text neither ever
- * holds: a dispensing date prints as "3 Dec 26, 08:41" and an RX number is
- * RX plus eight digits, so thirteen and fourteen characters were both about
- * three too many on every row of every page.
- *
- * That room went to the last column, which is the one a dispenser actually
- * uses - it now carries a reversal beside the filing, the label and the dots,
- * and at 8rem the icons were being pushed into each other. A column of
- * controls that shifts or crowds cannot be hit without looking at it, which
- * is the same fault `.dh-actions` was written to fix. */
-const DISPENSED = ["4rem", "10ch", "11ch", "16ch", "18ch", "4ch", "12ch",
-                   "9ch", "10.5rem"];
+const DISPENSED = ["4rem", "13ch", "14ch", "16ch", "18ch", "4ch", "12ch",
+                   "9ch", "8rem"];
 
 interface Row {
   id: number;
@@ -313,19 +298,12 @@ const NARROWS: Record<string, string[]> = {
   not_dispensed: [],
   // The funder covered all of it and left nothing on the patient, so
   // "not paid for" is a filter that is false by construction.
-  // NO "UNHAPPY" HERE, AND NOWHERE ELSE EITHER.
-  //
-  // It narrowed to `rating`, which a patient sets from the review link - so
-  // a dispensary that has never sent one has no unhappy rows to find, and the
-  // button sat above every search doing nothing but taking width the action
-  // icons needed. The rating is still on the row and still exported; what
-  // has gone is the tab for filtering to it.
-  claimed: ["schedule", "supply", "payment", "uncollected"],
+  claimed: ["schedule", "supply", "payment", "uncollected", "unhappy"],
 };
 
 /** Everything, for the views that are plain lists of dispensings. */
 const ALL_NARROWS = ["schedule", "unpaid", "supply", "payment",
-                     "uncollected"];
+                     "uncollected", "unhappy"];
 
 /** The claim statuses in the words a dispenser uses for them.
  *
@@ -441,6 +419,7 @@ export default function DispensingHistory() {
   const [uncollected, setUncollected] = useState(false);
   const [supply, setSupply] = useState("");
   const [payment, setPayment] = useState("");
+  const [unhappy, setUnhappy] = useState(false);
   const [failed, setFailed] = useState("");
   const [spinning, setSpinning] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -462,10 +441,6 @@ export default function DispensingHistory() {
   const [withdrawing, setWithdrawing] = useState<number | null>(null);
   const toast = useToast();
   const doing = useDoing();
-  // Only for the invoice number in the money cell - see the comment there.
-  // Not a permission check: nothing on this screen is withheld, the number is
-  // simply furniture to everybody but the person reconciling the till.
-  const { role } = useSession();
 
   /** ONE CLICK, AND THE LABEL COMES OFF THE ROLL.
    *
@@ -504,7 +479,8 @@ export default function DispensingHistory() {
     if (!may.includes("supply") && supply) setSupply("");
     if (!may.includes("payment") && payment) setPayment("");
     if (!may.includes("uncollected") && uncollected) setUncollected(false);
-  }, [view, schedule, unpaid, supply, payment, uncollected]);
+    if (!may.includes("unhappy") && unhappy) setUnhappy(false);
+  }, [view, schedule, unpaid, supply, payment, uncollected, unhappy]);
 
   const load = useCallback(() => {
     setSpinning(true);
@@ -515,6 +491,7 @@ export default function DispensingHistory() {
       ...(uncollected ? { uncollected_only: "true" } : {}),
       ...(supply ? { supply } : {}),
       ...(payment ? { payment } : {}),
+      ...(unhappy ? { rated: "unhappy" } : {}),
     });
     // THE ONE VIEW THAT IS NOT A DISPENSING. A line that was never dispensed
     // has no dispensing row to ask about, so it is its own request over its
@@ -562,7 +539,7 @@ export default function DispensingHistory() {
         window.setTimeout(() => setSpinning(false), 400);
       });
   }, [page, q, days, schedule, unpaid, uncollected, supply, payment,
-      view]);
+      unhappy, view]);
 
   /** The counts on the view chips, under whatever filters are set.
    *
@@ -578,13 +555,14 @@ export default function DispensingHistory() {
       ...(uncollected ? { uncollected_only: "true" } : {}),
       ...(supply ? { supply } : {}),
       ...(payment ? { payment } : {}),
+      ...(unhappy ? { rated: "unhappy" } : {}),
     });
     api.get<{ views: View[] }>(`/api/dispensing/history/views?${params}`)
       .then((r) => setViews(r.views))
       // A COUNT THAT DID NOT ARRIVE IS NOT A ZERO. The chips stay as they
       // were and say nothing rather than claiming there is nothing there.
       .catch(() => setViews(null));
-  }, [q, days, schedule, unpaid, uncollected, supply, payment,
+  }, [q, days, schedule, unpaid, uncollected, supply, payment, unhappy,
     ]);
 
   useEffect(() => { load(); }, [load]);
@@ -592,7 +570,7 @@ export default function DispensingHistory() {
   // Any filter change starts again at the first page — page 4 of a different
   // question is not a page anybody asked for.
   useEffect(() => { setPage(1); },
-    [q, days, schedule, unpaid, uncollected, supply, payment,
+    [q, days, schedule, unpaid, uncollected, supply, payment, unhappy,
      view]);
   // A sub-filter belongs to the view above it, so it is dropped when that
   // view is left. Carried along it would silently narrow the next view - a
@@ -752,6 +730,12 @@ export default function DispensingHistory() {
           )}
           {/* Three out of five or worse. The ones worth a telephone call,
               which is the only reason to collect a rating at all. */}
+          {can("unhappy") && (
+            <button className={`btn small ${unhappy ? "" : "ghost"}`}
+                    onClick={() => setUnhappy(!unhappy)}>
+              Unhappy
+            </button>
+          )}
         </div>
 
         {failed && <div className="alert error">{failed}</div>}
@@ -1087,21 +1071,10 @@ export default function DispensingHistory() {
                     {/* Paid, part paid, or owed, and by whom. The commonest
                         reason for opening this screen at all. */}
                     <td>
-                      {/* THE INVOICE NUMBER, FOR WHOEVER RECONCILES.
-                          A dispenser reads this cell for one thing - paid,
-                          part paid, or owed - and the INV number in front of
-                          it is a reference they never quote. The person who
-                          does quote it is the one matching the day's takings
-                          to the till, so it is drawn for an administrator and
-                          the cell starts with the answer for everybody else.
-                          The sale itself is not hidden from anyone: "Go to
-                          the till" is on the row's menu either way. */}
-                      {role === "admin" && (
-                        <><EntityLink kind="sale" id={r.sale_id}>
-                          {r.sale_number || "none"}
-                        </EntityLink>{" · "}</>
-                      )}
-                      <span className="muted small">{r.outstanding > 0.005
+                      <EntityLink kind="sale" id={r.sale_id}>
+                        {r.sale_number || "none"}
+                      </EntityLink>
+                      <span className="muted small"> · {r.outstanding > 0.005
                           ? <b>{money(r.outstanding)} owed</b>
                           : r.payment_said
                             || (r.sale_status ? sentence(r.sale_status) : "No sale")}
@@ -1167,50 +1140,6 @@ export default function DispensingHistory() {
                           button people stop trusting. Drawn only where
                           there is a claim: a cash sale has no paper either
                           and nobody will ever ask it for one. */}
-                      {/* TAKING IT BACK, FROM THE LIST RATHER THAN FROM
-                          THE CONSOLE.
-
-                          The work chip in the corner carries a Reverse for
-                          about as long as the dispenser stays on the screen,
-                          and it is now ONE chip for the script just done.
-                          Everything older is reached here, which is the
-                          screen somebody opens when they want a dispensing
-                          from this morning.
-
-                          ON CLAIM ROWS ONLY, and not on one already gone
-                          back: there is no funder to tell about a cash sale
-                          - a cash bag is withdrawn from the console, which is
-                          a different act with a different endpoint - and a
-                          claim cannot be reversed twice.
-
-                          `takeItBack` is the same door the chip uses, so this
-                          opens the same reason dialog, posts the same
-                          reversal and retires the chip if the chip happened
-                          to be about this sale. One act, one implementation:
-                          a second copy here would be the one that drifts. */}
-                      {r.claim_id && r.claim_status !== "reversed" ? (
-                        <button
-                          className="icon-btn is-reverse"
-                          onClick={() => takeItBack({
-                            saleId: r.sale_id ?? 0,
-                            saleNumber: r.sale_number || "",
-                            claimId: r.claim_id as number,
-                            funder: r.scheme_name || "",
-                            rxId: r.prescription_id ?? null,
-                          })}
-                          aria-label={`Reverse ${r.claim_number || "this claim"}`}
-                          title={`Reverse ${r.claim_number || "this claim"}`
-                                 + (r.scheme_name ? ` with ${r.scheme_name}` : "")
-                                 + ". The reason is asked for."}>
-                          <ArrowUUpLeft size={13} weight="bold" />
-                        </button>
-                      ) : (
-                        /* A SLOT, NOT A GAP. The column is worked down and
-                           the icons must stay in their tracks - see
-                           `.dh-actions` above and the fault it records. */
-                        <span className="icon-btn is-gap" aria-hidden="true" />
-                      )}
-
                       {r.claim_id ? (
                         <button
                           /* QUIET AT REST, like every other action icon in

@@ -245,20 +245,6 @@ def branch_scoped_models() -> list[type]:
         # The S5/S6 register. An inspector asks ONE shop for it and a group
         # answer is not an answer.
         "RegisterEntry",
-        # WHAT WAS HANDED OVER, AND WHERE.
-        #
-        # Absent from this list until it was measured: on the real snapshot an
-        # account scoped to one branch saw 3 sales and 2,578 dispensings. The
-        # sale was compartmentalised and the dispensing beside it was not, so
-        # the dispensary history - patients, medicines, controlled lines, the
-        # lot - was readable from any counter in the group.
-        #
-        # NULL is the group and the filter above keeps it, which is wanted
-        # rather than tolerated here: rows written before `branch_id` existed
-        # carry no branch unless the backfill could read one off their sale,
-        # and a shop's own history disappearing is worse than the leak it
-        # would close.
-        "Dispensing",
         # A count is reconciled line by line, and a line that has to join to
         # its parent to say where it was counted gets reported without it.
         "StockTakeLine",

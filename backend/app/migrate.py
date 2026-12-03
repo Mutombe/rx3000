@@ -776,11 +776,6 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "messages": {"campaign_id": "INTEGER"},
     "deals": {"campaign_id": "INTEGER"},
     "dispensings": {
-        # WHICH SHOP HANDED IT OVER. Backfilled by `_a_dispensing_knows_its_shop`
-        # from the sale it was rung up on, which is the only evidence an
-        # existing row carries. Nullable, and the branch filter admits NULL:
-        # see the column's own comment in models.py.
-        "branch_id": "INTEGER",
         # How it reached them, how it was paid, and what they thought.
         # Columns rather than a JSON bag because every question anybody asks
         # of these is "how many", "which ones" or "against last month", and a
@@ -2699,8 +2694,6 @@ def run_migrations(engine: Engine) -> int:
     # server running against a table that is missing a column should stop, not
     # answer 500 to one screen in nine.
     for label, needs, fix in [
-        ("filing dispensings to the shop that made them",
-         "dispensings", _a_dispensing_knows_its_shop),
         ("naming unnamed products", "products", _name_the_nameless),
         ("classifying cash accounts", "accounts", _mark_cash_accounts),
         # Filling in how existing dispensings were supplied and paid for.
@@ -3138,58 +3131,4 @@ def _a_fund_we_asked_under_is_not_a_fund_they_named(
             "than the funder's answer, which reads as a fingerprint refused "
             "for no stated reason. Every lookup from here on records only a "
             "fund their platform named.", exc)
-        return 0
-
-
-def _a_dispensing_knows_its_shop(conn) -> int:
-    """Fill `dispensings.branch_id` from the sale each one was rung up on.
-
-    WHAT THIS CLOSES
-
-    `Dispensing` carried no branch at all, so it was absent from
-    `branch_scope.branch_scoped_models` and the dispensary history was never
-    compartmentalised. Measured on the real snapshot before the fix: an
-    account scoped to one branch saw 3 sales and 2,578 dispensings.
-
-    THE SALE IS THE ONLY EVIDENCE AN OLD ROW CARRIES, and it is good evidence:
-    `prescriptions_router` writes the dispensing in the same transaction as
-    the sale, off the same `standing_branch` answer. A row whose sale has no
-    branch either, or that has no sale at all, is LEFT NULL rather than
-    guessed - and the branch filter admits NULL, so it stays visible
-    everywhere instead of disappearing from the shop that actually did it. A
-    guess here would file somebody's controlled dispensing to the wrong shop
-    permanently, which is worse than the leak it would close.
-
-    ADVISORY, as every backfill in this file is. Left undone, every dispensing
-    from here on is still stamped at the counter; what remains is history.
-
-    SINGLE-BRANCH PHARMACIES ARE UNAFFECTED either way: their sales all carry
-    the one branch, so this fills it, and if it did not the filter's NULL rule
-    would show them everything regardless.
-    """
-    # No `existing_tables` guard: the advisory runner already checks the table
-    # named beside this function, and `sales` has existed since the first
-    # release - a database without it has no dispensings either.
-    try:
-        done = conn.execute(text(
-            "UPDATE dispensings SET branch_id = ("
-            "  SELECT s.branch_id FROM sales s WHERE s.id = dispensings.sale_id"
-            ") "
-            "WHERE branch_id IS NULL "
-            "  AND sale_id IS NOT NULL "
-            "  AND EXISTS (SELECT 1 FROM sales s "
-            "              WHERE s.id = dispensings.sale_id "
-            "                AND s.branch_id IS NOT NULL)"
-        )).rowcount or 0
-        if done:
-            log.info("Filed %d dispensing(s) to the shop their sale was rung "
-                     "up in", done)
-        return 1 if done else 0
-    except Exception as exc:                                   # noqa: BLE001
-        log.warning(
-            "Could not fill in which shop existing dispensings were handed "
-            "over in (%s). Those rows keep no branch, which the branch filter "
-            "treats as the group - so they stay readable from every counter "
-            "rather than vanishing from the one that did the work. Every "
-            "dispensing from here on is stamped where it happens.", exc)
         return 0
