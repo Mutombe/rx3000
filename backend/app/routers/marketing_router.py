@@ -132,7 +132,7 @@ def create_campaign(body: schemas.CampaignCreate, db: Session = Depends(get_db),
 def send_campaign(
     campaign_id: int,
     db: Session = Depends(get_db),
-    user: User = Depends(require_role("admin", "pharmacist")),
+    user: User = Depends(require_role("admin", "manager", "pharmacist")),
 ):
     """Personalise and deliver the campaign to everyone currently in the segment.
 

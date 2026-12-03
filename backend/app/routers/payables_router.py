@@ -105,7 +105,7 @@ def create_invoice(invoice_number: str = Body(...),
                    items: list[dict] = Body(default=[]),
                    notes: str = Body(default=""),
                    db: Session = Depends(get_db),
-                   user: User = Depends(require_role("admin", "pharmacist"))):
+                   user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Record what the supplier billed, and match it against the order."""
     if db.get(Supplier, supplier_id) is None:
         raise HTTPException(400, "No such supplier.")
@@ -150,7 +150,7 @@ def create_invoice(invoice_number: str = Body(...),
 @router.post("/invoices/{invoice_id}/query")
 def query_invoice(invoice_id: int, note: str = Body(..., embed=True),
                   db: Session = Depends(get_db),
-                  user: User = Depends(require_role("admin", "pharmacist"))):
+                  user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Mark an invoice as being disputed with the supplier.
 
     A queried invoice still appears in the ageing and still counts as owed. It
@@ -169,7 +169,7 @@ def query_invoice(invoice_id: int, note: str = Body(..., embed=True),
 
 @router.post("/invoices/{invoice_id}/approve")
 def approve_invoice(invoice_id: int, db: Session = Depends(get_db),
-                    user: User = Depends(require_role("admin", "pharmacist"))):
+                    user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Approve for payment and bring the creditor to what was billed."""
     invoice = db.get(SupplierInvoice, invoice_id)
     if invoice is None:
@@ -225,7 +225,7 @@ def pay(supplier_id: int = Body(...), amount: float = Body(...),
         allocations: list[dict] = Body(default=[]),
         notes: str = Body(default=""),
         db: Session = Depends(get_db),
-        user: User = Depends(require_role("admin", "pharmacist")),
+        user: User = Depends(require_role("admin", "manager", "pharmacist")),
         _may=Depends(auth.requires("supplier.pay"))):
     try:
         result = payables.record_payment(

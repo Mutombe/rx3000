@@ -896,7 +896,7 @@ def _dispense(
     # not about what this pharmacy has chosen to allow, so it is checked
     # separately and cannot be ticked away on the matrix. A capability that
     # became a route around the Medicines Act would be worse than no capability.
-    if policy.requires_pharmacist and user.role not in ("pharmacist", "admin"):
+    if policy.requires_pharmacist and user.role not in auth.REGISTERED_TO_DISPENSE:
         raise HTTPException(
             status_code=403,
             detail=f"{policy.label} must be dispensed by a pharmacist.",

@@ -101,7 +101,7 @@ def list_groups(db: Session = Depends(get_db)):
 @router.post("/groups")
 def make_group(name: str = Body(...), note: str = Body(default=""),
                db: Session = Depends(get_db),
-               user: User = Depends(require_role("admin", "pharmacist"))):
+               user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Start a group. The terms come after, as rules on it."""
     if not name.strip():
         raise HTTPException(400, "A group needs a name somebody will recognise.")
@@ -114,7 +114,7 @@ def make_group(name: str = Body(...), note: str = Body(default=""),
 @router.post("/groups/{group_id}/members")
 def add_member(group_id: int, patient_id: int = Body(..., embed=True),
                db: Session = Depends(get_db),
-               user: User = Depends(require_role("admin", "pharmacist"))):
+               user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Put a customer in a group.
 
     Attributable, because a discount nobody can account for is a discount that
@@ -142,7 +142,7 @@ def add_member(group_id: int, patient_id: int = Body(..., embed=True),
 
 @router.delete("/groups/{group_id}/members/{patient_id}")
 def drop_member(group_id: int, patient_id: int, db: Session = Depends(get_db),
-                user: User = Depends(require_role("admin", "pharmacist"))):
+                user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Take a customer out of a group."""
     row = (db.query(PriceGroupMember)
            .filter(PriceGroupMember.group_id == group_id)
@@ -186,7 +186,7 @@ def make_rule(name: str = Body(...),
               priority: int = Body(default=100),
               allow_below_cost: bool = Body(default=False),
               db: Session = Depends(get_db),
-              user: User = Depends(require_role("admin", "pharmacist"))):
+              user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Write a price rule, having first checked it does not lose money.
 
     REFUSED WHEN IT IS WRITTEN, NOT WHEN IT IS RUNG UP. A fixed price typed
@@ -250,7 +250,7 @@ def make_rule(name: str = Body(...),
 @router.put("/rules/{rule_id}")
 def switch_rule(rule_id: int, active: bool = Body(..., embed=True),
                 db: Session = Depends(get_db),
-                user: User = Depends(require_role("admin", "pharmacist"))):
+                user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Switch a rule on or off.
 
     Switched rather than deleted: a rule that priced last month's sales has to

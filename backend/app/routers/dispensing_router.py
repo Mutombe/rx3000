@@ -447,7 +447,8 @@ def otc_sale(
                 detail=f"{product.name} is {policy.label}. It requires a "
                        "prescription and cannot be sold over the counter.",
             )
-        if policy.requires_pharmacist and user.role not in ("pharmacist", "admin"):
+        if (policy.requires_pharmacist
+                and user.role not in auth.REGISTERED_TO_DISPENSE):
             raise HTTPException(
                 status_code=403,
                 detail=f"{product.name} ({policy.label}) must be handed over "

@@ -1631,7 +1631,7 @@ def set_agreement(scheme_id: int,
                   agreement_note: str | None = Body(default=None),
                   biometric_required: bool | None = Body(default=None),
                   db: Session = Depends(get_db),
-                  user: User = Depends(require_role("admin", "pharmacist"))):
+                  user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Record what was agreed with a funder, a field at a time.
 
     WHAT WAS LEFT OUT USED TO BE CLEARED. Every field defaulted to empty and
@@ -1696,7 +1696,7 @@ def scheme_overview(scheme_id: int, days: int = 270,
 def set_scheme_contact(scheme_id: int,
                        phone: str = Body(..., embed=True),
                        db: Session = Depends(get_db),
-                       user: User = Depends(require_role("admin", "pharmacist"))):
+                       user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Correct the number somebody rings when a claim is queried.
 
     NOT BEHIND `scheme.edit`, AND THAT IS THE POINT. The step-up on
@@ -1726,7 +1726,7 @@ def set_scheme_terms(scheme_id: int,
                      discount_percent: float | None = Body(default=None),
                      extra_markup_percent: float | None = Body(default=None),
                      db: Session = Depends(get_db),
-                     user: User = Depends(require_role("admin", "pharmacist"))):
+                     user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Change what a funder's terms do to a line.
 
     WHY THIS EXISTS BESIDE THE STEP-UP GUARDED ONE. `PUT /api/medical-aids/{id}`

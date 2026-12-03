@@ -159,7 +159,7 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin", "manager", "supervisor", "pharmacist", "assistant",
       "cashier")),
     ("stock.deactivate", "Take a product code out of use across the group",
-     ("admin", "supervisor", "pharmacist", "cashier")),
+     ("admin", "manager", "supervisor", "pharmacist", "cashier")),
     # Creating a line had no capability at all: any signed-in account could add
     # a medicine to the catalogue, price it, and have it appear in the
     # dispensary search beside the real ones. Kept off the cashier and the
@@ -329,9 +329,15 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin", "manager", "pharmacist")),
     ("dispense.otc", "Sell pharmacy medicine over the counter",
      ("admin", "manager", "pharmacist", "cashier")),
+    # Manager included, because a manager is a pharmacist - the reasoning
+     # is written out once, beside `auth.REGISTERED_TO_DISPENSE`, which is
+     # the registration half of the same question. The two must not disagree:
+     # granting this to a role the law refuses would put a tick on a matrix
+     # that the dispensing then rejects, which reads as a fault in the
+     # software rather than as a rule.
     ("dispense.controlled",
      f"Dispense a {schedule_policy.range_for(5, 6, 'or')} medicine",
-     ("admin", "pharmacist")),
+     ("admin", "manager", "pharmacist")),
     # Two decisions that were written as role lists in four places: twice in
     # Python (holds.CLEARERS, script_cancel.CANCELLERS) and twice again in
     # TypeScript on the dispensing screen. The TypeScript copies are the

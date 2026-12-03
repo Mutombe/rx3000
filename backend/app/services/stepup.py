@@ -83,7 +83,7 @@ register(Action(
     why="Voiding destroys a completed transaction and returns stock. It is the "
         "simplest way to take cash from a till and leave no trace, so it is the "
         "action most worth a second signature.",
-    approvers=("admin", "pharmacist"), self_approval=False))
+    approvers=("admin", "manager", "pharmacist"), self_approval=False))
 
 # `sale.price_override` WAS REGISTERED HERE AND HAS BEEN REMOVED.
 #
@@ -165,13 +165,13 @@ register(Action(
     why="Medicine leaving the shop unpaid for is the pharmacy lending money, and "
         "a cashier under the eye of somebody who cannot pay today is exactly who "
         "should not decide it alone. The debt is real and somebody has to own it.",
-    approvers=("admin", "pharmacist"), self_approval=True))
+    approvers=("admin", "manager", "pharmacist"), self_approval=True))
 
 register(Action(
     key="stock.adjust", name="Adjust stock without a document",
     why="An adjustment with no invoice or script behind it is how shrinkage is "
         "hidden. It should cost somebody a password.",
-    approvers=("admin", "pharmacist"), self_approval=True))
+    approvers=("admin", "manager", "pharmacist"), self_approval=True))
 
 register(Action(
     key="stock.batch_override", name="Take a lot ahead of the rotation",
@@ -187,7 +187,10 @@ register(Action(
     key="register.view", name="Open the controlled-substances register",
     why="A legal record of who received which controlled medicine. Access should "
         "be deliberate and attributable, not incidental to being logged in.",
-    approvers=("admin", "pharmacist"), self_approval=True))
+    # Manager included: this is the register of what the dispensary handed
+    # over, and a manager dispenses - see `auth.REGISTERED_TO_DISPENSE`. The
+    # person answerable for the register was the one who could not open it.
+    approvers=("admin", "manager", "pharmacist"), self_approval=True))
 
 register(Action(
     key="stocktake.close", name="Close a stock take",
@@ -195,7 +198,7 @@ register(Action(
         "can write off thousands of dollars in one call. It is the largest "
         "single adjustment anybody in the building can make, and the shape of "
         "action that should not rest on one login.",
-    approvers=("admin", "pharmacist"), self_approval=False))
+    approvers=("admin", "manager", "pharmacist"), self_approval=False))
 
 register(Action(
     key="payroll.approve", name="Approve a payroll",
@@ -216,7 +219,10 @@ register(Action(
     why="A script is the one record here that carries clinical weight. Changing "
         "a dose or directions after capture is a clinical act, and the trail is "
         "worth nothing if the change itself was casual.",
-    approvers=("admin", "pharmacist"), self_approval=True))
+    # Manager included, for the same reason and only that reason: altering a
+    # dose is a clinical act, and whoever may dispense the script may correct
+    # what it says. See `auth.REGISTERED_TO_DISPENSE`.
+    approvers=("admin", "manager", "pharmacist"), self_approval=True))
 
 register(Action(
     key="pettycash.record", name="Take money out of the till",

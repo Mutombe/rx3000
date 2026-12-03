@@ -71,7 +71,7 @@ def _to_float(raw: str) -> float | None:
 def price_from_history(
     apply: bool = Body(default=False, embed=True),
     db: Session = Depends(get_db),
-    _: User = Depends(require_role("admin", "pharmacist")),
+    _: User = Depends(require_role("admin", "manager", "pharmacist")),
 ):
     """Price items that came across with none, from what they last sold for.
 
@@ -108,7 +108,7 @@ def price_import(
     # calls below pass `user=user` - so applying a price import raised
     # NameError and answered the generic 500. The role check is unchanged;
     # the person it resolved was simply being thrown away.
-    user: User = Depends(require_role("admin", "pharmacist")),
+    user: User = Depends(require_role("admin", "manager", "pharmacist")),
 ):
     """Import a supplier price file (CSV). Matches on NAPPI, barcode, then name.
 
@@ -290,7 +290,7 @@ def audit_log_paged(
     page: int = 1,
     per_page: int = paging.DEFAULT_PER_PAGE,
     db: Session = Depends(get_db),
-    _: User = Depends(require_role("admin", "pharmacist")),
+    _: User = Depends(require_role("admin", "manager", "pharmacist")),
 ):
     """The audit log, paged.
 
@@ -342,7 +342,7 @@ def audit_log_paged(
 
 @router.get("/audit/{entry_id}")
 def audit_entry(entry_id: int, db: Session = Depends(get_db),
-                _: User = Depends(require_role("admin", "pharmacist"))):
+                _: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """One entry, with what surrounded it.
 
     An audit row on its own rarely answers anything. "Who voided this sale" is

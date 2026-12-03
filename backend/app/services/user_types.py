@@ -34,6 +34,7 @@ from __future__ import annotations
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .. import auth
 from ..models import Doctor, Patient, User
 
 #: (type, what it is, how they prove it, what they reach, does a PIN apply)
@@ -143,14 +144,15 @@ def pin_report(db: Session) -> dict:
 
     # The ones it matters most for: a PIN is what lets somebody sign a
     # controlled handover in their own name.
-    critical = [u for u in without if u.role in ("pharmacist", "admin", "manager")]
+    critical = [u for u in without if u.role in auth.REGISTERED_TO_DISPENSE]
 
     return {
         "staff": len(staff),
         "with_pin": len(staff) - len(without),
         "without_pin": [{"id": u.id, "full_name": u.full_name,
                          "username": u.username, "role": u.role,
-                         "signs_controlled": u.role in ("pharmacist", "admin")}
+                         "signs_controlled":
+                             u.role in auth.REGISTERED_TO_DISPENSE}
                         for u in without],
         "locked_out": [{"id": u.id, "full_name": u.full_name,
                         "until": u.pin_locked_until} for u in locked],

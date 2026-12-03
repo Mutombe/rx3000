@@ -453,6 +453,36 @@ def acting_user(
 #: dropdown when somebody is hired and heads the columns of the role matrix, and
 #: alphabetical order there puts the administrator between the accountant and
 #: the cashier for no reason anybody could name.
+#: WHO MAY HAND A MEDICINE OVER, as a matter of registration rather than of
+#: what a pharmacy has chosen to allow.
+#:
+#: This is the law's question, not the permission matrix's, which is why it
+#: lives here beside `ROLES` and not in `services/permissions`: a capability
+#: that became a route around the Medicines Act would be worse than no
+#: capability, and `prescriptions_router` says so where it checks this.
+#:
+#: MANAGER IS HERE BECAUSE A MANAGER IS A PHARMACIST.
+#:
+#: In an independent Zimbabwean pharmacy the person running the shop is the
+#: responsible pharmacist - there is no separate commercial manager to be one
+#: without the other, and the regulator holds the pharmacy to a named
+#: pharmacist who is almost always the one in charge. The product had split
+#: them: a manager could dispense an ordinary prescription and was refused a
+#: scheduled one, so the person legally answerable for the dispensary was the
+#: one it would not let dispense. Reported from the counter: "all of them are
+#: pharmacists".
+#:
+#: What still governs it is the practising certificate, which every employee
+#: carries and which the diary watches - see `EmployeeForm`'s "Professional
+#: registration". A role has never been evidence of registration and is not
+#: being made into one here; what changed is which roles the pharmacy may put
+#: a registered person in.
+#:
+#: `supervisor`, `cashier`, `assistant`, `accountant` and `sales` are not
+#: here, and that is the whole of the rule: those are the roles a pharmacy
+#: gives somebody who is not a pharmacist.
+REGISTERED_TO_DISPENSE = ("admin", "manager", "pharmacist")
+
 ROLES = ("admin", "manager", "supervisor", "pharmacist", "cashier",
          "assistant", "accountant", "sales")
 
@@ -497,7 +527,9 @@ RETIRED_ROLES: dict[str, str] = {}
 #: as a cashier by a manager who picked the nearest sounding option.
 ROLE_NOTES: dict[str, str] = {
     "admin": "Everything, including staff, branches and configuration.",
-    "manager": "Runs the shop: prices, new products, reports, approvals.",
+    "manager": "Runs the shop: prices, new products, reports, approvals. "
+               "Dispenses as a pharmacist does, controlled medicines "
+               "included.",
     "supervisor": "Signs off adjustments, transfers, counts and returns, "
                   "and releases held stock. No pricing or new products.",
     "pharmacist": "Dispenses, including controlled medicines, and may "

@@ -479,7 +479,7 @@ def expiry_provision(db: Session = Depends(get_db)):
 
 @router.post("/expiry-provision")
 def post_expiry_provision(db: Session = Depends(get_db),
-                          user: User = Depends(require_role("admin", "pharmacist"))):
+                          user: User = Depends(require_role("admin", "manager", "pharmacist"))):
     """Post the movement in the provision.
 
     The movement, not the balance: posting the whole requirement each month would
