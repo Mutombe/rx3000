@@ -367,8 +367,9 @@ export default function ProductDetail() {
           { label: "On order", value: <Figure ready={false} w="3ch">{null}</Figure> },
         ] : shelf ? [
           { label: "On this shelf", value: String(shelf.here),
+            // "of which", not "more": `here` already counts them.
             hint: shelf.here_undated > 0
-              ? `${shelf.here_undated} more with no expiry recorded`
+              ? `${shelf.here_undated} of those have no expiry date yet`
               : `${shelf.units} across every branch` },
           { label: "Packs", value: String(shelf.packs),
             hint: shelf.per_pack > 1 ? `${shelf.per_pack} units to a pack` : "one unit a pack" },
