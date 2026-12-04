@@ -46,23 +46,6 @@ the column the cash-up files it under.
 A manager opens the sale, presses **How was this actually paid?**, chooses
 the card and then ZiG, and says what happened.
 
-## A committed cash-up can be put right
-
-The till refuses a second count — counting again once the variance is known
-is the one thing a blind count exists to prevent — and its refusal has always
-said to ask a manager to record a correction instead. There was no such thing
-anywhere in the product, so a drawer counted against figures that were wrong
-stayed wrong.
-
-A run that has been counted now carries **Recheck**, for a manager. It asks
-for a reason and takes no figures at all: what was counted is kept exactly as
-it was typed, and only what the count was compared against is worked out
-again. The sheet keeps what it said before, with the reason and the manager's
-name against the change, and prints both.
-
-Correct the sale first, then recheck the run — it reads the sale as it stands
-now.
-
 ## The cash-up sheet shows both currencies at once
 
 An instrument that took money now shows **every** currency it can take, side

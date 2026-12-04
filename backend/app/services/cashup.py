@@ -901,6 +901,12 @@ def recount_against_corrected_system(
     """Reconcile a committed count again, against system figures that have
     since been corrected.
 
+    NOT REACHABLE FROM ANY SCREEN, DELIBERATELY. This had a button on the
+    shifts list for about a day and it was taken off: a control that restates
+    a committed cash-up is one that gets pressed, and the cases that genuinely
+    need it are rare enough to be worth a person running a script on purpose.
+    `zig_swipe_remote.py` is the only caller, and there is no HTTP route.
+
     WHY THIS IS NOT A SECOND COUNT, AND WHY THAT DISTINCTION IS THE WHOLE
     POINT.
 

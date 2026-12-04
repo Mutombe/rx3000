@@ -1,10 +1,10 @@
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from .. import audit, auth, schemas
+from .. import auth, schemas
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import Branch, Sale, Shift, User
@@ -783,54 +783,6 @@ def submit_cashup(
         shift.closed_at = datetime.utcnow()
     db.commit()
     result["shift_closed"] = True
-    return result
-
-
-@router.post("/{shift_id}/cashup/correct")
-def correct_cashup(shift_id: int,
-                   why: str = Body(default="", embed=True),
-                   db: Session = Depends(get_db),
-                   user: User = Depends(get_current_user),
-                   acting: User = Depends(auth.acting_user),
-                   _may=Depends(auth.requires("cash.reconcile"))):
-    """Reconcile a committed count again, against corrected system figures.
-
-    THE DOOR THE 409 ABOVE HAS ALWAYS NAMED. `submit_cashup` refuses a second
-    count and tells the caller to ask a manager to record a correction
-    instead; until now there was no such thing anywhere in the product, so
-    the only honest answer to a drawer reconciled against wrong system
-    figures was that it could not be put right.
-
-    NOT A RECOUNT, AND THERE IS NO WAY TO MAKE IT ONE. This takes no figures
-    at all — only a reason. The counted side is read back out of the
-    committed reconciliation exactly as it was typed, and only the system
-    side is worked out afresh, so a manager cannot reach a friendlier
-    variance by entering a friendlier count. See
-    `cashup.recount_against_corrected_system`.
-
-    GATED ON `cash.reconcile`, like every other authority over somebody
-    else's money, and never on `cash.count`: the person whose drawer it is
-    is exactly the person who must not be able to restate their own
-    variance.
-    """
-    shift = db.query(Shift).get(shift_id)
-    if not shift:
-        raise HTTPException(status_code=404,
-                            detail="That shift no longer exists.")
-    try:
-        result = cashup_svc.recount_against_corrected_system(
-            db, shift, why=why,
-            actor_id=getattr(acting, "id", None) or getattr(user, "id", None))
-    except cashup_svc.CountError as refused:
-        raise HTTPException(status_code=422, detail=str(refused))
-    db.commit()
-    audit.note(
-        db, user,
-        (f"Corrected the cash-up on run "
-         f"{getattr(shift, 'run_number', 0) or shift.id}: variance "
-         f"{result.get('variance', 0):.2f}, cash "
-         f"{result.get('cash_variance', 0):.2f} - {why.strip()}"),
-        path=f"/api/shifts/{shift_id}/cashup/correct", acting=acting)
     return result
 
 

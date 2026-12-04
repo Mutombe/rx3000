@@ -18,12 +18,10 @@ import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import ReportsPicker from "../components/ReportsPicker";
 import CashUpSlipButton from "../components/CashUpSlipButton";
-import CorrectCashUp from "../components/CorrectCashUp";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import { useOpenDocument } from "../openDocument";
-import { useCan } from "../session";
 
 /** Drawers still open from earlier days, and the sentence about them.
  *
@@ -120,13 +118,6 @@ export default function Shifts() {
   const openDocument = useOpenDocument();
   const [busy, setBusy] = useState(false);
   const [counting, setCounting] = useState<Shift | null>(null);
-  /** A COMMITTED SHEET THAT WAS RECONCILED AGAINST WRONG SYSTEM FIGURES.
-   *  Not a recount - the dialog takes a reason and no figures, and the
-   *  server has no way to accept one. `cash.reconcile`, never `cash.count`:
-   *  the person whose drawer it is is exactly the person who must not be
-   *  able to restate their own variance. */
-  const [correcting, setCorrecting] = useState<Shift | null>(null);
-  const mayReconcile = useCan("cash.reconcile");
 
   /** A committed cash-up as a sheet. Fetched rather than linked, because the
    *  API needs the session's own header and a bare href carries none.
@@ -708,20 +699,6 @@ export default function Shifts() {
                                 void sheet(s.id);
                               }}>Sheet</button>
                     )}
-                    {/* AND PUTTING ONE RIGHT. The till refuses a second
-                        count and says to ask a manager for a correction;
-                        this is that correction, and until now it was a
-                        sentence pointing at nothing. Only where there is a
-                        committed sheet to correct, and only for somebody
-                        with authority over somebody else's money. */}
-                    {s.counted_at && mayReconcile && (
-                      <button className="btn ghost sm"
-                              title="Reconcile this run again against corrected figures"
-                              onClick={(e) => {
-                                e.preventDefault(); e.stopPropagation();
-                                setCorrecting(s);
-                              }}>Recheck</button>
-                    )}
                     </>
                   ) : (
                     <>
@@ -794,14 +771,6 @@ export default function Shifts() {
       {reading && (
         <TillReading shiftId={reading.id} kind={reading.kind}
                      onClose={() => setReading(null)} />
-      )}
-
-      {correcting && (
-        <CorrectCashUp
-          shiftId={correcting.id}
-          run={correcting.run_number || correcting.id}
-          onDone={() => { setCorrecting(null); load(); }}
-          onCancel={() => setCorrecting(null)} />
       )}
 
       {counting && (
