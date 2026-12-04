@@ -21127,9 +21127,16 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    only: a border round the whole row reads as a selection, and the row already
    has a selected state.
 
-   The word is on the row as well - see `.dh-verdict` - so none of this is
-   colour carrying the meaning on its own. A cash sale gets no mark at all,
-   which is itself the answer to "was there a claim on this one". */
+   THE WORD USED TO BE ON THE ROW AS WELL, in a badge in the Money column,
+   and that column was taken out on 4 December 2026 at the counter's request.
+   So on THIS LIST the mark below is now the only sign a claim was refused or
+   reversed, which means colour is carrying the meaning on its own - the one
+   thing this comment used to be able to say it was not doing. The word
+   itself is still on the row's own page and in the reversals tab.
+
+   Worth putting back beside the script number if anybody asks why a row is
+   marked and cannot tell what the mark means. A cash sale gets no mark at
+   all, which is itself the answer to "was there a claim on this one". */
 .dh-row.is-rejected > td:first-child,
 .dh-row.is-reversed > td:first-child {
   box-shadow: inset 2px 0 0 var(--danger);
@@ -21180,7 +21187,6 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 /* The verdict sits under the invoice number rather than beside it: this
    column already carries a figure and a payment word on one line, and a third
    thing on the same line is what made the cell unreadable before. */
-.dh-verdict { display: inline-flex; margin-top: 3px; }
 
 /* THREE SLOTS, THE SAME THREE ON EVERY ROW.
 

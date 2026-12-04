@@ -88,8 +88,13 @@ const REFUSED = ["13ch", "11ch", "16ch", "40ch", "8ch"];
  * and at 8rem the icons were being pushed into each other. A column of
  * controls that shifts or crowds cannot be hit without looking at it, which
  * is the same fault `.dh-actions` was written to fix. */
+// THE MONEY COLUMN HAS GONE, AND ITS WIDTH WITH IT. These are positional:
+// pick, When, Script, Patient, Medicine, Qty, Checked by, actions. Leaving
+// the 9ch behind would have put every cell from Qty rightwards one column
+// away from its own heading, silently, because a table draws perfectly well
+// with the wrong thing under each head.
 const DISPENSED = ["4rem", "10ch", "11ch", "16ch", "18ch", "4ch", "12ch",
-                   "9ch", "11rem"];
+                   "11rem"];
 
 interface Row {
   id: number;
@@ -1000,13 +1005,13 @@ export default function DispensingHistory() {
               skeleton={<TableSkeleton cols={DISPENSED.length}
                 className="dt-widest"
                 headers={["", "When", "Script", "Patient", "Medicine", "Qty",
-                          "Checked by", "Money", ""]}
+                          "Checked by", ""]}
                 widths={DISPENSED}
-                // Script, Patient and Money each carry a second line on a
-                // real row. Collected carried a fourth and has gone, so its
-                // index goes with it - a ghost line standing where no
-                // content will arrive is the same fault as a ghost column.
-                secondLine={[2, 3, 7]} />}
+                // Script and Patient each carry a second line on a real row.
+                // Money carried the third and has gone, so its index goes
+                // with it - a ghost line standing where no content will
+                // arrive is the same fault as a ghost column.
+                secondLine={[2, 3]} />}
             >
             {/* Nine columns do not fit a laptop card. Each was given 103px,
                 which cut the timestamp, the patient, the medicine, the
@@ -1022,7 +1027,7 @@ export default function DispensingHistory() {
                   {pick.head}
                   <Th>When</Th><Th>Script</Th><Th>Patient</Th><Th>Medicine</Th>
                   <Th className="num">Qty</Th><Th>Checked by</Th>
-                  <Th>Money</Th><th className="actions" />
+                  <th className="actions" />
                 </tr>
               </thead>
               <tbody>
@@ -1084,47 +1089,17 @@ export default function DispensingHistory() {
                                 absent="Dispenser not recorded" />
                       </EntityLink>
                     </td>
-                    {/* Paid, part paid, or owed, and by whom. The commonest
-                        reason for opening this screen at all. */}
-                    <td>
-                      {/* THE INVOICE NUMBER, FOR WHOEVER RECONCILES.
-                          A dispenser reads this cell for one thing - paid,
-                          part paid, or owed - and the INV number in front of
-                          it is a reference they never quote. The person who
-                          does quote it is the one matching the day's takings
-                          to the till, so it is drawn for an administrator and
-                          the cell starts with the answer for everybody else.
-                          The sale itself is not hidden from anyone: "Go to
-                          the till" is on the row's menu either way. */}
-                      {role === "admin" && (
-                        <><EntityLink kind="sale" id={r.sale_id}>
-                          {r.sale_number || "none"}
-                        </EntityLink>{" · "}</>
-                      )}
-                      <span className="muted small">{r.outstanding > 0.005
-                          ? <b>{money(r.outstanding)} owed</b>
-                          : r.payment_said
-                            || (r.sale_status ? sentence(r.sale_status) : "No sale")}
-                        {r.claim_id ? (
-                          <> · <EntityLink kind="claim" id={r.claim_id}>
-                            scheme {money(r.scheme_pays)}
-                          </EntityLink></>
-                        ) : null}
-                      </span>
-                      {/* THE WORD, BESIDE THE MONEY IT EXPLAINS. A figure of
-                          nothing from the scheme means one thing if the
-                          claim was refused and another if it has not been
-                          answered yet, and the row used to show the same
-                          "scheme 0.00" for both. */}
-                      {said && (
-                        <span className={`badge ${said.badge} dh-verdict`}
-                              title={r.claim_number
-                                ? `${r.claim_number} · ${said.word}`
-                                : said.word}>
-                          {said.word}
-                        </span>
-                      )}
-                    </td>
+                    {/* THE MONEY COLUMN STOOD HERE AND HAS BEEN TAKEN OUT.
+                        It held four things in one cell: the invoice number
+                        (drawn for an administrator only), what was owed or
+                        how it was paid, what the scheme pays, and the claim's
+                        verdict badge. Asked for by the counter, and it takes
+                        the verdict badge with it - a row no longer says on
+                        its face whether a claim was refused or simply not
+                        answered yet. That reading is still on the row's own
+                        page and in the reversals tab; it is no longer on the
+                        list. "Go to the till" remains on the row's menu, so
+                        the sale is not hidden from anybody. */}
                     {/* THE COLLECTION COLUMN STOOD HERE AND HAS BEEN TAKEN
                         OUT, with the collection date, the taker, the signature
                         and the star rating that were in it.
