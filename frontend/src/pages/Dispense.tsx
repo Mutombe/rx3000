@@ -2115,6 +2115,11 @@ export default function Dispense() {
     // script left the previous doctor attached to a script that no longer
     // exists — a prescriber nobody chose, on the next patient's supply.
     setDoctorId(""); setDoctorQ("");
+    // AND THE PRINT, WHICH BELONGED TO THE SCRIPT THAT HAS GONE. Left here,
+    // the next patient's claim carries the last one's fingerprint and the row
+    // reads as already answered, so nobody is asked for a new one. See
+    // `theClaimEventIsOver`.
+    theClaimEventIsOver();
     setFromRx(null); setQuoting(false); aiCheck.reset();
     setFinishing(null); setChecking(null); setEditing(null); setLineChecks({}); setLaneOpen(null);
     setPrintPick({});
@@ -6160,6 +6165,14 @@ export default function Dispense() {
       idVerified, scriptSighted, prescriberVerified, counselPoints, counselNotes,
       scanChecks, packExpiry, payHow, agreedPay, driverId, deliverTo, deliveryFee,
       printPick, aidScheme, aidMember, aidDep, aidWhen, aidHoldReason, deliver,
+      // THE PRINT TRAVELS WITH THE ATTEMPT, NOT WITH THE SCREEN. It is
+      // cleared below the moment the claim event is sent, because it is
+      // evidence about that one event — but a dispensing that was REFUSED is
+      // not an event that happened, and the retry needs the print the
+      // patient already gave. So it is snapshotted like the card fields and
+      // put back on failure; without that, every retry would go on the
+      // funder's bypass with nobody asked.
+      print, printCheck, noPrint,
     };
     const said = `${fromRx?.number ?? "This script"} for ${patient.first_name} ${patient.last_name}`;
 
@@ -6174,6 +6187,14 @@ export default function Dispense() {
     setInitials(myInitials); setIdNumber(""); setComplianceNotes("");
     setCounselPoints([]); setCounselNotes(""); setScanChecks({}); setPackExpiry({});
     setPrintPick({});
+    // THE CLAIM EVENT THIS PRINT WAS TAKEN FOR HAS NOW BEEN SENT.
+    //
+    // Cleared here with everything else, for the same reason everything else
+    // is cleared here: by the time the server answers, the dispenser may
+    // already be on the next patient, and a fingerprint left on the screen is
+    // one that travels on their claim. Put back by `done:` below if this
+    // attempt is refused, because a refusal is not a claim event.
+    theClaimEventIsOver();
     // The rounding belongs to the script that has just gone, so the next one
     // is asked for itself. Cleared here with everything else rather than in
     // the dialog, so a dispensing that is retried after a refusal keeps the
@@ -6451,6 +6472,19 @@ export default function Dispense() {
         // the record cannot reach in and change one of these three back.
         setAidTouched(true);
         setAidWhen(before.aidWhen); setAidHoldReason(before.aidHoldReason);
+        // AND THE PRINT, because this attempt did not happen. The patient
+        // gave it for a claim that was refused before it reached the funder,
+        // and asking them to put their finger down again for the retry —
+        // when the first impression is still good and still theirs — is the
+        // screen punishing somebody for our own refusal.
+        //
+        // Safe beside the card fields above because the optimistic clear
+        // does not touch them: they go back to the values they already hold,
+        // so the effect keyed on them does not re-run and cannot clear this
+        // again. If that ever stops being true, this restore has to move
+        // behind the effect rather than beside it.
+        setPrint(before.print); setPrintCheck(before.printCheck);
+        setNoPrint(before.noPrint);
         setWorklistNonce((n) => n + 1);
       },
     });
@@ -7217,12 +7251,51 @@ export default function Dispense() {
     return () => { stale = true; };
   }, []);
 
-  // A MATCH IS AGAINST ONE CARD, so editing the card throws the answer away.
-  // Left alone, "First Mutual matched this print" would sit under a
-  // membership number somebody has since corrected, which is the one piece of
-  // reassurance on this screen that must never be stale.
-  useEffect(() => { setPrintCheck(null); },
-            [aidScheme, aidMember, aidDep]);
+  /** THE PRINT AND ITS ANSWER BELONG TO ONE CLAIM EVENT AND DIE WITH IT.
+   *
+   *  NH263's section 4 asks for a verification "for every claim event". Four
+   *  pieces of state on this screen answered that question — the template in
+   *  hand, the funder's verdict on it, the decision to go without one, and a
+   *  recapture waiting on the reader — and NOT ONE of them was ever cleared
+   *  by finishing a script. `newScript` clears the patient, the lines, the
+   *  prescriber, the photograph and the compliance ticks, and left all four
+   *  of these standing.
+   *
+   *  So on the second dispensing for the same patient:
+   *
+   *    the verdict was still on screen, so the row read "First Mutual
+   *    matched this print" about a claim that had already gone — reported
+   *    from the counter, and right: it is the one piece of reassurance on
+   *    this screen that must never be stale;
+   *
+   *    the TEMPLATE was still in hand, so the next claim travelled carrying
+   *    the previous claim's fingerprint, under a row that looked satisfied
+   *    and so was never asked for a new one. A print is evidence about one
+   *    claim event. Sending it on a second one is the software vouching for
+   *    something nobody did;
+   *
+   *    and `noPrint` was still true, so a claim that one dispenser sent on
+   *    the funder's bypass, with a reason, put the NEXT claim on that bypass
+   *    too — with nobody told and no reason given.
+   *
+   *  The card-change clear below was the only thing that ever reset any of
+   *  this, which is exactly why the counter's workaround was to remove the
+   *  patient and search for them again: that blanks the three card fields,
+   *  which is the one action in the product that fired it. */
+  function theClaimEventIsOver() {
+    setPrint(null);
+    setPrintCheck(null);
+    setNoPrint(false);
+    setRecaptureWants(false);
+  }
+
+  // A MATCH IS AGAINST ONE CARD, so editing the card throws the answer away —
+  // and the print with it. This cleared the verdict alone, which left the
+  // template behind to ride a claim on a membership number it was never
+  // matched against. Both go: a print is evidence about one card.
+  useEffect(() => { theClaimEventIsOver(); },
+            // eslint-disable-next-line react-hooks/exhaustive-deps
+            [aidScheme, aidMember, aidDep, patient?.id]);
   const { codes: schemeCodes, reload: reloadSchemeCodes } =
     useSchemeCodes(claimingAgainst, items.map((i) => i.product.id));
   const marginFor = (productId: number) =>

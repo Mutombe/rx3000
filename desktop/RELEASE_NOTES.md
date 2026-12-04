@@ -1,5 +1,32 @@
 # What is new
 
+## A fingerprint belongs to one claim, and now ends with it
+
+Four things about a print stayed on the dispensing console after a script
+was finished: the print itself, the funder's verdict on it, the decision to
+go without one, and a waiting recapture. None of them was ever cleared by
+finishing.
+
+So on the next dispensing for the same patient the row still read
+"**matched this print**" about a claim that had already gone — reported from
+the counter, and right: that line is the one piece of reassurance on the
+screen that must never be stale.
+
+The quieter half mattered more. The **template** was still in hand, so the
+next claim travelled carrying the previous claim's fingerprint under a row
+that looked answered, and nobody was asked for a new one. And a claim one
+dispenser deliberately sent on the funder's bypass put the **next** claim on
+that bypass too, with no reason given and nobody told.
+
+All four now end when the claim event does — a new script, a changed card, a
+changed patient, or a dispensing that has been sent. A dispensing that was
+**refused** keeps them, because a refusal is not a claim event and the
+patient should not be asked to put a finger down again for our retry.
+
+This is also why removing the patient and searching for them again made the
+reader work on the next try: blanking the card fields was the only action in
+the product that cleared any of it.
+
 ## A swipe taken in ZiG can be put right
 
 A dual-account card machine decides the currency when the customer taps —
