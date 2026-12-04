@@ -122,7 +122,9 @@ def _check() -> int:
         db.add(tender)
         db.commit()
 
-        first = cashup.reconcile(db, shift, {"swipe:USD": 0.0, "cash": 0.0})
+        # SHE TICKED THE SWIPE OFF THE TERMINAL'S BATCH, which is the
+        # real shape: the sheet offered one card row and she agreed with it.
+        first = cashup.reconcile(db, shift, {"swipe:USD": 19.0, "cash": 0.0})
         shift.counted_at = datetime.utcnow()
         cashup.store(shift, first, {}, "")
         db.commit()
@@ -151,18 +153,34 @@ def _check() -> int:
             actor_id=1)
         db.commit()
 
-        # ---- 3. the counted side is untouched ---------------------------
+        # ---- 3. the count is not re-entered, and no total grows ---------
+        #
+        # A TICK MAY TRAVEL WITH ITS MONEY ACROSS A CURRENCY OF ONE
+        # INSTRUMENT - that is `_the_count_follows_the_money`, and it is why
+        # this does not assert row-for-row equality. What may never change is
+        # the SIZE of what was counted: in total, and per instrument. A
+        # drawer that was short must still be short by exactly as much.
         if round(after["counted_cash"], 2) != round(committed_counted, 2):
             bad.append(
                 f"the counted cash moved from {committed_counted} to "
                 f"{after['counted_cash']}. A correction restates what the "
-                "count was measured against, never the count.")
-        for was, now in zip(first["lines"], after["lines"]):
-            if round(was["counted"], 2) != round(now["counted"], 2):
+                "count was measured against, never how much was counted.")
+        if round(sum(l["counted"] for l in after["lines"]), 2) != round(
+                sum(l["counted"] for l in first["lines"]), 2):
+            bad.append("the total counted changed, so a correction can make "
+                       "a drawer less short than it was.")
+        by_instrument = {}
+        for rows, sign in ((first["lines"], 1), (after["lines"], -1)):
+            for line in rows:
+                code = line["instrument"] or line["method"]
+                by_instrument[code] = round(
+                    by_instrument.get(code, 0.0) + sign * line["counted"], 2)
+        for code, drift in by_instrument.items():
+            if abs(drift) >= 0.005:
                 bad.append(
-                    f"{now['label']} {now['currency']}: counted moved from "
-                    f"{was['counted']} to {now['counted']}.")
-                break
+                    f"the count on {code} changed by {drift:.2f}. A tick may "
+                    "move between the currencies of ONE instrument, never "
+                    "into or out of it.")
 
         # ---- 4. the system side followed the correction -----------------
         moved = {(l["instrument"], l["currency"]): l["system"]
@@ -174,6 +192,29 @@ def _check() -> int:
             bad.append(
                 "the ZiG swipe row does not carry 19.00 in base, so the "
                 f"money landed nowhere readable: {moved}")
+
+        # ---- 4b. AND THE TICK WENT WITH IT ------------------------------
+        #
+        # The point of the whole exercise. Leave her 19.00 on the USD row
+        # and the corrected sheet reads -19.00 on ZiG and +19.00 on USD -
+        # two variances on a run that is not out by a cent, which accuses
+        # the counter twice for somebody else's mistake.
+        ticks = {(l["instrument"], l["currency"]): l["counted"]
+                 for l in after["lines"]}
+        if round(ticks.get(("swipe", "ZWG"), 0.0), 2) != 19.0:
+            bad.append(
+                "the count did not follow the money onto the ZiG row: "
+                f"{ticks}. The sheet now shows two variances where the run "
+                "is not out at all.")
+        if round(ticks.get(("swipe", "USD"), 0.0), 2) != 0.0:
+            bad.append("the USD swipe row still carries the tick as well, so "
+                       "the same 19.00 is counted twice.")
+        for line in after["lines"]:
+            if line["instrument"] == "swipe" and abs(line["difference"]) >= 0.005:
+                bad.append(
+                    f"{line['label']} {line['currency']} is out by "
+                    f"{line['difference']:.2f} after the correction, and "
+                    "nothing about that card payment was ever wrong.")
 
         # ---- 5. the original is kept ------------------------------------
         kept = json.loads(shift.cashup_json or "{}")

@@ -369,11 +369,19 @@ def build(stored: dict, *, shift, pharmacy: str, branch: str = "",
                 + (". " + "; ".join(shifted) + "." if shifted else
                    ". The figures are unchanged."),
                 st["body"])]
+            # A TICK THAT TRAVELLED WITH ITS MONEY, named. No total changed
+            # and nothing was re-entered, but a counted figure did move from
+            # one currency of an instrument to another, and a sheet that did
+            # that without saying so would be exactly the quiet correction
+            # this section exists to prevent.
+            for line in (fix.get("followed") or []):
+                flow += [Paragraph(f"— {line}.", st["body"])]
         flow += [Paragraph(
-            "Nothing that was counted has been re-entered. Only the figures "
-            "the count was compared against were worked out again, so the "
-            "variance above is the same count measured against a corrected "
-            "system.", st["body"]), Spacer(1, 8)]
+            "Nothing that was counted has been re-entered, and the total "
+            "counted is unchanged. Only the figures the count was compared "
+            "against were worked out again, so the variance above is the "
+            "same count measured against a corrected system.",
+            st["body"]), Spacer(1, 8)]
 
     # ------------------------------------------------------- the handover
     flow.append(Spacer(1, 10))

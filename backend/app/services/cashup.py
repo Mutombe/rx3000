@@ -806,6 +806,95 @@ class CountError(Exception):
     """Refused, with the sentence to show whoever asked."""
 
 
+def _the_count_follows_the_money(db: Session, shift: Shift, previous: dict,
+                                 counted: dict[str, float]) -> list[str]:
+    """When a correction moves money between two currencies of ONE
+    instrument, the tick the counter made moves with it.
+
+    WHY THIS IS NOT A RECOUNT, WHICH IS THE WHOLE QUESTION.
+
+    Isheanesu ticked 19.00 against **Swipe (card)** - the card machine, off
+    the terminal's own batch. The correction does not say she ticked the
+    wrong amount. It says that money was in that machine's ZiG batch rather
+    than its USD one. It is the same machine, the same tick and the same
+    figure; only the column it is filed under was wrong, which is exactly
+    what the correction to the tender established.
+
+    Leave the tick behind and the sheet reads -19.00 on the ZiG row and
+    +19.00 on the USD row - two variances where there were none, on a run
+    that is not out by a cent. That is a worse document than the one it
+    replaces, because now it accuses the counter twice.
+
+    WHAT KEEPS IT HONEST, and these are the whole of it:
+
+      it moves only WITHIN one instrument, never between two;
+      it moves only where that instrument's total is UNCHANGED, so money
+        that genuinely arrived or left is never papered over;
+      it moves at most what was counted on the losing row, so no figure can
+        grow;
+      and the total counted on the sheet is identical before and after, so a
+        drawer that was short is still short by exactly as much.
+
+    To reach a friendlier variance through this, somebody would have to move
+    a real tender between currencies first - which is `retender`, and carries
+    a reason, a name and an audit row of its own.
+
+    Returns the sentences describing what moved, for the record and the sheet.
+    """
+    now: dict[tuple, float] = {}
+    for row in instrument_totals(db, shift):
+        if row["instrument"]:
+            now[(row["instrument"], row["currency"])] = round(row["in_base"], 2)
+    was: dict[tuple, float] = {}
+    labels: dict[str, str] = {}
+    for row in previous.get("lines") or []:
+        code = row.get("instrument") or ""
+        if not code:
+            continue
+        was[(code, row.get("currency") or "")] = round(
+            float(row.get("system") or 0.0), 2)
+        labels[code] = row.get("label") or code
+
+    said: list[str] = []
+    for code in {c for c, _ in set(was) | set(now)}:
+        mine = {cur for c, cur in set(was) | set(now) if c == code}
+        lost: list[tuple[str, float]] = []
+        gained: list[tuple[str, float]] = []
+        before = after = 0.0
+        for cur in mine:
+            a = was.get((code, cur), 0.0)
+            b = now.get((code, cur), 0.0)
+            before += a
+            after += b
+            moved = round(b - a, 2)
+            if moved < -0.005:
+                lost.append((cur, -moved))
+            elif moved > 0.005:
+                gained.append((cur, moved))
+        # MONEY THAT CAME OR WENT IS NOT MONEY THAT MOVED. Only a currency
+        # swap inside one instrument carries a count with it; anything that
+        # changed the instrument's total is a real difference and must show
+        # as one.
+        if not lost or not gained or round(before - after, 2) != 0:
+            continue
+        whole = sum(g for _, g in gained)
+        for cur, amount in lost:
+            key = f"{code}:{cur}"
+            have = round(float(counted.get(key, 0.0)), 2)
+            take = round(min(have, amount), 2)
+            if take <= 0.005:
+                continue
+            counted[key] = round(have - take, 2)
+            for other, share in gained:
+                into = f"{code}:{other}"
+                counted[into] = round(
+                    float(counted.get(into, 0.0)) + take * share / whole, 2)
+            said.append(
+                f"{take:,.2f} counted on {labels.get(code, code)} moved from "
+                f"{cur} to {', '.join(o for o, _ in gained)}, with the money")
+    return said
+
+
 def recount_against_corrected_system(
     db: Session, shift: Shift, *, why: str, actor_id: int | None = None,
 ) -> dict:
@@ -877,6 +966,11 @@ def recount_against_corrected_system(
     elif previous.get("counted_cash") is not None:
         counted["cash"] = round(float(previous["counted_cash"]), 2)
 
+    # The tick follows the money across a currency, inside one instrument.
+    # See `_the_count_follows_the_money` for the four things that keep this
+    # from being a second count.
+    followed = _the_count_follows_the_money(db, shift, previous, counted)
+
     result = reconcile(db, shift, counted)
     for carried in ("currency", "till_no", "run_number"):
         if previous.get(carried) is not None and result.get(carried) is None:
@@ -886,6 +980,11 @@ def recount_against_corrected_system(
         "why": why,
         "by": actor_id,
         "at": datetime.utcnow().isoformat(),
+        #: Any tick that travelled with the money it was made against, said
+        #: in words. Nothing was re-entered and no total changed - but a
+        #: figure did move column, and a sheet that did that silently would
+        #: be the kind of correction this module exists to avoid.
+        "followed": followed,
         # What it said before, so the sheet can print both and the change is
         # a fact on the page rather than the absence of the old figure.
         "was": {
