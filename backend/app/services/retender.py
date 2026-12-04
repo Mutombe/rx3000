@@ -15,10 +15,37 @@ FACT, and the next person to read the sale still sees cash.
 
 WHAT THIS MOVES, AND WHAT IT MUST NEVER MOVE.
 
-Only which instrument the money arrived on. The amount does not change, the
-currency does not change, the rate does not change, and `Sale.total`,
-`subtotal`, `vat_amount`, `rounding` and the claim's own three figures are not
-touched by any path through this module.
+Which instrument the money arrived on, and which CURRENCY it arrived in.
+`Sale.total`, `subtotal`, `vat_amount`, `rounding`, the claim's own three
+figures and - the one that matters here - the payment's value in the base
+currency are not touched by any path through this module.
+
+THE CURRENCY, AND WHY IT HAD TO JOIN THE INSTRUMENT.
+
+INV261100738 at Chinamano took the patient's 19.00 balance on the card
+machine. That machine is a dual account and charged 665.00 ZWG. The till had
+the tender open in the base currency, as every tender opens, so it recorded a
+USD swipe. The cash-up sheet is one row per instrument AND currency, so the
+shift read `Swipe (card) - USD 19.00` with no USD slip behind it and
+`Swipe (card) - ZWG 0.00` against a 665 ZWG slip, and the cash office asked
+the cashier for nineteen dollars she had never taken in dollars.
+
+The instrument was right. Only the currency was wrong - and this module, which
+exists precisely so that a wrong tender FACT can be corrected rather than
+absorbed by a discrepancy, refused to touch it. So the one correction the
+pharmacy actually needed was the one correction there was no way to make.
+
+WHAT IS UNTOUCHABLE IS THE BASE VALUE, NOT THE CURRENCY COLUMN. A correction
+re-expresses the same money in the currency it really arrived in, at the rate
+in force when the sale was taken: 19.00 base at 35 is 665.00 ZWG, which is the
+slip to the cent. `amount_in_base` is READ and never written, so the invoice,
+the VAT, the claim and every ledger figure that reads this sale are
+arithmetically identical before and after. That is the same promise the
+paragraph above always made, kept in the place it actually lives.
+
+And therefore no journal entry when only the currency moves: the books are
+kept in base, the base figure has not moved, and a balanced pair of lines for
+nothing is a record of nothing.
 
 That is the same rule `Sale.rounding` states from the other end - "the invoice
 is worth what it is worth and the funder was asked for what it was asked for"
@@ -94,7 +121,8 @@ def _method_of_sale(db: Session, sale: models.Sale) -> str:
 
 def move_instrument(
     db: Session, *, sale: models.Sale, tender: models.SaleTender,
-    method: str, instrument: str = "", reference: str | None = None,
+    method: str, instrument: str = "", currency_code: str = "",
+    reference: str | None = None,
     why: str, actor_id: int | None = None,
 ) -> dict:
     """Say that this payment arrived on a different instrument than recorded.
@@ -128,15 +156,67 @@ def move_instrument(
 
     was_method = (tender.method or "").strip().lower()
     was_instrument = (tender.instrument or "").strip()
-    if was_method == method and (not instrument or was_instrument == instrument):
+    was_currency = (tender.currency_code or "").strip().upper()
+    #: Empty means "leave it where it is", so an older client that knows
+    #: nothing about this argument keeps its exact previous behaviour.
+    to_currency = (currency_code or "").strip().upper() or was_currency
+
+    if (was_method == method
+            and (not instrument or was_instrument == instrument)
+            and to_currency == was_currency):
         raise RetenderError(
-            "That payment is already recorded on that instrument, so there is "
-            "nothing to correct.")
+            "That payment is already recorded on that instrument, in that "
+            "currency, so there is nothing to correct.")
 
     moved = round(float(tender.amount_in_base or 0.0), 2)
     if not moved:
         raise RetenderError(
             "That payment is for nothing, so there is no money to move.")
+
+    # ---- the currency, where it is moving ---------------------------------
+    #
+    # Worked out before anything is written, like the posting below, so every
+    # refusal leaves the sale exactly as it was.
+    new_amount = new_rate = None
+    if to_currency != was_currency:
+        from . import currency as currency_svc
+
+        if to_currency not in currency_svc.supported():
+            raise RetenderError(
+                f"{to_currency} is not a currency this pharmacy trades in.")
+        try:
+            new_rate = currency_svc.current_rate(
+                db, to_currency, at=getattr(sale, "created_at", None))
+        except currency_svc.CurrencyError as no_rate:
+            # THE RATE OF THE DAY THE MONEY ARRIVED, not today's. A card slip
+            # from a fortnight ago was charged at the rate that stood then,
+            # and converting it at today's would print a figure that is on no
+            # piece of paper anybody holds.
+            raise RetenderError(
+                f"There is no exchange rate on file for {to_currency} on the "
+                "day this sale was taken, so the same money cannot be "
+                "re-expressed in it without inventing one.") from no_rate
+
+        # THE INSTRUMENT HAS TO BE ABLE TO TAKE IT. `cash_usd` on a ZiG tender
+        # is the same lie as `cash_usd` on a card, and every screen that reads
+        # the code would print it. Refused with the answer in it rather than
+        # quietly re-resolved to something nobody chose.
+        chosen = (instrument or was_instrument).strip()
+        holder = (db.query(models.PaymentInstrument)
+                    .filter(models.PaymentInstrument.code == chosen).first()
+                  if chosen else None)
+        if (holder and holder.currency_list
+                and to_currency not in holder.currency_list):
+            raise RetenderError(
+                f"{holder.name} does not take {to_currency}. Move it to the "
+                f"instrument the money actually arrived on - a {to_currency} "
+                f"payment belongs on a {to_currency} instrument.")
+
+        # THE BASE VALUE DOES NOT MOVE: the amount is recomputed FROM it,
+        # never the other way round. That one direction is what keeps the
+        # invoice, the VAT, the claim and the books identical across a
+        # correction, and it is the whole of this module's promise.
+        new_amount = currency_svc.from_base(moved, to_currency, new_rate)
 
     from_account = _account_for(was_method)
     to_account = _account_for(method)
@@ -179,6 +259,13 @@ def move_instrument(
         tender.instrument = ""
     if reference is not None:
         tender.reference = reference.strip()
+    if to_currency != was_currency:
+        tender.currency_code = to_currency
+        tender.rate_used = new_rate
+        tender.amount = new_amount
+        # `amount_in_base` is deliberately NOT assigned. See the docstring:
+        # it is the figure everything else reads, and a correction that moved
+        # it would be a price edit wearing a reconciliation's name.
 
     sale.payment_method = _method_of_sale(db, sale)
     db.commit()
@@ -188,6 +275,12 @@ def move_instrument(
         "moved": moved,
         "from_method": was_method or "cash",
         "to_method": method,
+        "from_currency": was_currency,
+        "to_currency": to_currency,
+        #: What the slip in somebody's hand shows, now that the row agrees
+        #: with it. Equal to `moved` where the currency did not move.
+        "amount_now": round(float(tender.amount or 0.0), 2),
+        "rate_used": round(float(tender.rate_used or 1.0), 4),
         "from_account": from_account,
         "to_account": to_account,
         "sale_now_reads": sale.payment_method,

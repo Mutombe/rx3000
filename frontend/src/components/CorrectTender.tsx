@@ -20,7 +20,7 @@
  *  told apart from a mistake, and a counter asked to compose a sentence at
  *  half past five writes "correction".
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CreditCard, Money, DeviceMobile, Bank, Notebook } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
@@ -50,6 +50,7 @@ const WAYS = [
  */
 const USUALLY = [
   "Taken on the card machine, rung up as cash",
+  "Swiped in ZiG, rung up in USD — terminal slip ",
   "Paid by EcoCash, rung up as cash",
   "Cash was taken, rung up as card",
   "The wrong instrument was chosen at the till",
@@ -61,6 +62,9 @@ interface Instrument {
   name: string;
   method: string;
   active?: boolean;
+  /** What this instrument can actually take. A card machine on a dual
+   *  account takes both; `cash_usd` takes one. */
+  currencies?: string[];
 }
 
 export default function CorrectTender({
@@ -81,6 +85,16 @@ export default function CorrectTender({
     payments.length === 1 ? payments[0].id : null);
   const [method, setMethod] = useState("");
   const [instrument, setInstrument] = useState("");
+  /** WHICH CURRENCY THE MONEY ARRIVED IN, which is not the same question as
+   *  which instrument, and was the one nobody could answer.
+   *
+   *  Unlike the method, this OPENS ON WHAT WAS RECORDED rather than blank.
+   *  The method opens blank because the old dialog's pre-selection was a
+   *  guess nobody had made; the currency on the row is a thing the till
+   *  actually wrote down, and most corrections do not touch it. Blank here
+   *  would make every instrument correction answer a second question it has
+   *  no opinion about. */
+  const [currency, setCurrency] = useState("");
   const [why, setWhy] = useState("");
   const [instruments, setInstruments] = useState<Instrument[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -103,6 +117,24 @@ export default function CorrectTender({
   const chosen = payments.find((t) => t.id === tenderId) || null;
   const forMethod = (instruments || []).filter(
     (i) => i.method === method && i.active !== false);
+
+  /* The currency follows the payment being corrected until somebody says
+     otherwise, and is re-pointed whenever a different payment is chosen. */
+  const was = (chosen?.currency_code || "").toUpperCase();
+  useEffect(() => { setCurrency(was); }, [was]);
+
+  /** The currencies this correction could land in: the named instrument's,
+   *  or everything the chosen method's instruments can take between them.
+   *  Never a list the server would then refuse. */
+  const codes = useMemo(() => {
+    const pool = instrument
+      ? forMethod.filter((i) => i.code === instrument) : forMethod;
+    const seen = new Set<string>(was ? [was] : []);
+    pool.forEach((i) => (i.currencies || []).forEach(
+      (c) => seen.add((c || "").toUpperCase())));
+    return [...seen].filter(Boolean).sort();
+  }, [forMethod, instrument, was]);
+
   const ready = !!chosen && !!method && why.trim().length >= 8 && !saving;
 
   async function save() {
@@ -110,12 +142,22 @@ export default function CorrectTender({
     setSaving(true);
     try {
       const done = await api.post<{ moved: number; from_method: string;
-                                    to_method: string; journal_reference: string }>(
+                                    to_method: string; journal_reference: string;
+                                    from_currency: string; to_currency: string;
+                                    amount_now: number }>(
         `/api/pos/sales/${saleId}/retender`,
-        { tender_id: chosen.id, method, instrument, why: why.trim() });
+        { tender_id: chosen.id, method, instrument,
+          currency_code: currency, why: why.trim() });
+      /* SAY THE FIGURE THEY WILL NOW SEE. After a currency correction the
+         sheet reads 665.00 ZWG where it read 19.00 USD, and a message that
+         only mentioned the old figure would read as if nothing happened. */
+      const turned = done.to_currency !== done.from_currency;
       toast.ok(
         `${saleNumber}: ${money(done.moved)} moved from ${done.from_method} `
         + `to ${done.to_method}`
+        + (turned
+           ? `, now ${money(done.amount_now)} ${done.to_currency} instead of `
+             + `${done.from_currency}` : "")
         + (done.journal_reference ? `, posted as ${done.journal_reference}` : ""));
       onDone();
     } catch (wrong: any) {
@@ -133,9 +175,10 @@ export default function CorrectTender({
         <h2>How was this actually paid?</h2>
 
         <p className="muted small">
-          This changes which instrument the money arrived on, and moves it in
-          the books to match. It does not change what {saleNumber} is worth,
-          what was tendered, or anything the funder was told.
+          This changes which instrument the money arrived on and which
+          currency it arrived in, and moves it in the books to match. It does
+          not change what {saleNumber} is worth, what was tendered, or
+          anything the funder was told.
         </p>
 
         {payments.length === 0 ? (
@@ -208,6 +251,48 @@ export default function CorrectTender({
                   ))}
                 </select>
               </label>
+            )}
+
+            {/* AND IN WHICH CURRENCY, which is the half the card machine
+                decides and the till cannot know.
+
+                A dual-account terminal charges USD or ZiG at the moment the
+                customer taps, after the cashier has already pressed the
+                green button on a tender that opened in the base currency.
+                Offered only where the instrument really takes more than one
+                — `cash_usd` takes one, and a choice of one is not a choice.
+
+                The figure does not move: it is re-expressed. 19.00 base is
+                665.00 ZWG at the rate of the day the sale was taken, which
+                is the slip in their hand to the cent. */}
+            {method && codes.length > 1 && (
+              <div className="field">
+                <span>
+                  In which currency
+                  {was && (
+                    <span className="muted small"> · recorded as {was}</span>
+                  )}
+                </span>
+                <div className="pay-methods" role="radiogroup"
+                     aria-label="In which currency">
+                  {codes.map((c) => (
+                    <button key={c} type="button" role="radio"
+                            aria-checked={currency === c}
+                            className={`pay-method${currency === c ? " on" : ""}`}
+                            onClick={() => setCurrency(c)}>
+                      <span className="pay-method-name">{c}</span>
+                    </button>
+                  ))}
+                </div>
+                {currency && currency !== was && (
+                  <p className="muted small">
+                    The same money, written down in {currency} at the rate of
+                    the day {saleNumber} was taken. What the sale is worth,
+                    what the funder was told and what the books say do not
+                    change — only the column the cash-up files it under.
+                  </p>
+                )}
+              </div>
             )}
 
             <label className="field">

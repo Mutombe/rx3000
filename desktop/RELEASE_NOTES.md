@@ -1,5 +1,36 @@
 # What is new
 
+## A swipe taken in ZiG can be put right
+
+A dual-account card machine decides the currency when the customer taps —
+after the cashier has already pressed the green button on a tender that
+opened in US dollars. So a 665.00 ZWG swipe went into the shift as a USD
+swipe of 19.00, the cash-up sheet asked for nineteen dollars nobody had
+taken in dollars, and the cashier was short at the cash office for money
+that was never missing.
+
+**How it was actually paid** now moves the currency as well as the
+instrument. The same money is written down again in the currency it really
+arrived in, at the rate of the day the sale was taken — 19.00 becomes 665.00
+ZWG, which is the slip to the cent. What the sale is worth, what was
+tendered, what the funder was told and what the books say do not move. Only
+the column the cash-up files it under.
+
+A manager opens the sale, presses **How was this actually paid?**, chooses
+the card and then ZiG, and says what happened.
+
+## The cash-up sheet shows both currencies at once
+
+An instrument that took money now shows **every** currency it can take, side
+by side: how much was a USD swipe and how much was a ZiG swipe, together, in
+front of whoever is counting. A currency that took nothing used to be folded
+away with the wallets nobody used that day, so a cashier holding a ZiG slip
+had nowhere on the sheet to put it.
+
+Each of those boxes says, on the row, that the figure goes in US dollars —
+typing the ZiG figure off the slip would otherwise report a variance of six
+hundred and sixty-five against a row worth nineteen.
+
 ## Taking a dispensing back, from the list
 
 Every claim row in the dispensary history carries a reversal control, in

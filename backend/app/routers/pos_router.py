@@ -2175,18 +2175,26 @@ def retender_sale(sale_id: int,
                   tender_id: int = Body(...),
                   method: str = Body(...),
                   instrument: str = Body(default=""),
+                  currency_code: str = Body(default=""),
                   reference: str | None = Body(default=None),
                   why: str = Body(default=""),
                   db: Session = Depends(get_db),
                   user: User = Depends(get_current_user),
                   acting: User = Depends(auth.acting_user),
                   _may=Depends(auth.requires("cash.reconcile"))):
-    """Say that a settled sale was taken on a different instrument.
+    """Say that a settled sale was taken on a different instrument, or in a
+    different currency.
 
     A card payment rung up as cash is not a discrepancy to be absorbed by a
     cash-up - it is a fact that is wrong, and until now there was nowhere in
     the product to correct it. See `services/retender.py` for exactly what
     this moves and, more importantly, what it refuses to move.
+
+    `currency_code` is empty on every older client, and empty means "leave the
+    currency where it is", so nothing that worked before behaves differently.
+    A swipe charged in ZiG and recorded in USD is the case it was added for:
+    the base value stays exactly as it was and only the column the cash-up
+    sheet files it under moves.
 
     GATED ON `cash.reconcile`, NOT ON `cash.count`. Counting your own drawer
     is the cashier's job and is gated accordingly. Changing what a settled
@@ -2210,7 +2218,8 @@ def retender_sale(sale_id: int,
     try:
         done = retender_svc.move_instrument(
             db, sale=sale, tender=tender, method=method,
-            instrument=instrument, reference=reference, why=why,
+            instrument=instrument, currency_code=currency_code,
+            reference=reference, why=why,
             actor_id=getattr(acting, "id", None) or getattr(user, "id", None))
     except retender_svc.RetenderError as refused:
         # 422 rather than 400: the request was understood and is refused on
@@ -2231,7 +2240,12 @@ def retender_sale(sale_id: int,
     audit.note(
         db, user,
         (f"Corrected {done['sale_number']}: {done['moved']:.2f} moved from "
-         f"{done['from_method']} to {done['to_method']} - {done['why']}"),
+         f"{done['from_method']} to {done['to_method']}"
+         + ("" if done["to_currency"] == done["from_currency"] else
+            f", and from {done['from_currency']} to {done['to_currency']} "
+            f"({done['amount_now']:.2f} {done['to_currency']} at "
+            f"{done['rate_used']:g})")
+         + f" - {done['why']}"),
         path=f"/api/pos/sales/{sale_id}/retender", acting=acting)
     return done
 

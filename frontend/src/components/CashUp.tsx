@@ -388,12 +388,59 @@ export default function CashUp(
    *  into one behaves exactly as it did when all eleven were on the sheet. */
   const allRows = useMemo(
     () => recorded ?? fallbackRows(setup), [recorded, setup]);
-  const busyRows = useMemo(
-    () => allRows.filter((r) => r.count || Math.abs(r.in_base) >= 0.005),
-    [allRows]);
+  /** A CURRENCY NEVER HIDES BEHIND ITS SIBLING.
+   *
+   *  INV261100738 at Chinamano was swiped for 665.00 ZWG and recorded as a
+   *  USD swipe. The sheet duly showed `Swipe (card) · USD 19.00` — and put
+   *  `Swipe (card) · ZWG`, which took nothing in the system, into the fold
+   *  with the ten instruments nobody used that day. So the cashier stood at
+   *  the cash office holding a ZiG slip with nowhere on the sheet to put it,
+   *  and was asked for nineteen dollars she had never taken in dollars.
+   *
+   *  The fix is not a warning. It is that an instrument which took money
+   *  shows EVERY currency it can take, together, so how much was a USD swipe
+   *  and how much was a ZiG swipe is on the sheet before anybody counts. A
+   *  zero beside a figure is a question; a zero that is not drawn at all is
+   *  not. */
+  const earning = useMemo(() => {
+    const took = (r: Recorded) => r.count || Math.abs(r.in_base) >= 0.005;
+    return new Set(allRows.filter(took).map((r) => r.instrument || r.method));
+  }, [allRows]);
+  const busyRows = useMemo(() => {
+    const keep = allRows.filter(
+      (r) => r.count || Math.abs(r.in_base) >= 0.005
+          || earning.has(r.instrument || r.method));
+    /* Siblings adjacent, each group where its biggest row already sat. The
+       server sorts by size, so without this a promoted zero lands at the far
+       end of the sheet from the row it belongs beside — which is a split
+       nobody can read. */
+    const order = new Map<string, number>();
+    keep.forEach((r) => {
+      const g = r.instrument || r.method;
+      if (!order.has(g)) order.set(g, order.size);
+    });
+    return keep.slice().sort((a, b) => {
+      const ga = order.get(a.instrument || a.method) ?? 0;
+      const gb = order.get(b.instrument || b.method) ?? 0;
+      return ga - gb || b.in_base - a.in_base
+          || (a.currency || "").localeCompare(b.currency || "");
+    });
+  }, [allRows, earning]);
   const quietRows = useMemo(
-    () => allRows.filter((r) => !r.count && Math.abs(r.in_base) < 0.005),
-    [allRows]);
+    () => allRows.filter((r) => !r.count && Math.abs(r.in_base) < 0.005
+                             && !earning.has(r.instrument || r.method)),
+    [allRows, earning]);
+  /** Instruments showing more than one currency on this sheet. Both rows name
+   *  their currency where so, including the base one — "Swipe (card)" above
+   *  "Swipe (card) ZWG" reads as one real row and one afterthought. */
+  const split = useMemo(() => {
+    const seen = new Map<string, number>();
+    busyRows.forEach((r) => {
+      const g = r.instrument || r.method;
+      seen.set(g, (seen.get(g) ?? 0) + 1);
+    });
+    return new Set([...seen].filter(([, n]) => n > 1).map(([g]) => g));
+  }, [busyRows]);
   /* A shift that took nothing but cash has no busy rows at all, and a fold
      over an empty sheet is a screen that looks broken. */
   const quietOpen = showQuiet || busyRows.length === 0;
@@ -969,7 +1016,9 @@ It cannot be entered again afterwards, so check it before you
             <label key={k} className={`rr-param cu-other${moved ? " is-moved" : ""}`}>
               <span>
                 {r.label}
-                {r.currency && r.currency !== base && (
+                {r.currency
+                  && (r.currency !== base
+                      || split.has(r.instrument || r.method)) && (
                   <span className="cu-ccy">{r.currency}</span>
                 )}
                 {r.unnamed && (
@@ -992,6 +1041,16 @@ It cannot be entered again afterwards, so check it before you
               <span className="cu-was">
                 {converted
                   ? `${money(r.amount)} ${r.currency}, recorded as ${money(r.in_base)} ${base}`
+                  /* EVERY BOX ON THIS SHEET IS IN THE BASE CURRENCY, and on
+                     a row that took nothing there is no converted figure
+                     beside it to say so. A cashier holding a 665 ZWG slip
+                     will type 665, and the sheet will report a variance of
+                     six hundred and sixty-five against a row worth nineteen.
+                     So the row says it, on exactly the rows where nothing
+                     else does. */
+                  : (r.currency && r.currency !== base
+                     && Math.abs(r.in_base) < 0.005)
+                  ? `in ${base}, converted from ${r.currency}`
                   : moved ? `the till recorded ${money(r.in_base)}` : ""}
               </span>
             </label>
