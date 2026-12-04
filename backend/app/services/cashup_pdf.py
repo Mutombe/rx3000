@@ -340,6 +340,41 @@ def build(stored: dict, *, shift, pharmacy: str, branch: str = "",
                  Paragraph(note.replace("\n", "<br/>"), st["body"]),
                  Spacer(1, 8)]
 
+    # ------------------------------------------------- corrected afterwards
+    #
+    # A CASH-UP THAT QUIETLY BECAME CORRECT IS THE DOCUMENT AN AUDITOR IS
+    # LOOKING FOR. Where the system's own figures were wrong on the night -
+    # a ZiG swipe recorded in USD, which is the fault this was built for -
+    # the reconciliation above is the corrected one, and the sheet has to say
+    # so and say what it said before. The counted side is not restated,
+    # because a correction never touches it: see
+    # `cashup.recount_against_corrected_system`.
+    corrections = list(stored.get("corrections") or [])
+    if corrections:
+        flow += [Paragraph("Corrected after it was committed", st["section"])]
+        for fix in corrections:
+            was = fix.get("was") or {}
+            now = fix.get("now") or {}
+            when = str(fix.get("at") or "")[:16].replace("T", " ")
+            said = fix.get("why") or ""
+            shifted = []
+            for key, name in (("cash_variance", "the drawer"),
+                              ("variance", "the run")):
+                a, b = was.get(key), now.get(key)
+                if a is None or b is None or round(a - b, 2) == 0:
+                    continue
+                shifted.append(f"{name} read {a:,.2f} and now reads {b:,.2f}")
+            flow += [Paragraph(
+                f"{when} — {said}"
+                + (". " + "; ".join(shifted) + "." if shifted else
+                   ". The figures are unchanged."),
+                st["body"])]
+        flow += [Paragraph(
+            "Nothing that was counted has been re-entered. Only the figures "
+            "the count was compared against were worked out again, so the "
+            "variance above is the same count measured against a corrected "
+            "system.", st["body"]), Spacer(1, 8)]
+
     # ------------------------------------------------------- the handover
     flow.append(Spacer(1, 10))
     sign = Table([

@@ -755,9 +755,14 @@ def _openings_with_no_sale(db: Session, shift: Shift) -> dict:
     }
 
 
-def store(shift: Shift, result: dict, coinage: dict | None, notes: str,
-          source: str = "") -> None:
-    """Write the count onto the shift, so it survives the screen it was typed on."""
+def _stamp(shift: Shift, result: dict) -> None:
+    """The figures that live on the shift row itself.
+
+    Pulled out of `store` so that a correction can restate them without
+    rewriting `cashup_json`, which carries the original count and must keep
+    carrying it. Two writers of the same five columns would eventually
+    disagree about what `variance` means on a drawer nobody counted.
+    """
     shift.counted_cash = result["counted_cash"]
     # A DRAWER WHOSE FLOAT NOBODY COUNTED HAS NO VARIANCE, AND NONE IS WRITTEN.
     #
@@ -774,6 +779,12 @@ def store(shift: Shift, result: dict, coinage: dict | None, notes: str,
         (l["counted"] for l in result["lines"] if l["method"] == "card"), 0.0)
     shift.medical_aid_total = next(
         (l["counted"] for l in result["lines"] if l["method"] == "medical_aid"), 0.0)
+
+
+def store(shift: Shift, result: dict, coinage: dict | None, notes: str,
+          source: str = "") -> None:
+    """Write the count onto the shift, so it survives the screen it was typed on."""
+    _stamp(shift, result)
     if hasattr(shift, "cashup_json"):
         # The whole reconciliation, including the denomination count, because
         # "the drawer was 12 short" is not a useful record without knowing
@@ -789,3 +800,111 @@ def store(shift: Shift, result: dict, coinage: dict | None, notes: str,
         })
     if notes:
         shift.notes = ((shift.notes or "") + "\n" + notes).strip()
+
+
+class CountError(Exception):
+    """Refused, with the sentence to show whoever asked."""
+
+
+def recount_against_corrected_system(
+    db: Session, shift: Shift, *, why: str, actor_id: int | None = None,
+) -> dict:
+    """Reconcile a committed count again, against system figures that have
+    since been corrected.
+
+    WHY THIS IS NOT A SECOND COUNT, AND WHY THAT DISTINCTION IS THE WHOLE
+    POINT.
+
+    `submit_cashup` refuses a second count, and it is right to: counting again
+    once the variance is known is exactly what a blind count exists to
+    prevent. Its refusal has always said "ask a manager to record a correction
+    instead" — and there was no such thing anywhere in the product, so the
+    sentence named a door that did not exist.
+
+    The case it was always meant for is not a counter who miscounted. It is a
+    drawer where the SYSTEM's figures were wrong. Isheanesu's run on
+    28 November: a 665.00 ZWG swipe recorded as a USD swipe of 19.00, so the
+    sheet asked her for nineteen dollars nobody had taken in dollars. Nothing
+    she counted was wrong. The thing she was counted against was.
+
+    So NOTHING IS RE-ENTERED. The counted figures are read back out of the
+    committed reconciliation exactly as she typed them — the same
+    denominations, the same per-instrument rows — and only the system side is
+    worked out afresh. A manager cannot reach a different variance by putting
+    in a different count, because this path has no way to accept one.
+
+    THE ORIGINAL IS KEPT, not replaced. Every correction is appended to the
+    record with the figures it changed, who decided and why, and the sheet
+    prints the chain. A cash-up that quietly became correct is the document an
+    auditor is looking for.
+    """
+    why = (why or "").strip()
+    if len(why) < 8:
+        raise CountError(
+            "Say what was corrected, in a few words. This restates a "
+            "committed cash-up, and the reason is the only thing that tells "
+            "the next person reading it apart from a recount.")
+    if not getattr(shift, "counted_at", None):
+        raise CountError(
+            "This till has not been cashed up yet, so there is nothing to "
+            "correct. Count the drawer.")
+
+    try:
+        kept = json.loads(getattr(shift, "cashup_json", "") or "{}")
+    except ValueError:
+        kept = {}
+    previous = kept.get("result") or {}
+    if not previous.get("lines") and not kept.get("coinage"):
+        # A run counted before the breakdown was kept. The figures that were
+        # committed are all there is, and re-reconciling would compare today's
+        # system against a count nobody can reconstruct — which is how a true
+        # record gets quietly replaced by a plausible one.
+        raise CountError(
+            "This run was counted before the system kept the count itself, "
+            "so there is nothing to reconcile against. The figures on it are "
+            "the ones that were committed and stand as they are.")
+
+    # ---- what she counted, read back rather than asked for again ----------
+    counted: dict[str, float] = {}
+    for row in previous.get("lines") or []:
+        code = row.get("instrument") or ""
+        key = f"{code}:{row.get('currency') or ''}" if code else row.get("method")
+        if key:
+            counted[key] = round(float(row.get("counted") or 0.0), 2)
+    coinage = dict(kept.get("coinage") or {})
+    if coinage:
+        counted["cash"] = count_from_coinage(coinage)
+    elif previous.get("counted_cash") is not None:
+        counted["cash"] = round(float(previous["counted_cash"]), 2)
+
+    result = reconcile(db, shift, counted)
+    for carried in ("currency", "till_no", "run_number"):
+        if previous.get(carried) is not None and result.get(carried) is None:
+            result[carried] = previous[carried]
+
+    kept.setdefault("corrections", []).append({
+        "why": why,
+        "by": actor_id,
+        "at": datetime.utcnow().isoformat(),
+        # What it said before, so the sheet can print both and the change is
+        # a fact on the page rather than the absence of the old figure.
+        "was": {
+            "expected_cash": previous.get("expected_cash"),
+            "counted_cash": previous.get("counted_cash"),
+            "cash_variance": previous.get("cash_variance"),
+            "variance": previous.get("variance"),
+        },
+        "now": {
+            "expected_cash": result.get("expected_cash"),
+            "counted_cash": result.get("counted_cash"),
+            "cash_variance": result.get("cash_variance"),
+            "variance": result.get("variance"),
+        },
+    })
+    #: The reconciliation as it now stands. `corrections[0]["was"]` is the one
+    #: that was committed on the night; it is never overwritten.
+    kept["result"] = result
+    kept["corrected_at"] = datetime.utcnow().isoformat()
+    shift.cashup_json = json.dumps(kept)
+    _stamp(shift, result)
+    return result
