@@ -7619,6 +7619,75 @@ export default function Dispense() {
   const asked = useMemberStanding(
     patient?.id, patient?.medical_aid_id, patient?.medical_aid_number);
 
+  /** THE FUNDER'S OWN ANSWER OUTRANKS THE CARD ON THIS SCREEN.
+   *
+   *  `member_standing` corrects the patient's record from what the funder
+   *  answered: the dependant code they actually know the member under, and
+   *  the membership number with the glued suffix taken off — 958 of this
+   *  pharmacy's 3,950 patients are held as "2015582351-00", which their
+   *  platform matches nobody on. It writes both columns and commits.
+   *
+   *  THE CONSOLE WAS NEVER TOLD. `aidMember` and `aidDep` are filled from
+   *  the patient object this page is holding, which is not re-fetched after
+   *  a claim — and `aidTouched` freezes them against a re-fill the moment
+   *  anybody edits one. So the database was corrected and the screen went on
+   *  sending the old card on every claim, enrolment and FINGERPRINT
+   *  VERIFICATION afterwards.
+   *
+   *  That is the counter's report: "first mutual has rejected the patient's
+   *  fingerprint for no stated reason ... i keep getting this error when i
+   *  try getting a fingerprint of a patient i just finished doing another
+   *  claim for". The vault is asked about a beneficiary the finger does not
+   *  belong to, holds a print for the member, and refuses with every score
+   *  null — which is the one branch that prints "use index finger, and wipe
+   *  the sensor". Nothing is wrong with the finger or the sensor.
+   *
+   *  And it is why the workaround was to remove the patient and search for
+   *  them again: that re-fetches the record and resets `aidTouched`, so the
+   *  fields finally refill with the funder's own values. Re-adding a patient
+   *  changes nothing at First Mutual, which is what proves the fault was
+   *  here and not there.
+   *
+   *  So the answer is taken. It overrides a typed value deliberately — this
+   *  is not the record guessing over a card in a hand, it is the funder
+   *  saying who they hold, and `the-fund-decides-the-verdict-never-guess-it`
+   *  is the same rule from the other end. It is said out loud, because a
+   *  number changing under somebody mid-claim with no explanation is its own
+   *  kind of fault. */
+  const tookTheirWord = useRef("");
+  useEffect(() => {
+    const theirs = asked.standing;
+    if (!theirs) return;
+    const code = (theirs.dependant_code_corrected || "").trim();
+    const number = (theirs.membership_number_corrected || "").trim();
+    if (!code && !number) return;
+    // Once per answer. Without this the effect re-runs on every render that
+    // touches the card and fights the dispenser for the field.
+    const key = `${patient?.id ?? ""}|${number}|${code}`;
+    if (tookTheirWord.current === key) return;
+    tookTheirWord.current = key;
+
+    const said: string[] = [];
+    if (number && number !== aidMember.trim()) {
+      setAidMember(number);
+      said.push(`membership number ${number}`);
+    }
+    if (code && code !== aidDep.trim()) {
+      setAidDep(code);
+      said.push(`dependant code ${code}`);
+    }
+    if (!said.length) return;
+    // The print in hand was matched against the card as it was, so it is no
+    // longer evidence about the card as it now is. Same rule as editing the
+    // card by hand, and the reason that rule exists.
+    theClaimEventIsOver();
+    toast.warn(
+      `${schemeName} know this member as ${said.join(" and ")}, so the card`
+      + ` on this screen has been corrected to match their answer.`
+      + ` Take the print again.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked.standing, patient?.id]);
+
   /** This pharmacy's own record of the card, for the medical-aid panel.
    *
    *  The same three cells the patient card shows, from the same hook: a

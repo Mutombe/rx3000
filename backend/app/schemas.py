@@ -2507,6 +2507,12 @@ class MemberStanding(BaseModel):
     #: It is published because a dispenser holding the card should be told the
     #: two disagreed rather than have it changed under them.
     dependant_code_corrected: str = ""
+    #: The membership number they answered on, where it differed from the one
+    #: on file and the record was corrected to match - the dependant code
+    #: taken off the end of a glued "2015582351-00". Published for the same
+    #: reason as the code above: the console reads the card off its own state
+    #: and must be told when the funder has disowned it.
+    membership_number_corrected: str = ""
     #: Whether a fingerprint can be asked for at all, which decides which of
     #: the funder's claim modes is available before anything is dispensed.
     biometric: dict = {}

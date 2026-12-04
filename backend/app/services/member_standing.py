@@ -152,6 +152,7 @@ def _blank(state: str, said: str, **extra) -> dict:
                            "window_hours": 0},
         "beneficiaries_on_policy": 0,
         "dependant_code_corrected": "",
+        "membership_number_corrected": "",
         # Nobody was asked, or the asking never reached them, so there are no
         # words of theirs to quote. Empty rather than absent, for the same
         # reason `member` is: the screen asks whether there are any.
@@ -1407,6 +1408,16 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
         #: The dependant code their platform actually answered under, where it
         #: differed from the one on file and the record was corrected to it.
         "dependant_code_corrected": corrected,
+        #: THE NUMBER THEY ANSWERED ON, where it differed from the one on file
+        #: and the record was corrected to it - the glued dependant code taken
+        #: off "2015582351-00", which 958 of this pharmacy's patients carry.
+        #:
+        #: Computed here since the renumbering was written and then DROPPED on
+        #: the way out, so the column changed underneath a console that went
+        #: on sending the old number on every claim, enrolment and fingerprint
+        #: verification afterwards. A correction nobody is told about is a
+        #: correction that only fixes the database.
+        "membership_number_corrected": renumbered,
         "checked_at": datetime.utcnow().isoformat(),
         "transaction_id": txn,
     }

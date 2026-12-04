@@ -109,6 +109,11 @@ export type Standing = {
    *  one on file and the record was corrected to it. Empty the rest of the
    *  time, which is most of the time. */
   dependant_code_corrected?: string;
+  /** The membership number the funder answered on, where it differed from the
+   *  one on file and the record was corrected to it — the dependant code
+   *  taken off the end of a glued "2015582351-00". Empty the rest of the
+   *  time. */
+  membership_number_corrected?: string;
   checked_at: string;
   transaction_id: string;
   /** Whether asking again could answer differently. False where nothing was

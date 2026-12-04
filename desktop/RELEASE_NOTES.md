@@ -1,5 +1,32 @@
 # What is new
 
+## The card follows the funder's own answer
+
+When a funder answers a membership lookup, they often answer on a different
+card from the one on file: the dependant code they really know the member
+under, or the membership number with the glued suffix taken off — 958 of
+CareXpress's 3,950 patients are held as "2015582351-00", which their platform
+matches nobody on. The record was being corrected to match. **The dispensing
+console was never told.**
+
+So the database was right and the screen went on sending the old card — on
+every claim, every enrolment and every fingerprint verification after that.
+The funder's vault was asked about a beneficiary the finger did not belong
+to, held a print for that member, and refused it with no score and no reason.
+Which is why the counter saw *"has rejected the patient's fingerprint for no
+stated reason, please use index finger or wipe your sensor"* on the very next
+patient they had just claimed for. Nothing was wrong with the finger or the
+sensor.
+
+The console now takes the correction, says which card changed and why, and
+asks for the print again — because one taken against the old card is not
+evidence about the new one.
+
+This is what removing the patient and searching for them again was working
+around: that re-fetches the record and unfreezes the card fields. Re-adding a
+patient changes nothing at the funder, which is what proved the fault was on
+our side.
+
 ## A fingerprint belongs to one claim, and now ends with it
 
 Four things about a print stayed on the dispensing console after a script
