@@ -145,8 +145,16 @@ print("\n4. the dependant code is asked, not assumed\n")
 # asked against all thirteen First Mutual funds on 23 October 2026 answered
 # once, under 00, while the record carried 01 - so the counter was told she had
 # no membership when her funder knew her and would have said TERMINATED.
-check('dict.fromkeys([filed, "01", "00"])' in src,
+# ASSERTED ON THE BEHAVIOUR, NOT ON THE LINE. This read
+# `dict.fromkeys([filed, "01", "00"])` verbatim, so adding a FOURTH code - the
+# two-digit form of a one-digit one, which their platform is the only side
+# that answers on - broke a guard about a rule the change strengthened. A
+# guard that quotes a literal fails the next time the literal is improved.
+check('dict.fromkeys(' in src and '"01", "00"' in src
+      and "filed" in src and "tries" in src,
       "a blank answer is re-asked under the other dependant codes")
+check(".zfill(2)" in src,
+      "and a one-digit code is asked in their two-digit form as well")
 check('exc.code != "MEMBER_NOT_COVERED"' in src,
       "but only a blank one - a switch that is down is down for every suffix")
 check("patient.dependent_code = answered_under" in src,
@@ -183,7 +191,14 @@ check("ArrowClockwise" in mark,
       "a state a press can change is drawn as a retry")
 check("function retryable" in mark,
       "and only those states are pressable")
-check("CircleNotch" in mark and "spin" in mark,
+# A SKELETON, NOT A SPINNER, AND DELIBERATELY. This asked for `CircleNotch`
+# and a spin, and the mark has not drawn one for some time: `StandingMark`
+# returns `<Block>` at the mark's own size while the funder is being asked,
+# and says why where it does it - "a glyph is a statement about the member,
+# and there is nothing to state until the funder answers". That is this
+# product's scoped-loading rule, so the guard was wrong and the code was
+# right. What is still guarded is that the asking is drawn AT ALL.
+check('state === "looking"' in mark and "<Block" in mark,
       "the asking itself is drawn while it happens")
 check("data-tip" in mark,
       "every state carries its sentence on the hover")

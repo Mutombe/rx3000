@@ -114,6 +114,19 @@ export type Standing = {
    *  taken off the end of a glued "2015582351-00". Empty the rest of the
    *  time. */
   membership_number_corrected?: string;
+  /** THE PAIR THEY ANSWERED ON, said always and not only on a difference.
+   *
+   *  The lookup asks per (membership number, dependant code) and tries
+   *  several of each, so "which beneficiary did we actually ask about" is a
+   *  real question. It is the first thing worth knowing when the funder then
+   *  refuses a fingerprint for no stated reason, and until now it was
+   *  answerable only out of NH263's own switch log. */
+  asked_under?: string;
+  asked_number?: string;
+  /** Every pair put to them, in order, ending with the one that answered. A
+   *  single entry is a clean first-try lookup. */
+  codes_asked?: string[];
+  numbers_asked?: string[];
   checked_at: string;
   transaction_id: string;
   /** Whether asking again could answer differently. False where nothing was
@@ -161,6 +174,7 @@ const COULD_NOT_ASK: Standing = {
   state: "warn", standing: "", funder_name: "", product_name: "",
   fund_code: "", currency: "", benefits_said: "", biometric: {},
   beneficiaries_on_policy: 0, checked_at: "", transaction_id: "",
+  asked_under: "", asked_number: "", codes_asked: [], numbers_asked: [],
   retry: true,
   said: "This pharmacy could not put the question just now, so nothing is "
       + "known either way. Press to ask again. Dispensing is not affected.",
@@ -241,6 +255,49 @@ const TONE: Record<string, string> = {
  *  again and comes back word for word. Offering one there turns a statement
  *  into a button that nags.
  */
+/** WHICH BENEFICIARY WAS ACTUALLY ASKED ABOUT, in words.
+ *
+ *  The lookup asks their platform per (membership number, dependant code)
+ *  and will try up to four codes against up to two forms of the number,
+ *  because a suffix their policy does not hold answers "No beneficary(ies)
+ *  found" rather than naming the right one. Every refusal narrated that walk
+ *  in its sentence. A SUCCESS said nothing at all, so a green mark that
+ *  answered on the card's own code read identically to one that answered on
+ *  the third blind guess.
+ *
+ *  That is the first question when the funder then refuses a fingerprint
+ *  with no reason given: their vault holds a print for the member, so a
+ *  refusal with no score usually means the print and the beneficiary are two
+ *  different people. Until now it was answerable only out of NH263's switch
+ *  log, which meant asking the pharmacy to go and fetch it.
+ *
+ *  Said in words rather than as a code beside a label, because a lone "01"
+ *  on a panel is furniture; a sentence is read once and understood. */
+function whatWasAsked(standing: Standing): string {
+  const code = (standing.asked_under || "").trim();
+  const number = (standing.asked_number || "").trim();
+  if (!code && !number) return "";
+  const who = code
+    ? `dependant code ${code}${number ? ` on ${number}` : ""}`
+    : `membership number ${number}`;
+  const codes = standing.codes_asked || [];
+  const numbers = standing.numbers_asked || [];
+  // The pairs put before the one that answered. Named only where there were
+  // any: on a clean first-try lookup this sentence would be noise.
+  const before: string[] = [];
+  for (let i = 0; i < codes.length; i += 1) {
+    const pair = `${(codes[i] || "").trim()}`;
+    const on = (numbers[i] || "").trim();
+    if (pair === code && (!on || on === number)) break;
+    before.push(pair ? `${pair}${on && on !== number ? ` on ${on}` : ""}`
+                     : "a blank code");
+  }
+  if (!before.length) return `They answered about ${who}.`;
+  return `They answered about ${who}, after `
+    + `${before.join(", ")} drew `
+    + (before.length === 1 ? "a blank" : "blanks") + ".";
+}
+
 function retryable(standing: Standing) {
   return standing.retry === true
     && (standing.state === "bad" || standing.state === "warn");
@@ -499,6 +556,7 @@ export function MemberRecord({ asked }: { asked: Asked }) {
         <p className="muted small">
           Their answer of {fmtDateTime(standing.checked_at, "a moment ago")},
           under {standing.transaction_id}.
+          {" "}{whatWasAsked(standing)}
         </p>
       )}
     </section>

@@ -2513,6 +2513,18 @@ class MemberStanding(BaseModel):
     #: reason as the code above: the console reads the card off its own state
     #: and must be told when the funder has disowned it.
     membership_number_corrected: str = ""
+    #: THE PAIR THEY ANSWERED ON, stated always and not only on a difference.
+    #: This lookup asks per (number, dependant code) and tries several of
+    #: each, so "which beneficiary did we ask about" is a real question with a
+    #: real answer, and it is the first thing worth knowing when the funder
+    #: then refuses a fingerprint for no stated reason.
+    asked_under: str = ""
+    asked_number: str = ""
+    #: Every pair that was put to them, in order, ending with the one that
+    #: answered. A one-element list is a clean first-try lookup; a longer one
+    #: says the record disagreed with the funder and by how much.
+    codes_asked: list[str] = []
+    numbers_asked: list[str] = []
     #: Whether a fingerprint can be asked for at all, which decides which of
     #: the funder's claim modes is available before anything is dispensed.
     biometric: dict = {}

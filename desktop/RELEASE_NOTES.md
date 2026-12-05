@@ -1,5 +1,39 @@
 # What is new
 
+## A dependant code of one digit is now asked the way the funder writes it
+
+Medical aids number a dependant with two digits: 00 for the member, 01, 02 and
+so on for a family. A record that held the code as a single digit — "3" rather
+than "03" — was asked under "3", then under "01", then under "00", and **never
+under "03"**, which is the one form that is actually that patient's. Three
+questions to the funder, a blank from all three, and a counter told the medical
+aid has no beneficiary on a membership the aid knows perfectly well.
+
+Half this product already knew the rule: the code lifted off the end of a glued
+membership number has always been padded to two digits. The dependant code
+field itself was read exactly as typed. Now both follow the same rule.
+
+Nothing was reordered. What is on the record is still asked first and the two
+fallback codes still come last, so every lookup that works today works
+identically; the extra form is asked only where the record holds a single
+digit.
+
+## Every member lookup now says which beneficiary it asked about
+
+A lookup can put several questions to a medical aid before one is answered —
+different dependant codes, and the membership number both with and without a
+code glued to its end. When it failed, it said so. When it **succeeded** it
+said nothing, so a green tick that answered on the card's own details looked
+exactly like one that answered on the third guess.
+
+That is the first thing worth knowing when the aid then refuses a fingerprint
+without giving a reason, because it usually means the print and the beneficiary
+the aid was asked about are two different people. Answering it used to mean
+asking the medical aid for their own switch log.
+
+The membership panel now ends with it in plain words — which dependant code and
+membership number they answered about, and which earlier attempts drew a blank.
+
 ## The card follows the funder's own answer
 
 When a funder answers a membership lookup, they often answer on a different

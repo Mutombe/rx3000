@@ -153,6 +153,14 @@ def _blank(state: str, said: str, **extra) -> dict:
         "beneficiaries_on_policy": 0,
         "dependant_code_corrected": "",
         "membership_number_corrected": "",
+        # NOTHING WAS ASKED, OR THE ASKING NEVER REACHED THEM. Empty rather
+        # than absent, for the reason stated where `member` is built: a
+        # missing key and "no attempt was made" must not be two shapes, or
+        # every reader has to test `in` before it can test `==`.
+        "asked_under": "",
+        "asked_number": "",
+        "codes_asked": [],
+        "numbers_asked": [],
         # Nobody was asked, or the asking never reached them, so there are no
         # words of theirs to quote. Empty rather than absent, for the same
         # reason `member` is: the screen asks whether there are any.
@@ -652,7 +660,28 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     # four answered under 00 and two under both. So ask under what is on file,
     # and where that draws a blank ask under the others before believing it.
     filed = str(getattr(patient, "dependent_code", "") or "").strip()
-    tries = list(dict.fromkeys([filed, "01", "00"]))
+    # THEIR FORM OF THE SAME CODE, which only one half of this product knew.
+    #
+    # `nexus_member.split_membership` pads a suffix it lifts off the end of a
+    # membership number to two digits, and says why: "their platform answers
+    # on 00, 01, 02. A bare 4 is dependant 04." This read the dependant code
+    # COLUMN raw, so the same code was padded when it arrived glued to the
+    # number and not padded when it arrived in its own field. One product,
+    # two rules about one field, and only the other one was right.
+    #
+    # A record holding "3" was therefore asked under "3", "01" and "00" - and
+    # never under "03", which is the one form that is actually the patient's.
+    # Three round trips, a blank, and a counter told their funder has no
+    # beneficiary on a membership the funder knows perfectly well.
+    #
+    # ADDED, NOT REORDERED. `filed` is still asked first and the blind
+    # guesses still come last, so no lookup that answers today answers any
+    # later or any differently; the padded form is inserted only where it
+    # differs from what is on file, which is only on a one-digit code. A
+    # record already holding 00 or 01 is asked exactly what it was before.
+    padded = filed.zfill(2) if len(filed) == 1 and filed.isdigit() else ""
+    tries = [filed] + ([padded] if padded and padded != filed else [])
+    tries = list(dict.fromkeys(tries + ["01", "00"]))
     # THE CODE OFF THE CARD GOES FIRST, and the two blind guesses after it.
     #
     # Where the membership number carries a dependant code on its end, that
@@ -799,6 +828,12 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
         else:                                                  # pragma: no cover
             raise last
     except gateway.GatewayError as exc:
+        # WHAT WAS PUT TO THEM, carried on every refusal below. The sentence
+        # names the codes in prose already; a screen or a script reading this
+        # should not have to parse English to find out which beneficiary was
+        # asked about.
+        trail = {"asked_under": answered_under, "asked_number": answered_number,
+                 "codes_asked": list(asked), "numbers_asked": list(asked_numbers)}
         gateway.record(db, transaction_id=txn, kind="eligibility",
                        funder_id=way.funder.funder_id,
                        switch_id=way.funder.switch_id or "",
@@ -995,7 +1030,7 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                           f"is what to check.{how}")
             return _blank("bad", detail, funder_name=scheme.name,
                           transaction_id=txn, retry=True,
-                          biometric_mode=how_the_claim_signs(),
+                          biometric_mode=how_the_claim_signs(), **trail,
                           their_message=theirs_verbatim(exc),
                           # AND THE BENEFICIARIES THEY NAMED, WHICH ARE THEIRS.
                           #
@@ -1015,7 +1050,7 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
                           transaction_id=txn, retry=True,
                           their_message=theirs_verbatim(exc),
                           policy=(exc.body or {}).get("policy") or [],
-                          biometric_mode=how_the_claim_signs())
+                          biometric_mode=how_the_claim_signs(), **trail)
         # ANYTHING ELSE IS AMBER, NOT RED. A refusal this software has not met
         # before might be about the member and might be about the request, and
         # a red mark beside somebody's name is an accusation to be sure of.
@@ -1023,7 +1058,7 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
             return _blank("warn", exc.detail, funder_name=scheme.name,
                           transaction_id=txn, retry=True,
                           their_message=theirs_verbatim(exc),
-                          biometric_mode=how_the_claim_signs())
+                          biometric_mode=how_the_claim_signs(), **trail)
     except Exception as exc:                                   # noqa: BLE001
         log.exception("The member lookup for patient %s failed", patient.id)
         return _blank(
@@ -1332,6 +1367,12 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
         patient.funder_fund_seen_at = datetime.utcnow()
         db.commit()
 
+    log.info("member standing: %s answered on %s/%s after asking %s (txn %s)",
+             name, answered_number, answered_under or "blank",
+             ", ".join(f"{n}/{c or 'blank'}"
+                       for n, c in zip(asked_numbers, asked)) or "nothing",
+             txn)
+
     return {
         "state": state,
         # Their platform answered the same lookup differently minutes apart on
@@ -1418,6 +1459,25 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
         #: verification afterwards. A correction nobody is told about is a
         #: correction that only fixes the database.
         "membership_number_corrected": renumbered,
+        #: WHAT WAS ACTUALLY PUT TO THEM, AND WHICH QUESTION ANSWERED.
+        #:
+        #: This walk asks per (membership number, dependant code) pair and
+        #: tries up to four codes against up to two forms of the number. It
+        #: narrated that work in the sentence on a FAILURE and said nothing at
+        #: all on a success - so a green mark could not be told apart from a
+        #: green mark that answered on the third blind guess, and the one
+        #: question worth asking when a fingerprint is then refused - "which
+        #: beneficiary did we actually ask about?" - had no answer anywhere in
+        #: the product. It had to be asked of NH263's own switch log.
+        #:
+        #: `asked_under` and `asked_number` are stated even when nothing was
+        #: corrected. The two `_corrected` fields above report only a
+        #: DIFFERENCE, which means the ordinary case - the record was right -
+        #: left the console with no record of what was sent at all.
+        "asked_under": answered_under,
+        "asked_number": answered_number,
+        "codes_asked": list(asked),
+        "numbers_asked": list(asked_numbers),
         "checked_at": datetime.utcnow().isoformat(),
         "transaction_id": txn,
     }
