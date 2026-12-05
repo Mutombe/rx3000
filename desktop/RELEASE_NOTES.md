@@ -17,12 +17,16 @@ one fund it is filled in without asking anybody.
 
 ## The dependant code is worked out, not guessed
 
-**Work out the code** now sits under the medical aid on the patient modal and
-in the dispensary console. Press it and the medical aid is asked who is on the
-card. Because the patient's name is already filled in above, in the ordinary
-case the code fills itself and a line says whose answer that was. Where the
-aid names several people, each one is offered by name and tapping the right
-person sets the code.
+**On the patient modal, nobody has to ask.** Type the medical aid and the
+membership number and the aid is asked by itself a moment after the typing
+stops, because the patient's name is already filled in above. In the ordinary
+case the dependant code fills itself and a line says whose answer that was.
+Where the aid names several people, each one is offered by name and tapping
+the right person sets the code.
+
+In the dispensary console there is a **Work out the code** button instead,
+because there the code comes off a record somebody may have set on purpose, so
+it is asked for rather than assumed.
 
 **It works before the patient is saved.** That was the whole problem. Until
 now the only membership enquiry needed a saved patient record, so every check

@@ -58,7 +58,7 @@ def _target() -> str:
 
 os.environ["DATABASE_URL"] = _target()
 
-from app import models as m                                    # noqa: E402
+from app import models as m, tenancy                           # noqa: E402
 from app.database import SessionLocal                          # noqa: E402
 
 #: Every field the add-patient form asks for, in the order it asks for them,
@@ -128,26 +128,99 @@ def main(argv: list[str]) -> int:
 
     db = SessionLocal()
     try:
-        q = db.query(m.Patient)
-        if len(parts) >= 2:
-            q = q.filter(m.Patient.first_name.ilike(f"%{parts[0]}%"),
-                         m.Patient.last_name.ilike(f"%{parts[-1]}%"))
-        else:
-            q = q.filter(m.Patient.last_name.ilike(f"%{wanted}%"))
-        people = q.order_by(m.Patient.id).all()
+        # SCOPED, OR THIS ANSWERS ABOUT NOBODY AT ALL.
+        #
+        # `patients` is a tenant table. A session with no pharmacy set sees
+        # ZERO rows of it - measured, 0 of 180 on the local file - so the
+        # first version of this script printed "Nobody on file matches
+        # 'Vanessa Tokonyai'" while looking at an empty view. It would have
+        # said that about every patient in the database. That is worse than
+        # no answer, because it reads as a fact about her.
+        #
+        # The shops are walked one at a time rather than guessed at: a
+        # patient at Chinamano is invisible from a session scoped to
+        # Lobengula, and "which branch is she at" is not something the person
+        # asking should have to know first. See `a-probe-must-run-scoped`.
+        shops = [(s.id, s.name) for s in
+                 db.query(m.Pharmacy).order_by(m.Pharmacy.id).all()]
+        if not shops:
+            print("No pharmacies on file, so there is nowhere to search.")
+            return 1
 
-        # AND THE OTHER WAY ROUND, because records on both sides disagree
-        # about which field is which far more often than about the names.
-        if not people and len(parts) >= 2:
-            people = (db.query(m.Patient)
-                        .filter(m.Patient.first_name.ilike(f"%{parts[-1]}%"),
-                                m.Patient.last_name.ilike(f"%{parts[0]}%"))
-                        .order_by(m.Patient.id).all())
-            if people:
-                print("Found with the two names the other way round.\n")
+        # A SEARCH THAT SAYS "NOBODY" BECAUSE OF A SPELLING IS THE BUG.
+        #
+        # Said about the counter, and it is just as true of a script: "we
+        # dont want the user to get lookup rejections for stupid things like
+        # wrong suffix or mispelled name". The first version of this asked
+        # for both names to contain what was typed and reported nobody on
+        # file for "Vanessa Tokonyai" - which says nothing about whether she
+        # is there, only that those two substrings are not.
+        #
+        # So it widens, step by step, and stops at the first step that finds
+        # anybody: both names, then the two the other way round, then either
+        # term against either field, then the first four letters of each.
+        # Every step after the first SAYS which one answered, because "found
+        # by the first four letters" is a different claim from "found".
+        def _hunt() -> tuple[list, str]:
+            P = m.Patient
+            if len(parts) >= 2:
+                both = (db.query(P)
+                          .filter(P.first_name.ilike(f"%{parts[0]}%"),
+                                  P.last_name.ilike(f"%{parts[-1]}%"))
+                          .order_by(P.id).all())
+                if both:
+                    return both, ""
+                swapped = (db.query(P)
+                             .filter(P.first_name.ilike(f"%{parts[-1]}%"),
+                                     P.last_name.ilike(f"%{parts[0]}%"))
+                             .order_by(P.id).all())
+                if swapped:
+                    return swapped, "with the two names the other way round"
+            # EITHER TERM AGAINST EITHER FIELD. A middle name on one side, a
+            # maiden name on the other, or a surname typed into the wrong
+            # box - none of which is a reason to answer nobody.
+            from sqlalchemy import or_
+            loose = (db.query(P)
+                       .filter(or_(*[c.ilike(f"%{t}%")
+                                     for t in parts
+                                     for c in (P.first_name, P.last_name)]))
+                       .order_by(P.id).all())
+            if loose:
+                return loose, "on one of those names rather than both"
+            # AND THE STEM, for a spelling that differs at the end -
+            # Tokonyai against Tokonyayi, which is the commonest shape of
+            # this and the one a substring match cannot cross.
+            stems = [t[:4] for t in parts if len(t) >= 4]
+            if stems:
+                near = (db.query(P)
+                          .filter(or_(*[c.ilike(f"{st}%")
+                                        for st in stems
+                                        for c in (P.first_name, P.last_name)]))
+                          .order_by(P.id).limit(40).all())
+                if near:
+                    return near, ("by the first four letters only, so read "
+                                  "the names below before trusting any of them")
+            return [], ""
+
+        people: list = []
+        how = where = ""
+        for shop_id, shop_name in shops:
+            tenancy.set_current_pharmacy(shop_id)
+            found, note = _hunt()
+            if found:
+                people, how, where = found, note, shop_name
+                break
+        if where:
+            print(f"At {where}" + (f", found {how}" if how else "") + ".\n")
 
         if not people:
-            print(f"Nobody on file matches {wanted!r}.")
+            print(f"Nobody is anything like {wanted!r} at any of the "
+                  f"{len(shops)} pharmacies on file.")
+            print("Tried: both names, the two reversed, either name on its "
+                  "own, and the first four letters of each, at each shop.")
+            print("\nIf she is definitely there, the name on the record may "
+                  "differ from the card. Try one word:")
+            print(f"    python -E patient_card_out.py {parts[-1]}")
             return 1
         if len(people) > 1:
             print(f"{len(people)} people match {wanted!r}. Naming one of "
