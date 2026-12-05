@@ -426,7 +426,15 @@ export default function PatientForm({
         <div className="form-row">
           <div className="field span-6">
             <label>Medical aid</label>
+            {/* A NAME, like every other scheme picker in the product.
+                `Select` renders role="combobox" and takes its accessible name
+                from `ariaLabel`; this call site never passed one, so the
+                control announced itself as nothing. Tenders and the claims
+                filter both name theirs. The visible <label> above is a
+                sibling of a div, not of the button, so it was never going to
+                supply it. */}
             <Select
+              ariaLabel="Medical aid"
               value={String(form.medical_aid_id ?? "")}
               onChange={(v) => setForm((f) => ({ ...f, medical_aid_id: v }))}
               options={[{ value: "", label: "Private (none)" },
@@ -449,10 +457,22 @@ export default function PatientForm({
               </p>
             )}
           </div>
-          <div className="field span-4"><label>Member number</label>
-            <input value={form.medical_aid_number} onChange={set("medical_aid_number")} /></div>
-          <div className="field span-2"><label>Dep.</label>
-            <input value={form.dependent_code} onChange={set("dependent_code")} /></div>
+          {/* NAMED LABELS, because these two were not attached to anything.
+              A sibling <label> with no `htmlFor` is a caption: a screen
+              reader reads the field as unlabelled, clicking the word does
+              not focus the box, and nothing can find them by name. The
+              dispensary console already does this properly for the same two
+              fields - `aid-member` and `aid-dep` - so this is the form
+              catching up with it rather than a new idea. */}
+          <div className="field span-4">
+            <label htmlFor="pt-aid-member">Member number</label>
+            <input id="pt-aid-member" value={form.medical_aid_number}
+                   onChange={set("medical_aid_number")} /></div>
+          <div className="field span-2">
+            <label htmlFor="pt-aid-dep">Dep.</label>
+            <input id="pt-aid-dep" value={form.dependent_code}
+                   title="Dependant code. 00 for the principal member"
+                   onChange={set("dependent_code")} /></div>
         </div>
         {/* AND THE CODE WORKED OUT RATHER THAN GUESSED AT.
             The name is already above this, so in the ordinary case this
@@ -468,6 +488,7 @@ export default function PatientForm({
                 dependentCode={form.dependent_code}
                 firstName={form.first_name}
                 lastName={form.last_name}
+                auto
                 onPick={(code) =>
                   setForm((f) => ({ ...f, dependent_code: code }))} />
             </div>

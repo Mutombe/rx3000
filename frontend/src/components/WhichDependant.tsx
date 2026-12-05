@@ -30,9 +30,10 @@
  *  whose answer that was, because a code changing under somebody with no
  *  explanation is its own kind of fault.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { api } from "../api";
+import { api, errorText } from "../api";
+import { useDebounced } from "../hooks/useDebounced";
 import { useToast } from "./Toast";
 
 type Who = {
@@ -60,6 +61,7 @@ type Answer = {
 
 export default function WhichDependant({
   schemeId, memberNumber, dependentCode, firstName, lastName, onPick,
+  auto = false,
 }: {
   schemeId: string | number;
   memberNumber: string;
@@ -68,20 +70,58 @@ export default function WhichDependant({
   lastName?: string;
   /** Called with the code the funder answered under. */
   onPick: (code: string) => void;
+  /** ASK WITHOUT BEING ASKED, once a whole card has been typed.
+   *
+   *  A button is still a thing somebody has to know about, and the complaint
+   *  was about user work - so where the dependant code is nobody's considered
+   *  opinion yet, this fires by itself a moment after the typing stops. One
+   *  call per card, never one per keystroke, and never again for the same
+   *  number.
+   *
+   *  OFF IN THE DISPENSARY CONSOLE, on purpose. There the code comes off a
+   *  record and a dispenser may have deliberately typed one; a question put
+   *  behind their back that then rewrites their field is a different and
+   *  worse problem than the one being fixed. There it waits to be pressed. */
+  auto?: boolean;
 }) {
   const toast = useToast();
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null);
+  /** Why the last attempt did not work, for the line under the field. Kept
+   *  separately from `answer` because a funder that could not be reached and
+   *  a funder that answered about nobody are different sentences. */
+  const [failed, setFailed] = useState("");
+  /** Which cards have already been asked about, so neither the debounce nor
+   *  a re-render can put the same question to a funder twice. */
+  const already = useRef<Set<string>>(new Set());
 
   const scheme = String(schemeId || "").trim();
   const member = (memberNumber || "").trim();
-  // NOT OFFERED WHERE IT CANNOT WORK. A control that is always there and
-  // fails half the time teaches people to stop pressing it.
   const canAsk = Boolean(scheme && member);
 
-  async function ask() {
+  // THE WHOLE CARD, SETTLED. Keyed on the scheme and the number because
+  // those are what change the question; the dependant code is the answer and
+  // must not re-ask when it is filled in.
+  const card = canAsk ? `${scheme}|${member}` : "";
+  const settled = useDebounced(card, 900);
+
+  useEffect(() => {
+    if (!auto || !settled || asking) return;
+    if (already.current.has(settled)) return;
+    // ONLY WHERE THE CODE IS NOT YET ANYBODY'S ANSWER. "00" is the form's own
+    // default rather than a decision, so it counts as unanswered; anything
+    // else was typed off a card by somebody looking at it and is left alone.
+    const typed = (dependentCode || "").trim();
+    if (typed && typed !== "00") return;
+    void ask(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, settled]);
+
+  async function ask(pressed: boolean) {
     setAsking(true);
     setAnswer(null);
+    setFailed("");
+    if (card) already.current.add(card);
     try {
       const got = await api.post<Answer>("/api/claiming/which-dependant-code", {
         medical_aid_id: Number(scheme),
@@ -93,19 +133,32 @@ export default function WhichDependant({
       setAnswer(got);
       if (got.matched) {
         onPick(got.matched);
+        // SAID OUT LOUD EITHER WAY. A code that changes under somebody with
+        // no explanation is its own kind of fault, and that is true whether
+        // they pressed for it or it happened by itself - more so when it
+        // happened by itself.
         toast.ok(got.said);
         // NOTHING LEFT ON SCREEN WHEN THERE IS NOTHING LEFT TO CHOOSE. The
         // field now holds the answer and the toast has said whose it was.
         setAnswer(null);
       } else if (!got.found.length) {
-        toast.error(got.said);
+        // Nobody to offer, so the sentence is the whole answer. A toast only
+        // where somebody pressed and is waiting on it; otherwise the line
+        // under the field, which does not interrupt the typing.
+        if (pressed) toast.error(got.said);
       }
-    } catch (could_not: any) {
-      // Their sentence where there is one: every refusal from this route is
-      // something the person can act on - a scheme nobody has routed, a
-      // number not typed in yet.
-      toast.error(could_not?.message
-        || "The medical aid could not be asked just now.");
+    } catch (could_not) {
+      // THE HOUSE HELPER, NOT A HAND-ROLLED `.message`. `errorText` knows
+      // ApiError, Said and Refused, and logs anything else as the defect it
+      // is rather than showing a person "undefined".
+      const why = errorText(could_not,
+        "The medical aid could not be asked just now.");
+      // A FAILURE THIS ASKED FOR ITSELF IS NOT WORTH A TOAST. Nobody pressed
+      // anything, so a red box over the form is the software interrupting
+      // somebody to report on a question they never put. It goes in the line
+      // under the field, where a press would also have put it.
+      setFailed(why);
+      if (pressed) toast.error(why);
     } finally {
       setAsking(false);
     }
@@ -127,15 +180,22 @@ export default function WhichDependant({
           standing: p.status,
         })).filter((o) => o.code);
 
+  // NOTHING AT ALL UNTIL IT CAN WORK.
+  //
+  // This was a disabled button with the reason in a `title`, which is a
+  // tooltip - invisible on the touchscreen this is used on, and a dead
+  // control teaches people to stop pressing. The button appearing IS the
+  // signal that there is now enough on screen to ask.
+  if (!canAsk) return null;
+
   return (
     <>
-      <button type="button" className="btn ghost sm" disabled={!canAsk || asking}
-              onClick={ask}
-              title={canAsk
-                ? "Ask the medical aid which dependant code this person is"
-                : "Choose the medical aid and type the membership number first"}>
+      <button type="button" className="btn ghost sm" disabled={asking}
+              onClick={() => void ask(true)}
+              title="Ask the medical aid which dependant code this person is">
         {asking ? "Asking the medical aid…" : "Work out the code"}
       </button>
+      {failed && <p data-said className="hint is-warn">{failed}</p>}
 
       {answer && !answer.matched && (
         <div data-said className="hint">
