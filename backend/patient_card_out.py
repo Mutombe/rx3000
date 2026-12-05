@@ -208,7 +208,23 @@ def main(argv: list[str]) -> int:
     # several shops have answered, picking by name again is picking by the
     # same ambiguity that produced the list.
     by_id = 0
+    by_rx = ""
+    by_member = ""
     rest = list(argv[1:])
+    if "--member" in rest:
+        at = rest.index("--member")
+        if at + 1 >= len(rest):
+            print("--member needs the number from the card.")
+            return 2
+        by_member = rest[at + 1].strip()
+        rest = rest[:at] + rest[at + 2:]
+    if "--rx" in rest:
+        at = rest.index("--rx")
+        if at + 1 >= len(rest):
+            print("--rx needs a script number, as the console prints it.")
+            return 2
+        by_rx = rest[at + 1].strip()
+        rest = rest[:at] + rest[at + 2:]
     if "--id" in rest:
         at = rest.index("--id")
         try:
@@ -220,7 +236,7 @@ def main(argv: list[str]) -> int:
 
     wanted = " ".join(rest).strip()
     parts = wanted.split()
-    if not by_id and not parts:
+    if not by_id and not by_rx and not by_member and not parts:
         print(__doc__)
         return 2
 
@@ -299,6 +315,58 @@ def main(argv: list[str]) -> int:
                     return near, ("by the first four letters only, so read "
                                   "the names below before trusting any of them")
             return [], ""
+
+        if by_member:
+            # BY THE NUMBER ON THE CARD, which is the one key that does not
+            # depend on how somebody spelled a name or which box they typed
+            # it into.
+            hits = []
+            for shop_id, shop_name in shops:
+                tenancy.set_current_pharmacy(shop_id)
+                for found in (db.query(m.Patient)
+                                .filter(m.Patient.medical_aid_number
+                                        == by_member).all()):
+                    hits.append((shop_name, found))
+            if not hits:
+                print(f"No patient at any of the {len(shops)} pharmacies "
+                      f"carries membership number {by_member!r}.")
+                return 1
+            if len(hits) > 1:
+                print(f"{len(hits)} patients carry {by_member!r}:\n")
+                for shop_name, found in hits:
+                    print(f"  --id {found.id:<8} {found.first_name} "
+                          f"{found.last_name}  at {shop_name}")
+                return 1
+            shop_name, her = hits[0]
+            print(f"Membership {by_member} is patient #{her.id} at "
+                  f"{shop_name}.\n")
+            return _write_card(db, her, shops)
+
+        if by_rx:
+            # BY THE SCRIPT NUMBER ON THE SCREEN, because that is what
+            # somebody reading a console has in front of them. A name can be
+            # on file at several shops and spelled two ways; an Rx number is
+            # one prescription and one patient.
+            for shop_id, _ in shops:
+                tenancy.set_current_pharmacy(shop_id)
+                script = (db.query(m.Prescription)
+                            .filter(m.Prescription.rx_number == by_rx).first())
+                if script is not None:
+                    break
+            else:
+                print(f"No script {by_rx!r} at any of the "
+                      f"{len(shops)} pharmacies on file.")
+                return 1
+            her = db.get(m.Patient, script.patient_id)
+            if her is None:
+                print(f"Script {by_rx} names patient #{script.patient_id}, "
+                      f"and no such patient is readable. That is a fault "
+                      f"worth reporting, not a missing record.")
+                return 1
+            shop_now = db.get(m.Pharmacy, her.pharmacy_id)
+            print(f"Script {by_rx} is patient #{her.id} at "
+                  f"{getattr(shop_now, 'name', None) or her.pharmacy_id}.\n")
+            return _write_card(db, her, shops)
 
         if by_id:
             # SCOPED TO HER OWN SHOP, read off the row. A patient fetched
