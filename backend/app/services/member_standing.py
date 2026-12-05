@@ -373,20 +373,64 @@ def the_fund_before_we_need_it(db: Session, patient, provider: dict) -> dict | N
     # the answer is written down - which is what stops it happening twice.
     ours = str(getattr(_linked_fund_of(db, scheme), "switch_fund_code", "")
                or "").strip().upper()
-    if not ours:
-        return None
-    known = nexus_funders.by_fund_code(ours)
-    if not known:
-        return None
-    funder_code = str(known.get("funder_code") or "").strip().upper()
+    known = nexus_funders.by_fund_code(ours) if ours else None
+    funder_code = str((known or {}).get("funder_code") or "").strip().upper()
     if not funder_code:
-        return None
+        # AND WHERE THIS SCHEME WAS NEVER ROUTED, THE ADMINISTRATOR IS STILL
+        # FINDABLE. THIS USED TO GIVE UP HERE.
+        #
+        # 27 of 38 schemes carry no fund row at all, and that is exactly the
+        # population a counter struggles with. Giving up meant this column
+        # stayed empty for every one of their patients - so `route_in` fell
+        # through to the scheme's own funds and a FINGERPRINT went out under
+        # a fund the funder had never named. Of prints sent that way on 19
+        # November 2026, not one of eighteen matched.
+        #
+        # So the ladder `member_identify` uses is used here too: the scheme's
+        # own fund, a sibling scheme's, then the shipped register by name.
+        # Same answer, one place, and it is the administrator - which every
+        # fund of a society shares - so a weaker source still cannot send the
+        # question to the wrong society.
+        #
+        # WHY IT MATTERS HERE SPECIFICALLY, asked for directly: "if our
+        # lookup is correct and has succeeded ... the fingerprint data will
+        # use the same route and patient metadata". It does, through this
+        # column - but only if something fills it. This is that something.
+        try:
+            from . import member_identify
+            funder_code = member_identify._administrator_for(db, scheme)[0]
+        except Exception:                                      # noqa: BLE001
+            return None
+        if not funder_code:
+            return None
     # WITH ONE FUND THERE IS NOTHING TO DISCOVER. The administrator runs a
     # single fund, so ours cannot be the wrong one of theirs, and the call
     # would be pure delay in front of a print.
     family = [f for f in nexus_funders.FUNDS
               if (f[2] or "").upper() == funder_code]
     if len(family) < 2:
+        # EXCEPT THAT "NOTHING TO DISCOVER" ASSUMED WE ALREADY HELD A FUND.
+        #
+        # That was true while this only ran for a routed scheme: `ours` was
+        # the fund and the question was only whether it was the right one of
+        # several. On an unrouted scheme there is no fund at all, so a
+        # single-fund administrator is not a reason to stop - it is the
+        # easiest possible answer, and it needs no call. Writing it is what
+        # gives `route_in` something to prefer, which is what puts the
+        # fingerprint on the same fund as the lookup.
+        if not ours and len(family) == 1:
+            # INDEX 4, NOT 0. A register row is
+            # (name, currency, funder_code, submission_code, fund_code), so
+            # [0] is the fund's NAME - which would have been written into
+            # `funder_fund_code` and matched no row on earth.
+            only = str(family[0][4] or "").strip().upper()
+            if only:
+                patient.funder_fund_code = only
+                patient.funder_fund_seen_at = datetime.utcnow()
+                db.commit()
+                log.info("fund %s is %s's only fund, so it needs no asking",
+                         only, funder_code)
+                return {"fund_code": only, "asked": False}
         return None
 
     # THE DEPENDANT CODE IS OFTEN INSIDE THE MEMBERSHIP NUMBER, and a question

@@ -1,5 +1,20 @@
 # What is new
 
+## A fingerprint now goes to the same fund the lookup was answered on
+
+A medical aid's fingerprint vault is per fund, so a print sent under the wrong
+fund of the right society is refused with no reason given - and that refusal
+was being shown to the pharmacist as though the patient's finger were the
+problem.
+
+The fund the medical aid itself names is recorded when a membership is looked
+up, and claims, enrolments and fingerprint checks all prefer it. That only
+worked for a medical aid somebody had already mapped to a fund by hand. For
+the 27 of 38 that were never mapped, nothing was recorded and every print went
+out on a guess. Now the administrator is found the same way the counter's new
+**Work out the code** button finds it, and where that administrator runs only
+one fund it is filled in without asking anybody.
+
 ## The dependant code is worked out, not guessed
 
 **Work out the code** now sits under the medical aid on the patient modal and
