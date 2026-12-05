@@ -88,3 +88,7 @@ backend/scripts/central-prices-*.csv
 # Guards write their scratch pages here and delete them again; a crashed
 # run should not leave one behind to be committed.
 qa/.tmp-*
+
+# Patient cards written by backend/patient_card_out.py. A real person's
+# membership number, ID number and telephone number. Never committed.
+*_patient_card.txt

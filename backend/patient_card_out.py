@@ -119,12 +119,110 @@ def _say(value) -> str:
     return str(value).strip()
 
 
+def _write_card(db, her, shops) -> int:
+    """Write her card out. Split from `main` because `--id` reaches it
+    without a search, and the alternative was a second copy of it."""
+    scheme = (db.get(m.MedicalAid, her.medical_aid_id)
+              if her.medical_aid_id else None)
+    shop = (db.get(m.Pharmacy, her.pharmacy_id)
+            if getattr(her, "pharmacy_id", None) else None)
+
+    lines: list[str] = []
+    lines.append(f"{her.first_name} {her.last_name}")
+    lines.append("=" * len(f"{her.first_name} {her.last_name}"))
+    lines.append("")
+    lines.append(f"Read from production on "
+                 f"{datetime.now():%d %B %Y at %H:%M}.")
+    lines.append(f"Patient #{her.id} at "
+                 f"{getattr(shop, 'name', None) or f'pharmacy {her.pharmacy_id}'}.")
+    lines.append("")
+    lines.append("THE ADD-PATIENT FORM, FIELD BY FIELD")
+    lines.append("-" * 38)
+    width = max(len(label) for _, label in THE_FORM)
+    for field, label in THE_FORM:
+        lines.append(f"  {label:<{width}}  {_say(getattr(her, field, None))}")
+    lines.append(f"  {'Medical aid':<{width}}  "
+                 + (f"{scheme.name}" if scheme else "(private, no scheme)"))
+    lines.append("")
+    lines.append("WHAT THE FUNDER HAS ALREADY TOLD US ABOUT HER")
+    lines.append("-" * 46)
+    lines.append("  Leave these alone when re-typing her: they are the "
+                 "funder's own")
+    lines.append("  answers and the system fills them in by itself.")
+    lines.append("")
+    for field, label in (("funder_fund_code", "Fund they answer on"),
+                         ("funder_fund_seen_at", "When that was asked"),
+                         ("biometric_enrolment", "Fingerprint on file with them")):
+        lines.append(f"  {label:<32}  {_say(getattr(her, field, None))}")
+    lines.append("")
+    lines.append("WHAT IS ATTACHED TO PATIENT #%d" % her.id)
+    lines.append("-" * 38)
+    lines.append("  Re-adding her makes a NEW patient id. None of this "
+                 "follows her across.")
+    lines.append("")
+    total = 0
+    for model_name, column, label in WHAT_HANGS_OFF:
+        model = getattr(m, model_name, None)
+        if model is None or not hasattr(model, column):
+            lines.append(f"  {label:<34}  NOT COUNTED - no such table in "
+                         f"this build, so this line is not a zero")
+            continue
+        try:
+            n = (db.query(model)
+                   .filter(getattr(model, column) == her.id).count())
+        except Exception as could_not:                     # noqa: BLE001
+            lines.append(f"  {label:<34}  could not be counted: "
+                         f"{type(could_not).__name__}")
+            continue
+        total += n
+        lines.append(f"  {label:<34}  {n}")
+    lines.append("")
+    lines.append(f"  {total} record(s) in total hang off this patient id.")
+    lines.append("")
+    lines.append("HOW TO TEST THE NEW LOOKUP WITHOUT DELETING HER")
+    lines.append("-" * 48)
+    lines.append("  Open the add-patient modal, type her first and last")
+    lines.append("  name and her member number above, then press \"Work "
+                 "out the")
+    lines.append("  code\". The funder is asked and the dependant code "
+                 "fills")
+    lines.append("  itself. Nothing is written until Save, so press "
+                 "Cancel and")
+    lines.append("  her record is untouched.")
+    lines.append("")
+
+    out = (pathlib.Path(__file__).resolve().parents[1]
+           / f"{her.first_name}_{her.last_name}_patient_card.txt".replace(" ", "_"))
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines))
+    print(f"\nWritten to {out}")
+    print("\nNOTHING WAS DELETED AND NOTHING WAS CHANGED.")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 2:
         print(__doc__)
         return 2
-    wanted = " ".join(argv[1:]).strip()
+    # `--id N` NAMES ONE RECORD AND SKIPS THE SEARCH ENTIRELY, because once
+    # several shops have answered, picking by name again is picking by the
+    # same ambiguity that produced the list.
+    by_id = 0
+    rest = list(argv[1:])
+    if "--id" in rest:
+        at = rest.index("--id")
+        try:
+            by_id = int(rest[at + 1])
+        except (IndexError, ValueError):
+            print("--id needs a patient number, as the list above prints it.")
+            return 2
+        rest = rest[:at] + rest[at + 2:]
+
+    wanted = " ".join(rest).strip()
     parts = wanted.split()
+    if not by_id and not parts:
+        print(__doc__)
+        return 2
 
     db = SessionLocal()
     try:
@@ -202,16 +300,63 @@ def main(argv: list[str]) -> int:
                                   "the names below before trusting any of them")
             return [], ""
 
-        people: list = []
-        how = where = ""
+        if by_id:
+            # SCOPED TO HER OWN SHOP, read off the row. A patient fetched
+            # under the wrong pharmacy comes back as None, which would read
+            # as "no such patient" rather than "wrong shop".
+            for shop_id, _ in shops:
+                tenancy.set_current_pharmacy(shop_id)
+                her = db.get(m.Patient, by_id)
+                if her is not None:
+                    break
+            else:
+                print(f"No patient #{by_id} at any of the "
+                      f"{len(shops)} pharmacies on file.")
+                return 1
+            shop_now = db.get(m.Pharmacy, her.pharmacy_id)
+            print(f"Patient #{by_id} at "
+                  f"{getattr(shop_now, 'name', None) or her.pharmacy_id}.\n")
+            return _write_card(db, her, shops)
+
+        # EVERY SHOP, NOT THE FIRST THAT ANSWERS.
+        #
+        # This broke out of the loop on the first match and so reported
+        # Vanessa Tokonyai at RX5000 Pharmacy Central - correctly, and
+        # uselessly, because she is ALSO a patient at Chinamano and that is
+        # the record that was being asked about. A search that stops early
+        # does not say "here is one of several": it says "here she is", and
+        # the next thing done with that id is done to the wrong person.
+        #
+        # A name can be on file at several shops, the same person or not, and
+        # deciding which is not this script's business. It finds all of them
+        # and says where each one is.
+        found_at: list[tuple[str, str, object]] = []
         for shop_id, shop_name in shops:
             tenancy.set_current_pharmacy(shop_id)
-            found, note = _hunt()
-            if found:
-                people, how, where = found, note, shop_name
-                break
-        if where:
-            print(f"At {where}" + (f", found {how}" if how else "") + ".\n")
+            hits, note = _hunt()
+            for person in hits:
+                found_at.append((shop_name, note, person))
+
+        people = [p for _, _, p in found_at]
+        if len(found_at) > 1:
+            print(f"{len(found_at)} records match {wanted!r}, at "
+                  f"{len({s for s, _, _ in found_at})} shop(s). Nothing is "
+                  f"written until one is named.\n")
+            for shop_name, note, person in found_at:
+                print(f"  --id {person.id:<8} {person.first_name} "
+                      f"{person.last_name}")
+                print(f"      at {shop_name}, member "
+                      f"{person.medical_aid_number or '(none)'}"
+                      f"{', ' + note if note else ''}")
+            print(f"\nName the one you mean:")
+            print(f"    python -E patient_card_out.py --id "
+                  f"{found_at[0][2].id}")
+            return 1
+
+        if found_at:
+            shop_name, how, _ = found_at[0]
+            tenancy.set_current_pharmacy(found_at[0][2].pharmacy_id)
+            print(f"At {shop_name}" + (f", found {how}" if how else "") + ".\n")
 
         if not people:
             print(f"Nobody is anything like {wanted!r} at any of the "
@@ -232,82 +377,7 @@ def main(argv: list[str]) -> int:
             return 1
 
         her = people[0]
-        scheme = (db.get(m.MedicalAid, her.medical_aid_id)
-                  if her.medical_aid_id else None)
-        shop = (db.get(m.Pharmacy, her.pharmacy_id)
-                if getattr(her, "pharmacy_id", None) else None)
-
-        lines: list[str] = []
-        lines.append(f"{her.first_name} {her.last_name}")
-        lines.append("=" * len(f"{her.first_name} {her.last_name}"))
-        lines.append("")
-        lines.append(f"Read from production on "
-                     f"{datetime.now():%d %B %Y at %H:%M}.")
-        lines.append(f"Patient #{her.id} at "
-                     f"{getattr(shop, 'name', None) or f'pharmacy {her.pharmacy_id}'}.")
-        lines.append("")
-        lines.append("THE ADD-PATIENT FORM, FIELD BY FIELD")
-        lines.append("-" * 38)
-        width = max(len(label) for _, label in THE_FORM)
-        for field, label in THE_FORM:
-            lines.append(f"  {label:<{width}}  {_say(getattr(her, field, None))}")
-        lines.append(f"  {'Medical aid':<{width}}  "
-                     + (f"{scheme.name}" if scheme else "(private, no scheme)"))
-        lines.append("")
-        lines.append("WHAT THE FUNDER HAS ALREADY TOLD US ABOUT HER")
-        lines.append("-" * 46)
-        lines.append("  Leave these alone when re-typing her: they are the "
-                     "funder's own")
-        lines.append("  answers and the system fills them in by itself.")
-        lines.append("")
-        for field, label in (("funder_fund_code", "Fund they answer on"),
-                             ("funder_fund_seen_at", "When that was asked"),
-                             ("biometric_enrolment", "Fingerprint on file with them")):
-            lines.append(f"  {label:<32}  {_say(getattr(her, field, None))}")
-        lines.append("")
-        lines.append("WHAT IS ATTACHED TO PATIENT #%d" % her.id)
-        lines.append("-" * 38)
-        lines.append("  Re-adding her makes a NEW patient id. None of this "
-                     "follows her across.")
-        lines.append("")
-        total = 0
-        for model_name, column, label in WHAT_HANGS_OFF:
-            model = getattr(m, model_name, None)
-            if model is None or not hasattr(model, column):
-                lines.append(f"  {label:<34}  NOT COUNTED - no such table in "
-                             f"this build, so this line is not a zero")
-                continue
-            try:
-                n = (db.query(model)
-                       .filter(getattr(model, column) == her.id).count())
-            except Exception as could_not:                     # noqa: BLE001
-                lines.append(f"  {label:<34}  could not be counted: "
-                             f"{type(could_not).__name__}")
-                continue
-            total += n
-            lines.append(f"  {label:<34}  {n}")
-        lines.append("")
-        lines.append(f"  {total} record(s) in total hang off this patient id.")
-        lines.append("")
-        lines.append("HOW TO TEST THE NEW LOOKUP WITHOUT DELETING HER")
-        lines.append("-" * 48)
-        lines.append("  Open the add-patient modal, type her first and last")
-        lines.append("  name and her member number above, then press \"Work "
-                     "out the")
-        lines.append("  code\". The funder is asked and the dependant code "
-                     "fills")
-        lines.append("  itself. Nothing is written until Save, so press "
-                     "Cancel and")
-        lines.append("  her record is untouched.")
-        lines.append("")
-
-        out = (pathlib.Path(__file__).resolve().parents[1]
-               / f"{her.first_name}_{her.last_name}_patient_card.txt".replace(" ", "_"))
-        out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        print("\n".join(lines))
-        print(f"\nWritten to {out}")
-        print("\nNOTHING WAS DELETED AND NOTHING WAS CHANGED.")
-        return 0
+        return _write_card(db, people[0], shops)
     finally:
         db.close()
 
