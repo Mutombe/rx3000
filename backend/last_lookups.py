@@ -155,6 +155,21 @@ def main(argv: list[str]) -> int:
                 print(f"    expected the person to be: {want}")
             if said:
                 print(f"    said:  {_short(said)}")
+            # THE WHOLE REPLY, WHEN ASKED FOR. A one-line summary of a reply
+            # is how "ELIGIBLE" got read as success while the screen showed a
+            # failure: the verdict and the ROSTER are different parts of the
+            # same answer, and only the roster says who the card belongs to.
+            if "--full" in argv:
+                blob = row.response_json
+                if isinstance(blob, (str, bytes)):
+                    try:
+                        blob = json.loads(blob)
+                    except Exception:                          # noqa: BLE001
+                        pass
+                print("    reply:")
+                for piece in json.dumps(blob, indent=2,
+                                        default=str).splitlines():
+                    print(f"      {piece}")
             # OURS OR THEIRS, said in words rather than left to be read off a
             # status nobody remembers the meaning of.
             status = str(getattr(row, "status", "") or "").upper()

@@ -137,7 +137,61 @@ def _tidy(text) -> str:
     return "".join(ch for ch in str(text or "").lower() if ch.isalpha())
 
 
-def _is_this_person(theirs: dict, first: str, last: str) -> bool | None:
+def _apart(a: str, b: str) -> int:
+    """How many single-letter edits turn one name into the other."""
+    if a == b:
+        return 0
+    row = list(range(len(b) + 1))
+    for i, one in enumerate(a, start=1):
+        nxt = [i]
+        for j, two in enumerate(b, start=1):
+            nxt.append(min(row[j] + 1, nxt[j - 1] + 1,
+                           row[j - 1] + (one != two)))
+        row = nxt
+    return row[-1]
+
+
+def _near(mine: str, theirs: str) -> bool:
+    """Whether two tidied names are the same name, written imperfectly.
+
+    THE COUNTER TYPES WHAT IT HEARS, and one doubled letter cost a whole
+    evening. The administrator named the right beneficiary on every one of
+    four enquiries, and every answer was thrown away here because a given
+    name was spelt with a doubled letter in our record - two edits, so the
+    exact test said no, and the screen then said the funder had nobody on
+    that membership. An accusation against their data for a typo in ours.
+
+    Both allowances are deliberately narrow, because this decides WHICH
+    MEMBER OF A FAMILY is at the counter and a false yes dispenses against
+    the wrong beneficiary:
+
+      * AN EXTRA GIVEN NAME. Their "melissagrace" against our "melissa" -
+        a middle name is not another person. Four letters minimum, so an
+        initial cannot stand in for a name.
+      * TWO EDITS IN A NAME OF SIX LETTERS OR MORE, one in a shorter one,
+        none at all in three letters or fewer. On the card that prompted
+        this, that reaches the misspelt name at two edits while the two
+        relatives on the same membership stay six and seven away.
+
+    NEVER ON ITS OWN. A near miss is returned as a candidate, not as an
+    answer: `who_is_on_this_card` accepts one only where exactly one
+    beneficiary is near and none is exact, and says that it is approximate.
+    """
+    if not mine or not theirs:
+        return False
+    if mine == theirs:
+        return True
+    longer, shorter = ((mine, theirs) if len(mine) >= len(theirs)
+                       else (theirs, mine))
+    if len(shorter) >= 4 and longer.startswith(shorter):
+        return True
+    allowed = 0 if len(longer) <= 3 else (1 if len(longer) <= 5 else 2)
+    if not allowed or len(longer) - len(shorter) > allowed:
+        return False
+    return _apart(longer, shorter) <= allowed
+
+
+def _is_this_person(theirs: dict, first: str, last: str) -> bool | str | None:
     """Whether the beneficiary they described is the person being typed in.
 
     Letters only, both names required to agree, and None where either side
@@ -158,7 +212,54 @@ def _is_this_person(theirs: dict, first: str, last: str) -> bool | None:
     # hunting for a card that is correct.
     if mine_last == their_first and mine_first == their_last:
         return True
+    # AND THE SAME TWO TESTS AGAIN, FORGIVING A TYPO. Returned as "near"
+    # rather than True so the caller can refuse to act on it where more than
+    # one of a family is near; see `_near`.
+    if ((_near(mine_last, their_last) and _near(mine_first, their_first))
+            or (_near(mine_last, their_first)
+                and _near(mine_first, their_last))):
+        return "near"
     return False
+
+
+#: What of a funder's answer about a person is worth keeping: who they are,
+#: never what they are owed. A balance read now is stale by the next claim,
+#: and `member_standing` is where a balance belongs.
+THEIRS_TO_KEEP = ("first_name", "last_name", "initials", "title", "gender",
+                  "date_of_birth", "id_number", "id_type", "phone", "email",
+                  "joined_on", "benefits_from", "is_principal")
+
+
+def _theirs_to_keep(person: dict) -> dict:
+    """The identity fields out of a funder's answer, blanks dropped."""
+    out: dict = {}
+    for key in THEIRS_TO_KEEP:
+        value = (person or {}).get(key)
+        if value in (None, "", []):
+            continue
+        out[key] = value
+    return out
+
+
+def _settle_a_near_miss(nearly, roster, first: str, last: str) -> str:
+    """The one dependant code a misspelt name can only mean - or nothing.
+
+    A SINGLE NEAR MISS ON A CARD IS A MISSPELLING; TWO ARE A FAMILY. Two of
+    one household can have names a letter apart, and choosing between them
+    on a typo would dispense against the wrong beneficiary. So this returns
+    a code only where exactly one candidate is near, and the caller must
+    present it as approximate.
+
+    `nearly` is what the sweep saw. The roster is the fallback for a card
+    whose administrator answered a wrong suffix with the whole policy and
+    never let the sweep reach the rest.
+    """
+    close = [code for code in dict.fromkeys(nearly or []) if code]
+    if not close and roster:
+        close = [code for code in dict.fromkeys(
+            str(one.get("suffix") or "").strip() for one in roster
+            if _is_this_person(one, first, last) == "near") if code]
+    return close[0] if len(close) == 1 else ""
 
 
 def _codes_to_try(typed: str, codes) -> list[str]:
@@ -353,6 +454,10 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
     complete = True
     started = time.monotonic()
     seen: set[str] = set()
+    #: Codes whose name is one typo off the one typed. Acted on only where
+    #: there is exactly one and no exact match; see `_near`.
+    nearly: list[str] = []
+    approximate = False
 
     for code in to_try:
         if time.monotonic() - started >= gateway.LOOKUP_BUDGET_SECONDS:
@@ -393,10 +498,22 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
             "enrolment": str((answer.get("biometric_mode") or {})
                              .get("enrolment") or "UNKNOWN"),
             "is_this_person": theirs is True,
+            "nearly_this_person": theirs == "near",
+            # WHAT THEY KNOW ABOUT THIS PERSON, CARRIED RATHER THAN DROPPED.
+            # The funder's reply holds the date of birth, the national id,
+            # the phone and the gender, and this used to keep the name and
+            # throw the rest away - so a counter read them off the screen
+            # and typed them in again, which is the work being complained
+            # about. `_theirs_to_keep` takes only identity, never money.
+            "they_know": _theirs_to_keep(person),
         })
+        if looking_for_a_name and theirs == "near":
+            nearly.append(at)
         # AND STOP THE MOMENT IT IS THIS PERSON. Every remaining code is a
         # relative, and asking after them is a funder call about somebody who
-        # is not standing at the counter.
+        # is not standing at the counter. A NEAR MISS DOES NOT STOP IT: the
+        # sweep has to see every beneficiary before one typo can be trusted,
+        # because two of a family may both be near.
         if looking_for_a_name and theirs is True:
             matched = at
             break
@@ -411,6 +528,23 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
                 matched = str(one.get("suffix") or "").strip()
                 break
 
+    # ONE TYPO, BUT ONLY WHERE IT CAN BE NOBODY ELSE. A single near miss on a
+    # card is a misspelling; two near misses on a card are a family, and
+    # picking between them is the counter's to do, not ours.
+    if not matched and looking_for_a_name:
+        matched = _settle_a_near_miss(nearly, roster, mine["first_name"],
+                                      mine["last_name"])
+        approximate = bool(matched)
+
+    # THE PERSON THEY NAMED, for whichever code answered as her. This is the
+    # whole point of asking: the form can fill its own blanks from it instead
+    # of a dispenser copying a screen.
+    person_said: dict = {}
+    for one in found:
+        if matched and str(one.get("code") or "") == matched:
+            person_said = dict(one.get("they_know") or {})
+            break
+
     return {
         "administrator": administrator,
         "administrator_name": admin_name,
@@ -419,18 +553,32 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
         "blanks": blanks,
         "policy": roster,
         "matched": matched,
+        #: True where the code was settled on a name one typo off the typed
+        #: one. The caller must say so rather than present it as their word.
+        "approximate": approximate,
+        "person": person_said,
         "complete": complete,
         "said": _in_words(scheme, found, blanks, matched, complete,
-                          looking_for_a_name),
+                          looking_for_a_name, approximate),
     }
 
 
 def _in_words(scheme, found: list, blanks: list, matched: str,
-              complete: bool, by_name: bool) -> str:
+              complete: bool, by_name: bool, approximate: bool = False) -> str:
     """One sentence, naming people rather than codes wherever it can."""
     whose = str(getattr(scheme, "name", "") or "").strip() or "The medical aid"
     if matched:
         who = next((f for f in found if f["code"] == matched), {})
+        if approximate:
+            # SAID AS A NEAR MISS, NOT AS THEIR WORD. The spelling on the two
+            # records differs, and the person reading this is the only one who
+            # can say which is right.
+            return (f"{whose} have one person on this card whose name is "
+                    f"nearly the one typed"
+                    + (f" - {who.get('name')}" if who.get("name") else "")
+                    + f" - under dependant code {matched}. The code has been "
+                      f"filled in, and the spelling is worth checking against "
+                      f"the card.")
         return (f"{whose} know this person under dependant code {matched}"
                 + (f", as {who.get('name')}" if who.get("name") else "")
                 + ". The code has been filled in from their answer.")
