@@ -464,22 +464,41 @@ def read(reply: dict, *, suffix: str = "", expect: dict | None = None) -> dict:
         #: The code that was asked about, so a caller comparing it against
         #: `member["dependent_code"]` does not have to carry it separately.
         "suffix_asked": str(suffix or "").strip(),
-        # HOW MANY, NOT WHO. A pharmacy asking about one beneficiary is
-        # answered about that beneficiary; the rest of a family's names, birth
-        # dates and identity numbers are not what was asked for and not the
-        # pharmacy's to hold.
+        # WHO, AND NOT MERELY HOW MANY. THIS WITHHELD THE ANSWER TO THE ONE
+        # QUESTION THE COUNTER CANNOT WORK OUT FOR ITSELF.
         #
-        # THE EXCEPTION IS A MISMATCH, and `NotFound` already makes it: when
-        # the code is wrong, the roster is the only thing that fixes it, and
-        # withholding it leaves a pharmacist re-reading a card that is right.
-        # So the names go out only when they are the answer to something, and
-        # only the three fields needed to choose - never dates of birth or
-        # identity numbers.
-        "policy": ([{"suffix": str(d.get("suffix") or "").strip(),
-                     "first_name": str(d.get("firstName") or "").strip(),
-                     "last_name": str(d.get("surname") or "").strip(),
-                     "status": str(d.get("status") or "").strip()}
-                    for d in dependants] if agrees is False else []),
+        # This used to go out only where the name disagreed, on the reasoning
+        # that a pharmacy asking about one beneficiary is answered about that
+        # beneficiary and the rest of a family is not its to hold. That is
+        # the right instinct and it was applied to the wrong field. It is
+        # true of dates of birth and identity numbers, which are still not
+        # here. It is not true of a dependant code and a name, because
+        # choosing between beneficiaries IS the counter's job and the only
+        # question they cannot answer from the card in their hand.
+        #
+        # WHAT IT COST, reported from the dispensary over several months:
+        # users were picking a scheme, typing a suffix, being told nobody was
+        # found, and then trying other schemes and other suffixes "to see
+        # which one scores". Every one of those attempts is a round trip to
+        # the funder and a person waiting at a counter - and their platform
+        # had already named the whole family, in the FIRST reply, every time.
+        # We parsed it, counted it, and dropped the names on the floor.
+        #
+        # Their response makes this list required: spec 2.4 "dependants - O -
+        # Y - List of dependants on the member's policy", and 2.5 gives each
+        # one a suffix, a first name, a surname and a status. One lookup that
+        # answers under ANY suffix therefore names every beneficiary and every
+        # code, which turns "iterate the suffixes" into "pick the person".
+        #
+        # STILL THE SAME FOUR FIELDS. Not their birth dates, not their
+        # identity numbers, not their telephone numbers, not their addresses
+        # - all of which come back in the same reply and none of which a
+        # counter needs to tell one sibling from another.
+        "policy": [{"suffix": str(d.get("suffix") or "").strip(),
+                    "first_name": str(d.get("firstName") or "").strip(),
+                    "last_name": str(d.get("surname") or "").strip(),
+                    "status": str(d.get("status") or "").strip()}
+                   for d in dependants],
         "beneficiaries_on_policy": len(dependants),
         "biometric": _enrolment(person),
         "benefits": _benefits(body.get("benefits")),

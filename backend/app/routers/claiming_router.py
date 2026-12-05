@@ -680,8 +680,12 @@ def who_is_on_this_card(medical_aid_id: int = Body(...),
         db, asking, claim_switch.provider_at(db), fresh=True)
 
     their = answer.get("member") or {}
+    # OUR KEY NAMES, NOT THEIRS. `nexus_member._person` normalises their
+    # `firstName`/`surname` into `first_name`/`last_name` before this ever
+    # sees them, so reading their spelling returned "" on every call - this
+    # route's entire purpose, blank, on a route that has never had a caller.
     name = " ".join(str(their.get(k) or "").strip()
-                    for k in ("firstName", "surname")).strip()
+                    for k in ("first_name", "last_name")).strip()
     mode = answer.get("biometric_mode") or {}
     return {
         "suffix": suffix,
@@ -697,6 +701,59 @@ def who_is_on_this_card(medical_aid_id: int = Body(...),
         "enrolment": mode.get("enrolment") or "UNKNOWN",
         "policy": answer.get("policy") or [],
     }
+
+
+@router.post("/which-dependant-code")
+def which_dependant_code(medical_aid_id: int = Body(...),
+                         member_number: str = Body(default=""),
+                         dependent_code: str = Body(default=""),
+                         first_name: str = Body(default=""),
+                         last_name: str = Body(default=""),
+                         db: Session = Depends(get_db),
+                         user: User = Depends(get_current_user)):
+    """Work the dependant code out instead of asking somebody to guess it.
+
+    WHAT THIS REPLACES, IN THE USER'S OWN WORDS: "my users are still
+    struggling with swapping funders to see which one scores". They were
+    picking a scheme row, typing a dependant code, being told nobody was
+    found, and then trying other rows and other codes by hand. Every attempt
+    is a funder round trip with a person waiting at a counter.
+
+    IT NEEDS NO PATIENT. That is the point. The only lookup wired to a screen
+    needed a saved patient row, so all the help arrived after the form was
+    submitted - save, read a red mark, go back, edit, save again. This is
+    asked while the form is still open, from what has been typed into it.
+
+    AND IT NEEDS NO FUNDER CHOSEN. Every fund a society runs shares one
+    administrator code, and the administrator is who answers a lookup, so for
+    9 of the 11 routed schemes the choice between sibling rows cannot change
+    the answer. `member_identify` reads the administrator off the scheme's own
+    fund, then off a sibling scheme's, then off the shipped register by name -
+    and the fund, which is the part that genuinely matters, is asked of NH263
+    rather than guessed.
+
+    THE NAME ALREADY TYPED IS WHAT MAKES IT AUTOMATIC. A form is filled top
+    down, so by the time anybody reaches the medical aid the patient's name is
+    sitting above it. Given one, this finishes by itself the moment the funder
+    names that person. Given none, it reports who each code turned out to be
+    and the counter picks - which is still better than a number with nobody
+    attached to it.
+
+    NOTHING IS WRITTEN. No patient, no scheme, no fund. A form that is
+    abandoned leaves nothing behind.
+    """
+    from ..services import member_identify
+
+    try:
+        return member_identify.who_is_on_this_card(
+            db, scheme_id=medical_aid_id, member_number=member_number,
+            dependent_code=dependent_code, first_name=first_name,
+            last_name=last_name)
+    except member_identify.CannotIdentify as cannot:
+        # 400 AND THEIR SENTENCE, NOT A STACK TRACE. Every one of these is
+        # something the person at the counter can act on: a number not typed
+        # in yet, a scheme nobody has routed, credentials not in place.
+        raise HTTPException(status_code=400, detail=str(cannot)) from cannot
 
 
 @router.post("/biometric/enrol")

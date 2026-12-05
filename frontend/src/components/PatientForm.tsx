@@ -31,6 +31,7 @@ import Checkbox from "./Checkbox";
 import Select from "./Select";
 import { schemeHint } from "../schemeLabel";
 import TermSelect from "./TermSelect";
+import WhichDependant from "./WhichDependant";
 import { MedicalAid, Patient } from "../types";
 import { useToast } from "./Toast";
 import InfoHint from "./InfoHint";
@@ -453,6 +454,25 @@ export default function PatientForm({
           <div className="field span-2"><label>Dep.</label>
             <input value={form.dependent_code} onChange={set("dependent_code")} /></div>
         </div>
+        {/* AND THE CODE WORKED OUT RATHER THAN GUESSED AT.
+            The name is already above this, so in the ordinary case this
+            fills the field by itself; where the funder names several people
+            it offers them and the code follows whoever is tapped. See
+            `WhichDependant`. */}
+        {String(form.medical_aid_id ?? "") && (
+          <div className="form-row">
+            <div className="field span-12">
+              <WhichDependant
+                schemeId={form.medical_aid_id}
+                memberNumber={form.medical_aid_number}
+                dependentCode={form.dependent_code}
+                firstName={form.first_name}
+                lastName={form.last_name}
+                onPick={(code) =>
+                  setForm((f) => ({ ...f, dependent_code: code }))} />
+            </div>
+          </div>
+        )}
 
         <h4 className="form-section">Caregiver
           <InfoHint>

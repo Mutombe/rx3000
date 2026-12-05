@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import WhichDependant from "../components/WhichDependant";
 import TheirWords from "../components/TheirWords";
 import { useToast } from "../components/Toast";
 import ModalClose from "../components/ModalClose";
@@ -11332,6 +11333,30 @@ ${d.action}`}
                                          onChange={(e) => { setAidTouched(true);
                                            setAidDep(e.target.value); }} />
                                 </div>
+                              </div>
+                              {/* AND THE CODE ASKED OF THE FUNDER RATHER THAN
+                                  GUESSED AT THE COUNTER.
+                                  The same control as the patient modal, on
+                                  the same three fields. The patient's name
+                                  comes off the record here rather than off a
+                                  form being typed, which is the only
+                                  difference: the question put to the funder
+                                  and the answer are identical. Taking its
+                                  answer ends the claim event, because a
+                                  print matched under the old code is not
+                                  evidence about the new one. */}
+                              <div className="fin-aid-row">
+                                <WhichDependant
+                                  schemeId={aidScheme}
+                                  memberNumber={aidMember}
+                                  dependentCode={aidDep}
+                                  firstName={patient?.first_name || ""}
+                                  lastName={patient?.last_name || ""}
+                                  onPick={(code) => {
+                                    setAidTouched(true);
+                                    setAidDep(code);
+                                    theClaimEventIsOver();
+                                  }} />
                               </div>
                               <div className="fin-aid-row">
                               {/* Three, because not claiming is a decision about

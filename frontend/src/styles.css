@@ -24221,6 +24221,23 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 }
 .ms-theirs > li + li { margin-top: 2px; }
 
+/* THE BENEFICIARIES A MEDICAL AID NAMED, EACH ONE TAPPABLE.
+   Same left-rule treatment as `.ms-theirs`, because it is the same kind of
+   thing: the funder's own answer, in their words, offered rather than
+   interpreted. The rows are buttons because choosing one IS the action -
+   there is no separate confirm, and a list that only informs would leave the
+   counter typing the code it just read out to them. */
+.wd-offers {
+  margin: var(--s2) 0 0; padding: var(--s1) 0 var(--s1) var(--s3);
+  list-style: none;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+  font-size: var(--t-sm); line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.wd-offers > li + li { margin-top: 2px; }
+.wd-offers .btn-link { text-align: left; }
+
 .ms-record > h4 {
   margin: 0 0 var(--s2);
   font-size: var(--t-xs); font-weight: 700; letter-spacing: .07em;

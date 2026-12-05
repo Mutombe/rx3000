@@ -367,8 +367,18 @@ export function leadSentence(standing: Standing): string {
   const whose = (standing.funder_name || "").trim() || "The funder";
   const theirs = theirSubstance(standing.their_message || "");
   if (theirs) return `${whose} sent back: ${theirs}`;
+  // THE ROSTER IS NOT THE LEAD ON A GOOD ANSWER.
+  //
+  // `policy` used to arrive only where the name disagreed, so listing it was
+  // always the most useful thing to say. The funder's family is no longer
+  // withheld on an ordinary lookup, and on a membership that is in force the
+  // thing to say is that it is in force - the beneficiaries are drawn in the
+  // panel underneath either way. As a lead sentence the roster belongs where
+  // the standing itself does not answer, which is what it was written for: a
+  // wrong dependant code, or a membership that turns out to be somebody
+  // else's.
   const roster = standing.policy || [];
-  if (roster.length)
+  if (roster.length && standing.state !== "ok")
     return `${whose} sent back ${roster.length} `
       + (roster.length === 1 ? "beneficiary" : "beneficiaries")
       + ` on this membership: ${roster.map(asTheySentThem).join("; ")}.`;

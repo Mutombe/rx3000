@@ -1,5 +1,42 @@
 # What is new
 
+## The dependant code is worked out, not guessed
+
+**Work out the code** now sits under the medical aid on the patient modal and
+in the dispensary console. Press it and the medical aid is asked who is on the
+card. Because the patient's name is already filled in above, in the ordinary
+case the code fills itself and a line says whose answer that was. Where the
+aid names several people, each one is offered by name and tapping the right
+person sets the code.
+
+**It works before the patient is saved.** That was the whole problem. Until
+now the only membership enquiry needed a saved patient record, so every check
+happened after the form was submitted: save, see a red mark, go back, edit,
+save again.
+
+**And the funder underneath the medical aid is no longer the user's problem.**
+Every fund a society runs shares one administrator code, and the administrator
+is who answers an enquiry - so choosing between two rows for the same medical
+aid could never have changed the answer. The administrator is now found from
+the medical aid itself, from a sibling row where that one was never set up, or
+from the shipped funder list by name. The fund, which is the part that decides
+the verdict and the currency, is asked of NH263 instead of guessed at.
+
+Nothing is written while this is being used. A form that is abandoned leaves
+no record behind.
+
+## The medical aid's own beneficiaries are no longer withheld
+
+When a medical aid names the other people on a membership, the membership
+panel now shows them - the dependant code, the name and their status word, as
+the aid sent them. Their answer was being read, counted, and the names thrown
+away unless they disagreed with the patient's, which meant the one question a
+counter cannot answer from the card in their hand was the one piece of the
+reply we discarded.
+
+Birth dates, identity numbers, telephone numbers and addresses come back in
+the same reply and are still not kept.
+
 ## A dependant code of one digit is now asked the way the funder writes it
 
 Medical aids number a dependant with two digits: 00 for the member, 01, 02 and
