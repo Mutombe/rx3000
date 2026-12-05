@@ -113,6 +113,9 @@ export interface SchemeForPicking {
   name: string;
   society?: string;
   scheme_code?: string;
+  /** Set only where an ACTIVE funder carries a fund code, so it is the test
+   *  for whether this row can reach NH263 at all. */
+  fund_code?: string;
   fund_name?: string;
   fund_currency?: string;
 }
@@ -155,7 +158,31 @@ export function societyOptions(
 
   const out = [];
   for (const [society, rows] of bySociety) {
-    const oldest = rows.reduce((a, b) => (a.id <= b.id ? a : b));
+    // THE OLDEST ROW THAT CAN ACTUALLY CARRY A CLAIM.
+    //
+    // "oldest" alone was wrong, and wrong in the worst direction. First
+    // Mutual Health (#6) is the oldest of its five rows and has NO funder
+    // and no fund code at all; the ones that can route are #7 and #31. So
+    // the picker's First Mutual entry put every new patient on a row that
+    // cannot claim, and the console said so:
+    //
+    //   "FIRST MUTUAL HEALTH has no NH263 fund code. FIRST MUTUAL HEALTH
+    //    ZWG reaches First Mutual Health as FIRST MUTUAL HEALTH, but that
+    //    fund cannot carry a claim either, so this was worked out here."
+    //
+    // Cimas is the same shape: the clean row #5 carries nothing and the
+    // biometric rows carry CIMAS. The pharmacy's tidiest NAME is routinely
+    // the row with no route behind it, because those rows predate the
+    // switch.
+    //
+    // `fund_code` is set by `/medical-aids` only where an ACTIVE funder
+    // carries one, so it is exactly the test for "this row can reach
+    // NH263". Where no row in a society can - a wholly manual aid, which is
+    // most of them - the oldest stands, because then there is nothing to
+    // prefer and it is the row existing patients are on.
+    const canRoute = rows.filter((r) => (r.fund_code ?? "").trim());
+    const oldest = (canRoute.length ? canRoute : rows)
+      .reduce((a, b) => (a.id <= b.id ? a : b));
     const hers = held && rows.some((r) => String(r.id) === held);
     out.push({
       value: hers ? held : String(oldest.id),

@@ -123,6 +123,43 @@ const fresh = societyOptions(aids, "");
 check2("a new patient gets the oldest row",
        fresh.find((x) => x.label === "First Mutual Health").value, "6");
 
+// ---------------------------------------------------------------------------
+// A SOCIETY STANDS FOR A ROW THAT CAN ACTUALLY CLAIM.
+//
+// Reported from the counter, on a patient added minutes after the picker was
+// collapsed:
+//
+//   "FIRST MUTUAL HEALTH has no NH263 fund code. FIRST MUTUAL HEALTH ZWG
+//    reaches First Mutual Health as FIRST MUTUAL HEALTH, but that fund
+//    cannot carry a claim either, so this was worked out here."
+//
+// "The oldest row" put every new First Mutual patient on #6, which has no
+// funder and no fund code at all. The pharmacy's tidiest NAME is routinely
+// the row with no route behind it, because those rows predate the switch.
+// ---------------------------------------------------------------------------
+console.log("\nthe row a society stands for:\n");
+const live = [
+  { id: 6,  name: "First Mutual Health",     society: "First Mutual Health", fund_code: "" },
+  { id: 7,  name: "First Mutual Health ZWG", society: "First Mutual Health", fund_code: "FMHZW" },
+  { id: 18, name: "Fmh Usd Manual",          society: "First Mutual Health", fund_code: "" },
+  { id: 31, name: "Fmh Gold Usd Biometric",  society: "First Mutual Health", fund_code: "FMGUZW" },
+  // A wholly manual society: nothing routes, so the oldest must still stand.
+  { id: 23, name: "Maisha Health Manual",    society: "Maisha Health", fund_code: "" },
+  { id: 44, name: "Maisha Zwl Manual",       society: "Maisha Health", fund_code: "" },
+];
+const picked = societyOptions(live);
+const fm2 = picked.find((x) => x.label === "First Mutual Health");
+check2("a society stands for a row that can reach NH263", fm2.value, "7");
+check2("and not merely the oldest, which here cannot claim",
+       fm2.value !== "6", true);
+check2("the oldest ROUTABLE one, not the newest", fm2.value !== "31", true);
+check2("where nothing in a society routes, the oldest still stands",
+       picked.find((x) => x.label === "Maisha Health").value, "23");
+// And her own row still wins over both, which is the previous fix.
+check2("a patient already on the unroutable row keeps it and reads as hers",
+       societyOptions(live, 6).find((x) => x.label === "First Mutual Health").value,
+       "6");
+
 const total = fails.length + more.length;
 console.log(total ? `\n${total} FAILED` : "\nevery check passed");
 process.exit(total ? 1 : 0);
