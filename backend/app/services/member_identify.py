@@ -178,6 +178,51 @@ def _codes_to_try(typed: str, codes) -> list[str]:
     return out
 
 
+def _can_reach_the_switch(db: Session, scheme) -> bool:
+    """Whether an enquiry raised on this scheme would actually be sent.
+
+    The same test the rest of the product uses: an ACTIVE funder carrying a
+    fund code. `member_standing.look_up` routes before it asks, so without
+    one it returns without sending and the silence is OURS.
+    """
+    from ..models import Funder
+    row = (db.query(Funder)
+             .filter(Funder.medical_aid_id == scheme.id,
+                     Funder.active.is_(True))
+             .order_by(Funder.id).first())
+    return bool(row is not None
+                and str(row.switch_fund_code or "").strip())
+
+
+def _a_row_that_can_ask(db: Session, scheme, administrator: str):
+    """The scheme row to raise the enquiry on: this one, or a sibling.
+
+    Prefers the row somebody actually chose, so in the ordinary case nothing
+    changes at all. Falls back to another row of the SAME ADMINISTRATOR,
+    oldest first, because an enquiry is answered by the administrator and
+    every fund of a society shares one - which is the fact this whole
+    feature rests on.
+    """
+    if _can_reach_the_switch(db, scheme):
+        return scheme
+    code = str(administrator or "").strip().upper()
+    if not code:
+        return None
+    from ..models import Funder
+    for row in (db.query(Funder)
+                  .filter(Funder.active.is_(True),
+                          Funder.medical_aid_id.isnot(None))
+                  .order_by(Funder.medical_aid_id).all()):
+        if str(row.switch_funder_code or "").strip().upper() != code:
+            continue
+        if not str(row.switch_fund_code or "").strip():
+            continue
+        sibling = db.get(MedicalAid, row.medical_aid_id)
+        if sibling is not None:
+            return sibling
+    return None
+
+
 def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
                         dependent_code: str = "", first_name: str = "",
                         last_name: str = "", codes=None) -> dict:
@@ -213,6 +258,42 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
 
     administrator, admin_name = _administrator_for(db, scheme)
 
+    # ASK THROUGH A ROW THAT CAN ACTUALLY REACH THE SWITCH.
+    #
+    # `member_standing.look_up` routes before it asks, and on a scheme with
+    # no funder row `claim_switch.route_in` returns unusable - so it comes
+    # straight back without sending anything. The sweep read six of those as
+    # six silences and said:
+    #
+    #   "FIRST MUTUAL HEALTH have nobody on this membership number under
+    #    00, 01, 02, 03, 04, 05. The number itself is what to re-read from
+    #    the card."
+    #
+    # Nothing had been asked. There was no gateway transaction for any of
+    # the six. That sentence is an accusation about a real patient's card,
+    # invented by our own silence, and the same card had answered ELIGIBLE
+    # on suffix 01 three hours earlier.
+    #
+    # An enquiry needs the ADMINISTRATOR, the membership number and this
+    # pharmacy's AHFoZ number - and every scheme row of a society shares one
+    # administrator. So where the row somebody picked cannot route, a
+    # sibling row of the same administrator is asked through instead. That
+    # is the whole of "pick the medical aid and the system finds the funder
+    # beneath it", and it is why picking the tidy name must not be a dead
+    # end: on this register the tidy name is usually the row with no funder.
+    #
+    # NOTHING IS WRITTEN AND NOTHING IS RE-ROUTED. This chooses who to ASK
+    # through; what a claim does is `claim_switch`'s business and is
+    # untouched.
+    asking_through = _a_row_that_can_ask(db, scheme, administrator)
+    if asking_through is None:
+        raise CannotIdentify(
+            f"{scheme.name} has no NH263 route, and neither has any other "
+            f"{admin_name or administrator} row on file, so nobody can be "
+            f"asked about this card. Set a fund on Claims routing for one "
+            f"of them. NOTHING WAS ASKED - this is not an answer about the "
+            f"patient.")
+
     mine = {"first_name": str(first_name or "").strip(),
             "last_name": str(last_name or "").strip()}
     #: WHETHER THERE IS A NAME TO AIM AT. With one, this finishes by itself
@@ -247,7 +328,12 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
             db,
             SimpleNamespace(
                 id=None, pharmacy_id=getattr(scheme, "pharmacy_id", None),
-                medical_aid_id=scheme.id, medical_aid=scheme,
+                # THE ROW THAT CAN REACH THE SWITCH, which is usually the
+                # one chosen and occasionally a sibling of the same
+                # administrator. `look_up` routes off this, so passing the
+                # unroutable row is what made six enquiries never leave.
+                medical_aid_id=asking_through.id,
+                medical_aid=asking_through,
                 medical_aid_number=number, dependent_code=code,
                 first_name=mine["first_name"], last_name=mine["last_name"],
                 date_of_birth=None, national_id="", id_number="",

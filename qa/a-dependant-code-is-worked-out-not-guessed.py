@@ -81,6 +81,15 @@ PLANTS = {
           "        onPick(got.matched);",
           "        /* dropped */",
           "the funder's answer is never put into the field"),
+    "5": (SERVICE,
+          "                medical_aid_id=asking_through.id,",
+          "                medical_aid_id=scheme.id,",
+          "the enquiry is raised on the row somebody picked, which may have "
+          "no route, so nothing is sent and the silence is blamed on the card"),
+    "6": (SERVICE,
+          "    if _can_reach_the_switch(db, scheme):\n        return scheme",
+          "    if True:\n        return scheme",
+          "the sibling fallback dies, so an unrouted scheme asks nothing"),
 }
 
 
@@ -196,6 +205,62 @@ def main() -> int:
                    "print taken under the old one. It was matched against a "
                    "different beneficiary, so it is not evidence about this "
                    "one - the same rule editing the card by hand follows.")
+
+    # ---- 11. SILENCE IS NOT AN ANSWER ABOUT THE PATIENT -----------------
+    #
+    # `member_standing.look_up` routes before it asks, so on a scheme with no
+    # funder row it returns WITHOUT SENDING. The sweep read six of those as
+    # six silences and told the counter the card number was wrong:
+    #
+    #   "FIRST MUTUAL HEALTH have nobody on this membership number under
+    #    00..05. The number itself is what to re-read from the card."
+    #
+    # There was no gateway transaction for any of the six, and that same
+    # card had answered ELIGIBLE on suffix 01 three hours earlier. An
+    # accusation about a real patient, invented by our own silence.
+    if "_a_row_that_can_ask" not in service:
+        bad.append("the sweep no longer chooses a row that can reach the "
+                   "switch, so a scheme with no funder asks nothing and "
+                   "reports it as the funder having nobody on the card.")
+    if not re.search(r"medical_aid_id\s*=\s*asking_through\.id", service):
+        bad.append("the stand-in patient is built with the scheme somebody "
+                   "picked rather than the row that can ask. look_up routes "
+                   "off that field, so the enquiry never leaves and the "
+                   "silence is read as an answer.")
+    if not re.search(r"asking_through\s+is\s+None:\s*\n\s*raise CannotIdentify",
+                     service):
+        bad.append("where nothing of that administrator can reach the "
+                   "switch, the sweep does not REFUSE - so it sweeps, hears "
+                   "nothing, and blames the card.")
+    nothing = re.search(r"raise CannotIdentify\([^)]*no NH263 route",
+                        service, re.S)
+    if nothing and "NOTHING WAS ASKED" not in service:
+        bad.append("the refusal does not say that nothing was asked, which "
+                   "is the one thing that stops it reading as a finding "
+                   "about the patient.")
+
+    # ---- 12. and a sibling is asked through, not just detected ----------
+    # THE GATE ITSELF, not merely that the words appear. Replacing
+    # `if _can_reach_the_switch(db, scheme):` with `if True:` leaves
+    # every name in this file intact while returning the unroutable row
+    # every time - and that plant PASSED until this line existed.
+    if not re.search(r"if _can_reach_the_switch\(db, scheme\):",
+                     service):
+        bad.append("the row that can ask is not CHOSEN by whether it can "
+                   "reach the switch. Whatever the function is called, it "
+                   "hands back the row somebody picked, so an unrouted "
+                   "scheme asks nothing and the silence is read as the "
+                   "funder having nobody on the card.")
+
+    # EITHER DIRECTION. The sibling scan is written as a `!= code: continue`
+    # guard, and a guard that insisted on `==` failed against correct code -
+    # which is a guard reporting its own spelling as a defect.
+    if not re.search(r"switch_funder_code[^\n]*[!=]=\s*code", service):
+        bad.append("the fallback does not match a sibling on the "
+                   "ADMINISTRATOR code. Every fund of a society shares one, "
+                   "and that is the whole reason picking the tidy name can "
+                   "work - on this register the tidy name is usually the "
+                   "row with no funder behind it.")
 
     # ---- 10. the blank name ---------------------------------------------
     if '"firstName", "surname"' in router:
