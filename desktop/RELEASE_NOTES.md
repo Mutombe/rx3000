@@ -1,5 +1,35 @@
 # What is new
 
+## The medical aid list is medical aids, not currencies
+
+Choosing a medical aid used to mean choosing from thirty-eight entries, and
+most of them were not medical aids. They were one medical aid several times
+over, split by currency and by mechanism:
+
+> CIMAS Medical Aid · Cimas Usd Manual · Cimas Zwl Manual ·
+> Cimas Usd Biometric · Cimas Main Biometric · Cimas Healthguard Biometric
+
+Six entries, one society. There was nothing on the screen to choose between
+them on, so the only way to settle it was to ask the patient which currency
+their card was in - while holding their card.
+
+**The list now has fourteen entries, one per medical aid.** Which fund
+underneath it a claim is paid on is the medical aid's own answer, asked when
+the membership is looked up, and it was never a question for the counter.
+
+**Nothing has become harder to find.** Each entry is still searched by every
+row it stands for - the old names, their codes and their funds - so typing
+"Cellmed Zwl Manual", as you may have for years, still lands on Cellmed.
+
+**And nobody has been moved.** A patient already on a particular fund stays
+on exactly that one; the screen simply now shows the medical aid's name
+instead of the variant's. Saving a patient without touching the field changes
+nothing about them.
+
+This is on the patient form, the dispensary console and the cover panel.
+Price rules still name a specific fund, because that is what a price rule is
+for.
+
 ## A fingerprint now goes to the same fund the lookup was answered on
 
 A medical aid's fingerprint vault is per fund, so a print sent under the wrong
