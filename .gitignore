@@ -92,3 +92,8 @@ qa/.tmp-*
 # Patient cards written by backend/patient_card_out.py. A real person's
 # membership number, ID number and telephone number. Never committed.
 *_patient_card.txt
+
+# Manifests written by backend/patient_park.py while a patient account is
+# parked. Names a real person and their rows. Never committed.
+parked_patient.json
+parked_patient.json.done
