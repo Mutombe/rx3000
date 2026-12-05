@@ -36,6 +36,22 @@ export interface Option {
    *  control that imports a payment module is a generic control no longer.
    */
   mark?: { src: string; name: string };
+  /** Words this option should be FOUND by without them being shown.
+   *
+   *  A medical aid picker offers one entry per society, and a society stands
+   *  for several of the pharmacy's own scheme rows - "Cellmed" covers
+   *  "Cellmed Usd Manual", "Cellmed Zwl Manual" and "Cellmed Cmed
+   *  Biometric", whose fund is their Cellmed Zesa Group. A dispenser who has
+   *  typed "Zesa" for two years must still land on it, and was reported
+   *  failing to:
+   *
+   *      "I was looking for CellMed Zesa and i couldnt see it in the
+   *      dropdown ... we dont want to mislead the pharmacists"
+   *
+   *  Putting those names in `hint` would find them and print six rows of
+   *  noise under every entry. This is matched and never drawn.
+   */
+  search?: string;
 }
 
 const SEARCH_THRESHOLD = 8;
@@ -125,7 +141,10 @@ export default function Select({
     const q = query.trim().toLowerCase();
     if (!q) return options;
     return options.filter((o) =>
-      o.label.toLowerCase().includes(q) || (o.hint ?? "").toLowerCase().includes(q));
+      o.label.toLowerCase().includes(q)
+      || (o.hint ?? "").toLowerCase().includes(q)
+      // The names an option stands for, which are not on screen.
+      || (o.search ?? "").toLowerCase().includes(q));
   }, [options, query]);
 
   /** What the search found nothing for, where this list can be added to.

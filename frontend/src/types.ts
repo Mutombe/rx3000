@@ -17,6 +17,11 @@ export interface MedicalAid {
   name: string;
   scheme_code: string;
   phone: string;
+  /** The society this row belongs to, so a picker offers a medical aid and
+   *  not a currency. Six of these rows are Cimas; the counter was choosing
+   *  between them with nothing to choose on. Blank means ungrouped, and an
+   *  ungrouped row shows under its own name. See `societyOptions`. */
+  society?: string;
   /** Which of NH263's funds this scheme actually reaches, in THEIR words.
    *
    *  `name` above is the pharmacy's own name for the scheme and frequently

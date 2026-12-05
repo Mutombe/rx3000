@@ -106,7 +106,7 @@ import {
 import Pagination, { Paged } from "../components/Pagination";
 import Checkbox from "../components/Checkbox";
 import Select from "../components/Select";
-import { schemeHint } from "../schemeLabel";
+import { schemeHint, societyOptions } from "../schemeLabel";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
@@ -1169,6 +1169,9 @@ export default function Dispense() {
   /** Paid by medical aid: the card at the counter. */
   const [schemes, setSchemes] = useState<{
     id: number; name: string;
+    /* The society this row belongs to, so the picker offers a medical aid
+       and not a currency. See `societyOptions`. */
+    society?: string;
     /* The fund NH263 would adjudicate a claim on, in their words. `name` is
        the PHARMACY's name for the scheme and often is not the fund's -
        "Cellmed Zwl Manual" is their Cellmed Zesa Group - so the picker shows
@@ -11313,8 +11316,9 @@ ${d.action}`}
                                       setAidScheme(v === "" ? "" : Number(v)); }}
                                     options={[
                                       { value: "", label: schemes.length ? "Choose the scheme…" : "Loading schemes…" },
-                                      ...schemes.map((m) => ({ value: String(m.id), label: m.name,
-                                                               hint: schemeHint(m) })),
+                                      // Societies, not funder rows: same
+                                      // reason as the patient modal.
+                                      ...societyOptions(schemes),
                                     ]}
                                   />
                                 </div>

@@ -64,3 +64,88 @@ export function schemeHint(aid?: Partial<MedicalAid> | null): string | undefined
   if (worth) return fund;
   return code || undefined;
 }
+
+/** One option per medical aid society, for a picker.
+ *
+ *  WHY THIS EXISTS, in the user's words:
+ *
+ *      "you're still displaying funders instead of just main medical aid
+ *       names. since we said the funder will be automatically found, didnt
+ *       you promise that? then why am i still seeing funders in all modal
+ *       outlets for selecting the medical aid"
+ *
+ *      "i'm tired of seeing the users asking patient if they use USD OR ZIG,
+ *       and yet they have the patient's medical aid card"
+ *
+ *  Thirty-eight rows in the live register are about fourteen societies. Six
+ *  are Cimas and five are First Mutual, and they differ by CURRENCY and by
+ *  MECHANISM - "Usd Manual", "Zwl Manual", "Usd Biometric". Both of those are
+ *  the funder's answer, which is why asking a sick patient which currency
+ *  their card is in was never a question anybody should have had to ask.
+ *
+ *  THE FUNDER ROWS ARE NOT GOING ANYWHERE. Said plainly: "dont kill our
+ *  funders because in the background they are the ones we will use to get the
+ *  right funder". All thirty-eight rows stay, every claim still routes
+ *  through one, and `patient.medical_aid_id` still points at one. This
+ *  changes what a person is OFFERED, not what the system uses.
+ *
+ *  WHICH ROW A SOCIETY STANDS FOR. The oldest row of the society - the lowest
+ *  id, which is the one this pharmacy's existing patients are already on. It
+ *  is a starting point and not a verdict: `member_standing` overwrites
+ *  `patient.funder_fund_code` with the fund the funder itself names, and
+ *  `claim_switch.route_in` prefers that over anything chosen here.
+ *
+ *  AND NOTHING BECOMES UNFINDABLE. Each option is searched by every row it
+ *  stands for - their names, their scheme codes and their funds - through
+ *  `Option.search`, which matches without being drawn. So "Cellmed Zwl
+ *  Manual" and "CELLMED ZWL", which a dispenser may have typed for two
+ *  years, both still land on Cellmed.
+ *
+ *  Where a fund's own name differs from the pharmacy's - the case the rest
+ *  of this file exists for - that name is in the search text too, so it is
+ *  findable the moment the register carries it. It is worth being exact
+ *  about this: in the register loaded here Cellmed's fund is "Cellmed CMED",
+ *  not the "Cellmed Zesa Group" named above, and two of its three rows have
+ *  no fund row at all. The mechanism holds; the example was not checked.
+ */
+export interface SchemeForPicking {
+  id: number;
+  name: string;
+  society?: string;
+  scheme_code?: string;
+  fund_name?: string;
+  fund_currency?: string;
+}
+
+export function societyOptions(aids: SchemeForPicking[]): {
+  value: string; label: string; hint?: string; search: string;
+}[] {
+  const bySociety = new Map<string, SchemeForPicking[]>();
+  for (const aid of aids) {
+    // A row nobody has grouped stands under its own name rather than being
+    // filed under a society invented from its spelling. Four societies in
+    // the live register exist only as variants, so a rule that demanded a
+    // group would have dropped them off the list entirely.
+    const key = (aid.society ?? "").trim() || aid.name;
+    const have = bySociety.get(key);
+    if (have) have.push(aid); else bySociety.set(key, [aid]);
+  }
+
+  const out = [];
+  for (const [society, rows] of bySociety) {
+    const oldest = rows.reduce((a, b) => (a.id <= b.id ? a : b));
+    out.push({
+      value: String(oldest.id),
+      label: society,
+      // WHAT IT COVERS, not which one was chosen. Naming the row would be
+      // telling the counter about a decision they are not being asked to
+      // make, and the funder may overrule it a second later.
+      hint: rows.length > 1
+        ? `${rows.length} funds on file · the medical aid decides which`
+        : schemeHint(oldest),
+      search: rows.map((r) => [r.name, r.scheme_code ?? "", fundBehind(r)]
+        .filter(Boolean).join(" ")).join(" "),
+    });
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label));
+}

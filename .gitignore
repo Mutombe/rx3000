@@ -97,3 +97,6 @@ qa/.tmp-*
 # parked. Names a real person and their rows. Never committed.
 parked_patient.json
 parked_patient.json.done
+
+# Built by esbuild so the picker test can import the helper. Regenerated.
+qa/browser/.sl.mjs

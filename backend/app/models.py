@@ -967,6 +967,20 @@ class MedicalAid(Base):
     scheme_code = Column(String(20), nullable=False)
     phone = Column(String(30), default="")
 
+    #: The society this row belongs to, so a counter picks a medical aid and
+    #: not a currency. Thirty-eight rows in the live register are about
+    #: fourteen societies - "Cimas Usd Manual", "Cimas Zwl Manual", "Cimas
+    #: Usd Biometric" and "Cimas Main Biometric" are one aid in four
+    #: costumes - and the dispenser was being made to choose between them
+    #: with no way of knowing which the claim would go to.
+    #:
+    #: SEEDED, SHOWN AND CORRECTABLE, never derived on the fly. No rule is
+    #: right: by name, "Fmh Usd Manual" misses First Mutual Health; by
+    #: administrator, Alliance and Northern merge because they share AHA.
+    #: Blank means ungrouped, and an ungrouped row still shows on its own -
+    #: Cellmed, Northern, Maisha and Masca exist here only as variants.
+    society = Column(String(120), default="", index=True)
+
     pay_office_id = Column(Integer, ForeignKey("pay_offices.id"), nullable=True, index=True)
     fee_model_id = Column(Integer, ForeignKey("fee_models.id"), nullable=True)
     formulary_id = Column(Integer, ForeignKey("formularies.id"), nullable=True)

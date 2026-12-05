@@ -204,6 +204,13 @@ class MedicalAidOut(ORM):
     name: str
     scheme_code: str
     phone: str = ""
+    #: The society this row belongs to, so a picker can offer a medical aid
+    #: instead of a currency. Six of these rows are Cimas and five are First
+    #: Mutual; the counter was choosing between them with nothing to choose
+    #: on, because the currency and the mechanism are the funder's answer.
+    #: Blank means ungrouped, and an ungrouped row is shown under its own
+    #: name - four societies in the live register exist only as variants.
+    society: str = ""
     # The terms that decide what a claim pays and how much the pharmacy will
     # carry. Returned so the exposure report and the scheme screen read the same
     # figures rather than each holding their own idea of them.

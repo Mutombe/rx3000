@@ -42,7 +42,7 @@ import { api, errorText, fmtDate } from "../api";
 import DateField from "./DateField";
 import { draftOf, payloadOf } from "./PatientForm";
 import Select from "./Select";
-import { schemeHint } from "../schemeLabel";
+import { societyOptions } from "../schemeLabel";
 import { useToast } from "./Toast";
 import type { MedicalAid, Patient } from "../types";
 
@@ -199,15 +199,13 @@ export function usePatientCover(
           searchable
           options={[
             { value: "", label: "Private", hint: "Pays for themselves" },
-            ...schemes.map((s) => ({
-              value: String(s.id),
-              label: s.name,
-              // The fund as NH263 names it, because this row's label is the
-              // pharmacy's name for the scheme and often is not the fund's.
-              // `Select` searches the hint, so "Zesa" finds "Cellmed Zwl
-              // Manual". See `schemeLabel.ts`.
-              hint: schemeHint(s),
-            })),
+            // ONE ENTRY PER SOCIETY. The currency and the mechanism that
+            // split these rows are what the medical aid itself decides, so
+            // they are not a question for whoever is correcting a cover
+            // panel. Still searched by every row's name, code and fund,
+            // so a row's own name still finds its society. See
+            // `societyOptions`.
+            ...societyOptions(schemes),
           ]}
           onChange={(v) => {
             const was = patient?.medical_aid ? String(patient.medical_aid.id) : "";

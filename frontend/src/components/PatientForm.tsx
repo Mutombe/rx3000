@@ -29,7 +29,7 @@ import { useDebounced } from "../hooks/useDebounced";
 import BusyButton from "./BusyButton";
 import Checkbox from "./Checkbox";
 import Select from "./Select";
-import { schemeHint } from "../schemeLabel";
+import { societyOptions } from "../schemeLabel";
 import TermSelect from "./TermSelect";
 import WhichDependant from "./WhichDependant";
 import { MedicalAid, Patient } from "../types";
@@ -437,11 +437,16 @@ export default function PatientForm({
               ariaLabel="Medical aid"
               value={String(form.medical_aid_id ?? "")}
               onChange={(v) => setForm((f) => ({ ...f, medical_aid_id: v }))}
+              // ONE ENTRY PER SOCIETY, not one per funder row. Six of
+              // these rows are Cimas and five are First Mutual, differing
+              // by currency and mechanism - both of which the medical aid
+              // itself decides, which is why nobody should have been
+              // asking a patient whether their card is USD or ZiG. Every
+              // row is still searched by name, code and fund, so
+              // "Cellmed Zwl Manual" still lands on Cellmed. See
+              // `societyOptions`.
               options={[{ value: "", label: "Private (none)" },
-                        // The hint is the fund NH263 would adjudicate this
-                        // on, and it is searched: see `schemeLabel.ts`.
-                        ...aids.map((a) => ({ value: String(a.id), label: a.name,
-                                              hint: schemeHint(a) }))]}
+                        ...societyOptions(aids)]}
             />
             {aidsUnknown && (
               <p data-said className="hint is-warn">

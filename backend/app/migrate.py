@@ -567,6 +567,25 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "scope_stale_days": "INTEGER DEFAULT 0",
     },
     "medical_aids": {
+        # WHICH SOCIETY THIS ROW BELONGS TO, so a counter picks a medical aid
+        # and not a currency. Thirty-eight rows in the live register are
+        # about fourteen societies: "Cimas Usd Manual", "Cimas Zwl Manual",
+        # "Cimas Usd Biometric" and "Cimas Main Biometric" are one aid in
+        # four costumes, and a dispenser was being made to choose between
+        # them with no way of knowing which.
+        #
+        # IT IS A COLUMN AND NOT A RULE because no rule is right. Grouping by
+        # name misses "Fmh Usd Manual" under First Mutual Health; grouping by
+        # administrator merges Alliance with Northern, which share AHA and
+        # are different societies. Two rows also carry another society's
+        # scheme code. So it is seeded from the evidence, shown, and
+        # corrected by somebody who knows the register.
+        #
+        # BLANK MEANS UNGROUPED, and an ungrouped row still appears on its
+        # own. Four societies - Cellmed, Northern, Maisha, Masca - exist in
+        # this register ONLY as variants, so hiding every variant would take
+        # a patient's medical aid away entirely.
+        "society": "VARCHAR(120) DEFAULT ''",
         # The claiming agreement: when a month's claims are due in, and when
         # the funder pays. A pharmacy plans its float around both.
         "claim_cutoff_day": "INTEGER DEFAULT 0",
@@ -2754,6 +2773,10 @@ def run_migrations(engine: Engine) -> int:
          "patients",
          lambda conn, _f=_a_fund_we_asked_under_is_not_a_fund_they_named:
              _f(conn, existing_tables)),
+        ("grouping the scheme rows into the societies they belong to",
+         "medical_aids",
+         lambda conn, _f=_a_scheme_row_belongs_to_a_society:
+             _f(conn, existing_tables)),
     ]:
         if needs not in existing_tables:
             continue
@@ -3069,6 +3092,64 @@ def _an_uncounted_drawer_has_no_verdict(conn, existing_tables: set[str]) -> int:
             "on a shift nobody counted, which a screen reads as a drawer that "
             "balanced. A cash-up from here on writes nothing to them until a "
             "count is committed.", exc)
+        return 0
+
+
+def _a_scheme_row_belongs_to_a_society(conn, existing_tables: set[str]) -> int:
+    """Fill `medical_aids.society` where nobody has said otherwise.
+
+    THE COMPLAINT THIS ANSWERS: "you're still displaying funders instead of
+    just main medical aid names ... why am I still seeing funders in all
+    modal outlets for selecting the medical aid".
+
+    Thirty-eight rows in the live register are about fourteen societies. Six
+    of them are Cimas - "Cimas Usd Manual", "Cimas Zwl Manual", "Cimas Usd
+    Biometric", "Cimas Main Biometric", "Cimas Healthguard Biometric" and
+    "CIMAS Medical Aid" - and a dispenser was choosing between them with no
+    way of knowing which one a claim would be paid on. The currency and the
+    mechanism are what the funder decides, so they were never a question.
+
+    ONLY BLANKS ARE FILLED. A society somebody has typed is a correction, and
+    a backfill that overwrites a correction is a backfill that argues with the
+    person who knows the register. Run it as often as you like.
+
+    ADVISORY, as every step here is. Left undone, every picker still lists
+    every row, exactly as it did before - which is a worse list, not a broken
+    one.
+    """
+    if "medical_aids" not in existing_tables:
+        return 0
+    try:
+        from .services import aid_societies
+    except Exception as exc:                                   # noqa: BLE001
+        log.warning("Could not load the society grouping (%s); the scheme "
+                    "pickers will go on listing every row.", exc)
+        return 0
+    try:
+        rows = conn.execute(text(
+            "SELECT id, name, scheme_code FROM medical_aids "
+            "WHERE society IS NULL OR society = ''")).fetchall()
+        if not rows:
+            return 0
+        done = 0
+        for row in rows:
+            society = aid_societies.society_of(row[1], row[2])
+            if not society:
+                continue
+            conn.execute(text("UPDATE medical_aids SET society = :s "
+                              "WHERE id = :i"), {"s": society, "i": row[0]})
+            done += 1
+        if done:
+            log.info("Grouped %d scheme row(s) into the society they belong "
+                     "to, so the pickers can offer a medical aid rather than "
+                     "a currency", done)
+        return 1 if done else 0
+    except Exception as exc:                                   # noqa: BLE001
+        log.warning(
+            "Could not group the scheme rows into societies (%s). Every "
+            "picker will list all of them, which is how it was before: a "
+            "dispenser choosing between 'Cimas Usd Manual' and 'Cimas Zwl "
+            "Manual' with nothing to choose on.", exc)
         return 0
 
 
