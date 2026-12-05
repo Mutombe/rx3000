@@ -205,7 +205,8 @@ export function usePatientCover(
             // panel. Still searched by every row's name, code and fund,
             // so a row's own name still finds its society. See
             // `societyOptions`.
-            ...societyOptions(schemes),
+            ...societyOptions(schemes,
+                              patient?.medical_aid ? patient.medical_aid.id : ""),
           ]}
           onChange={(v) => {
             const was = patient?.medical_aid ? String(patient.medical_aid.id) : "";

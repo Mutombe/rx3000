@@ -117,9 +117,10 @@ export interface SchemeForPicking {
   fund_currency?: string;
 }
 
-export function societyOptions(aids: SchemeForPicking[]): {
-  value: string; label: string; hint?: string; search: string;
-}[] {
+export function societyOptions(
+  aids: SchemeForPicking[],
+  current?: string | number | null,
+): { value: string; label: string; hint?: string; search: string }[] {
   const bySociety = new Map<string, SchemeForPicking[]>();
   for (const aid of aids) {
     // A row nobody has grouped stands under its own name rather than being
@@ -131,11 +132,33 @@ export function societyOptions(aids: SchemeForPicking[]): {
     if (have) have.push(aid); else bySociety.set(key, [aid]);
   }
 
+  // THE ROW THIS PATIENT IS ALREADY ON WINS, FOR HER OWN SOCIETY.
+  //
+  // Asked directly: "the patients that were linked correctly should stay
+  // automatically linked to their funder in the BG and visually we will just
+  // see the main medical aid name".
+  //
+  // That is the whole point, and without this line the opposite happened.
+  // `Select` resolves what to display with
+  // `options.find(o => o.value === value)`, so a patient sitting on "Fmh Usd
+  // Manual" (#18) against a list offering only First Mutual Health (#6)
+  // matched NOTHING - the control fell back to its placeholder and read as
+  // though she had no medical aid at all. Twenty-four of the thirty-eight
+  // rows are not their society's oldest, so that was most patients on a
+  // scheme, and saving the form from that state would have moved her.
+  //
+  // So where the stored value is one of a society's rows, that society's
+  // entry carries HER row id. She reads as "First Mutual Health" and her
+  // link is the one it always was. Choosing a DIFFERENT society still starts
+  // on its oldest row, and the funder's own answer still overrules both.
+  const held = String(current ?? "").trim();
+
   const out = [];
   for (const [society, rows] of bySociety) {
     const oldest = rows.reduce((a, b) => (a.id <= b.id ? a : b));
+    const hers = held && rows.some((r) => String(r.id) === held);
     out.push({
-      value: String(oldest.id),
+      value: hers ? held : String(oldest.id),
       label: society,
       // WHAT IT COVERS, not which one was chosen. Naming the row would be
       // telling the counter about a decision they are not being asked to

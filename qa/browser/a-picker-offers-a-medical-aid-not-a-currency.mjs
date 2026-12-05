@@ -71,4 +71,58 @@ check("options are sorted by name", o.map(x => x.label).join("|"),
       [...o].map(x => x.label).sort((a, b) => a.localeCompare(b)).join("|"));
 
 console.log(fails.length ? `\n${fails.length} FAILED` : "\nall checks passed");
-process.exit(fails.length ? 1 : 0);
+// NO process.exit HERE. A file that exits in the middle is a file whose
+// later assertions never run, and the block below is the one that matters
+// most. It ran exactly once that way before this comment existed: the
+// output said 'all checks passed' and stopped. See
+// `a-test-after-the-runner-never-runs`. The tally is carried instead.
+
+// ---------------------------------------------------------------------------
+// A PATIENT ALREADY LINKED STAYS LINKED, AND READS AS HER SOCIETY.
+//
+//   "the patients that were linked correctly should stay automatically
+//    linked to their funder in the BG an visually we will just see the main
+//    medical aid name"
+//
+// This is the regression that collapsing the list nearly shipped. `Select`
+// finds what to display with `options.find(o => o.value === value)`, so a
+// patient on a row that is not her society's oldest matched nothing and the
+// control read as "no medical aid". Twenty-four of thirty-eight rows are not
+// their society's oldest.
+// ---------------------------------------------------------------------------
+console.log("\na patient already on a funder row:\n");
+const more = [];
+const check2 = (what, got, want) => {
+  const ok = String(got) === String(want);
+  if (!ok) more.push(`${what}: got ${got}, wanted ${want}`);
+  console.log(`  ${ok ? "PASS" : "FAIL"}  ${what}  (${got})`);
+};
+
+// She is on "Fmh Usd Manual" (#18), not First Mutual Health (#6).
+const onHers = societyOptions(aids, 18);
+const fmh = onHers.find((x) => x.label === "First Mutual Health");
+check2("her society's entry carries HER row, not the oldest", fmh.value, "18");
+check2("so the control resolves her value and shows the society",
+       onHers.some((x) => x.value === "18"), true);
+check2("and she reads as the society, not the funder row", fmh.label,
+       "First Mutual Health");
+// Every other society is unaffected and still starts on its oldest row.
+check2("another society still offers its oldest row",
+       onHers.find((x) => x.label === "Cimas Medical Aid").value, "5");
+check2("the list is still one entry per society", onHers.length, 4);
+// And on a deep row of a bigger society, the same.
+const onCimas = societyOptions(aids, 27);   // Cimas Healthguard Biometric
+check2("a Healthguard patient reads as Cimas and keeps #27",
+       `${onCimas.find((x) => x.label === "Cimas Medical Aid").value}`, "27");
+// A value belonging to nothing must not corrupt the list.
+const onJunk = societyOptions(aids, 99999);
+check2("an unknown stored value leaves every entry on its oldest row",
+       onJunk.find((x) => x.label === "First Mutual Health").value, "6");
+// No value at all - adding a brand new patient.
+const fresh = societyOptions(aids, "");
+check2("a new patient gets the oldest row",
+       fresh.find((x) => x.label === "First Mutual Health").value, "6");
+
+const total = fails.length + more.length;
+console.log(total ? `\n${total} FAILED` : "\nevery check passed");
+process.exit(total ? 1 : 0);

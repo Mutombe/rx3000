@@ -11318,7 +11318,7 @@ ${d.action}`}
                                       { value: "", label: schemes.length ? "Choose the scheme…" : "Loading schemes…" },
                                       // Societies, not funder rows: same
                                       // reason as the patient modal.
-                                      ...societyOptions(schemes),
+                                      ...societyOptions(schemes, aidScheme),
                                     ]}
                                   />
                                 </div>

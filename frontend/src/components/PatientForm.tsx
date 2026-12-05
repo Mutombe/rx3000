@@ -446,7 +446,7 @@ export default function PatientForm({
               // "Cellmed Zwl Manual" still lands on Cellmed. See
               // `societyOptions`.
               options={[{ value: "", label: "Private (none)" },
-                        ...societyOptions(aids)]}
+                        ...societyOptions(aids, form.medical_aid_id)]}
             />
             {aidsUnknown && (
               <p data-said className="hint is-warn">
