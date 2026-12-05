@@ -146,9 +146,17 @@ def main(argv: list[str]) -> int:
         if found:
             print(f"{len(found)} beneficiary(ies) answered:")
             for who in found:
-                print(f"   suffix {str(who.get('suffix') or '??'):<4} "
-                      f"{(who.get('name') or '(no name given)'):<32} "
-                      f"{who.get('status') or ''}")
+                # `code`, not `suffix`, and `standing`, not `status`. Read
+                # off the service rather than guessed: the first version
+                # printed "suffix ??" beside every name, which reads as the
+                # funder not having said - when they had, and it was the
+                # one thing being asked for. The same mistake as reading
+                # the gateway log with NH263's field names.
+                mark = " <- this person" if who.get("is_this_person") else ""
+                print(f"   code {str(who.get('code') or '??'):<4} "
+                      f"{(who.get('name') or '(no name given)'):<34}"
+                      f"{(who.get('standing') or who.get('state') or ''):<14}"
+                      f"print:{who.get('enrolment') or 'UNKNOWN'}{mark}")
         blanks = said.get("blanks") or []
         if blanks:
             print(f"\nno answer on suffix: {', '.join(str(b) for b in blanks)}")
