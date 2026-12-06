@@ -11747,7 +11747,18 @@ ${d.action}`}
                               )}
                               {needsPrint && (
                                 <div className={`fin-verify${
-                                  !print ? ""
+                                  // STILL WANTED, AND SAID IN THE COLOUR OF
+                                  // A THING OUTSTANDING. This was plain ink,
+                                  // so a second and much longer warning was
+                                  // added underneath to carry the weight -
+                                  // two triangles about one fact, and the
+                                  // second is the one a counter stops
+                                  // reading. The colour does that work now
+                                  // and the second sentence is gone.
+                                  // `noPrint` is excluded: going without one
+                                  // is a decision somebody has made, and
+                                  // already has its own line.
+                                  !print ? (noPrint ? "" : " is-wanted")
                                     : printCheck?.state === "not_matched"
                                       ? " is-refused"
                                       : printCheck?.state === "unavailable"
@@ -11926,26 +11937,22 @@ ${d.action}`}
                                       Going without a print
                                     </button>
                                   )}
-                                  {/* THE TWO THAT WILL NOT TAKE ONE, said
-                                      BEFORE the medicine goes rather than in
-                                      a remittance. There is no control here
-                                      because there is no choice: a claim
-                                      without a print is refused, so the
-                                      answer at the counter is the print, or a
-                                      private sale the patient claims back. */}
-                                  {!print && !noPrint
-                                   && signing && !signing.can_bypass && (
-                                    <span className="fin-note is-warn">
-                                      <Warning size={13} weight="fill" />
-                                      <span>
-                                        {schemeName} refuse a claim with no
-                                        print on it, so there is no going
-                                        without one: take the print, or take
-                                        it as a private sale and let the
-                                        patient claim it back.
-                                      </span>
-                                    </span>
-                                  )}
+                                  {/* THE SECOND SENTENCE ABOUT THE PRINT HAS
+                                      GONE.
+                                      It said the same thing as the line above
+                                      it - this aid wants a fingerprint - at
+                                      four times the length, directly beneath
+                                      it, with the same warning triangle. Two
+                                      warnings about one fact read as two
+                                      problems, and the second is the one a
+                                      counter stops reading. What it added
+                                      over the first was the advice to take a
+                                      private sale instead, and that is a
+                                      decision for the dispenser rather than a
+                                      standing instruction on every scheme
+                                      patient. The line above now carries the
+                                      warning colour, which is what made this
+                                      one look like the serious one. */}
                                   {/* AND WHAT THEIR VAULT ACTUALLY WROTE.
                                       The line above is this product's sentence
                                       about their answer - "First Mutual matched

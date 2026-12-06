@@ -22558,6 +22558,12 @@ td.actions.dh-actions .icon-btn.has-count { width: 100%; }
    answer. It does not disable anything - a pharmacist with the person in
    front of them decides what to do about it. */
 .fin-verify.is-refused .fin-verify-said { color: var(--danger); }
+/* A PRINT THIS AID WANTS AND NOBODY HAS TAKEN YET. Amber for the same reason
+   as the unchecked state below: a thing outstanding, not an answer. It was
+   plain ink, which is why a second warning four times as long was written
+   underneath it to carry the weight - and two warnings about one fact read
+   as two problems, with the second being the one that stops being read. */
+.fin-verify.is-wanted .fin-verify-said { color: var(--warn); }
 /* NOBODY COULD BE ASKED, which is neither of the other two. Amber, because it
    is a thing left undone rather than an answer: the switch was unreachable,
    or this scheme carries no fund code, so the print travels on the claim and
