@@ -60,6 +60,8 @@ WHAT THEIR DOCUMENTS DISAGREE ABOUT
 """
 from __future__ import annotations
 
+import time
+
 import re
 
 from . import nexus
@@ -319,8 +321,86 @@ def request(member: dict, *, practice_number: str, funder_code: str,
     return body
 
 
+#: How long the same question gets the same answer without being asked
+#: again. `member_standing` already holds a composed answer for 120s; this
+#: is lower because it sits under everything, including paths that hold
+#: nothing of their own.
+ASK_AGAIN_AFTER = 45.0
+#: Bounded, because this is process memory and a busy counter would
+#: otherwise grow it all day.
+_MOST_HELD = 512
+_HELD: dict[tuple, tuple] = {}
+
+
+def _the_question(body: dict) -> tuple:
+    """What identifies this enquiry, with nothing secret in it."""
+    member = (body or {}).get("member") or {}
+    return (str(body.get("funderCode") or ""),
+            str(body.get("fundCode") or ""),
+            str(member.get("memberNumber") or ""),
+            str(member.get("memberSuffix") or ""),
+            str(member.get("nationalId") or ""),
+            str(body.get("practiceNumber") or ""),
+            str(body.get("lookupBy") or ""),
+            str(body.get("testIndicator") or ""))
+
+
 def ask(body: dict, *, timeout: int = nexus.CALL_TIMEOUT) -> dict:
-    return nexus.call(LOOKUP_PATH, body, timeout=timeout)
+    """Put a membership enquiry, or give back the one just put.
+
+    WHY A CACHE LIVES THIS FAR DOWN. `member_identify.who_is_on_this_card`
+    sweeps six dependant codes and calls `member_standing.look_up` once per
+    code; `look_up` then tries the filed code AND 01 AND 00 on each of
+    them. Measured on a membership number with a typo in it: TWELVE
+    enquiries where two would do, seventeen seconds end to end, and the
+    SAME failing question put to First Mutual six times.
+
+    The walk is right - it is how a dependant code gets found at all - and
+    an attempt to prune it broke the lookup outright. So the duplication is
+    answered where it is unambiguous: an identical question, within
+    seconds, gets the identical answer rather than another round trip. The
+    walk is untouched; it simply stops paying twice for one answer.
+
+    THEIR REFUSALS ARE HELD TOO, and they are the point. A refusal takes
+    2.6-2.8s against 0.9s for an answer, so the repeated question was also
+    the expensive one.
+
+    A TRANSPORT FAILURE IS NEVER HELD. A timeout or a dropped connection is
+    about the minute, not about the membership, and holding one would turn
+    a blip into forty-five seconds of a counter being told the same lie.
+    Only a refusal their platform actually answered with is kept.
+    """
+    key = _the_question(body)
+    now = time.monotonic()
+    held = _HELD.get(key)
+    if held is not None and (now - held[0]) < ASK_AGAIN_AFTER:
+        if held[1]:
+            raise held[2]
+        return held[2]
+
+    try:
+        reply = nexus.call(LOOKUP_PATH, body, timeout=timeout)
+    except Exception as refused:                               # noqa: BLE001
+        if getattr(refused, "answered", False):
+            _remember(key, now, True, refused)
+        raise
+    _remember(key, now, False, reply)
+    return reply
+
+
+def _remember(key: tuple, when: float, refused: bool, what) -> None:
+    if len(_HELD) >= _MOST_HELD:
+        # Oldest out. Cheap because the cap is small and this is reached
+        # only on a very busy counter.
+        for stale in sorted(_HELD, key=lambda k: _HELD[k][0])[:_MOST_HELD // 4]:
+            _HELD.pop(stale, None)
+    _HELD[key] = (when, refused, what)
+
+
+def forget_what_was_asked() -> None:
+    """Drop every held answer. For tests, and for a counter that has just
+    been told the funder's record changed."""
+    _HELD.clear()
 
 
 # ---------------------------------------------------------------------------
