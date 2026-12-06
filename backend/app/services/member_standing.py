@@ -442,7 +442,15 @@ def the_fund_before_we_need_it(db: Session, patient, provider: dict) -> dict | N
     try:
         theirs = fund_discovery.the_fund_they_answer_on(
             db, funder_code=funder_code,
-            administrator=known.get("administrator") or funder_code,
+            # `known` IS None ON EXACTLY THE SCHEMES THIS WAS BUILT FOR.
+            # It comes from `by_fund_code(ours)`, and an unrouted scheme has
+            # no `ours` - so the ladder above found the administrator, this
+            # line then called .get on None, and the AttributeError went
+            # into the swallow below as "Asking FMH which fund holds ...
+            # failed". Every unrouted scheme, which is 27 of 38 and the
+            # whole population the ladder was added to serve, and it looked
+            # from the outside exactly like a funder who would not answer.
+            administrator=(known or {}).get("administrator") or funder_code,
             policy=policy, suffix=suffix,
             national=str(getattr(patient, "id_number", "") or ""),
             practice=str((provider or {}).get("ahfoz_number") or ""))
@@ -462,7 +470,9 @@ def the_fund_before_we_need_it(db: Session, patient, provider: dict) -> dict | N
     patient.funder_fund_seen_at = datetime.utcnow()
     db.commit()
     return {"fund_code": theirs, "asked_under": funder_code,
-            "administrator": known.get("administrator") or funder_code,
+            # SAME REASON AS ABOVE: None on an unrouted scheme, which is the
+            # path that reaches here most.
+            "administrator": (known or {}).get("administrator") or funder_code,
             "was_ours": ours, "changed": theirs != ours}
 
 
