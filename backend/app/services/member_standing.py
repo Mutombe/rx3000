@@ -660,6 +660,39 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     # names the one press that fixes it.
     way = claim_switch.route_in(db, patient, "")
     if not way.usable:
+        # ASK WHICH FUND BEFORE DECIDING THERE IS NOT ONE.
+        #
+        # THIS IS THE WALL THE WHOLE EXERCISE WAS ABOUT:
+        #
+        #     "WHAT I MEAN BY AUTOMATIC LOOKUPS IS THAT EVEN IF THERE IS A
+        #      PATIENT IN OUR DATABASE WHOSE LOOKUP IS NOT YET SUCCESSFUL, WE
+        #      TRY ALL SUFFIXES AND ALL FUNDERS UNDER HIS MEDICAL AID ... if
+        #      its rejecting because of the funder you find the funder that
+        #      works, and if its rejecting because of the suffix you find the
+        #      suffix that works"
+        #
+        # The suffixes were already walked. The FUND was not, and this line
+        # is why: an unroutable scheme returned here having asked nobody.
+        # `kin_funder` will not guess between an administrator's several
+        # funds - rightly, because the fund decides the verdict and the wrong
+        # one bills the wrong benefit - so a society like First Mutual, which
+        # publishes several, held every claim with "has no NH263 fund code"
+        # while their own platform was willing to say which fund the member
+        # is on in a single question.
+        #
+        # `the_fund_before_we_need_it` is that question, and it already
+        # handles a scheme that was never routed. It was reachable only from
+        # the two fingerprint paths, so a patient added at a front desk and
+        # not yet fingerprinted never had it put at all - which is exactly
+        # the patient a counter is stuck on. Their answer is not a guess, and
+        # `route_in` prefers it over anything this side can work out.
+        #
+        # COSTS NOTHING IN THE ORDINARY CASE. It returns at once when the
+        # column is filled or was asked recently, and it never raises; the
+        # refusal below still stands when they do not place the membership.
+        the_fund_before_we_need_it(db, patient, provider)
+        way = claim_switch.route_in(db, patient, "")
+    if not way.usable:
         return _blank("warn", way.said, funder_name=scheme.name)
 
     adapter = gateway.ADAPTERS.get((way.funder.switch_id or "").upper())
