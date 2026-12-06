@@ -110,7 +110,7 @@ import { schemeHint, societyOptions } from "../schemeLabel";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
-import { ArrowRight, Barcode, CalendarBlank, CaretRight, ChartLineUp, Check, ClockCounterClockwise, FileText, FirstAidKit, IdentificationCard, Info, LockOpen, MagnifyingGlass, Package, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
+import { ArrowRight, Barcode, CalendarBlank, CaretRight, ChartLineUp, Check, ClockCounterClockwise, FileText, Info, LockOpen, MagnifyingGlass, Package, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import InsuranceStanding from "../components/InsuranceStanding";
@@ -8211,49 +8211,32 @@ export default function Dispense() {
                       <span className="muted"> · ID {patient.id_number || "not on file"}</span>
                     </span>
                   </span>
-                  {/* What the counter reaches for about this person, in one place
-                      and always in the same order. Muted when a tool has nothing
-                      to say, so a hand learns where each one is. The chip row that
-                      used to sit under the lane is three of these. */}
-                  <span className="lane-tools" role="toolbar" aria-label="About this patient">
-                    {(() => {
-                      const list = (patient.allergies || "").split(/[,;]+/)
-                        .map((x) => x.trim()).filter(Boolean);
-                      const label = list.length ? `Allergic to ${list.join(", ")}` : "No allergies recorded";
-                      return (
-                        <button type="button"
-                                className={`lane-tool is-allergies${list.length ? " is-alert" : ""}`}
-                                title={label} aria-label={label}
-                                onClick={() => setLaneOpen("details")}>
-                          <FirstAidKit size={17} weight={list.length ? "fill" : "regular"} />
-                          {list.length > 0 && <span className="lane-tool-count">{list.length}</span>}
-                        </button>
-                      );
-                    })()}
-                    {/* The medical aid chip was here. It is a lane field of
-                        its own now, beside the patient, because who carries
-                        the bill governs the money on every script and is not
-                        something to consult occasionally in a toolbar. */}
-                    {!quoting && (
-                      <RepeatsDue patientId={patient.id}
-                                  alreadyOn={items.map((i) => i.product.id)}
-                                  onAdd={addDueRepeat} variant="icon"
-                                  onOpen={() => setLaneOpen("repeats")} />
-                    )}
-                    <button type="button" className="lane-tool"
-                            title="Prescription history" aria-label="Prescription history"
-                            onClick={() => setLaneOpen("history")}>
-                      <ClockCounterClockwise size={17} />
-                    </button>
-                    <button type="button" className="lane-tool"
-                            title="Patient details" aria-label="Patient details"
-                            onClick={() => setLaneOpen("details")}>
-                      <IdentificationCard size={17} />
-                    </button>
-                  </span>
-                  <button type="button" className="lane-icon-btn dpp-change" onClick={() => setPatient(null)}
-                          title="Change patient" aria-label="Change patient">
-                    <X size={14} weight="bold" />
+                  {/* ONE BUTTON, BECAUSE THE REST ARE ON THE KEYBOARD.
+                      This held five: allergies, repeats due, prescription
+                      history, patient details and a cross to change
+                      patient. Every one of them is also an F-key along the
+                      bottom of this screen, labelled, which is where a
+                      dispenser's hand already is.
+
+                          "remove all the buttons that are in the filled
+                           field, its redundancy becuase we already have
+                           them at the keys bottom there ... just leave an
+                           edit button with an icon"
+
+                      WHAT THIS REMOVES, said plainly because one of them
+                      was not merely a shortcut: the allergies button
+                      carried a COUNT and turned red when the patient had
+                      any, so it was the only allergy signal on this row.
+                      That warning now lives only in the details panel and
+                      in the dispensing check at Finish, which does still
+                      block. If that is too quiet, the answer is a mark
+                      that is not a button - say so and I will put one
+                      back. */}
+                  <button type="button" className="lane-icon-btn dpp-change"
+                          onClick={() => setEditPatient(true)}
+                          title="Edit this patient"
+                          aria-label="Edit this patient">
+                    <PencilSimple size={14} />
                   </button>
                 </div>
               ) : shotReading ? (

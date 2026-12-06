@@ -26799,3 +26799,29 @@ tbody[aria-busy="true"] td {
   border-color: var(--danger-line);
 }
 .wl-row-bin:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* A DEPENDANT CODE WORKING ITSELF OUT, said on the field itself.
+   Somebody who has just tabbed into this box is looking at this box, so a
+   busy mark beside a button further down the form is one they never see.
+   The field stays typeable while it spins: the person and the medical aid
+   race, and whoever answers first goes in. */
+.dep-working { position: relative; }
+.dep-working > input { padding-right: calc(var(--s3) + 10px); }
+.dep-spin {
+  position: absolute; top: 50%; right: var(--s2);
+  width: 12px; height: 12px; margin-top: -6px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: dep-spin 0.7s linear infinite;
+  pointer-events: none;
+}
+@keyframes dep-spin { to { transform: rotate(360deg); } }
+
+/* THE ONE PLACE A SPINNER MUST STOP. Somebody who has asked for less
+   motion is asking for exactly this, and a 0.7s loop beside a field they
+   are typing in is the worst offender on the screen. */
+@media (prefers-reduced-motion: reduce) {
+  .dep-spin { animation: none; border-top-color: var(--line-strong);
+              opacity: 0.6; }
+}

@@ -203,6 +203,38 @@ export default async function run(page, ui) {
        /PRISCA/i.test(picked) && /MASANGO/i.test(picked), picked.slice(0, 220));
   }
 
+  // ---- nobody has to press anything --------------------------------------
+  const button = page.getByRole("button", { name: /work out the code/i });
+  ok("there is no 'Work out the code' button to find",
+     (await button.count()) === 0,
+     `found ${await button.count()}`);
+
+  // ---- Enter walks the fields instead of saving --------------------------
+  await names.nth(0).click();
+  const startedAt = asks;
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  const moved = await page.evaluate(() => {
+    const el = document.activeElement as HTMLInputElement | null;
+    const field = el?.closest(".field");
+    return (field?.querySelector("label")?.textContent || "").trim();
+  });
+  ok("Enter moves to the next field rather than submitting",
+     /last name/i.test(moved), `focus landed on ${JSON.stringify(moved)}`);
+  ok("and nothing was sent by pressing it", asks === startedAt);
+
+  // ---- leaving the membership number puts the question -------------------
+  reply = MATCHED;
+  const before = asks;
+  const memberBox = page.getByLabel(/^member number$/i).first();
+  await memberBox.click();
+  await memberBox.fill(CARD + "7");
+  // The ask must come from LEAVING the field, well inside the old debounce.
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(900);
+  ok("leaving the membership number asks straight away", asks > before,
+     `asks went ${before} -> ${asks}`);
+
   // ---- and a person may still type over all of it ------------------------
   await names.nth(0).fill("MANUAL");
   await page.waitForTimeout(300);

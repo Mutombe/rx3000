@@ -89,7 +89,7 @@ export type Known = {
 
 export default function WhichDependant({
   schemeId, memberNumber, dependentCode, firstName, lastName, onPick,
-  onKnown, auto = false,
+  onKnown, askNow = 0, onBusy, auto = false,
 }: {
   schemeId: string | number;
   memberNumber: string;
@@ -98,6 +98,17 @@ export default function WhichDependant({
   lastName?: string;
   /** Called with the code the funder answered under. */
   onPick: (code: string) => void;
+  /** Bumped by the caller to put the question NOW - when the membership
+   *  number is left, or Enter is pressed in it. A debounce is a guess at
+   *  when somebody has finished typing; leaving the field is them saying
+   *  so, and it is the moment the answer is wanted. */
+  askNow?: number;
+  /** Told whenever a question is in flight, so the field that is about to
+   *  fill itself can show that it is working. The spinner belongs ON the
+   *  dependant code, which is the thing being worked out - not down here
+   *  beside a button, which is where it was and which is invisible to
+   *  somebody looking at the field they just tabbed into. */
+  onBusy?: (busy: boolean) => void;
   /** Offered what the funder knows about that person, and returns the names
    *  of the fields it actually filled - which is what gets said out loud.
    *
@@ -140,6 +151,15 @@ export default function WhichDependant({
   const card = canAsk ? `${scheme}|${member}` : "";
   const settled = useDebounced(card, 900);
 
+  // LEAVING THE FIELD IS THE SIGNAL, and it beats the timer to it. The
+  // debounce below stays as the fallback for somebody who types the number
+  // and then sits still without tabbing out.
+  useEffect(() => {
+    if (!askNow || !canAsk || asking) return;
+    void ask(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askNow]);
+
   useEffect(() => {
     if (!auto || !settled || asking) return;
     if (already.current.has(settled)) return;
@@ -154,6 +174,7 @@ export default function WhichDependant({
 
   async function ask(pressed: boolean) {
     setAsking(true);
+    onBusy?.(true);
     setAnswer(null);
     setFailed("");
     if (card) already.current.add(card);
@@ -206,6 +227,7 @@ export default function WhichDependant({
       if (pressed) toast.error(why);
     } finally {
       setAsking(false);
+      onBusy?.(false);
     }
   }
 
@@ -240,11 +262,21 @@ export default function WhichDependant({
 
   return (
     <>
-      <button type="button" className="btn ghost sm" disabled={asking}
-              onClick={() => void ask(true)}
-              title="Ask the medical aid which dependant code this person is">
-        {asking ? "Asking the medical aid…" : "Work out the code"}
-      </button>
+      {/* NO BUTTON WHERE NOBODY HAS TO PRESS ANYTHING.
+          On the patient form the question is put the moment the membership
+          number is left, and the spinner sits on the dependant code
+          itself - so a button here is a second way to do a thing that has
+          already happened, and a control that teaches people the automatic
+          one cannot be trusted. The dispensary console keeps it: there the
+          code comes off a record somebody may have set on purpose, so it
+          is asked for rather than assumed. */}
+      {!auto && (
+        <button type="button" className="btn ghost sm" disabled={asking}
+                onClick={() => void ask(true)}
+                title="Ask the medical aid which dependant code this person is">
+          {asking ? "Asking the medical aid…" : "Work out the code"}
+        </button>
+      )}
       {failed && <p data-said className="hint is-warn">{failed}</p>}
 
       {answer && !answer.matched && (

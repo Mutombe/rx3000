@@ -144,6 +144,22 @@ export default function PatientForm({
    *  list and an unread list are different facts; this is the second
    *  place in this file to have to learn that. */
   const [aidsRead, setAidsRead] = useState(false);
+  /** Bumped to put the membership question NOW: the number has been left,
+   *  or Enter was pressed in it. */
+  const [askNow, setAskNow] = useState(0);
+  /** Whether a question is in flight, for the spinner on the dependant
+   *  code - the field that is about to fill itself. */
+  const [workingOut, setWorkingOut] = useState(false);
+  /** An answer that arrived while somebody was typing the code themselves.
+   *
+   *  THEY COEXIST, AND WHOEVER FINISHES FIRST GOES IN. Snatching the field
+   *  out from under a person mid-keystroke is the rudest thing a form can
+   *  do, so an answer that lands while they are in that box waits here and
+   *  is applied when they leave it or save - at which point, if what they
+   *  typed disagrees with the medical aid, the medical aid wins, because
+   *  the medical aid is who adjudicates the claim. */
+  const [waiting, setWaiting] = useState<string>("");
+  const [inTheCode, setInTheCode] = useState(false);
   const [aidsUnknown, setAidsUnknown] = useState(false);
   const toast = useToast();
   const run = useOptimistic();
@@ -234,7 +250,12 @@ export default function PatientForm({
 
   if (!open) return null;
 
-  const bodyOf = () => payloadOf(form);
+  // THE HELD ANSWER IS PART OF THE DRAFT, not something `save` patches in.
+  // Patching it in meant mutating the state object so that this turn's
+  // read would see it - which works, once, and is exactly the kind of
+  // thing that stops working when somebody adds a second caller.
+  const bodyOf = () => payloadOf(
+    waiting ? { ...form, dependent_code: waiting } : form);
 
   /** Register, behind a dialog that has already gone.
    *
@@ -272,6 +293,11 @@ export default function PatientForm({
 
   async function save(e?: FormEvent) {
     e?.preventDefault();
+    // AN ANSWER THAT WAS WAITING IS APPLIED BEFORE ANYTHING IS SENT. It is
+    // held only while somebody is typing in the code box; saving from
+    // inside that box would otherwise file the typed one and silently drop
+    // the medical aid's, which is the whole fault this was built to end.
+    if (waiting) setForm((f) => ({ ...f, dependent_code: waiting }));
     try {
       if (editing) {
         const body = bodyOf();
@@ -409,6 +435,26 @@ export default function PatientForm({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <form className="modal modal-wide patient-form" onClick={(e) => e.stopPropagation()}
+            /* ENTER GOES TO THE NEXT FIELD, NOT TO THE SERVER.
+               In a form, Enter submits - so a counter working down the
+               fields by keyboard, as they do, posted a half-typed patient
+               from the second box. Enter now moves on, which is what the
+               key means to everybody using it, and Save is still a press
+               on Save. A textarea keeps Enter, because there it is a
+               newline, and so does any button. */
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.shiftKey) return;
+              const el = e.target as HTMLElement;
+              if (!(el instanceof HTMLInputElement)) return;
+              if (el.type === "submit" || el.type === "button") return;
+              e.preventDefault();
+              const boxes = [...e.currentTarget.querySelectorAll<HTMLElement>(
+                "input:not([type=hidden]):not([disabled]), select, textarea")]
+                .filter((b) => b.offsetParent !== null);
+              const next = boxes[boxes.indexOf(el) + 1];
+              next?.focus();
+              if (next instanceof HTMLInputElement) next.select();
+            }}
             onSubmit={save}>
         <ModalClose onClose={onClose} />
         <h2>{title ?? (editing ? "Edit patient" : "New patient")}</h2>
@@ -523,12 +569,32 @@ export default function PatientForm({
           <div className="field span-4">
             <label htmlFor="pt-aid-member">Member number</label>
             <input id="pt-aid-member" value={form.medical_aid_number}
+                   onBlur={() => setAskNow((n) => n + 1)}
                    onChange={set("medical_aid_number")} /></div>
           <div className="field span-2">
             <label htmlFor="pt-aid-dep">Dep.</label>
-            <input id="pt-aid-dep" value={form.dependent_code}
-                   title="Dependant code. 00 for the principal member"
-                   onChange={set("dependent_code")} /></div>
+            {/* THE SPINNER GOES ON THE THING BEING WORKED OUT. Somebody who
+                has just tabbed into this box is looking at this box, and a
+                busy mark anywhere else is one they will not see. It does
+                not disable the field: they may type their own code over
+                the top and the two race, which is the point. */}
+            <div className="dep-working">
+              <input id="pt-aid-dep" value={form.dependent_code}
+                     title="Dependant code. 00 for the principal member"
+                     onFocus={() => setInTheCode(true)}
+                     onBlur={() => {
+                       setInTheCode(false);
+                       if (waiting) {
+                         setForm((f) => ({ ...f, dependent_code: waiting }));
+                         setWaiting("");
+                       }
+                     }}
+                     onChange={set("dependent_code")} />
+              {workingOut && (
+                <span className="dep-spin" role="status"
+                      aria-label="Asking the medical aid which dependant code this is" />
+              )}
+            </div></div>
         </div>
         {/* AND THE CODE WORKED OUT RATHER THAN GUESSED AT.
             The name is already above this, so in the ordinary case this
@@ -545,8 +611,12 @@ export default function PatientForm({
                 firstName={form.first_name}
                 lastName={form.last_name}
                 auto
-                onPick={(code) =>
-                  setForm((f) => ({ ...f, dependent_code: code }))}
+                askNow={askNow}
+                onBusy={setWorkingOut}
+                onPick={(code) => {
+                  if (inTheCode) { setWaiting(code); return; }
+                  setForm((f) => ({ ...f, dependent_code: code }));
+                }}
                 onKnown={takeWhatTheyKnow} />
             </div>
           </div>
