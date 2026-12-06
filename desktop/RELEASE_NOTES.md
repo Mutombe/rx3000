@@ -1,5 +1,39 @@
 # What is new
 
+## A membership number finds the patient, even one you have never seen
+
+Type a membership number into the patient search. If they are on file, you
+get them — including when the card is written down differently to how you
+typed it. A quarter of this book stores the dependant code glued onto the
+number (`2015582351-00`), and searching `2015582351-01` used to find
+nobody and invite you to add a patient who was already there.
+
+**And if the card really is new, the search keeps going.** It offers the
+sixteen medical aids; tap the one on the card and it asks them who holds
+that membership:
+
+> **FIRST MUTUAL HEALTH holds this membership. Add whoever is collecting:**
+> TAKUDZWA MASANGO   00 · active   **Add**
+> PRISCA MASANGO     01 · active   **Add**
+
+Tapping **Add** creates the patient from **their** answer — their spelling
+of the name, their date of birth, their national identity number, the
+dependant code they know the member under, and the fund they settle on. No
+name to type, no card to re-read, and no lookup to run afterwards: it has
+already happened.
+
+**Why it asks which medical aid.** NH263 answer one administrator at a
+time — there is no question that means "who, anywhere, holds this number".
+One tap is the whole difference, and it beats asking sixteen of them while
+somebody waits.
+
+**Nothing is written until you tap Add.** Asking costs nothing and changes
+nothing.
+
+> A medical aid does not send allergies or chronic conditions. A patient
+> added this way has none on file, and the check at Finish reads exactly
+> those — so add them before dispensing.
+
 ## The console says who, who prescribed it, and who pays — by colour
 
 The three fields across the top of the dispensing console now carry the
