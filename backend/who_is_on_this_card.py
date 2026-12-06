@@ -75,7 +75,34 @@ from app.database import SessionLocal                          # noqa: E402
 from app.services import member_identify                       # noqa: E402
 
 
+def _be_loud() -> None:
+    """Show what the product swallows.
+
+    Nearly every failure on this path is caught on purpose - a lookup that
+    cannot be put must not stop a dispensing - so the interesting errors go
+    to the log and the screen says something calm. That is right at a
+    counter and useless when the question IS why something is behaving
+    oddly. `--loud` puts the log on stderr.
+
+    Found needed when six enquiries were demonstrably going out, taking
+    sixty-one seconds, and NOT ONE gateway row was being written: the
+    lookup answered correctly and the evidence of it vanished. Nothing on
+    screen said why, because nothing is meant to.
+    """
+    import logging
+    logging.basicConfig(
+        level=logging.DEBUG, stream=sys.stderr,
+        format="%(levelname)s %(name)s: %(message)s")
+    # The chatty ones that are never the answer here.
+    for quiet in ("urllib3", "sqlalchemy.engine", "sqlalchemy.pool",
+                  "asyncio", "httpx", "httpcore"):
+        logging.getLogger(quiet).setLevel(logging.WARNING)
+
+
 def main(argv: list[str]) -> int:
+    if "--loud" in argv:
+        _be_loud()
+
     def after(flag: str, fallback: str = "") -> str:
         if flag in argv:
             try:

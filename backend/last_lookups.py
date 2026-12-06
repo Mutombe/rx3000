@@ -27,6 +27,7 @@ READS ONLY.
 """
 from __future__ import annotations
 
+import datetime as _dt
 import json
 import os
 import pathlib
@@ -95,6 +96,22 @@ def main(argv: list[str]) -> int:
         count = int(after("--count", "20"))
     except ValueError:
         count = 20
+
+    # WHICH CREDENTIALS THIS IS RUNNING UNDER, AND HOW FRESH THE ROWS ARE.
+    #
+    # Not because the two packs show different rows - they do not, which
+    # was tested - but because an hour went into believing they might.
+    # Enquiries were demonstrably going out and taking sixty-one seconds
+    # while this printed the same newest row each time, and the conclusion
+    # drawn was that something was answering lookups without asking
+    # anybody. The dull truth: the reads had run before those rows
+    # existed. A log reader that does not say WHEN it looked lets its own
+    # staleness read as a finding about the system.
+    print("Reading as "
+          + ("PRODUCTION" if "--prd" in argv else "REHEARSAL")
+          + ", at " + _dt.datetime.now(_dt.timezone.utc).strftime("%H:%M:%S") + " UTC. "
+          + "A row written after this moment is not below.")
+    print()
 
     db = SessionLocal()
     try:
