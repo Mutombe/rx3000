@@ -1069,6 +1069,32 @@ class Health263Switch(SwitchAdapter):
         # the bodies did not match. See `the_member_enquiry`.
         body = the_member_enquiry(member, funder, practice, creds)
 
+        # WHAT ACTUALLY WENT ON THE WIRE, WHERE THE RECORD WILL SEE IT.
+        #
+        # `gateway_transactions.request_json` stores the caller's INTERNAL
+        # shape - `member.policy_number`, `provider`, `expect` - and not
+        # this body, so the two identifiers that decide who was asked have
+        # never been recorded at all. `last_lookups` has been reading them
+        # out of that column since it was written and getting an empty
+        # string every time.
+        #
+        # It cost a diagnosis today: a lookup makes six calls, three of
+        # them under the same dependant code, and there was no way to tell
+        # which were the code sweep and which were a hunt for the right
+        # fund - because the only thing distinguishing them is the pair
+        # below. Without it, "why is this slow" cannot be answered from
+        # the log, only guessed at.
+        #
+        # WRITTEN ONTO THE PAYLOAD because the caller records it AFTER
+        # this returns, and this is the same object. Named `wire` so it
+        # reads as what was sent rather than as part of the question.
+        payload["wire"] = {
+            "funder_code": body.get("funderCode") or "",
+            "fund_code": body.get("fundCode") or "",
+            "lookup_by": body.get("lookupBy") or "",
+            "test_indicator": body.get("testIndicator") or "",
+        }
+
         try:
             reply = nexus_member.ask(body, timeout=LOOKUP_TIMEOUT_SECONDS)
         except nexus.NexusError as exc:

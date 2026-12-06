@@ -128,8 +128,12 @@ def main(argv: list[str]) -> int:
             if member and str(number).strip() != member:
                 continue
             suffix = _find(row.request_json, "dependent_code", "memberSuffix")
-            funder = _find(row.request_json, "funderCode")
-            fund = _find(row.request_json, "fundCode")
+            # `funder_code`/`fund_code` FIRST: the wire names were what
+            # this looked for originally and they are never in this column -
+            # the stored shape is ours, not NH263's. `gateway.eligibility`
+            # now writes the pair it actually sent under `wire`.
+            funder = _find(row.request_json, "funder_code", "funderCode")
+            fund = _find(row.request_json, "fund_code", "fundCode")
             said = (_find(row.response_json, "message", "errorMessage",
                           "responseMessage", "statusMessage")
                     or _find(row.response_json, "status", "responseCode"))
@@ -148,6 +152,11 @@ def main(argv: list[str]) -> int:
             print(f"    asked: membership {number or '(not recorded)'}"
                   f"  suffix {suffix or '(none)'}"
                   f"  ahfoz {_find(row.request_json, 'ahfoz_number') or '-'}")
+            # WHICH IDENTIFIER WENT, which is how two calls under one
+            # dependant code are told apart: a code sweep and a hunt for
+            # the right fund look identical without it.
+            if funder or fund:
+                print(f"    under: funder {funder or '-'}   fund {fund or '-'}")
             if want:
                 # Ours, never theirs: the name is not sent to NH263 - the
                 # request carries `"firstName": None` - it is what we match
