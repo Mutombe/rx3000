@@ -48,9 +48,29 @@ print("1. a lookup is not held as long as a claim")
 check(gateway.LOOKUP_TIMEOUT_SECONDS < gateway.SWITCH_TIMEOUT_SECONDS,
       f"one call waits {gateway.LOOKUP_TIMEOUT_SECONDS}s, a claim "
       f"{gateway.SWITCH_TIMEOUT_SECONDS}s")
-check(20 <= gateway.LOOKUP_TIMEOUT_SECONDS <= 30,
-      f"and no shorter than the thirty seconds their claims clause calls the "
-      f"outside, which is the only figure they publish "
+# MEASURED NOW, WHERE IT USED TO BE BORROWED.
+#
+# This band was 20-30 because the value was 25, and `gateway` says plainly
+# where 25 came from: "borrowed from the claims figure because it is the
+# only figure they have published", and "version 1.4 sets no time at all
+# against a member lookup". It was never a measurement of a lookup.
+#
+# On 6 December 2026, against their production estate: an answer takes
+# 0.9s and a refusal 2.6-2.8s. The slowest real answer seen all day was
+# 2.8s. A ten-second ceiling is more than three times that.
+#
+# What the old band actually bought was sixty-five seconds of a counter
+# standing still when their platform stopped answering - one six-code
+# sweep was measured at SEVENTY-EIGHT seconds having recorded no gateway
+# rows at all, which is time spent entirely on calls nobody answered.
+#
+# The floor stays, because a ceiling under the slowest real answer would
+# cut off work that was about to succeed. It is now set from that
+# measurement rather than from their claims clause, and
+# SWITCH_LOOKUP_TIMEOUT still raises it for a slower estate.
+check(8 <= gateway.LOOKUP_TIMEOUT_SECONDS <= 30,
+      f"and no shorter than three times the slowest answer their estate "
+      f"has actually given (2.8s), measured "
       f"({gateway.LOOKUP_TIMEOUT_SECONDS}s)")
 
 print("1b. and the split is by what the call leaves behind, not by its name")

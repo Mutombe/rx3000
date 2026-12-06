@@ -66,8 +66,14 @@ SWITCH_TIMEOUT_SECONDS = 60
 #: somebody stands at the counter.
 #:
 #: Raise it with SWITCH_LOOKUP_TIMEOUT where an estate is genuinely slower.
+#: MEASURED, NOT BORROWED. Twenty-five came from their CLAIMS figure
+#: because it was the only number they published. Against the live estate a
+#: member enquiry answers in 0.9s and is refused in 2.6-2.8s, so twenty-five
+#: was never a ceiling on anything that works - it was only the length of
+#: time a counter stood still when their platform stopped answering. Ten is
+#: more than three times the slowest real answer seen.
 LOOKUP_TIMEOUT_SECONDS = max(
-    5, int(os.environ.get("SWITCH_LOOKUP_TIMEOUT") or 25))
+    5, int(os.environ.get("SWITCH_LOOKUP_TIMEOUT") or 10))
 
 #: THE WHOLE ENQUIRY, NOT ONE CALL OF IT.
 #:
@@ -76,9 +82,18 @@ LOOKUP_TIMEOUT_SECONDS = max(
 #: that each come back inside their ceiling still add up past anything a person
 #: will stand at a till for, which is the shape the slowness actually took.
 #: Once this much has been spent the walk stops and reports what is known.
+#: AND THE CEILING IS CHECKED BETWEEN CALLS, which is why forty was not
+#: forty: a call starting at thirty-nine seconds runs to sixty-four. One
+#: six-code sweep was measured at SEVENTY-EIGHT seconds with no gateway rows
+#: recorded at all - time spent entirely on calls nobody answered.
+#:
+#: Twelve, with a ten-second call ceiling, bounds the worst case at about
+#: twenty-two seconds instead of sixty-five, and the ordinary good case is
+#: untouched because it finishes in two or three. A sweep that runs out
+#: says so and reports what it learned; it does not fail.
 LOOKUP_BUDGET_SECONDS = max(
     LOOKUP_TIMEOUT_SECONDS,
-    int(os.environ.get("SWITCH_LOOKUP_BUDGET") or 40))
+    int(os.environ.get("SWITCH_LOOKUP_BUDGET") or 12))
 
 # Gateway error vocabulary -> HTTP status. One place, so a caller can rely on it.
 ERRORS = {
