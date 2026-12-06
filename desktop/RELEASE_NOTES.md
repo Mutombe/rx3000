@@ -1,5 +1,44 @@
 # What is new
 
+## Nobody presses anything to work out a dependant code
+
+The **Work out the code** button has gone from the patient form. The moment
+you leave the membership number — Tab, or Enter — the medical aid is asked,
+and a small spinner appears **on the dependant code field itself**, which is
+the thing being worked out and the box you are about to land in.
+
+**You can type the code yourself while it spins.** The two do not fight. If
+you finish first, yours stands until the answer arrives; if the medical aid
+disagrees with it, theirs replaces it when you leave the field or save,
+because theirs is the one the claim is adjudicated against. Nothing is ever
+snatched out from under you mid-keystroke.
+
+**Enter now moves to the next field** anywhere in the patient form, instead
+of saving. Working down the fields by keyboard used to post a half-finished
+patient from the second box. Save is still a press on Save.
+
+The button stays in the dispensary console, where the code comes off a
+record somebody may have set deliberately.
+
+## One gesture for taking something off
+
+The patient field in the dispensary console carried five small buttons —
+allergies, repeats due, prescription history, patient details and change
+patient. Four of them opened panels that **F2**, **F9** and the lane already
+open, so they are gone, and in their place is a pencil that opens the full
+patient record for editing.
+
+The cross stays, because it is not a shortcut: it takes the patient off the
+script.
+
+**And a line is now removed from the dispensing table with that same
+cross**, not a bin — one shape for "take this off", wherever you meet it,
+in the same red it has always turned on hover.
+
+> Allergies no longer show as a count on the patient row. They are still on
+> the patient's details, and the check at Finish still blocks a line the
+> patient is allergic to.
+
 ## Two fields are the whole of a lookup
 
 Measured against a live card: asked with **only the medical aid and the
