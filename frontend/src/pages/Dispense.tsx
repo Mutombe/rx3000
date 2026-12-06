@@ -6214,7 +6214,8 @@ export default function Dispense() {
     doing.run({
       label: `Dispensing ${said}`,
       said: "Dispensed.",
-      run: () => dispenseTheScript(before, already, (made) => { already = made; }),
+      run: (say) => dispenseTheScript(before, already,
+                                      (made) => { already = made; }, say),
       // WHETHER THE SCHEME LEFT A SHORTFALL, EVERY TIME, EITHER WAY.
       //
       // Asked for: "automatically it should be noted whether there is a
@@ -6500,6 +6501,9 @@ export default function Dispense() {
     before: any,
     already: { id: number; rx: any } | null,
     remember: (made: { id: number; rx: any } | null) => void,
+    /** Says what is being waited for, while it is being waited for.
+     *  Defaulted, so every other caller of this is untouched. */
+    say: (what: string) => void = () => {},
   ) {
     const { patient, doctorId, items, scanChecks, packExpiry, payHow } = before as {
       patient: Patient; doctorId: number | ""; items: DraftItem[];
@@ -6510,6 +6514,7 @@ export default function Dispense() {
       // A queued script is dispensed as itself. Capturing it again would leave
       // the original waiting in the queue for ever, which is exactly what used
       // to happen: the worklist never went down however many people you served.
+      say(already ? "Reading the script…" : "Writing the script…");
       const rx = already
         ? await api.get<Prescription>(`/api/prescriptions/${already.id}`)
         : await api.post<Prescription>("/api/prescriptions", {
@@ -6707,6 +6712,19 @@ export default function Dispense() {
       // carries their answer. Inside two minutes the server says nothing at
       // all and returns the first sale, because a press arriving twice is not
       // a decision worth asking about.
+      // THE THREE SECONDS ARE HERE AND THEY BELONG TO THE FUNDER.
+      // The claim is raised inside this request - measured at 3176ms
+      // average and 7673ms at worst against their estate - so naming who
+      // is being waited for is the difference between a counter watching
+      // a spinner and a counter bagging the medicine.
+      // THE SOCIETY'S NAME, NOT THE FUNDER ROW'S. "First Mutual Health" is
+      // what a counter and a patient both call them; "Fmh Zwl Manual" is
+      // our filing. Only where a claim is actually going - a cash sale has
+      // nobody to wait for and should not be told it is waiting.
+      const aid = (payHow === "aid" && patient?.medical_aid)
+        ? (patient.medical_aid.society || patient.medical_aid.name) : "";
+      say(aid ? `Asking ${aid} to settle the claim…`
+              : "Finishing the sale…");
       const sendBag = (anyway: boolean) => guarded<Sale>(
         "stock.batch_override",
         (token) => api.post<Sale>(`/api/prescriptions/${rx.id}/dispense`, {

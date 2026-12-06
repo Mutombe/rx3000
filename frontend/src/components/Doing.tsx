@@ -83,7 +83,16 @@ export interface DoingApi {
   run: (job: {
     label: string;
     said?: string;
-    run: () => Promise<unknown>;
+    /** `say` puts a line under the label while the work runs.
+     *
+     *  A DISPENSING IS FOUR SECONDS AND THREE OF THEM ARE SOMEBODY ELSE'S.
+     *  The claim is adjudicated by the funder - measured at 3.2s average,
+     *  7.7s at worst - and no amount of engineering here shortens it. What
+     *  can change is whether the counter spends those seconds watching a
+     *  spinner or bagging the medicine, and that turns on knowing what is
+     *  being waited for. "Asking First Mutual Health" is a different
+     *  thing to stare at than "Dispensing". */
+    run: (say: (what: string) => void) => Promise<unknown>;
     done?: (result: any) => void;
     undo?: (why: string) => void;
     next?: (result: any) => Offer | null;
@@ -208,7 +217,10 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
       seq += 1;
       start({
         id: seq, label, said, state: "working", detail: "",
-        run: () => run().then((r) => { done?.(r); return r; }),
+        run: () => run((what: string) => setJobs((all) => all.map(
+          (j) => (j.id === seq && j.state === "working")
+            ? { ...j, detail: what } : j)))
+          .then((r) => { done?.(r); return r; }),
         undo, nextOf: next, backOf: back, aboutOf: about,
       });
     },
@@ -235,6 +247,12 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
                 {/* Past tense once it has landed: a tick beside "Dispensing…"
                     reads as though it were still going. */}
                 {job.state === "done" ? (job.said ?? job.label) : job.label}
+                {/* WHILE IT WORKS, AND AFTERWARDS IF IT FAILED. The same
+                    line serves both: what is being waited for, then why it
+                    did not happen. */}
+                {job.state === "working" && job.detail && (
+                  <span className="doing-why">{job.detail}</span>
+                )}
                 {job.state === "failed" && job.detail && (
                   <span className="doing-why">{job.detail}</span>
                 )}
@@ -313,7 +331,10 @@ export function useDoing(): DoingApi {
     busy: false,
     retire: () => undefined,
     run: ({ label, said, run, done, undo }) => {
-      run()
+      // THE FALLBACK WITH NO PROVIDER ABOVE IT. There is no chip to write
+      // a stage onto, so `say` is a no-op rather than absent - the work
+      // must not have to know which of the two it is running under.
+      run(() => undefined)
         .then((r) => { done?.(r); toast.ok(said ?? `${label}. Done.`); })
         .catch((e) => { const why = errorText(e); toast.error(why); undo?.(why); });
     },
