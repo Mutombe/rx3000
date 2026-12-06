@@ -26836,40 +26836,45 @@ tbody[aria-busy="true"] td {
 }
 
 /* WHO, WHO PRESCRIBED IT, AND WHO PAYS - EACH IN ITS OWN COLOUR, FILLED OR NOT.
-   The product already assigns every entity a colour: `--e-person` for a
-   patient, `--e-prescriber` for a prescriber, `--e-money` for the money.
-   Headings, counts and chips have used them for a long time; the three
-   fields at the top of the dispensing console, which are the densest place
-   those three things ever appear together, used none of them. A dispenser
-   scanning that row had three identical white boxes.
+   The product already assigns every entity a colour, and `.lane-field
+   .is-picked:has(.tone-person)` above already dresses a picked field in it.
+   It never fired for the patient or the prescriber because neither chip
+   contains an element carrying that class - the medical aid's did, on its
+   shield, which is why that one field was tinted and the other two were
+   not. Named directly here rather than by planting a marker element whose
+   only job is to be found by a selector.
 
-   The tint is the `-soft` and the border the `-line`, exactly as
-   `.tone-chip` and `.page-count` do it, so this is the same rule applied in
-   one more place and not a fourth definition of what a patient looks like. */
-.disp-dense .lane-field.is-picked.disp-patient-picked,
-.disp-dense .lane-field.disp-patient-field {
-  background: var(--e-person-soft);
-  border-color: var(--e-person-line);
+   ON THE BOX THAT HAS THE CORNERS. The first version of this also tinted
+   `.lane-field` itself, which is `position: relative; display: block` - a
+   WRAPPER with no border and no radius. The visible rounded control is the
+   input inside it, so a square tinted rectangle was painted behind a
+   rounded box and showed at all four corners. An empty field is tinted on
+   its input; a filled one on `.is-picked`, which is the element carrying
+   `border-radius`. */
+.disp-dense .lane-field.is-picked.disp-patient-picked {
+  border-color: var(--e-person-line); background: var(--e-person-soft);
 }
-.disp-dense .lane-field.is-picked.disp-doctor,
-.disp-dense .lane-field.disp-doctor {
-  background: var(--e-prescriber-soft);
-  border-color: var(--e-prescriber-line);
+.disp-dense .lane-field.is-picked.disp-doctor {
+  border-color: var(--e-prescriber-line); background: var(--e-prescriber-soft);
+}
+.disp-dense .lane-field.disp-patient-field > input {
+  border-color: var(--e-person-line); background: var(--e-person-soft);
+}
+.disp-dense .lane-field.disp-doctor > input {
+  border-color: var(--e-prescriber-line); background: var(--e-prescriber-soft);
 }
 
-/* AND THE EMPTY ONES SAY IT TOO.
+/* AND THE EMPTY ONES SAY IT IN WORDS TOO.
    An empty field is where the colour earns its keep: it is the state a
-   counter is looking at when they are deciding where to type. The
-   placeholder takes the entity's own ink, softened, rather than the
-   generic grey every empty box in the product shares. */
-.disp-dense .lane-field.disp-patient-field input::placeholder {
-  color: var(--e-person); opacity: 0.62;
+   counter is looking at while deciding where to type. */
+.disp-dense .lane-field.disp-patient-field > input::placeholder {
+  color: var(--e-person); opacity: 0.68;
 }
-.disp-dense .lane-field.disp-doctor input::placeholder {
-  color: var(--e-prescriber); opacity: 0.62;
+.disp-dense .lane-field.disp-doctor > input::placeholder {
+  color: var(--e-prescriber); opacity: 0.68;
 }
-.disp-dense .lane-field.disp-patient-field .lane-icon { color: var(--e-person); }
-.disp-dense .lane-field.disp-doctor .lane-icon { color: var(--e-prescriber); }
+.disp-dense .lane-field.disp-patient-field > .lane-icon { color: var(--e-person); }
+.disp-dense .lane-field.disp-doctor > .lane-icon { color: var(--e-prescriber); }
 
 /* THE CURRENCY THE FUND SETTLES IN, where the membership number used to be.
    Reads as a mark rather than as more of the scheme's name, because it is a

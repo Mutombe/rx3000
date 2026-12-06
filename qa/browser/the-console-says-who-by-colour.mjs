@@ -66,14 +66,27 @@ export default async function run(page, ui) {
 
   // ---- the entity colours are actually painted ---------------------------
   const paint = await page.evaluate(() => {
+    // THE ELEMENT THAT IS ACTUALLY PAINTED, which is not always the one
+    // the class is on. `.lane-field` is a bare wrapper - position
+    // relative, display block, no border, NO RADIUS - and the rounded
+    // control is the input inside it. Tinting the wrapper put a square
+    // behind a rounded box and showed at all four corners, which is the
+    // bug this check now guards. So: find whichever of the two carries
+    // the paint, and assert IT has the corners.
+    const clear = (c) => !c || c === "rgba(0, 0, 0, 0)" || c === "transparent";
     const read = (sel) => {
       const el = document.querySelector(sel);
       if (!el) return null;
-      const s = getComputedStyle(el);
       const box = el.querySelector("input");
+      const outer = getComputedStyle(el);
+      const inner = box ? getComputedStyle(box) : null;
+      const painted = !clear(outer.backgroundColor) || !inner ? el : box;
+      const s = getComputedStyle(painted);
       return {
+        on: painted === el ? "wrapper" : "input",
         background: s.backgroundColor,
         border: s.borderColor,
+        radius: s.borderRadius,
         placeholder: box
           ? getComputedStyle(box, "::placeholder").color : "",
       };
@@ -99,6 +112,12 @@ export default async function run(page, ui) {
   ok("the patient field is tinted rather than plain white",
      Boolean(paint.patient) && !plain(paint.patient.background),
      JSON.stringify(paint.patient));
+  // THE REGRESSION ITSELF: a tint on a square element behind a rounded one.
+  const rounded = (r) => Boolean(r) && !/^0px/.test(r);
+  ok("and the tint is on the box that has the rounded corners",
+     rounded(paint.patient?.radius) && rounded(paint.doctor?.radius),
+     JSON.stringify({ patient: paint.patient?.radius,
+                      doctor: paint.doctor?.radius }));
   ok("the prescriber field is tinted too, and differently",
      Boolean(paint.doctor) && !plain(paint.doctor.background)
        && paint.doctor.background !== paint.patient?.background,
