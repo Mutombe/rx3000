@@ -57,6 +57,10 @@ export default async function run(page, ui) {
   await page.route("**/api/patients/from-a-card", async (route) => {
     writes += 1;
     lastWrite = JSON.parse(route.request().postData() || "{}");
+    // HELD OPEN, because the point of this is what the screen does WHILE
+    // the server is still thinking. The server re-asks the medical aid
+    // before it writes anything, so this is seconds, not milliseconds.
+    await new Promise((r) => setTimeout(r, 2500));
     await route.fulfill({ status: 200, contentType: "application/json",
       body: JSON.stringify({ id: 999001, first_name: "PRISCA",
         last_name: "MASANGO", dependent_code: "01",
@@ -119,7 +123,18 @@ export default async function run(page, ui) {
   ok("each person has their own Add", (await addBtn.count()) > 0);
   if (await addBtn.count()) {
     await addBtn.first().click();
-    await page.waitForTimeout(1600);
+    // Well inside the 2.5s the server is being held for.
+    await page.waitForTimeout(600);
+    const mid = await page.locator("body").innerText();
+    ok("the list closes at once, without waiting for the server",
+       !/This membership belongs to/i.test(mid), mid.slice(0, 160));
+    ok("and their name is already in the search box",
+       (await page.locator(".disp-patient-field input").first()
+          .inputValue()).toUpperCase().includes("PRISCA"),
+       await page.locator(".disp-patient-field input").first().inputValue());
+    ok("while the write is still in flight", writes === 1, `wrote ${writes}`);
+
+    await page.waitForTimeout(2600);
     ok("tapping Add writes exactly once", writes === 1, `wrote ${writes}`);
     // THE POINT OF THE WHOLE DESIGN: the browser has the name on screen
     // and must not be the thing that files it.

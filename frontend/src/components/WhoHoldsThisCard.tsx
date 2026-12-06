@@ -65,7 +65,7 @@ export function couldBeACard(text: string): boolean {
 }
 
 export default function WhoHoldsThisCard({
-  number, aids, alsoHere = 0, onAdded,
+  number, aids, alsoHere = 0, onAdded, onAdding,
 }: {
   number: string;
   aids: SchemeForPicking[];
@@ -76,6 +76,9 @@ export default function WhoHoldsThisCard({
   alsoHere?: number;
   /** The patient that now exists, for the screen to put on the script. */
   onAdded: (p: Patient) => void;
+  /** Their name, the instant somebody taps Add and before the server has
+   *  been asked. The screen shows it while the record is being made. */
+  onAdding?: (name: string) => void;
 }) {
   const toast = useToast();
   /** THE LIST, FETCHED HERE IF THE CONSOLE HAS NOT GOT IT YET.
@@ -99,7 +102,6 @@ export default function WhoHoldsThisCard({
     return () => { gone = true; };
   }, [aids]);
   const [asking, setAsking] = useState("");
-  const [adding, setAdding] = useState("");
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [aidId, setAidId] = useState<number | null>(null);
   const [failed, setFailed] = useState("");
@@ -123,28 +125,46 @@ export default function WhoHoldsThisCard({
     }
   }
 
-  async function add(who: Who) {
+  function add(who: Who) {
     if (!aidId) return;
-    setAdding(who.code);
-    try {
-      // THE SERVER ASKS AGAIN AND BUILDS THE RECORD. This posts only the
-      // card and the code - never the name, the date of birth or the
-      // identity number it is showing - so nothing here can write a person
-      // into the register who the funder did not describe.
-      const made = await api.post<Patient>("/api/patients/from-a-card", {
-        medical_aid_id: aidId,
-        member_number: number.trim(),
-        dependent_code: who.code,
-      });
-      toast.ok(`${made.first_name} ${made.last_name} added from `
-        + `${answer?.administrator_name || "their medical aid"}, `
+    const aid = answer?.administrator_name || "their medical aid";
+
+    // THE LIST GOES AND THE NAME ARRIVES, BEFORE THE SERVER IS ASKED.
+    //
+    //     "its takes some time loading in that buttons and yet its
+    //      supposed to immediately close the results put the added
+    //      patient name in the patient field while is adding in the BG"
+    //
+    // The wait is real and it is not ours to remove: the server puts the
+    // question to the medical aid AGAIN rather than trust this browser
+    // with a name, a date of birth and an identity number. What can go is
+    // the person watching it. The decision has been made - they tapped a
+    // name - so the screen acts on the decision and reconciles afterwards.
+    setAnswer(null);
+    onAdding?.(who.name);
+    toast.ok(`Adding ${who.name} from ${aid}…`);
+
+    // NOT AWAITED, ON PURPOSE. Nothing after this blocks the counter.
+    api.post<Patient>("/api/patients/from-a-card", {
+      // Only the card and the code. Never the name, the date of birth or
+      // the identity number this is showing - the server asks the funder
+      // again and builds the record from their reply, so nothing holding
+      // a session can file a person the funder did not describe.
+      medical_aid_id: aidId,
+      member_number: number.trim(),
+      dependent_code: who.code,
+    }).then((made) => {
+      toast.ok(`${made.first_name} ${made.last_name} added from ${aid}, `
         + `dependant code ${made.dependent_code}`);
       onAdded(made);
-    } catch (could_not) {
-      toast.error(errorText(could_not, "That patient could not be added."));
-    } finally {
-      setAdding("");
-    }
+    }).catch((could_not) => {
+      // IT FAILED AFTER THE SCREEN MOVED ON, so the message has to carry
+      // the name: the counter is somewhere else by now and "that patient
+      // could not be added" names nobody.
+      toast.error(errorText(
+        could_not, `${who.name} could not be added. Nothing was saved.`));
+      onAdding?.("");
+    });
   }
 
   return (
@@ -191,10 +211,9 @@ export default function WhoHoldsThisCard({
                 )}
               </span>
               <button type="button" className="btn secondary small"
-                      disabled={adding === who.code}
                       onClick={() => void add(who)}>
                 <Plus size={14} weight="bold" />
-                {adding === who.code ? "Adding…" : "Add"}
+                Add
               </button>
             </div>
           ))}

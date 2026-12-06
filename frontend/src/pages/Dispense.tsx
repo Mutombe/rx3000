@@ -8398,6 +8398,13 @@ export default function Dispense() {
                       number={patientQ.trim()}
                       aids={schemes}
                       alsoHere={patients.length + patientsNear.length}
+                      // THE NAME GOES IN THE BOX WHILE THE RECORD IS MADE.
+                      // Not the patient - they have no id yet, and a
+                      // half-made patient on a dispensing console is how a
+                      // script gets attached to nobody. Just what was
+                      // typed, replaced by their name, so the counter can
+                      // see who they chose and get on with the script.
+                      onAdding={(name) => setPatientQ(name)}
                       onAdded={(p) => { choosePatient(p); clearPatients(); }} />
                   )}
                 </>
