@@ -100,10 +100,38 @@ def _administrator_for(db: Session, scheme) -> tuple[str, str]:
         if code:
             return code.upper(), str(getattr(fund, "name", "") or "")
 
-    # A SIBLING SCHEME OF THE SAME SOCIETY. Two rows called "Cimas" and
-    # "Cimas Private" are one administrator; where only one of them was ever
-    # routed, the other can borrow the answer. Matched on the scheme's own
-    # name so this cannot reach across societies.
+    # THE SOCIETY THIS ROW WAS GROUPED INTO, which is the same question the
+    # prefix match below is guessing at, already answered and corrected by a
+    # person. Every fund a society runs shares one `switch_funder_code`, so
+    # any routed row of the society answers for all of them.
+    #
+    # WHY IT IS NEEDED ON TOP OF THE PREFIX MATCH. That rung takes the first
+    # word and requires four letters of it, so "FMH MAIN BIOMETRIC" is
+    # skipped before it starts - "FMH" is three - while its own siblings
+    # "FMH USD MANUAL" and "FMH ZWL MANUAL" resolve perfectly. Measured on
+    # production: 15 patients could not be asked about for that reason
+    # alone, and the name of their administrator was sitting on the row next
+    # to them. The other 17 that could not be asked are HMMAS, which is
+    # genuinely not in NH263's register of 61 funds - a true answer, and one
+    # no amount of matching should manufacture a route for.
+    society = str(getattr(scheme, "society", "") or "").strip()
+    if society:
+        kin = (db.query(Funder)
+                 .join(MedicalAid, Funder.medical_aid_id == MedicalAid.id)
+                 .filter(Funder.active.is_(True),
+                         MedicalAid.society == society)
+                 .order_by(Funder.id).all())
+        for fund in kin:
+            code = str(getattr(fund, "switch_funder_code", "") or "").strip()
+            if code:
+                return code.upper(), str(getattr(fund, "name", "") or "")
+
+    # A SIBLING SCHEME OF THE SAME SOCIETY, BY NAME. Two rows called "Cimas"
+    # and "Cimas Private" are one administrator; where only one of them was
+    # ever routed, the other can borrow the answer. Matched on the scheme's
+    # own name so this cannot reach across societies. Kept behind the
+    # society column because a row whose society was never seeded still has
+    # a name.
     name = str(getattr(scheme, "name", "") or "").strip()
     if name:
         first = name.split()[0].lower()
