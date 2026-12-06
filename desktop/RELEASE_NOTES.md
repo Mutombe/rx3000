@@ -1,5 +1,52 @@
 # What is new
 
+## A membership is found even where the name on file is misspelt
+
+A medical aid answered a membership enquiry correctly four times in a row —
+naming the beneficiary, their dependant code, their date of birth and their
+telephone number — and the screen said:
+
+> FIRST MUTUAL HEALTH have nobody on this membership number under 00, 01,
+> 02, 03, 04, 05.
+
+**The medical aid was right and we were throwing their answer away.** The
+record held the patient's given name in the surname box and with one doubled
+letter. The swapped boxes were already forgiven; the spelling was not, so the
+answer was discarded and the screen reported it as the aid having nobody on
+the card. Changing the dependant code by hand asked again and failed again,
+for the same reason — a loop with no way out, and the message blamed the
+medical aid's records for a typo in ours.
+
+**A misspelling no longer loses the answer.** A doubled or dropped letter, or
+a middle name the aid carries and we do not, still finds the person.
+
+**It stays narrow on purpose, because this decides which member of a family
+is at the counter.** A near miss is never taken as the aid's word: it is
+accepted only where exactly one person on the card is close and nobody is an
+exact match, and the line then says so and asks you to check the spelling
+against the card. Where two people on one membership are both close, neither
+is chosen — that is a family, and which of them is collecting is yours to
+say.
+
+## The medical aid fills in what it already knows
+
+A membership enquiry comes back with the member's **date of birth, national
+identity number and telephone number** — the medical aid's own record of
+their own member. Those were read off one screen and typed into another.
+
+They now fill themselves in on the patient form, and the line that names the
+dependant code says which fields arrived that way.
+
+**Only ever into an empty field.** Anything already typed was put there by
+somebody holding the card, and a card beats a medical aid's file — people
+move house and change their number long before their aid is told. The
+patient's name is deliberately left alone: where the match was a near miss
+the two spellings disagree, and that is not ours to settle.
+
+So adding a patient on a medical aid is now: choose the aid, type the
+membership number. The dependant code, the fund, the date of birth, the
+identity number and the telephone number all come from the aid.
+
 ## The medical aid list is medical aids, not currencies
 
 Choosing a medical aid used to mean choosing from thirty-eight entries, and
@@ -83,8 +130,9 @@ away unless they disagreed with the patient's, which meant the one question a
 counter cannot answer from the card in their hand was the one piece of the
 reply we discarded.
 
-Birth dates, identity numbers, telephone numbers and addresses come back in
-the same reply and are still not kept.
+Birth dates, identity numbers and telephone numbers come back in the same
+reply, and as of this release they are kept — see **The medical aid fills in
+what it already knows** above. Addresses are still not.
 
 ## A dependant code of one digit is now asked the way the funder writes it
 

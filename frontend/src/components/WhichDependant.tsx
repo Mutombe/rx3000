@@ -57,11 +57,32 @@ type Answer = {
   matched: string;
   complete: boolean;
   said: string;
+  /** True where the code was settled on a name one typo off the typed one.
+   *  Their spelling and ours differ, and only the person holding the card
+   *  can say which is right - so it is said, not hidden. */
+  approximate?: boolean;
+  /** WHAT THE FUNDER ALREADY KNOWS ABOUT THIS PERSON. Their reply carries
+   *  the date of birth, the national id and the telephone number; the
+   *  counter used to read those off one screen and type them into another.
+   *  Identity only - never a balance, which is stale by the next claim. */
+  person?: Known;
+};
+
+export type Known = {
+  first_name?: string;
+  last_name?: string;
+  title?: string;
+  gender?: string;
+  date_of_birth?: string;
+  id_number?: string;
+  id_type?: string;
+  phone?: string;
+  email?: string;
 };
 
 export default function WhichDependant({
   schemeId, memberNumber, dependentCode, firstName, lastName, onPick,
-  auto = false,
+  onKnown, auto = false,
 }: {
   schemeId: string | number;
   memberNumber: string;
@@ -70,6 +91,13 @@ export default function WhichDependant({
   lastName?: string;
   /** Called with the code the funder answered under. */
   onPick: (code: string) => void;
+  /** Offered what the funder knows about that person, and returns the names
+   *  of the fields it actually filled - which is what gets said out loud.
+   *
+   *  THE CALLER DECIDES, NOT THIS CONTROL. It owns the form, so it is the
+   *  only thing that can tell a blank field from one somebody has typed in,
+   *  and nothing here may write over the second kind. */
+  onKnown?: (person: Known) => string[];
   /** ASK WITHOUT BEING ASKED, once a whole card has been typed.
    *
    *  A button is still a thing somebody has to know about, and the complaint
@@ -133,11 +161,21 @@ export default function WhichDependant({
       setAnswer(got);
       if (got.matched) {
         onPick(got.matched);
+        // AND THE REST OF WHAT THEY SAID, INTO THE FIELDS NOBODY HAS FILLED.
+        // The funder's reply already holds the date of birth, the national
+        // id and the telephone number. Reading them off this screen and
+        // typing them into the one behind it is the work being complained
+        // about, and there is nothing to check: they are the medical aid's
+        // own record of their own member.
+        const filled = (onKnown && got.person) ? onKnown(got.person) : [];
         // SAID OUT LOUD EITHER WAY. A code that changes under somebody with
         // no explanation is its own kind of fault, and that is true whether
         // they pressed for it or it happened by itself - more so when it
-        // happened by itself.
-        toast.ok(got.said);
+        // happened by itself. The filled fields are named for the same
+        // reason: they appeared without being typed.
+        toast.ok(got.said + (filled.length
+          ? ` Filled in from their answer: ${filled.join(", ")}.`
+          : ""));
         // NOTHING LEFT ON SCREEN WHEN THERE IS NOTHING LEFT TO CHOOSE. The
         // field now holds the answer and the toast has said whose it was.
         setAnswer(null);

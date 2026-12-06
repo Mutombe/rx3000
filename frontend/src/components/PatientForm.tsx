@@ -31,7 +31,7 @@ import Checkbox from "./Checkbox";
 import Select from "./Select";
 import { societyOptions } from "../schemeLabel";
 import TermSelect from "./TermSelect";
-import WhichDependant from "./WhichDependant";
+import WhichDependant, { Known } from "./WhichDependant";
 import { MedicalAid, Patient } from "../types";
 import { useToast } from "./Toast";
 import InfoHint from "./InfoHint";
@@ -324,6 +324,47 @@ export default function PatientForm({
   /** It is not them: register, and keep the match for a merge review. */
   function registerAnyway() { register(true); }
 
+  /** Take what the medical aid already knows, into the blanks only.
+   *
+   *  WHY THIS IS SAFE TO DO WITHOUT ASKING. These are the funder's own
+   *  record of their own member, arriving in the same reply that settled the
+   *  dependant code - not a reading of anything, so there is nothing to
+   *  check and nobody to confirm with. The counter was copying them off one
+   *  screen into another, which is the work being complained about.
+   *
+   *  AND WHY IT ONLY EVER FILLS A BLANK. Anything already in a field was put
+   *  there by somebody looking at the card, and a card beats a funder's file
+   *  - people move house and change numbers faster than a medical aid is
+   *  told. The name is deliberately NOT among these: where the match was
+   *  approximate the two spellings differ, and choosing between them is the
+   *  counter's, not ours.
+   *
+   *  Returns what it filled, so the control can say so. A field that fills
+   *  itself in silence is the same fault as a code that changes in silence.
+   */
+  function takeWhatTheyKnow(theirs: Known): string[] {
+    const offered: [keyof PatientDraft, string | undefined, string][] = [
+      ["date_of_birth", theirs.date_of_birth, "date of birth"],
+      ["id_number", theirs.id_number, "ID number"],
+      ["phone", theirs.phone, "phone number"],
+      ["email", theirs.email, "email"],
+    ];
+    const give: Partial<PatientDraft> = {};
+    const did: string[] = [];
+    for (const [key, value, label] of offered) {
+      const held = String((form as Record<string, unknown>)[key] ?? "").trim();
+      const said = String(value ?? "").trim();
+      if (held || !said) continue;
+      (give as Record<string, unknown>)[key] = said;
+      did.push(label);
+    }
+    // COMPUTED OUT HERE, NOT INSIDE THE UPDATER. An updater runs twice under
+    // StrictMode, so a list built inside one comes back doubled and the
+    // sentence names the date of birth twice.
+    if (did.length) setForm((f) => ({ ...f, ...give }));
+    return did;
+  }
+
   // Changing what was typed changes who it might match, so the last answer
   // stops applying and the next save asks again.
   const set = (k: keyof PatientDraft) => (e: any) => {
@@ -495,7 +536,8 @@ export default function PatientForm({
                 lastName={form.last_name}
                 auto
                 onPick={(code) =>
-                  setForm((f) => ({ ...f, dependent_code: code }))} />
+                  setForm((f) => ({ ...f, dependent_code: code }))}
+                onKnown={takeWhatTheyKnow} />
             </div>
           </div>
         )}
