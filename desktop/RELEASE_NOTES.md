@@ -30,6 +30,18 @@ somebody waits.
 **Nothing is written until you tap Add.** Asking costs nothing and changes
 nothing.
 
+**And Add does not keep you waiting.** The list closes, their name goes
+into the patient box, and the record is made behind you - a message tells
+you when it is done, or names them and says nothing was saved if it could
+not be. The pause that used to sit on that button was the system asking
+the medical aid a second time to confirm the details, which it still
+does; you simply no longer watch it happen.
+
+**Somebody else on the same card?** The people you already have on file
+are listed first, as normal, and the offer to ask their medical aid sits
+underneath them - because one membership is a household. A father on file
+no longer hides the daughter who is standing at the counter.
+
 > A medical aid does not send allergies or chronic conditions. A patient
 > added this way has none on file, and the check at Finish reads exactly
 > those — so add them before dispensing.
