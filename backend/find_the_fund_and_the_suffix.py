@@ -135,7 +135,7 @@ def main(argv: list[str]) -> int:
                   + ", ".join(n for _i, n in shops))
             return 1
 
-        asked = filled = unplaced = already = moved = stuck = 0
+        asked = filled = unplaced = already = moved = stuck = ended = 0
         #: Codes set from a name that was close but not exact.
         approximate: list = []
         for shop_id, shop_name in chosen:
@@ -289,6 +289,31 @@ def main(argv: list[str]) -> int:
                 elif theirs:
                     notes.append(f"dep {theirs} confirmed")
 
+                # AND WHAT THEY SAID ABOUT THE MEMBERSHIP ITSELF.
+                #
+                #     "REMEMBER THAT SOME MEMBERSHIPS ARE ACTUALLY
+                #      TERMINATED, IF THATS THE CASE THEN IT WOULD BE THE
+                #      CASE, WE DONT FORCE THINGS"
+                #
+                # A terminated membership is a correct answer, not a failure,
+                # and it must not read like one in this list - otherwise the
+                # next person to run this goes hunting for a bug in a card
+                # that was cancelled last year. The suffix and the fund are
+                # still written: they are what that person IS on, and a
+                # record that knows it will say "terminated" at the counter
+                # instead of "no fund code", which is the difference between
+                # a dispenser explaining something true and a dispenser
+                # explaining nothing.
+                for one in (who.get("found") or []):
+                    if str(one.get("code") or "") != (theirs or was):
+                        continue
+                    standing = str(one.get("standing")
+                                   or one.get("state") or "").strip()
+                    if standing and standing.lower() not in ("ok", "active"):
+                        notes.append(f"THEIR STANDING: {standing}")
+                        ended += 1
+                    break
+
                 # NOW THE FUND, UNDER THE CODE THAT IS NOW RIGHT. Asked with
                 # the administrator and NO fund code, because a question
                 # carrying a fund comes back echoing the fund we sent - see
@@ -318,6 +343,12 @@ def main(argv: list[str]) -> int:
                   f"{moved}; fund named for {filled}; membership not placed "
                   f"for {unplaced}; could not be asked at all for {stuck}; "
                   f"skipped {already} already answered.")
+            if ended:
+                print(f"{ended} of them are not in force with their medical "
+                      f"aid - terminated, suspended or lapsed. That is their "
+                      f"answer and not a fault here; the suffix and fund are "
+                      f"still written so the counter is told WHY rather than "
+                      f"being told nothing.")
             print("The named funds are written. `route_in` prefers them over "
                   "anything worked out here, so claims, prices and "
                   "fingerprints now all go to the same fund.")
