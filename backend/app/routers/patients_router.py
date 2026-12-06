@@ -149,6 +149,27 @@ def list_patients(q: str = "", limit: int = 100, near: bool = False,
         # patient and the screen should not have to hold two kinds of row.
         if not q.strip() or _patient_search(db, q).limit(1).count():
             return []
+        # THE SAME CARD, WRITTEN DOWN DIFFERENTLY, BEFORE ANY GUESSING AT
+        # NAMES.
+        #
+        # 958 of this pharmacy's 3,950 membership numbers are stored with
+        # the dependant code glued on - "2015582351-00". Somebody typing
+        # "2015582351-01" off a card matches none of them by substring, is
+        # told nobody is on file, and adds a SECOND record for a patient
+        # already here. The history, the repeats and the debtor balance
+        # then split, and it surfaces as a refill refused for somebody who
+        # has one.
+        #
+        # `already_on_this_card` takes the formatting and the dependant
+        # code off BOTH sides, so every way of writing one card finds the
+        # others. It goes first because it is an identity match and the
+        # fuzzy name pass below is a guess; and it is here, in the second
+        # pass, so it costs nothing until somebody is about to conclude a
+        # patient is not on file.
+        from ..services import patient_on_a_card
+        on_the_card = patient_on_a_card.already_on_this_card(db, q)
+        if on_the_card:
+            return on_the_card[:limit]
         candidates = searching.roughly(
             db.query(Patient).order_by(Patient.id.desc()),
             q, (Patient.first_name, Patient.last_name)).all()
@@ -873,3 +894,123 @@ def _a_date(said: str) -> tuple[object, str]:
 
     return None, (f"\"{said}\" could not be read as a date. Year, month and day "
                   f"separated by hyphens is understood everywhere.")
+
+
+@router.post("/patients/from-a-card", response_model=schemas.PatientOut)
+def add_the_person_on_this_card(medical_aid_id: int = Body(...),
+                                member_number: str = Body(...),
+                                dependent_code: str = Body(default=""),
+                                db: Session = Depends(get_db),
+                                user: User = Depends(get_current_user)):
+    """Create a patient from what their medical aid says about the card.
+
+        "once we select the patient, we now have them in our database as
+         well ... there will be no more need for adding the name and all
+         that stuff"
+
+    WHY THIS IS WORTH MORE THAN THE TYPING IT SAVES. The record is born with
+    the FUNDER'S OWN SPELLING of the name, their date of birth, their
+    national identity number and the dependant code they know the member
+    under. Every one of those is a thing a claim is adjudicated against, and
+    a typed one is a thing that can disagree. The patient whose evening this
+    feature came out of was saved as the surname first with a doubled
+    letter, and every lookup for her was refused on our own side for weeks.
+
+    THE FUNDER IS ASKED HERE, NOT TRUSTED FROM THE CLIENT. The browser has
+    just displayed an answer and could simply post it back, which would be
+    one fewer call - and would also let anything holding a session write any
+    name, date of birth and identity number it liked into the register. So
+    the question is put again from the server and the record is built from
+    the reply. One call, at the moment somebody taps Add.
+
+    IT REFUSES RATHER THAN DUPLICATE. `already_on_this_card` widens the
+    membership number on both sides, so a patient on file as
+    "2015582351-00" is found when this is called with "2015582351-01" and
+    the existing record is returned instead of a second one being made.
+    """
+    from ..services import member_identify, patient_on_a_card
+
+    number = (member_number or "").strip()
+    if not number:
+        raise HTTPException(status_code=400,
+                            detail="A membership number is needed.")
+    scheme = db.get(MedicalAid, medical_aid_id)
+    if scheme is None:
+        raise HTTPException(status_code=404, detail="No such medical aid.")
+
+    # ALREADY HERE? THEN THIS IS NOT AN ADD. Returned rather than refused,
+    # because the counter's intent - "put this person on the script" - is
+    # satisfied by the record that already exists, and an error here would
+    # send them hunting for a patient the search had just told them was
+    # absent.
+    held = patient_on_a_card.already_on_this_card(db, number)
+    if held:
+        log.info("from-a-card: %s is already patient %s",
+                 number[:4] + "…", held[0].id)
+        return held[0]
+
+    try:
+        said = member_identify.who_is_on_this_card(
+            db, scheme_id=medical_aid_id, member_number=number,
+            dependent_code=(dependent_code or "").strip())
+    except member_identify.CannotIdentify as cannot:
+        raise HTTPException(status_code=400, detail=str(cannot)) from cannot
+
+    code = str((dependent_code or "").strip() or said.get("matched") or "")
+    mine: dict = {}
+    for one in (said.get("found") or []):
+        if code and str(one.get("code") or "") != code:
+            continue
+        mine = dict(one.get("they_know") or {})
+        break
+    if not mine and len(said.get("found") or []) == 1:
+        mine = dict((said["found"][0].get("they_know")) or {})
+
+    first = str(mine.get("first_name") or "").strip()
+    last = str(mine.get("last_name") or "").strip()
+    if not (first and last):
+        # THEY ANSWERED ABOUT NOBODY, OR ABOUT SEVERAL AND NOBODY SAID
+        # WHICH. Either way there is no person to create, and inventing one
+        # from a membership number is how a card ends up with a patient
+        # called after the number on it.
+        raise HTTPException(
+            status_code=400,
+            detail=(said.get("said")
+                    or f"{scheme.name} did not name anybody on that "
+                       f"membership, so there is nobody to add."))
+
+    patient = Patient(
+        first_name=first, last_name=last,
+        id_number=str(mine.get("id_number") or "").strip(),
+        date_of_birth=_a_date(mine.get("date_of_birth")),
+        phone=str(mine.get("phone") or "").strip(),
+        email=str(mine.get("email") or "").strip(),
+        medical_aid_id=medical_aid_id,
+        medical_aid_number=number,
+        dependent_code=code or "00",
+        # THE FUND THEY NAMED, KEPT AT BIRTH. `route_in` prefers this over
+        # anything this side works out, so a patient created here claims,
+        # prices and prints against the right fund from their first script
+        # rather than from their first fingerprint.
+        funder_fund_code=str(said.get("fund_code") or "").strip().upper(),
+        funder_fund_seen_at=datetime.utcnow(),
+    )
+    db.add(patient)
+    db.commit()
+    db.refresh(patient)
+    log.info("from-a-card: added patient %s on %s from the funder's answer",
+             patient.id, scheme.name)
+    return patient
+
+
+def _a_date(value):
+    """Their date of birth, however they wrote it, or nothing."""
+    text = str(value or "").strip()[:10]
+    if not text:
+        return None
+    for shape in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(text, shape).date()
+        except ValueError:
+            continue
+    return None
