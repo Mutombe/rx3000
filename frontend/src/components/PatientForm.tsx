@@ -137,6 +137,13 @@ export default function PatientForm({
 }) {
   const [form, setForm] = useState<PatientDraft>({ ...EMPTY_PATIENT });
   const [aids, setAids] = useState<MedicalAid[]>([]);
+  /** Whether the schemes have been READ, as distinct from being empty.
+   *  Without this the field drew "No schemes are on file yet" for the
+   *  length of one fetch every time the modal opened - a sentence that
+   *  is both wrong and alarming, flashing under the control. An empty
+   *  list and an unread list are different facts; this is the second
+   *  place in this file to have to learn that. */
+  const [aidsRead, setAidsRead] = useState(false);
   const [aidsUnknown, setAidsUnknown] = useState(false);
   const toast = useToast();
   const run = useOptimistic();
@@ -221,8 +228,8 @@ export default function PatientForm({
     // raised. The field has to say which of the two it is.
     setAidsUnknown(false);
     api.get<MedicalAid[]>("/api/medical-aids")
-      .then(setAids)
-      .catch(() => { setAids([]); setAidsUnknown(true); });
+      .then((rows) => { setAids(rows); setAidsRead(true); })
+      .catch(() => { setAids([]); setAidsUnknown(true); setAidsRead(true); });
   }, [open]);
 
   if (!open) return null;
@@ -351,6 +358,32 @@ export default function PatientForm({
     ];
     const give: Partial<PatientDraft> = {};
     const did: string[] = [];
+
+    // THE NAME, CORRECTED TO THEIRS - which is the one exception to the
+    // blanks-only rule below, and it is deliberate.
+    //
+    //     "WE CANT AFFORD TO FAIL A LOOKUP BECUASE OF THE USER'S SPELLING
+    //      ERROR ON USERNAMES [you just auto correct]"
+    //
+    // The medical aid's spelling is the one the claim is adjudicated
+    // against, so ours being different is not a second opinion - it is a
+    // typo waiting to refuse a fingerprint. It is only ever applied where
+    // the funder's answer was matched to this person, or where somebody
+    // tapped their name, so it cannot rename a patient on a guess.
+    const plain = (text: unknown) =>
+      String(text ?? "").toLowerCase().replace(/[^a-z]/g, "");
+    const theirFirst = String(theirs.first_name ?? "").trim();
+    const theirLast = String(theirs.last_name ?? "").trim();
+    if (theirFirst && theirLast
+        && (plain(theirFirst) !== plain(form.first_name)
+            || plain(theirLast) !== plain(form.last_name))) {
+      give.first_name = theirFirst;
+      give.last_name = theirLast;
+      // Named as a correction rather than as a fill, because a name
+      // changing under somebody is the one autofill worth a second look.
+      did.push(`name to ${theirFirst} ${theirLast}`);
+    }
+
     for (const [key, value, label] of offered) {
       const held = String((form as Record<string, unknown>)[key] ?? "").trim();
       const said = String(value ?? "").trim();
@@ -431,39 +464,16 @@ export default function PatientForm({
           <div className="field span-6"><label>Last name</label>
             <input data-caps required value={form.last_name} onChange={set("last_name")} /></div>
         </div>
-        <div className="form-row">
-          <div className="field span-6"><label>ID number</label>
-            <input value={form.id_number} onChange={set("id_number")} /></div>
-          <div className="field span-6"><label>Date of birth</label>
-            <DateField value={form.date_of_birth} onChange={set("date_of_birth")} /></div>
-        </div>
-        <div className="form-row">
-          <div className="field span-6"><label>Phone</label>
-            <input value={form.phone} onChange={set("phone")} placeholder="07…" /></div>
-          <div className="field span-6"><label>Email</label>
-            <input type="email" value={form.email} onChange={set("email")} /></div>
-        </div>
-        <div className="field"><label>Address</label>
-          <input value={form.address} onChange={set("address")} /></div>
+        {/* THE CARD, DIRECTLY UNDER THE NAME, because those four fields
+            together are the whole of a lookup and nothing between them is
+            needed to put one.
 
-        <div className="form-row">
-          {/* Picked, not typed. The dispensing check reads this field and
-              matches it against product names and ingredients, so a misspelt
-              allergy is a blocking warning that never fires. */}
-          <div className="field span-6">
-            <label>Allergies</label>
-            <TermSelect kind="allergy" value={form.allergies}
-              onChange={(v) => setForm((f) => ({ ...f, allergies: v }))}
-              placeholder="Search allergies, or add a new one" />
-          </div>
-          <div className="field span-6">
-            <label>Chronic conditions</label>
-            <TermSelect kind="condition" value={form.chronic_conditions}
-              onChange={(v) => setForm((f) => ({ ...f, chronic_conditions: v }))}
-              placeholder="Search conditions, or add a new one" />
-          </div>
-        </div>
+              "these fields should come just after [firstname and lastname]"
 
+            The medical aid and the membership number are the only two a
+            person types; the dependant code below them is an ANSWER, filled
+            from what the aid says, and it sits here so it can be seen
+            filling itself rather than discovered later down a form. */}
         <div className="form-row">
           <div className="field span-6">
             <label>Medical aid</label>
@@ -496,7 +506,7 @@ export default function PatientForm({
                 and set the scheme once the list comes back.
               </p>
             )}
-            {!aidsUnknown && aids.length === 0 && (
+            {aidsRead && !aidsUnknown && aids.length === 0 && (
               <p data-said className="hint">
                 No schemes are on file yet. Add them under Medical Aids and this
                 list fills itself.
@@ -541,6 +551,39 @@ export default function PatientForm({
             </div>
           </div>
         )}
+
+        <div className="form-row">
+          <div className="field span-6"><label>ID number</label>
+            <input value={form.id_number} onChange={set("id_number")} /></div>
+          <div className="field span-6"><label>Date of birth</label>
+            <DateField value={form.date_of_birth} onChange={set("date_of_birth")} /></div>
+        </div>
+        <div className="form-row">
+          <div className="field span-6"><label>Phone</label>
+            <input value={form.phone} onChange={set("phone")} placeholder="07…" /></div>
+          <div className="field span-6"><label>Email</label>
+            <input type="email" value={form.email} onChange={set("email")} /></div>
+        </div>
+        <div className="field"><label>Address</label>
+          <input value={form.address} onChange={set("address")} /></div>
+
+        <div className="form-row">
+          {/* Picked, not typed. The dispensing check reads this field and
+              matches it against product names and ingredients, so a misspelt
+              allergy is a blocking warning that never fires. */}
+          <div className="field span-6">
+            <label>Allergies</label>
+            <TermSelect kind="allergy" value={form.allergies}
+              onChange={(v) => setForm((f) => ({ ...f, allergies: v }))}
+              placeholder="Search allergies, or add a new one" />
+          </div>
+          <div className="field span-6">
+            <label>Chronic conditions</label>
+            <TermSelect kind="condition" value={form.chronic_conditions}
+              onChange={(v) => setForm((f) => ({ ...f, chronic_conditions: v }))}
+              placeholder="Search conditions, or add a new one" />
+          </div>
+        </div>
 
         <h4 className="form-section">Caregiver
           <InfoHint>

@@ -44,6 +44,13 @@ type Who = {
   state: string;
   enrolment: string;
   is_this_person: boolean;
+  /** True where this one's name is a typo away from the one typed. */
+  nearly_this_person?: boolean;
+  /** What the medical aid holds about this person: their spelling of the
+   *  name, the date of birth, the national id, the telephone number. Tapping
+   *  a name has to be able to fill the form, which means carrying more than
+   *  a label. */
+  they_know?: Known;
 };
 
 type Answer = {
@@ -203,19 +210,24 @@ export default function WhichDependant({
   }
 
   // Whom to offer: the people the funder actually named, and failing that
-  // the roster where they sent one instead.
-  const offers: { code: string; label: string; standing?: string }[] =
+  // the roster where they sent one instead. Each carries what the aid holds
+  // about them, because tapping one has to fill the form and not merely set
+  // a two-digit code.
+  const offers: { code: string; label: string; standing?: string;
+                  they_know?: Known }[] =
     answer?.found.length
       ? answer.found.map((f) => ({
           code: f.code,
           label: f.name || "somebody they did not name",
           standing: f.standing,
+          they_know: f.they_know,
         }))
       : (answer?.policy || []).map((p) => ({
           code: String(p.suffix || "").trim(),
           label: [p.first_name, p.last_name].filter(Boolean).join(" ")
                  || "somebody they did not name",
           standing: p.status,
+          they_know: { first_name: p.first_name, last_name: p.last_name },
         })).filter((o) => o.code);
 
   // NOTHING AT ALL UNTIL IT CAN WORK.
@@ -237,23 +249,45 @@ export default function WhichDependant({
 
       {answer && !answer.matched && (
         <div data-said className="hint">
-          {answer.said}
-          {offers.length > 0 && (
-            <ul className="wd-offers">
-              {offers.map((o) => (
-                <li key={o.code}>
-                  <button type="button" className="btn-link small"
-                          onClick={() => {
-                            onPick(o.code);
-                            setAnswer(null);
-                          }}>
-                    {o.code} — {o.label}
-                    {o.standing ? ` (${o.standing.toLowerCase()})` : ""}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          {/* THE NAMES, NOT AN APOLOGY ABOUT THE NAMES.
+              A lookup that cannot match the typed name has still succeeded
+              at the only hard part: the medical aid has said who holds this
+              card. Leading with the refusal buried that under a sentence
+              nobody can act on. So the people come first and the
+              explanation goes under them. */}
+          {offers.length > 0 ? (
+            <>
+              <strong>This membership belongs to:</strong>
+              <ul className="wd-offers">
+                {offers.map((o) => (
+                  <li key={o.code}>
+                    <button type="button" className="btn-link small"
+                            onClick={() => {
+                              // EVERYTHING ABOUT THEM, NOT JUST THE CODE.
+                              // Tapping a name is the counter saying "this
+                              // is who is here", so their spelling of the
+                              // name, their date of birth and their
+                              // telephone number are theirs to supply - the
+                              // whole point of the list.
+                              onPick(o.code);
+                              const filled = (onKnown && o.they_know)
+                                ? onKnown(o.they_know) : [];
+                              toast.ok(
+                                `Set to ${o.label}, dependant code ${o.code}`
+                                + (filled.length
+                                   ? `. Filled in: ${filled.join(", ")}.`
+                                   : "."));
+                              setAnswer(null);
+                            }}>
+                      {o.code} — {o.label}
+                      {o.standing ? ` (${o.standing.toLowerCase()})` : ""}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <span className="wd-why">{answer.said}</span>
+            </>
+          ) : answer.said}
         </div>
       )}
     </>

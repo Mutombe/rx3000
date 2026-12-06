@@ -24238,6 +24238,15 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 .wd-offers > li + li { margin-top: 2px; }
 .wd-offers .btn-link { text-align: left; }
 
+/* WHY THEY ARE BEING OFFERED, UNDER THEM RATHER THAN OVER THEM.
+   The medical aid naming three people is the useful half of this answer and
+   the sentence explaining the name mismatch is the footnote, so the names
+   lead and this follows them, quieter than they are. */
+.wd-why {
+  display: block; margin-top: var(--s2);
+  font-size: var(--t-xs); color: var(--ink-soft);
+}
+
 .ms-record > h4 {
   margin: 0 0 var(--s2);
   font-size: var(--t-xs); font-weight: 700; letter-spacing: .07em;
