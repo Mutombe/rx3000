@@ -1061,14 +1061,13 @@ class Health263Switch(SwitchAdapter):
                 "against this funder, so there is nothing to look the member "
                 "up under.")
 
-        body = nexus_member.request(
-            member,
-            practice_number=practice,
-            funder_code=(funder.switch_funder_code or fund),
-            fund_code=fund,
-            system_identifier=creds.nexus_system_identifier,
-            auth_key=creds.nexus_auth_key,
-            test_indicator=nexus.test_indicator())
+        # BUILT IN ONE PLACE, BECAUSE TWO PLACES CANNOT BE KEPT IDENTICAL.
+        # `nexus_member` holds a short memo keyed on the question, and
+        # anything that wants to put these enquiries CONCURRENTLY has to
+        # produce a byte-identical body or the memo misses and the work is
+        # done twice. Reconstructing this call site by hand was tried and
+        # the bodies did not match. See `the_member_enquiry`.
+        body = the_member_enquiry(member, funder, practice, creds)
 
         try:
             reply = nexus_member.ask(body, timeout=LOOKUP_TIMEOUT_SECONDS)
@@ -1689,6 +1688,46 @@ def adapter_for(funder: Funder, override: str = "") -> SwitchAdapter:
 # ---------------------------------------------------------------------------
 # Audit
 # ---------------------------------------------------------------------------
+
+
+def the_member_enquiry(member: dict, funder, practice: str, creds) -> dict:
+    """The wire body of a membership enquiry: the only place it is built.
+
+    WHY IT IS A FUNCTION. `nexus_member.ask` holds an answer for a few
+    seconds, keyed on the question, so the same enquiry put twice costs one
+    round trip. That is what lets a caller fire a whole dependant-code
+    sweep CONCURRENTLY and then let the ordinary serial walk read the
+    answers back for free - but only if both produce the same body down to
+    the field. A hand-written copy of this call site was tried and did not
+    match: the memo missed, the walk asked everything again, and the warm
+    -up had eaten the budget. One function, called by both, makes that
+    failure impossible rather than unlikely.
+    """
+    fund = str(getattr(funder, "switch_fund_code", "") or "").strip()
+    return nexus_member.request(
+        member,
+        practice_number=practice,
+        funder_code=(getattr(funder, "switch_funder_code", "") or fund),
+        fund_code=fund,
+        system_identifier=creds.nexus_system_identifier,
+        auth_key=creds.nexus_auth_key,
+        test_indicator=nexus.test_indicator())
+
+
+def credentials_for_a_lookup():
+    """The credentials a member enquiry needs, refused the same way.
+
+    Shared for the same reason as the body above: a second caller that
+    builds its own is a second caller that can build a different one.
+    """
+    creds = nexus.Credentials()
+    try:
+        creds.require(nexus.Credentials.FOR_LOOKUP)
+    except nexus.NexusError as exc:
+        raise GatewayError(exc.code, exc.detail, answered=exc.answered,
+                           body=getattr(exc, "body", None)) from None
+    return creds
+
 
 def new_transaction_id() -> str:
     """A transaction reference that will not collide.
