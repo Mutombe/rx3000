@@ -15825,6 +15825,15 @@ button.fin-ack { cursor: pointer; }
   color: var(--ink-soft); cursor: pointer;
 }
 .lane-icon-btn:hover { background: var(--hover); color: var(--ink); }
+/* TAKING SOMETHING OFF LOOKS THE SAME WHEREVER IT IS DONE.
+   The cross that takes the patient off the script and the cross that takes
+   a line out of the table are one gesture, so they are one colour: the
+   same `--danger-soft` on `--danger` the table's remove has always used on
+   hover. Declared here by copying that rule rather than inventing a second
+   one, because two definitions of "this is the destructive one" drift. */
+.lane-icon-btn.is-danger:hover {
+  background: var(--danger-soft); color: var(--danger);
+}
 .lane-icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* The camera belongs to the medicine field, so it has to be IN it.

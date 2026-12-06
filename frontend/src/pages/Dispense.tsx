@@ -8232,11 +8232,23 @@ export default function Dispense() {
                       block. If that is too quiet, the answer is a mark
                       that is not a button - say so and I will put one
                       back. */}
-                  <button type="button" className="lane-icon-btn dpp-change"
+                  <button type="button" className="lane-icon-btn dpp-edit"
                           onClick={() => setEditPatient(true)}
                           title="Edit this patient"
                           aria-label="Edit this patient">
                     <PencilSimple size={14} />
+                  </button>
+                  {/* AND THE CROSS STAYS. It is not one of the five: those
+                      were shortcuts to panels the F-keys already open, and
+                      this TAKES THE PATIENT OFF THE SCRIPT. It is the one
+                      destructive thing on the row, which is why it is also
+                      the shape and the colour used for removing a line
+                      from the table below - one gesture for "take this
+                      off", wherever a counter meets it. */}
+                  <button type="button" className="lane-icon-btn is-danger dpp-change"
+                          onClick={() => setPatient(null)}
+                          title="Change patient" aria-label="Change patient">
+                    <X size={14} weight="bold" />
                   </button>
                 </div>
               ) : shotReading ? (
@@ -9887,10 +9899,20 @@ ${d.action}`}
                                 onClick={(e) => { e.stopPropagation(); setOpenItem(idx); setEditing(idx); }}>
                           <PencilSimple size={16} />
                         </button>
+                        {/* THE SAME GESTURE AS TAKING THE PATIENT OFF.
+                            A bin and a cross were two shapes for one
+                            meaning - take this off the script - and a
+                            counter met both on the same screen. The cross
+                            is the one that was already on the patient
+                            field, so the table follows it rather than the
+                            other way round. Nothing about what it does has
+                            changed: it still removes the line, and the
+                            danger colour it has always taken on hover is
+                            now the shared rule. */}
                         <button type="button" className="rx-icon is-remove"
-                                title="Delete this line" aria-label={`Delete ${it.product.name}`}
+                                title="Remove this line" aria-label={`Remove ${it.product.name}`}
                                 onClick={(e) => { e.stopPropagation(); removeLine(idx); }}>
-                          <Trash size={16} />
+                          <X size={16} weight="bold" />
                         </button>
                       </span>
                     </div>
