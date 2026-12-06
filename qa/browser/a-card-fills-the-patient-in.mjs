@@ -215,7 +215,10 @@ export default async function run(page, ui) {
   await page.keyboard.press("Enter");
   await page.waitForTimeout(400);
   const moved = await page.evaluate(() => {
-    const el = document.activeElement as HTMLInputElement | null;
+    // PLAIN JAVASCRIPT. This file is .mjs and node parses it directly, so
+    // a TypeScript cast here is a SyntaxError at import and the whole run
+    // reports nothing at all - which reads exactly like the page failing.
+    const el = document.activeElement;
     const field = el?.closest(".field");
     return (field?.querySelector("label")?.textContent || "").trim();
   });
