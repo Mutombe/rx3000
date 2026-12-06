@@ -1,5 +1,34 @@
 # What is new
 
+## A dispensing says which part of it is taking the time
+
+Pressing **Dispense** used to show one word for four seconds. It now names
+the stage:
+
+> Writing the script…
+> Asking First Mutual Health to settle the claim…
+
+**This does not make it faster, and it is worth saying why.** Measured
+against the switch: the claim takes **3.2 seconds on average** and up to
+7.7, and that is the medical aid deciding what they will pay. It cannot be
+shortened, and it must not be guessed at — a verdict reported before they
+give one is the wrong money taken off a patient. What changes is that you
+can see what is being waited for, and bag the medicine while it happens.
+
+The supporting documents and the fingerprint check were already off this
+path; they do not add to the wait.
+
+## One warning about the fingerprint, not two
+
+A scheme that verifies members by fingerprint said so twice in Pay &
+dispense, one line under the other, each with its own warning triangle —
+the second four times longer than the first. The short one now carries the
+warning colour and the long one has gone.
+
+Nothing about what is allowed has changed: the **Take the print** button
+and **Going without a print** are where they were, and the dispensing is
+still held until you do one or the other.
+
 ## A membership number finds the patient, even one you have never seen
 
 Type a membership number into the patient search. If they are on file, you
