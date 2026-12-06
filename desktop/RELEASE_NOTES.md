@@ -1,5 +1,31 @@
 # What is new
 
+## The console says who, who prescribed it, and who pays — by colour
+
+The three fields across the top of the dispensing console now carry the
+colours this product already uses for those things everywhere else: the
+patient's blue, the prescriber's green, the money's amber. **Empty or
+filled** — the placeholder takes the colour too, which is the state you are
+looking at while deciding where to type.
+
+**The medical aid field now shows the currency instead of the membership
+number.** The number is on the card in your hand and on the patient's
+record; standing in that field it told nobody anything. The currency is
+what that field is for — and it is **the medical aid's own answer**, so it
+appears when the lookup lands and shows nothing before then. A currency
+guessed from a scheme's name is exactly the guess that had counters asking
+patients "USD or ZiG?" while holding their card.
+
+**The truncated identity number has gone from the patient field.** `ID
+63-19284…` cannot be read off, checked or typed — it is the shape of an
+identity number, not one — and it was taking half the width of the one
+field whose job is to say who this is. The whole number is on the hover and
+in the patient's record.
+
+**The performance shortcut has gone from the console's toolbar.** That
+screen is unchanged and still in the navigation, where a manager reaches
+it; the dispenser's toolbar is for the patient in front of them.
+
 ## Nobody presses anything to work out a dependant code
 
 The **Work out the code** button has gone from the patient form. The moment
