@@ -533,6 +533,27 @@ function claimTrouble(sale: Sale): { tone: string; lead: string; said: string } 
  *  So each case is one short sentence naming the funder, and the detail is
  *  one glance to the right.
  */
+/** What THIS branch holds, or null where nothing has said.
+ *
+ *  NEVER `Product.quantity_on_hand`, WHICH IS THE WHOLE PHARMACY.
+ *
+ *  Five places here read `product.here ?? product.quantity_on_hand ?? 0`,
+ *  and the fallback is not a smaller version of the same number - it is a
+ *  different question. ELTROXIN 50MCG: 870 across three CareXpress branches,
+ *  15 of them at Central Ave. A script loaded with `?rx=` arrived with no
+ *  `here` on any line, so every one of those five showed 870 while the Finish
+ *  check, correctly, allowed 15 - and the dispenser was told three lines
+ *  "want more than the shelf holds" with the shelf in front of them.
+ *
+ *  The server now sends the branch figure on a loaded script too, so the
+ *  fallback should never fire again. This exists so that if it ever does, the
+ *  screen says nothing rather than something false.
+ */
+function shelfHere(p: { here?: number | null } | null | undefined): number | null {
+  return typeof p?.here === "number" ? p.here : null;
+}
+
+
 function whyUnchecked(where: string, scheme: string): string {
   if (where === "routing")
     return `Not sent to ${scheme}.`;
@@ -1841,7 +1862,12 @@ export default function Dispense() {
    *  that tells somebody the shelf is empty. */
   const [shortStock, setShortStock] = useState<
     { product_id: number; name: string; wanted: number; on_hand: number;
-      short: number }[]>([]);
+      short: number;
+      /** The other shops that could supply it, biggest shelf first. Empty
+       *  where the whole group is out, so "it is at Chinamano" and "there
+       *  is none anywhere" are different sentences. */
+      elsewhere?: { branch_id: number; branch: string; units: number }[],
+    }[]>([]);
   /** Bumped when a stock correction is known to have reached the server. */
   const [stockSettled, setStockSettled] = useState(0);
   // THE SHELF FIGURE IS PART OF THE QUESTION.
@@ -1874,7 +1900,7 @@ export default function Dispense() {
   // `stockSettled` is bumped only on the call that means the write landed, so
   // the question is asked again at the one moment the answer can have changed.
   const stockKey = items.map((i) => `${i.product.id}:${i.quantity}:`
-    + `${i.product.here ?? i.product.quantity_on_hand ?? 0}`).join(",")
+    + `${shelfHere(i.product) ?? "?"}`).join(",")
     + `|${stockSettled}`;
   useEffect(() => {
     if (!items.length) { setExpiryNeeded([]); setShortStock([]); return; }
@@ -4307,14 +4333,46 @@ export default function Dispense() {
     // the server at Finish, after all of it.
     if (shortStock.length) {
       const first = shortStock[0];
-      return shortStock.length === 1
-        ? (first.on_hand === 0
-            ? `There is none of ${first.name} on this branch's shelf. Take the `
-              + `line off, send it to another branch, or book the stock in.`
-            : `There are ${first.on_hand} of ${first.name} on the shelf and `
-              + `this line wants ${first.wanted}.`)
-        : `${shortStock.length} lines want more than the shelf holds, `
-          + `starting with ${first.name}.`;
+      // SAY WHERE IT IS, BECAUSE IT IS USUALLY SOMEWHERE.
+      //
+      //     "why do i keep seeing this error in the [Pay & Dispense] modal
+      //      [3 lines want more than the shelf holds, starting with GLYDA
+      //      DAPAGLIFLOZIN] ... its happening even when the stock is there"
+      //
+      // Two faults, one sentence. The figure beside it on screen was the
+      // GROUP's - a loaded script carried no branch figure, so the table fell
+      // back to `quantity_on_hand` and showed 870 units of ELTROXIN 50MCG
+      // over a Central Ave shelf holding 15. That is fixed where it was
+      // wrong, in `get_prescription`.
+      //
+      // And this sentence named neither the shop nor the shortfall, so there
+      // was nothing to do about it. `elsewhere` carries the answer: the
+      // medicine is at another CareXpress branch nearly every time, and
+      // "Chinamano has 750" is a transfer somebody can raise in a minute.
+      //
+      // It was NOT packs and NOT undated stock - both were checked against
+      // their data and both were wrong. The console's count and this check
+      // agree to the unit on every branch.
+      const put = (l: typeof first) => {
+        const other = (l.elsewhere ?? [])[0];
+        const where = other
+          ? ` ${other.branch} has ${other.units}.`
+          : " No branch has any; book the stock in or take the line off.";
+        return l.on_hand === 0
+          ? `There is none of ${l.name} on this branch's shelf.${where}`
+          : `There are ${l.on_hand} of ${l.name} on this shelf and this line `
+            + `wants ${l.wanted}.${where}`;
+      };
+      if (shortStock.length === 1) return put(first);
+      const held = shortStock.filter((l) => (l.elsewhere ?? []).length).length;
+      return `${shortStock.length} lines are short at this branch, starting `
+        + `with ${first.name}. `
+        + (held === shortStock.length
+            ? "Another branch holds every one of them."
+            : held
+              ? `Another branch holds ${held} of them.`
+              : "No other branch holds them either.")
+        + ` ${put(first)}`;
     }
     // Before the initials: the packs are picked and scanned, then checked and
     // signed for. Named after them, the count of unscanned packs stayed hidden
@@ -6685,8 +6743,7 @@ export default function Dispense() {
       for (const it of items) {
         wantByProduct.set(it.product.id, {
           want: Number(it.quantity || 0),
-          have: Number((it.product as any).here
-                       ?? (it.product as any).quantity_on_hand ?? 0),
+          have: shelfHere(it.product as any) ?? 0,
           name: it.product.name,
         });
       }
@@ -8861,10 +8918,10 @@ export default function Dispense() {
                         place to say so. */}
                     {" · "}
                     <button type="button" className="stock-fix"
-                            title={`This branch holds ${p.here ?? p.quantity_on_hand}. `
+                            title={`This branch holds ${shelfHere(p) ?? 0}. `
                               + "Click to correct the count."}
                             onClick={(e) => { e.stopPropagation(); setAdjusting(p); }}>
-                      {p.here ?? p.quantity_on_hand} here
+                      {shelfHere(p) ?? 0} here
                     </button>
                     {/* OF WHICH, NOT PLUS. This said "+N undated" beside a
                         count that excluded them, so the two numbers added up
@@ -8927,7 +8984,7 @@ export default function Dispense() {
                 // dispenser there was plenty while the shelf beside them was
                 // empty, which the FEFO walk then refused with the patient
                 // already waiting.
-                const onHand = Number(it.product.here ?? it.product.quantity_on_hand ?? 0);
+                const onHand = shelfHere(it.product) ?? 0;
                 const go = (to: number) => { setOpenItem(to); setEditing(to); };
                 return (
                   <div className="modal-backdrop" role="dialog" aria-modal="true"
@@ -9526,7 +9583,7 @@ export default function Dispense() {
                 // rather than the group's. Marked, not blocked: the shelf is
                 // often right and the count wrong, and the dialog on the line
                 // already carries both the correction and "owe them the rest".
-                const here = Number(it.product.here ?? it.product.quantity_on_hand ?? 0);
+                const here = shelfHere(it.product) ?? 0;
                 const short = (it.quantity || 0) > here;
                 return (
                   <div key={it.product.id}
@@ -12967,6 +13024,11 @@ ${d.action}`}
                   id: made.product_id, name: made.name, strength: "",
                   dosage_form: "", schedule: made.schedule,
                   unit_price: made.unit_price, quantity_on_hand: made.quantity,
+                  // AND AS A BRANCH FIGURE, which is the one the console
+                  // reads. It was made up at this counter a second ago, so
+                  // `here` is the whole of it; without this the line drew as
+                  // short against a mixture that exists nowhere else.
+                  here: made.quantity, here_undated: 0,
                 } as any);
                 // The directions it was made up with, and how much of it there
                 // is: both were typed a moment ago and neither should be typed

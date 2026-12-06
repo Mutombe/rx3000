@@ -1,5 +1,37 @@
 # What is new
 
+## "The shelf holds it" — and now the console agrees
+
+Pay & dispense refused scripts with the medicine visibly on the shelf:
+
+> 3 lines want more than the shelf holds, starting with ELTROXIN 50MCG.
+
+**The quantity column was showing the wrong shelf.** A script opened from
+the worklist carried no branch figure, so the console fell back to the
+whole pharmacy's count — every branch added together. ELTROXIN 50MCG reads
+**870** that way. Central Ave holds **15**. The Finish check was asking the
+right question of the right shelf and getting the right answer; the number
+printed beside it was a different shop's.
+
+Every figure in the dispensary is now this branch's, on a script opened
+from the worklist as much as one typed in from scratch. The whole-pharmacy
+count cannot stand in for a shelf anywhere on the screen.
+
+**And a short line now tells you where the medicine is**, because it is
+almost always somewhere:
+
+> There are 15 of ELTROXIN 50MCG on this shelf and this line wants 30.
+> Care Xpress Chinamano has 750.
+
+That is a transfer you can raise in a minute instead of a sentence with
+nothing to do about it.
+
+**Two things this was not**, both checked against your own stock before
+either was believed: it was not pack sizes — the dispensary counts units on
+both sides of the comparison — and it was not stock without an expiry date,
+which still goes out exactly as it did, by your decision. The console's
+count and the Finish check now agree to the unit on all three branches.
+
 ## A dispensing says which part of it is taking the time
 
 Pressing **Dispense** used to show one word for four seconds. It now names

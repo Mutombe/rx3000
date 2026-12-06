@@ -100,6 +100,26 @@ def stock_check(lines: list[dict] = Body(..., embed=True),
     # would fail at `take_stock` anyway - which is the failure this route
     # exists to move earlier.
     held = _branches.on_hand_many(db, ids, branch_id, sellable_only=True)
+    # AND WHERE IT IS INSTEAD, WHICH IS THE QUESTION THE DISPENSER ASKS NEXT.
+    #
+    #     "why do i keep seeing this error ... its happening even when the
+    #      stock is there"
+    #
+    # It was there. At another shop. ELTROXIN 50MCG: 870 units across the
+    # three CareXpress branches, 15 of them at Central Ave. The check is
+    # branch-scoped and right to be - the patient is at THIS counter - but
+    # "wants more than the shelf holds" reads as a miscount when the figure
+    # beside it on screen is the group's 870. (That figure was the other half
+    # of this: see `prescriptions_router.get_prescription`, which now sends
+    # the branch's.)
+    #
+    # NOT undated stock, which was the first answer and was wrong:
+    # `helpers.may_go_out` admits a null expiry, so the console's count and
+    # this check already agree to the unit on every branch. Measured, not
+    # reasoned about.
+    #
+    # One more query, and the sentence can name the shop to ring.
+    elsewhere = _branches.where_else(db, ids, branch_id)
     short = []
     for pid, wanted in want.items():
         on_hand = int((held or {}).get(pid, 0) or 0)
@@ -112,6 +132,10 @@ def stock_check(lines: list[dict] = Body(..., embed=True),
             "wanted": wanted,
             "on_hand": on_hand,
             "short": wanted - on_hand,
+            #: Other branches that could supply it, biggest shelf first.
+            #: Empty where nobody else holds any, so the screen can tell
+            #: "somewhere else has it" from "the group is out".
+            "elsewhere": (elsewhere or {}).get(pid, []),
         })
     return short
 

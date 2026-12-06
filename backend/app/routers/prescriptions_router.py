@@ -552,11 +552,49 @@ def create_prescription(
 
 
 @router.get("/prescriptions/{rx_id}", response_model=schemas.PrescriptionOut)
-def get_prescription(rx_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+def get_prescription(rx_id: int, db: Session = Depends(get_db),
+                     user: User = Depends(get_current_user)):
+    """One script, with each line's shelf figure FOR THE BRANCH READING IT.
+
+    WHY THE SHELF FIGURE IS ATTACHED HERE AT ALL.
+
+        "why do i keep seeing this error in the [Pay & Dispense] modal
+         [3 lines want more than the shelf holds] ... its happening even
+         when the stock is there"
+
+    Every product on this script came back as a plain `ProductOut` off the
+    ORM, so `here` was null on all of them - and the dispensary console, given
+    no branch figure, fell back to `Product.quantity_on_hand`, which is the
+    WHOLE PHARMACY across every branch. ELTROXIN 50MCG reads 870 that way and
+    Central Ave holds 15 of them. So the table said 870, the Finish check said
+    15, and the dispenser was told a shelf they were looking at was short.
+
+    The medicine search has sent `here` for weeks (see
+    `dispensing_router._stock_here`, and the note there about the group total
+    telling a dispenser there was plenty). A script loaded with `?rx=` never
+    went through it. Two ways into the same console, one of them honest.
+
+    Branch-scoped deliberately: the patient is standing at ONE counter, and
+    what another shop holds is a transfer, not stock. `stock_check` names the
+    other shop, which is the half of the answer this figure cannot carry.
+    """
+    from .dispensing_router import _branch_of, _stock_here
+
     rx = db.get(Prescription, rx_id)
     if not rx:
         raise HTTPException(status_code=404, detail="Prescription not found")
-    return rx
+
+    out = schemas.PrescriptionOut.model_validate(rx, from_attributes=True)
+    lines = [i for i in (out.items or []) if i.product is not None]
+    if lines:
+        # One query for the whole script, not one per line: a six-line script
+        # on a hosted database is six round trips for a figure that is one.
+        shelf = _stock_here(db, [i.product.id for i in lines], _branch_of(db, user))
+        for line in lines:
+            here, undated = shelf.get(line.product.id, (0, 0))
+            line.product.here = here
+            line.product.here_undated = undated
+    return out
 
 
 @router.get("/prescriptions/{rx_id}/holds")

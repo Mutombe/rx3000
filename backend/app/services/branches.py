@@ -190,46 +190,25 @@ def on_hand_many(db: Session, product_ids, branch_id: int | None,
         query = query.filter(StockBatch.branch_id == branch_id)
     if sellable_only:
         query = query.filter(StockBatch.status != "quarantined")
-        # UNDATED STOCK IS NOT SELLABLE, WHATEVER THIS USED TO SAY.
+        # WHAT MAY GO OUT, WHICH IS NOT THE SAME AS WHAT HAS A DATE ON IT.
         #
-        # It said the opposite, on the grounds that "the FEFO walk takes it".
-        # The walk does not take it. It refuses it by name - "4 unit(s) have
-        # no expiry date recorded. Enter the expiry printed on the pack to
-        # dispense them" - which is the exact failure the `sellable_only`
-        # argument exists to prevent: a screen promising five that the
-        # counter then refuses for stock it could see and could not use.
+        # THIS COMMENT SAID THE OPPOSITE FOR WEEKS AND IT COST A DIAGNOSIS.
+        # It read "UNDATED STOCK IS NOT SELLABLE, WHATEVER THIS USED TO SAY",
+        # over a line that calls `may_go_out`, which admits a null expiry.
+        # The code was right and its own explanation was wrong, so a false
+        # shortfall was blamed on undated stock, fixed, type-checked and
+        # nearly shipped - against data that proves the two figures agree.
         #
-        # Measured, not reasoned about: 10 units at one branch, 4 transferred
-        # undated, `on_hand` answered 4 at the destination and
-        # `consume_stock_fefo` answered "0 available at this branch" in the
-        # same breath. With a date on the batch both answered 4.
+        # The pharmacy's decision, in their words: "JUST PUT THE MEDICINE
+        # WITH NO EXPIRY DATA... IF THE MEDICINE IS THERE USE THE MEDICINE."
+        # Two branches were loaded from a stock export with no expiry column,
+        # so their whole opening shelf is undated and refusing it closed a
+        # shop full of medicine. See `helpers.may_go_out` for the whole of it.
         #
-        # THE OLD NOTE'S FEAR CAME TRUE, AND THIS IS WHAT IT COST.
-        #
-        # It said: "that a freshly imported catalogue would read as empty is
-        # real in principle and empty in fact: every one of the 3,624 batches
-        # holding stock across the live estate carries a date, so nothing on
-        # any screen moves." That was true when it was written and is not any
-        # more. Two branches have been loaded since, from a stock export whose
-        # columns are StockCd, Descr, Pack Size, StockOH, TP0Retail, TP0Cost -
-        # no batch, no expiry - so their opening stock is undated by design:
-        #
-        #   CX-CHI   738,988 sellable        0 undated   (trading since Sept)
-        #   CX-CEN    75,830 sellable  236,474 undated   (loaded 26 Nov)
-        #   CX-LOB       234 sellable  287,935 undated   (loaded 25 Nov)
-        #
-        # Chinamano is dated because it has been TRADING: the counter supplies
-        # the date off the pack on first dispense and the batch is dated for
-        # good, which is the flow `carexpress_stock_on_hand` describes and
-        # proof it works. A branch that has not opened yet has none of it.
-        #
-        # This filter is still right - undated stock is not available, and
-        # promising it would only move the refusal to the counter. What was
-        # wrong is that callers showed the result as a bare "0", which reads
-        # as "none here" on a shelf holding 287,935 units and sends somebody
-        # to reorder it. So every caller that displays this figure must also
-        # say what is here and waiting for a date; `here_undated` carries it
-        # and `packs.needsADate` is the sentence.
+        # So what this drops is quarantined and EXPIRED, and nothing else.
+        # Undated is counted here and counted again in `here_undated` as a
+        # subset, so a screen can say "105, and 105 of them still need a date
+        # off the pack" rather than picking one of the two.
         from .. import helpers as _h
         query = query.filter(_h.may_go_out())
     held = {pid: int(qty or 0) for pid, qty in query.group_by(StockBatch.product_id).all()}
@@ -237,6 +216,44 @@ def on_hand_many(db: Session, product_ids, branch_id: int | None,
     # known" and a zero reads as "none here", and the caller almost always
     # means the second.
     return {pid: held.get(pid, 0) for pid in ids}
+
+
+def where_else(db: Session, product_ids, not_branch_id: int | None) -> dict[int, list[dict]]:
+    """Which OTHER branches can hand this over, biggest shelf first.
+
+    "its happening even when the stock is there" - and it was there. At
+    another shop. The console is branch-scoped and correctly so; what it could
+    not do was say where the medicine had gone, so "wants more than the shelf
+    holds" read as the software miscounting a shelf the dispenser was looking
+    at. One extra query turns that into a transfer somebody can raise.
+
+    Sellable only, because offering a branch's expired stock as the answer to
+    a shortage is worse than saying nothing. Returns `[]` for a product no
+    other branch holds, so the caller never has to tell absent from unasked.
+    """
+    ids = [int(x) for x in product_ids]
+    if not ids:
+        return {}
+    from .. import helpers as _h
+    rows = (db.query(StockBatch.product_id, StockBatch.branch_id,
+                     func.coalesce(func.sum(StockBatch.quantity_remaining), 0))
+            .filter(StockBatch.product_id.in_(ids),
+                    StockBatch.quantity_remaining > 0,
+                    StockBatch.status != "quarantined",
+                    _h.may_go_out())
+            .group_by(StockBatch.product_id, StockBatch.branch_id).all())
+    names = {b.id: b.name for b in db.query(Branch).all()}
+    out: dict[int, list[dict]] = {pid: [] for pid in ids}
+    for product_id, branch_id, units in rows:
+        if not units or branch_id == not_branch_id:
+            continue
+        out.setdefault(product_id, []).append(
+            {"branch_id": branch_id,
+             "branch": names.get(branch_id, f"branch {branch_id}"),
+             "units": int(units)})
+    for pid in out:
+        out[pid].sort(key=lambda r: -r["units"])
+    return out
 
 
 def stock_at(db: Session, branch_id: int, *, low_only: bool = False) -> list[dict]:
