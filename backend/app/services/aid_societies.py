@@ -189,3 +189,74 @@ def the_societies(db: Session) -> list[dict]:
             "is_grouped": bool((members[0].society or "").strip()),
         })
     return said
+
+
+#: THE FIRST WORDS A ROW USES FOR EACH OF NH263'S SIXTEEN ADMINISTRATORS.
+#:
+#: A LAST RUNG, AND ONLY A LAST RUNG. The two rungs above it are facts - the
+#: funder row's own `switch_funder_code`, and a scheme code that appears in
+#: the shipped register - and both say who answers for a scheme without
+#: reading its name. This is for the rows that carry neither, which on the
+#: live estate is most of the forty-eight that were never grouped at all.
+#:
+#: Anchored to the sixteen administrators rather than stemmed freely,
+#: because free stemming is what put Generation Health and AHSS Zimbabwe in
+#: the wrong place: both carry another society's scheme code.
+LEADS_WITH = {
+    "ALLIANCE": "AHA", "NORTHERN": "AHA", "MULTIMED": "AHA",
+    "BUDGET": "BH",
+    "BONVIE": "BONVMA", "NYARADZO": "BONVMA",
+    "CELLMED": "CHMF",
+    "CIMAS": "CIMAS",
+    "EMAF": "EMAF", "ENGINEERING": "EMAF",
+    "EMERALD": "EMAS",
+    "GENERATION": "GHMA",
+    "FBC": "FHI",
+    "FLIMAS": "FLIMAS", "FIDELITY": "FLIMAS",
+    "FMH": "FMH", "FIRST": "FMH",
+    "ULTRAMED": "UMHMAS", "ULTRA": "UMHMAS",
+    "MASCA": "MASCA",
+    "MAISHA": "MHF",
+    "PSMAS": "PSMAS", "PREMIER": "PSMAS",
+    "QUEST": "QVA",
+}
+
+
+def the_main_medical_aid(name: str, scheme_code: str = "",
+                         funder_code: str = "") -> tuple[str, str]:
+    """Which of NH263's sixteen administrators a scheme row belongs to.
+
+    Returns (the name a counter should see, why we think so) - or ("", "")
+    where nothing says. An empty answer leaves the row alone, which is
+    always better than putting a patient under the wrong society.
+
+        "ALL THESE FUND SHOULD BE REPRESENTED BY THEIR MAIN MEDICAL AID IN
+         THE MEDICAL AID DROPDOWNS"
+
+    Strongest evidence first, and the two strong rungs read codes rather
+    than names, so neither can reach across societies.
+    """
+    from .. import nexus_funders
+
+    code = str(funder_code or "").strip().upper()
+    if code and nexus_funders.the_main_medical_aid(code):
+        return nexus_funders.the_main_medical_aid(code), \
+            f"its funder row answers as {code}"
+
+    scheme = str(scheme_code or "").strip().upper()
+    if scheme:
+        known = nexus_funders.by_fund_code(scheme)
+        if known:
+            theirs = str(known.get("funder_code") or "").upper()
+            main = nexus_funders.the_main_medical_aid(theirs)
+            if main:
+                return main, f"its scheme code {scheme} is {theirs}'s fund"
+
+    words = re.findall(r"[A-Za-z0-9]+", str(name or "").upper())
+    for word in words[:2]:
+        theirs = LEADS_WITH.get(word)
+        if theirs:
+            main = nexus_funders.the_main_medical_aid(theirs)
+            if main:
+                return main, f"its name leads with {word}"
+    return "", ""

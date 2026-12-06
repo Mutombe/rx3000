@@ -334,13 +334,68 @@ def restore(db, shops, onto: int, write: bool) -> int:
     return 0
 
 
+def forget(db, shops, patient_id: int, write: bool) -> int:
+    """Delete a patient who has NOTHING attached, and refuse otherwise.
+
+    WHY THIS IS NOT `--park`. Parking exists to keep a history while the
+    account goes, and it writes a manifest so the history can be put back.
+    A record added an hour ago and typed wrong has no history: parking it
+    builds a holding record for nothing, and - the reason this exists - it
+    would OVERWRITE the manifest of an earlier park that has not been
+    restored yet, losing the only note of where those rows went.
+
+    So this is the other case, said out loud: nothing attached, nothing to
+    keep, nothing to write down. It counts first and refuses if it finds
+    anything at all, which is what makes it safe to run on a live book.
+    """
+    her = _find_in_any_shop(db, shops, patient_id)
+    if her is None:
+        print(f"No patient #{patient_id} at any shop.")
+        return 1
+    print(f"{her.first_name} {her.last_name}  #{her.id}"
+          f"  membership {her.medical_aid_number or '(none)'}"
+          f"  dep {her.dependent_code or '--'}")
+
+    attached = []
+    for model, column in what_points_at_a_patient():
+        table = model.__tablename__
+        # THE COLUMN THE PAIR NAMES, NOT AN ASSUMED `patient_id`. Two of the
+        # twenty-four point at a patient under another name -
+        # `credit_accounts.holder_patient_id` is the one that found this -
+        # and reading them all as `patient_id` raises rather than counting,
+        # which on a delete is the right way to fail but the wrong answer.
+        count = (db.query(model)
+                   .filter(getattr(model, column) == patient_id).count())
+        if count:
+            attached.append((table, column, count))
+    if attached:
+        print("\nThis patient is NOT empty, so nothing has been deleted:")
+        for table, column, count in attached:
+            print(f"    {count:>5}  {table}.{column}")
+        print("\nUse --park instead, which keeps all of that and gives it "
+              "back with --restore.")
+        return 1
+
+    print("\nNothing is attached to this patient: no prescriptions, no "
+          "sales, no claims, no documents.")
+    if not write:
+        print("Nothing has been written. Add --forget to delete the record.")
+        return 0
+    db.delete(her)
+    db.commit()
+    print(f"Deleted patient #{patient_id}. Adding them again makes a new id.")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     doing_park = "--park" in argv
     doing_restore = "--restore" in argv
-    if doing_park and doing_restore:
-        print("--park and --restore are opposite directions; pick one.")
+    doing_forget = "--forget" in argv
+    if sum([doing_park, doing_restore, doing_forget]) > 1:
+        print("--park, --restore and --forget are different things; "
+              "pick one.")
         return 2
-    if not doing_park and not doing_restore:
+    if not (doing_park or doing_restore or doing_forget):
         print(__doc__)
         return 2
 
@@ -361,6 +416,11 @@ def main(argv: list[str]) -> int:
         if not shops:
             print("No pharmacies on file.")
             return 1
+        if doing_forget:
+            if not patient_id:
+                print("--forget needs --id <patient>.")
+                return 2
+            return forget(db, shops, patient_id, write)
         if doing_park:
             if not patient_id:
                 print("--park needs --id <patient>. Find it with "

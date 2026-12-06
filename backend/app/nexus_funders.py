@@ -146,6 +146,45 @@ ADMINISTRATORS = {
     "QVA": "Quest Vitality",
 }
 
+#: WHAT A COUNTER CALLS THE ADMINISTRATOR, which is not quite what NH263's
+#: own list calls them. Their names are legal ones - "Alliance Health
+#: Administrator", "Bonvie Medical Aid Scheme" - and a dispensary says
+#: "Alliance" and "BonVie". This is the one place the two are reconciled.
+#:
+#:     "I DONT THINK WE EVEN BE SEEING THE USD, ZIG bla bla in the drop
+#:      down, we just want to see ALLIANCE, FIRST MUTUAL, etc fullstop,
+#:      everything else gets abstracted"
+#:
+#: EVERY FUND A SOCIETY RUNS SHARES ITS ADMINISTRATOR'S CODE, and that code
+#: is what answers a membership enquiry - so the administrator IS the main
+#: medical aid, and the currency and the mechanism underneath it are things
+#: the aid decides, never a question for a counter holding somebody's card.
+MAIN_NAME = {
+    "AHA": "Alliance Health",
+    "BH": "Budget Health",
+    "BONVMA": "BonVie Medical Aid",
+    "CHMF": "Cellmed Health",
+    "CIMAS": "Cimas Medical Aid",
+    "EMAF": "Engineering Medical Aid",
+    "EMAS": "Emerald Medical Aid",
+    "GHMA": "Generation Health",
+    "FHI": "FBC Health",
+    "FLIMAS": "Fidelity Life Medical Aid",
+    "FMH": "First Mutual Health",
+    "UMHMAS": "Ultra-Med Health",
+    "MASCA": "MASCA",
+    "MHF": "Maisha Health",
+    "PSMAS": "PSMAS",
+    "QVA": "Quest Vitality",
+}
+
+
+def the_main_medical_aid(funder_code: str) -> str:
+    """What a counter should see for one of their administrator codes."""
+    code = str(funder_code or "").strip().upper()
+    return MAIN_NAME.get(code) or ADMINISTRATORS.get(code, "")
+
+
 #: Where the register came from, so a stale one can be recognised as stale.
 PUBLISHED = "NX FUNDER LIST AUG 2026"
 

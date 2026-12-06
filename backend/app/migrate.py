@@ -3131,14 +3131,76 @@ def _a_scheme_row_belongs_to_a_society(conn, existing_tables: set[str]) -> int:
             "WHERE society IS NULL OR society = ''")).fetchall()
         if not rows:
             return 0
+
+        # WHO ANSWERS FOR EACH ROW, READ OFF ITS FUNDER RATHER THAN ITS NAME.
+        #
+        # Measured on the live estate: 98 scheme rows, 48 of them with no
+        # society at all, so the picker offered 62 entries and most of them
+        # were funder rows - "BONVIE HEALTH4U (ZWG)", "CELLMED ZIMPLATS USD
+        # BIOMETRIC". The grouping code was right the whole time and had
+        # nothing to group with, because the only rule here stemmed names
+        # and those names resemble nothing.
+        #
+        # NH263's own register answers it: 61 funds under 16 administrators,
+        # every fund of a society sharing its administrator's code, and that
+        # code is what answers an enquiry. So the administrator IS the main
+        # medical aid, and this reads it from the funder row where there is
+        # one - a fact, not a reading of a name.
+        answers: dict[int, str] = {}
+        if "funders" in existing_tables:
+            try:
+                for one in conn.execute(text(
+                        "SELECT medical_aid_id, switch_funder_code, active "
+                        "FROM funders")).fetchall():
+                    if one[0] is None or not one[1] or not bool(one[2]):
+                        continue
+                    answers.setdefault(int(one[0]), str(one[1]).strip())
+            except Exception:                                  # noqa: BLE001
+                log.warning("Could not read the funder rows; the society "
+                            "grouping falls back to names alone.")
+
         done = 0
         for row in rows:
-            society = aid_societies.society_of(row[1], row[2])
+            society, _why = aid_societies.the_main_medical_aid(
+                row[1], row[2], answers.get(int(row[0]), ""))
+            # AND THE OLD RULE STILL RUNS LAST. A row belonging to a society
+            # NH263 does not administer - HMMAS is seventeen patients here -
+            # has no administrator to be grouped under, and lumping it
+            # anywhere would be worse than leaving it alone.
+            if not society:
+                society = aid_societies.society_of(row[1], row[2])
             if not society:
                 continue
             conn.execute(text("UPDATE medical_aids SET society = :s "
                               "WHERE id = :i"), {"s": society, "i": row[0]})
             done += 1
+        # AND THE SAME SOCIETY UNDER TWO SPELLINGS IS STILL TWO ENTRIES.
+        #
+        # "Cellmed" and "Cellmed Health" are one administrator, and so are
+        # "MASCA" and "Masca"; "Northern" and "Nyaradzo Medical Aid" are
+        # labels for funds that NH263 administer under Alliance and BonVie.
+        # Left alone, the new rows group correctly and land BESIDE the old
+        # ones, which is a picker that has gained entries rather than lost
+        # them - the opposite of the point.
+        #
+        # ONLY WHERE BOTH SPELLINGS MEAN THE SAME ADMINISTRATOR. That makes
+        # this a spelling fix and not an argument: a society somebody set
+        # that resolves somewhere ELSE is their opinion about the register
+        # and is left exactly as they typed it.
+        for row in conn.execute(text(
+                "SELECT id, name, scheme_code, society FROM medical_aids "
+                "WHERE society IS NOT NULL AND society <> ''")).fetchall():
+            theirs, _why = aid_societies.the_main_medical_aid(
+                row[1], row[2], answers.get(int(row[0]), ""))
+            if not theirs or theirs == row[3]:
+                continue
+            held, _why = aid_societies.the_main_medical_aid(row[3])
+            if held != theirs:
+                continue
+            conn.execute(text("UPDATE medical_aids SET society = :s "
+                              "WHERE id = :i"), {"s": theirs, "i": row[0]})
+            done += 1
+
         if done:
             log.info("Grouped %d scheme row(s) into the society they belong "
                      "to, so the pickers can offer a medical aid rather than "
