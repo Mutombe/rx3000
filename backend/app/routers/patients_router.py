@@ -943,7 +943,11 @@ def add_the_person_on_this_card(medical_aid_id: int = Body(...),
     # satisfied by the record that already exists, and an error here would
     # send them hunting for a patient the search had just told them was
     # absent.
-    held = patient_on_a_card.already_on_this_card(db, number)
+    # THE SAME CARD AND THE SAME SUFFIX. Without the code this hands back
+    # the father when the daughter is being added - one membership, three
+    # people, and the search above deliberately shows all of them.
+    held = patient_on_a_card.already_on_this_card(
+        db, number, dependent_code=(dependent_code or "").strip() or "00")
     if held:
         log.info("from-a-card: %s is already patient %s",
                  number[:4] + "…", held[0].id)

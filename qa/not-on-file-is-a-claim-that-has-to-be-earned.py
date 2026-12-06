@@ -46,6 +46,7 @@ class _Row:
         self.medical_aid_id = scheme
         self.first_name = "A"
         self.last_name = "Person"
+        self.dependent_code = "00"
 
 
 class _Query:
@@ -137,6 +138,50 @@ def the_stored_form_is_widened_too(mod) -> list[str]:
     return wrong
 
 
+def a_card_is_a_household_and_a_patient_is_one_of_them(mod) -> list[str]:
+    """The search shows everybody on the card; adding compares the suffix.
+
+    One membership here is held by a father at 00, a daughter at 01 and a
+    son at 02. Both halves matter and they pull opposite ways:
+
+      * SEARCHING must show all of them, or a counter who finds the father
+        can never reach the daughter standing in front of them.
+      * ADDING must compare the dependant code, or adding the daughter
+        finds the father and hands him back - which is the split-patient
+        fault this module exists to prevent, arriving backwards.
+    """
+    household = [_Row(1, "14305110"), _Row(2, "14305110"), _Row(3, "14305110")]
+    household[0].dependent_code = "00"
+    household[1].dependent_code = "01"
+    household[2].dependent_code = "02"
+    wrong = []
+    everyone = mod.already_on_this_card(_Session(household), "14305110")
+    if len(everyone) != 3:
+        wrong.append(f"searching the card found {len(everyone)} of the 3 on "
+                     f"it. A counter who finds one relative could not reach "
+                     f"the person actually collecting.")
+    just_her = mod.already_on_this_card(_Session(household), "14305110",
+                                        dependent_code="01")
+    if [p.id for p in just_her] != [2]:
+        wrong.append(f"asking about dependant 01 returned "
+                     f"{[p.id for p in just_her]} rather than [2]. Adding "
+                     f"one member of a household would hand back another.")
+    nobody = mod.already_on_this_card(_Session(household), "14305110",
+                                      dependent_code="04")
+    if nobody:
+        wrong.append(f"dependant 04 is nobody on this card, and "
+                     f"{[p.id for p in nobody]} came back. A new dependant "
+                     f"could never be added.")
+    # "1" and "01" are one code; the book holds both spellings.
+    padded = mod.already_on_this_card(_Session(household), "14305110",
+                                      dependent_code="1")
+    if [p.id for p in padded] != [2]:
+        wrong.append(f"'1' and '01' were treated as different codes "
+                     f"({[p.id for p in padded]}), so the same dependant is "
+                     f"added twice depending on how it was typed.")
+    return wrong
+
+
 def nobody_yet_agrees_with_the_list(mod) -> list[str]:
     held = [_Row(1, "2015582351-00")]
     wrong = []
@@ -166,6 +211,7 @@ def main() -> int:
     from app.services import patient_on_a_card as mod
     checks = [the_same_card_in_any_form_is_found,
               a_different_card_is_not_claimed,
+              a_card_is_a_household_and_a_patient_is_one_of_them,
               the_stored_form_is_widened_too,
               nobody_yet_agrees_with_the_list,
               an_unreadable_number_is_not_a_crash]
@@ -192,11 +238,21 @@ def main() -> int:
 
 PLANTS = {
     "1": (CARD,
-          "    return [p for p in rows.all()\n"
-          "            if _stem(getattr(p, \"medical_aid_number\", \"\")) == want]",
-          "    return [p for p in rows.all()\n"
-          "            if str(getattr(p, \"medical_aid_number\", \"\")) == number]",
+          "    on_the_card = [p for p in rows.all()\n"
+          "                   if _stem(getattr(p, \"medical_aid_number\", \"\")) == want]",
+          "    on_the_card = [p for p in rows.all()\n"
+          "                   if str(getattr(p, \"medical_aid_number\", \"\")) == number]",
           "compare the raw strings, which is the bug this exists to stop"),
+    # A PLANT HAS TO BREAK BEHAVIOUR, NOT SYNTAX. The first version of
+    # this reordered two lines into a SyntaxError, so the subprocess exited
+    # non-zero and the plant counted as "caught" while proving nothing
+    # about the rule. This one is valid Python that always returns the
+    # whole household, which is the actual fault.
+    "4": (CARD,
+          "    if code is None:\n        return on_the_card\n",
+          "    return on_the_card\n",
+          "ignore the dependant code, so adding one of a household hands "
+          "back another"),
     "2": (CARD,
           '        return (nexus_member.membership_stem(number) or "").strip().lower()',
           '        return str(number or "").strip().lower()',

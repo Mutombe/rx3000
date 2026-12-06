@@ -41,7 +41,8 @@ def _stem(number: str) -> str:
 
 
 def already_on_this_card(db: Session, number: str,
-                         scheme_id: int | None = None) -> list[Patient]:
+                         scheme_id: int | None = None,
+                         dependent_code: str | None = None) -> list[Patient]:
     """Everybody on file who could be the holder of this membership number.
 
     Scoped by the session's pharmacy, as every patient read is. Pass
@@ -58,13 +59,28 @@ def already_on_this_card(db: Session, number: str,
     want = _stem(number)
     if not want:
         return []
+    #: A CARD IS A HOUSEHOLD; A PATIENT IS A CARD AND A SUFFIX.
+    #
+    #: Membership 14305110 is held by a father at 00, a daughter at 01 and
+    #: a son at 02. Searching it should show every one of them who is on
+    #: file - so the search calls this with no code. But DECIDING WHETHER
+    #: SOMEBODY IS ALREADY HERE before adding one of them must compare the
+    #: code too, or adding the daughter finds the father and hands him
+    #: back. That is the same split-patient fault this module exists to
+    #: prevent, arriving from the other direction.
+    code = None if dependent_code is None else (dependent_code or "").strip()
     rows = (db.query(Patient)
               .filter(Patient.medical_aid_number.isnot(None),
                       Patient.medical_aid_number != ""))
     if scheme_id:
         rows = rows.filter(Patient.medical_aid_id == scheme_id)
-    return [p for p in rows.all()
-            if _stem(getattr(p, "medical_aid_number", "")) == want]
+    on_the_card = [p for p in rows.all()
+                   if _stem(getattr(p, "medical_aid_number", "")) == want]
+    if code is None:
+        return on_the_card
+    return [p for p in on_the_card
+            if str(getattr(p, "dependent_code", "") or "").strip().lstrip("0")
+            == code.lstrip("0")]
 
 
 def is_nobody_yet(db: Session, number: str,

@@ -65,10 +65,15 @@ export function couldBeACard(text: string): boolean {
 }
 
 export default function WhoHoldsThisCard({
-  number, aids, onAdded,
+  number, aids, alsoHere = 0, onAdded,
 }: {
   number: string;
   aids: SchemeForPicking[];
+  /** How many on this card are already listed above, so the offer reads as
+   *  "and the rest of them" rather than as "nobody is here". One
+   *  membership is a household: the principal can be on file while the
+   *  dependant at the counter is not. */
+  alsoHere?: number;
   /** The patient that now exists, for the screen to put on the script. */
   onAdded: (p: Patient) => void;
 }) {
@@ -147,8 +152,10 @@ export default function WhoHoldsThisCard({
       {!answer && !asking && (
         <>
           <span className="card-ask-lead">
-            That looks like a membership number. Ask a medical aid who holds
-            it:
+            {alsoHere > 0
+              ? "Somebody else on this membership? Ask their medical aid:"
+              : "That looks like a membership number. Ask a medical aid "
+                + "who holds it:"}
           </span>
           <div className="card-ask-aids">
             {societies.map((s) => (

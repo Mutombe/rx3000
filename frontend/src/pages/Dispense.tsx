@@ -8357,14 +8357,6 @@ export default function Dispense() {
                       The medical aid has to be chosen because their
                       platform answers one administrator at a time; see
                       `WhoHoldsThisCard`. Nothing is written until Add. */}
-                  {!patientsFailed && patients.length === 0
-                    && patientsNear.length === 0
-                    && couldBeACard(patientQ) && (
-                    <WhoHoldsThisCard
-                      number={patientQ.trim()}
-                      aids={schemes}
-                      onAdded={(p) => { choosePatient(p); clearPatients(); }} />
-                  )}
                   {patients.map((p, i) => (
                     <div key={p.id}
                       className={`product-pick pick-person${patientList.row(i).className}`}
@@ -8378,6 +8370,36 @@ export default function Dispense() {
                       <span className="muted">{p.medical_aid?.name ?? "Private"}</span>
                     </div>
                   ))}
+                  {/* OURS FIRST, THEN THEIRS - AND BOTH, BECAUSE ONE
+                      MEMBERSHIP IS A HOUSEHOLD.
+
+                          "sometimes we have local patient who are using the
+                           same medical aid number but a different suffix,
+                           an example would be [14305110], it also used by
+                           arnold, so i think we should put the list of the
+                           available/local patients using that same medical
+                           aid number first in the list and then the ones
+                           from the medical aid"
+
+                      The first version hid this the moment ANY local
+                      patient matched the card, so a card whose principal
+                      member is on file could never reach the dependant who
+                      is not - and 14305110 is exactly that: Arnold is
+                      here, his daughter is not, and she is the one at the
+                      counter.
+
+                      So the people on file are listed above, in the
+                      ordinary rows, and this sits under them offering the
+                      rest of the household. It is the same shape as the
+                      patient modal, where choosing an aid and a number
+                      lists everybody on the membership. */}
+                  {!patientsFailed && couldBeACard(patientQ) && (
+                    <WhoHoldsThisCard
+                      number={patientQ.trim()}
+                      aids={schemes}
+                      alsoHere={patients.length + patientsNear.length}
+                      onAdded={(p) => { choosePatient(p); clearPatients(); }} />
+                  )}
                 </>
               )}
               {/* Read before the first medicine goes on the script, not after
