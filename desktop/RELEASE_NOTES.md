@@ -1,5 +1,49 @@
 # What is new
 
+## Two fields are the whole of a lookup
+
+Measured against a live card: asked with **only the medical aid and the
+membership number**, a medical aid answers with the administrator, the fund
+code, and every beneficiary on that membership — each one's dependant code,
+their standing, and whether they hold a fingerprint.
+
+So the dependant code and the fund are **answers, not questions**. Nobody
+should be reading a suffix off a card, and nobody should ever have been
+asking a patient whether their card is in US dollars or ZiG.
+
+**The patient form is arranged around that.** Medical aid, member number and
+Dep. now sit directly under the last name, before the identity fields,
+because those four together are the whole of a lookup — and the dependant
+code can be watched filling itself instead of being discovered further down
+a form.
+
+The medical aid field no longer flashes "No schemes are on file yet" while
+the list loads.
+
+## A spelling mistake no longer fails a lookup
+
+If the name on file is a letter or two out, or the first and last names are
+in each other's boxes, the medical aid's answer used to be thrown away and
+the counter was told the aid had nobody on that membership.
+
+**The name is now corrected to the medical aid's spelling.** Theirs is the
+one a claim is adjudicated against, so a difference is a typo waiting to
+refuse a fingerprint, not a second opinion. It happens only where the aid's
+answer matches that person, and the line that appears says so.
+
+**And where nobody matches, the people are offered instead of a refusal:**
+
+> **This membership belongs to:**
+> 00 — TAKUDZWA MASANGO (active)
+> 01 — PRISCA MASANGO (active)
+
+Tapping one fills that person in — their name, their dependant code, their
+date of birth, identity number and telephone number. Not just a two-digit
+code.
+
+Every field remains typeable. Anything filled in can be typed over, and the
+next lookup keeps helping.
+
 ## A membership is found even where the name on file is misspelt
 
 A medical aid answered a membership enquiry correctly four times in a row —
