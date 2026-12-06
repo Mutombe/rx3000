@@ -62,6 +62,7 @@ import ClaimCapture, { Capture } from "../components/ClaimCapture";
 import HandedOver, { Line as BagLine } from "../components/HandedOver";
 import NotDispensed from "../components/NotDispensed";
 import PrescriberEdit from "../components/PrescriberEdit";
+import WhoHoldsThisCard, { couldBeACard } from "../components/WhoHoldsThisCard";
 import { ArrowClockwise, ArrowsClockwise } from "@phosphor-icons/react";
 /* THE PAPER, WHILE IT IS STILL IN THE DISPENSER'S HAND. NH263 reverse an
    undocumented claim an hour after it is captured, and the funder's own
@@ -8345,6 +8346,24 @@ export default function Dispense() {
                         Add them
                       </button>
                     </div>
+                  )}
+                  {/* AND WHERE WHAT WAS TYPED IS A CARD, ASK WHOSE IT IS.
+                      Only under an empty result, and only once the `near`
+                      pass has also found nobody - that pass already widens
+                      a membership number on both sides, so a patient held
+                      as "…-00" is found when "…-01" is typed. Reaching
+                      here means the card is genuinely not in the book.
+
+                      The medical aid has to be chosen because their
+                      platform answers one administrator at a time; see
+                      `WhoHoldsThisCard`. Nothing is written until Add. */}
+                  {!patientsFailed && patients.length === 0
+                    && patientsNear.length === 0
+                    && couldBeACard(patientQ) && (
+                    <WhoHoldsThisCard
+                      number={patientQ.trim()}
+                      aids={schemes}
+                      onAdded={(p) => { choosePatient(p); clearPatients(); }} />
                   )}
                   {patients.map((p, i) => (
                     <div key={p.id}

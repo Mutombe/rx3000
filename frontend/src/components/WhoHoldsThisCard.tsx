@@ -1,0 +1,208 @@
+/** Ask a medical aid who holds a membership number nobody here has.
+ *
+ *      "If we don't have the patient with that medical aid number, then
+ *       it's going to do a lookup of that patient directly from NH263 ...
+ *       the result would be the name of the patient, the medical aid
+ *       number, and the medical aid. Once we select it, it's already
+ *       looked up. There's no need for lookup anymore."
+ *
+ *  WHY IT ASKS WHICH MEDICAL AID FIRST, which is the one thing the idea
+ *  cannot have for free. Their platform answers ONE ADMINISTRATOR AT A
+ *  TIME - `nexus_member.request` takes a funderCode or a fundCode and
+ *  refuses both-or-neither - and there are sixteen. "Who holds 14305110?"
+ *  is not a question NH263 accept. Asking all sixteen is sixteen calls at
+ *  the measured one to three seconds each, in front of a patient, and a
+ *  poor neighbour on somebody else's switch. So: one tap on a list of
+ *  sixteen names, then one call.
+ *
+ *  Guessing the administrator from the number's shape was the alternative
+ *  and is not offered. Some prefixes are distinctive and most are not, and
+ *  a wrong guess is a question put to the wrong society about somebody
+ *  else's member.
+ *
+ *  NOTHING IS WRITTEN UNTIL SOMEBODY TAPS ADD. Asking is free and leaves
+ *  only the gateway record of having asked; the register is not touched
+ *  until a person says that is who is standing there.
+ */
+import { useEffect, useState } from "react";
+import { api, errorText } from "../api";
+import { Patient } from "../types";
+// THE SHAPE `societyOptions` ALREADY ASKS FOR, rather than the full
+// MedicalAid. The console holds a narrower scheme row than the register
+// does, and widening this prop to the model would have meant a cast at
+// the call site - which is a type error written down rather than fixed.
+import { societyOptions, SchemeForPicking } from "../schemeLabel";
+import { useToast } from "./Toast";
+import { Plus } from "@phosphor-icons/react";
+
+type Who = {
+  code: string;
+  name: string;
+  standing: string;
+  enrolment: string;
+  is_this_person: boolean;
+};
+
+type Answer = {
+  administrator_name: string;
+  fund_code: string;
+  found: Who[];
+  matched: string;
+  said: string;
+};
+
+/** Whether what was typed could be a membership number at all.
+ *
+ *  Deliberately loose - cards here read "14305110", "C11500046N",
+ *  "2015582351-00" and "328303004N" - but not so loose that a surname
+ *  offers to call a funder. Four digits is the floor; no card in this book
+ *  has fewer.
+ */
+export function couldBeACard(text: string): boolean {
+  const tidy = (text || "").trim();
+  if (tidy.length < 5) return false;
+  return (tidy.match(/\d/g) || []).length >= 4;
+}
+
+export default function WhoHoldsThisCard({
+  number, aids, onAdded,
+}: {
+  number: string;
+  aids: SchemeForPicking[];
+  /** The patient that now exists, for the screen to put on the script. */
+  onAdded: (p: Patient) => void;
+}) {
+  const toast = useToast();
+  /** THE LIST, FETCHED HERE IF THE CONSOLE HAS NOT GOT IT YET.
+   *
+   *  `Dispense` loads the schemes only once a patient with a medical aid
+   *  is on the script - `if (payHow !== "aid" || schemes.length) return` -
+   *  which is deliberate and right: the console should not pay for a list
+   *  it usually does not need. At the moment this component exists there
+   *  is no patient at all, so that list is empty and the offer rendered
+   *  with no medical aids on it at all.
+   *
+   *  The same laziness, moved to the place that needs the list: one GET,
+   *  only when somebody has typed a card nobody here holds. */
+  const [list, setList] = useState<SchemeForPicking[]>(aids);
+  useEffect(() => {
+    if (aids.length) { setList(aids); return; }
+    let gone = false;
+    api.get<SchemeForPicking[]>("/api/medical-aids")
+      .then((rows) => { if (!gone) setList(rows); })
+      .catch(() => { if (!gone) setList([]); });
+    return () => { gone = true; };
+  }, [aids]);
+  const [asking, setAsking] = useState("");
+  const [adding, setAdding] = useState("");
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [aidId, setAidId] = useState<number | null>(null);
+  const [failed, setFailed] = useState("");
+
+  const societies = societyOptions(list);
+
+  async function ask(id: number, label: string) {
+    setAsking(label); setFailed(""); setAnswer(null); setAidId(id);
+    try {
+      const got = await api.post<Answer>(
+        "/api/claiming/which-dependant-code",
+        { medical_aid_id: id, member_number: number.trim() });
+      setAnswer(got);
+      if (!got.found?.length) {
+        setFailed(got.said || `${label} hold nobody on that number.`);
+      }
+    } catch (could_not) {
+      setFailed(errorText(could_not, `${label} could not be asked just now.`));
+    } finally {
+      setAsking("");
+    }
+  }
+
+  async function add(who: Who) {
+    if (!aidId) return;
+    setAdding(who.code);
+    try {
+      // THE SERVER ASKS AGAIN AND BUILDS THE RECORD. This posts only the
+      // card and the code - never the name, the date of birth or the
+      // identity number it is showing - so nothing here can write a person
+      // into the register who the funder did not describe.
+      const made = await api.post<Patient>("/api/patients/from-a-card", {
+        medical_aid_id: aidId,
+        member_number: number.trim(),
+        dependent_code: who.code,
+      });
+      toast.ok(`${made.first_name} ${made.last_name} added from `
+        + `${answer?.administrator_name || "their medical aid"}, `
+        + `dependant code ${made.dependent_code}`);
+      onAdded(made);
+    } catch (could_not) {
+      toast.error(errorText(could_not, "That patient could not be added."));
+    } finally {
+      setAdding("");
+    }
+  }
+
+  return (
+    <div className="card-ask">
+      {!answer && !asking && (
+        <>
+          <span className="card-ask-lead">
+            That looks like a membership number. Ask a medical aid who holds
+            it:
+          </span>
+          <div className="card-ask-aids">
+            {societies.map((s) => (
+              <button key={s.value} type="button" className="btn secondary small"
+                      onClick={() => void ask(Number(s.value), s.label)}>
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {asking && (
+        <span className="card-ask-lead">Asking {asking} about {number}…</span>
+      )}
+
+      {failed && <p data-said className="hint is-warn">{failed}</p>}
+
+      {answer && (answer.found?.length ?? 0) > 0 && (
+        <>
+          <span className="card-ask-lead">
+            {answer.administrator_name || "They"} hold
+            {(answer.found.length === 1) ? "s" : ""} this membership. Add
+            whoever is collecting:
+          </span>
+          {answer.found.map((who) => (
+            <div key={who.code} className="product-pick pick-person">
+              <span>
+                <b>{who.name || "somebody they did not name"}</b>
+                <span className="muted mono"> {who.code}</span>
+                {who.standing && (
+                  <span className="muted"> · {who.standing.toLowerCase()}</span>
+                )}
+              </span>
+              <button type="button" className="btn secondary small"
+                      disabled={adding === who.code}
+                      onClick={() => void add(who)}>
+                <Plus size={14} weight="bold" />
+                {adding === who.code ? "Adding…" : "Add"}
+              </button>
+            </div>
+          ))}
+          {/* SAID, BECAUSE THE RECORD WILL NOT HAVE IT. A medical aid sends
+              a name, a date of birth, an identity number and a telephone
+              number. It does not send allergies or chronic conditions, and
+              the dispensing check at Finish reads exactly those. A patient
+              created here is clinically blank and the person adding them is
+              the only one who will ever know that. */}
+          <span className="card-ask-note">
+            Their medical aid does not send allergies or chronic conditions.
+            Add those to the patient before dispensing.
+          </span>
+        </>
+      )}
+    </div>
+  );
+}

@@ -26887,3 +26887,28 @@ tbody[aria-busy="true"] td {
   font-variant-numeric: tabular-nums; letter-spacing: 0.02em;
   white-space: nowrap;
 }
+
+/* ASKING A MEDICAL AID WHO HOLDS A CARD NOBODY HERE HAS.
+   Sits under an empty patient search, so it must read as the next step and
+   not as an error. Indented against the same hairline the "Do you mean"
+   rows use, because it is the same kind of offer: the search did not stop,
+   it went somewhere else to look. */
+.card-ask {
+  display: block; margin-top: var(--s2);
+  padding: var(--s2) var(--s3);
+  border-left: 2px solid var(--e-money-line);
+  background: var(--e-money-soft);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+}
+.card-ask-lead {
+  display: block; margin-bottom: var(--s2);
+  font-size: var(--t-sm); color: var(--ink);
+}
+.card-ask-aids { display: flex; flex-wrap: wrap; gap: var(--s1); }
+/* THE CLINICAL GAP, SAID WHERE THE DECISION IS MADE.
+   A medical aid sends a name, a date of birth and an identity number. It
+   does not send allergies, and the check at Finish reads allergies. */
+.card-ask-note {
+  display: block; margin-top: var(--s2);
+  font-size: var(--t-xs); color: var(--ink-soft);
+}
