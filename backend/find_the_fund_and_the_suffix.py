@@ -1,9 +1,9 @@
-"""Ask each medical aid which fund its members are on, for the whole book.
+"""Ask each medical aid who their member is and which fund they are on.
 
     cd backend
-    python -E find_the_fund_for_patients.py --prd --shop "Care Xpress"
-    python -E find_the_fund_for_patients.py --prd --shop "Care Xpress" --write
-    python -E find_the_fund_for_patients.py --prd --id 111998 --write
+    python -E find_the_fund_and_the_suffix.py --prd --shop "Care Xpress"
+    python -E find_the_fund_and_the_suffix.py --prd --shop "Care Xpress" --write
+    python -E find_the_fund_and_the_suffix.py --prd --id 111998 --write
 
 ASKED FOR DIRECTLY, twice, and the second time in capitals:
 
@@ -25,11 +25,30 @@ counter asked the patient which card they held. That is the question this
 removes: THE MEDICAL AID WILL SAY. Asked with the administrator's code and no
 fund code, their platform names the fund that membership is actually on.
 
-WHAT THIS WRITES. `patients.funder_fund_code`, and the time it was asked.
-Nothing else - not the dependant code, not the name, not the scheme. That one
-column is what `claim_switch.route_in` prefers above anything this side can
-work out, so filling it routes the claim, the price and the fingerprint
-together.
+WHAT THIS WRITES. Two columns, and nothing else - never the name, never
+the scheme, never a balance.
+
+  * `patients.dependent_code`, but ONLY to a code the funder named this
+    patient under. Where their answer carries nobody of that name, the code
+    somebody typed off the card is left exactly as it is. A code set from a
+    name that was close rather than exact is listed separately at the end,
+    because that is the one case a person should look at.
+  * `patients.funder_fund_code`, the fund their own platform says this
+    membership is on. `claim_switch.route_in` prefers it above anything this
+    side can work out, so filling it routes the claim, the price and the
+    fingerprint to the same fund together.
+
+THE SUFFIX IS ASKED FIRST AND THE FUND SECOND, because the fund question is
+put for one membership AND one suffix. Asked under a dependant code that
+belongs to a relative, it describes the relative; asked under one nobody
+holds, it comes back empty and reads as a card the medical aid cannot place.
+
+WHO IS SKIPPED, and this was asked for directly: "dont waste time doing these
+processes on a patient that already has a successful look, that one will be
+good, we only do this on patients that dont have a successful lookup". A
+record carrying a fund its funder named IS a successful lookup - that column
+is only ever written from their own answer - so those are counted and passed
+over without a single call.
 
 IT IS THE SAME DOOR THE COUNTER USES. `member_standing.the_fund_before_we_
 need_it`, unchanged and uncopied - so a patient healed here and a patient
@@ -77,7 +96,8 @@ os.environ["DATABASE_URL"] = _target()
 
 from app import models as m, tenancy                           # noqa: E402
 from app.database import SessionLocal                          # noqa: E402
-from app.services import claim_switch, member_standing         # noqa: E402
+from app.services import (claim_switch, member_identify,      # noqa: E402
+                          member_standing)
 
 
 def main(argv: list[str]) -> int:
@@ -115,7 +135,9 @@ def main(argv: list[str]) -> int:
                   + ", ".join(n for _i, n in shops))
             return 1
 
-        asked = filled = unplaced = already = 0
+        asked = filled = unplaced = already = moved = stuck = 0
+        #: Codes set from a name that was close but not exact.
+        approximate: list = []
         for shop_id, shop_name in chosen:
             # SCOPED, OR THE QUESTION QUOTES ANOTHER PHARMACY'S AHFoZ NUMBER
             # and every fund answers "provider not launched". See
@@ -186,6 +208,34 @@ def main(argv: list[str]) -> int:
                       f"their administrator.")
                 continue
 
+            # THE ONES ACTUALLY STUCK, NOT EVERY CARD IN THE BOOK.
+            #
+            #     "dont waste time doing these processes on a patient that
+            #      already has a successful look"
+            #
+            # 5,244 patients here have no fund their funder named, and 99 of
+            # them are behind a scheme that cannot route at all. The other
+            # five thousand claim today, on a fund this side worked out. So
+            # the default is the 99: the people a counter is being stopped
+            # on. `--all` extends it to everyone whose fund is still ours
+            # rather than theirs - worth doing, because a print sent under a
+            # guessed fund matched 0 of 18 on their estate, but it is ten
+            # thousand calls and not something to start by accident.
+            if not (only_id or "--all" in argv):
+                held_schemes = set()
+                seen_schemes = set()
+                for her in waiting:
+                    if her.medical_aid_id in seen_schemes:
+                        continue
+                    seen_schemes.add(her.medical_aid_id)
+                    if not claim_switch.route_in(db, her, "").usable:
+                        held_schemes.add(her.medical_aid_id)
+                waiting = [her for her in waiting
+                           if her.medical_aid_id in held_schemes]
+                print(f"  {len(waiting)} of them are on a medical aid whose "
+                      f"claims are held. Those are the ones being asked "
+                      f"about; --all would take the rest too.")
+
             for her in waiting[:limit or None]:
                 scheme = her.medical_aid
                 label = (f"  #{her.id:<7} {str(getattr(scheme, 'name', '') or '?')[:28]:<28}"
@@ -193,32 +243,97 @@ def main(argv: list[str]) -> int:
                          f" dep {str(her.dependent_code or '--'):<3}")
 
                 started = time.monotonic()
-                said = None
+                asked += 1
+                notes: list[str] = []
+
+                # THE SUFFIX FIRST, AND THE FUND SECOND. The fund question is
+                # put for ONE membership and suffix, so asking it under a
+                # dependant code that belongs to somebody else answers about
+                # that somebody else - or about nobody, which is the commoner
+                # outcome and reads as a card the funder cannot place. Her
+                # record carried the principal's 00; the fund question under
+                # it could only ever have described him.
+                was = str(her.dependent_code or "").strip()
+                try:
+                    who = member_identify.who_is_on_this_card(
+                        db, scheme_id=her.medical_aid_id,
+                        member_number=str(her.medical_aid_number or ""),
+                        dependent_code=was,
+                        first_name=str(her.first_name or ""),
+                        last_name=str(her.last_name or ""))
+                except member_identify.CannotIdentify as cannot:
+                    print(label + f"  cannot be asked: {cannot}"[:150])
+                    stuck += 1
+                    continue
+                except Exception as could_not:                 # noqa: BLE001
+                    print(label + f"  could not ask: {could_not}"[:150])
+                    stuck += 1
+                    continue
+
+                theirs = str(who.get("matched") or "").strip()
+                if theirs and theirs != was:
+                    # ONLY A CODE THEY NAMED A PERSON UNDER. `matched` is set
+                    # where the funder's own answer carries this patient's
+                    # name; where they answered about nobody, or about people
+                    # none of whom is her, it is empty and the code on the
+                    # record is left exactly as somebody typed it.
+                    her.dependent_code = theirs
+                    moved += 1
+                    notes.append(f"dep {was or '--'} -> {theirs}"
+                                 + (" (NEAR MATCH)" if who.get("approximate")
+                                    else ""))
+                    if who.get("approximate"):
+                        approximate.append((her.id, was, theirs,
+                                            str(who.get("said") or "")[:160]))
+                    db.commit()
+                elif theirs:
+                    notes.append(f"dep {theirs} confirmed")
+
+                # NOW THE FUND, UNDER THE CODE THAT IS NOW RIGHT. Asked with
+                # the administrator and NO fund code, because a question
+                # carrying a fund comes back echoing the fund we sent - see
+                # `a-lookup-echoes-the-fund-we-sent`, and the migration that
+                # had to clear a column full of our own guesses.
                 try:
                     said = member_standing.the_fund_before_we_need_it(
                         db, her, provider)
                 except Exception as could_not:                 # noqa: BLE001
-                    print(label + f"  could not ask: {could_not}")
+                    print(label + "  " + "; ".join(notes)
+                          + f"  fund could not be asked: {could_not}"[:120])
                     continue
-                asked += 1
+
                 took = int((time.monotonic() - started) * 1000)
                 if said and said.get("fund_code"):
                     filled += 1
-                    print(label + f"  -> {said['fund_code']}"
-                                  f"  ({said.get('administrator') or '?'})"
-                                  f"  {took}ms")
+                    notes.append(f"fund {said['fund_code']} "
+                                 f"({said.get('administrator') or '?'})")
                 else:
                     unplaced += 1
-                    print(label + f"  they did not place this membership"
-                                  f"  {took}ms")
+                    notes.append("no fund named")
+                print(label + "  " + "; ".join(notes) + f"  {took}ms")
 
         print()
         if write:
-            print(f"asked {asked}, fund named for {filled}, "
-                  f"not placed for {unplaced}, already known {already}.")
+            print(f"asked about {asked}; dependant code corrected for "
+                  f"{moved}; fund named for {filled}; membership not placed "
+                  f"for {unplaced}; could not be asked at all for {stuck}; "
+                  f"skipped {already} already answered.")
             print("The named funds are written. `route_in` prefers them over "
                   "anything worked out here, so claims, prices and "
                   "fingerprints now all go to the same fund.")
+            if approximate:
+                # WORTH A HUMAN'S EYE, AND SAID SEPARATELY SO IT IS NOT LOST
+                # IN A LIST OF SUCCESSES. A near match means our spelling and
+                # theirs disagree: exactly one person on the card was close
+                # and nobody was exact. That is almost always a typo on our
+                # side, and it is occasionally two relatives with similar
+                # names - which is the case worth catching.
+                print(f"\n{len(approximate)} code(s) were set from a NAME "
+                      f"THAT NEARLY MATCHED, not an exact one. Check these "
+                      f"against the card:")
+                for pid, before, now, why in approximate:
+                    print(f"  #{pid}  {before or '--'} -> {now}")
+                    print(f"      {why}")
         else:
             print("DRY RUN. Nothing was asked and nothing was written. "
                   "Add --write to put the question to each medical aid.")
