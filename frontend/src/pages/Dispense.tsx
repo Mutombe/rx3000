@@ -110,7 +110,7 @@ import { schemeHint, societyOptions } from "../schemeLabel";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
-import { ArrowRight, Barcode, CalendarBlank, CaretRight, ChartLineUp, Check, ClockCounterClockwise, FileText, Info, LockOpen, MagnifyingGlass, Package, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
+import { ArrowRight, Barcode, CalendarBlank, CaretRight, Check, ClockCounterClockwise, FileText, Info, LockOpen, MagnifyingGlass, Package, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import InsuranceStanding from "../components/InsuranceStanding";
@@ -7979,13 +7979,11 @@ export default function Dispense() {
           <Link className="btn secondary" to="/dispensing-history">
             <ClockCounterClockwise size={17} /> History
           </Link>
-          {/* Icon only, beside History: this toolbar belongs to the dispenser
-              and the performance screen is the manager's question asked from
-              the same place. A full label here would compete with the work. */}
-          <Link className="btn secondary icon-only" to="/dispensary-performance"
-                title="Dispensary performance" aria-label="Dispensary performance">
-            <ChartLineUp size={17} weight="bold" />
-          </Link>
+          {/* THE PERFORMANCE SCREEN IS NOT THE DISPENSER'S QUESTION.
+              It was put here on the reasoning that a manager asks it from
+              the same place; a manager has the nav, and the dispenser has
+              a patient waiting. The screen itself is unchanged and still
+              reached from there - only this shortcut is gone. */}
         </div>
       </div>
 
@@ -8206,9 +8204,15 @@ export default function Dispense() {
                         onMouseEnter={(e) => showTip(e,
                           `${patient.first_name} ${patient.last_name} · ID ${patient.id_number || "Not on file"}`, false)}
                         onMouseLeave={() => setTip(null)}>
+                    {/* THE NAME, AND NOTHING COMPETING WITH IT.
+                        An identity number truncated to "ID 63-19284..." is
+                        not an identity number - it cannot be read off,
+                        checked or typed - and it was taking half the width
+                        of the one field whose job is to say who this is.
+                        The whole number is still on the hover, and in the
+                        patient's own record. */}
                     <span className="cell-text">
                       <b>{patient.first_name} {patient.last_name}</b>
-                      <span className="muted"> · ID {patient.id_number || "not on file"}</span>
                     </span>
                   </span>
                   {/* ONE BUTTON, BECAUSE THE REST ARE ON THE KEYBOARD.
@@ -8677,9 +8681,35 @@ export default function Dispense() {
                       {patient.medical_aid ? (
                         <>
                           <b>{patient.medical_aid.name}</b>
-                          <span className="muted">
-                            {" · "}{patient.medical_aid_number || "no member no."}
-                          </span>
+                          {/* THE CURRENCY, WHICH IS THE THING THIS FIELD
+                              EXISTS TO SETTLE, and the membership number
+                              is not: it is on the card in the counter's
+                              hand and on the patient's record, and it
+                              told nobody anything standing here.
+                              The fund decides the currency - an NH263
+                              claim carries no currency field of its own -
+                              so this is the funder's own answer and
+                              appears when the lookup does. Until then
+                              there is nothing to say, and it says
+                              nothing rather than guessing from the
+                              scheme's name, which is the guess that
+                              had counters asking patients "USD or ZiG?"
+                              in the first place. */}
+                          {(() => {
+                            // `asked` is { standing, again }; the funder's
+                            // answer is one level in. Reading it off the
+                            // wrapper type-checked as `any` nowhere and
+                            // failed the build, which is the build doing
+                            // its job.
+                            const cur = (asked?.standing?.currency || "")
+                              .trim().toUpperCase();
+                            if (!cur) return null;
+                            return (
+                              <span className="aid-cur tone-money">
+                                {cur === "ZWG" ? "ZiG" : cur}
+                              </span>
+                            );
+                          })()}
                         </>
                       ) : (
                         <span className="muted">Private patient</span>

@@ -26834,3 +26834,51 @@ tbody[aria-busy="true"] td {
   .dep-spin { animation: none; border-top-color: var(--line-strong);
               opacity: 0.6; }
 }
+
+/* WHO, WHO PRESCRIBED IT, AND WHO PAYS - EACH IN ITS OWN COLOUR, FILLED OR NOT.
+   The product already assigns every entity a colour: `--e-person` for a
+   patient, `--e-prescriber` for a prescriber, `--e-money` for the money.
+   Headings, counts and chips have used them for a long time; the three
+   fields at the top of the dispensing console, which are the densest place
+   those three things ever appear together, used none of them. A dispenser
+   scanning that row had three identical white boxes.
+
+   The tint is the `-soft` and the border the `-line`, exactly as
+   `.tone-chip` and `.page-count` do it, so this is the same rule applied in
+   one more place and not a fourth definition of what a patient looks like. */
+.disp-dense .lane-field.is-picked.disp-patient-picked,
+.disp-dense .lane-field.disp-patient-field {
+  background: var(--e-person-soft);
+  border-color: var(--e-person-line);
+}
+.disp-dense .lane-field.is-picked.disp-doctor,
+.disp-dense .lane-field.disp-doctor {
+  background: var(--e-prescriber-soft);
+  border-color: var(--e-prescriber-line);
+}
+
+/* AND THE EMPTY ONES SAY IT TOO.
+   An empty field is where the colour earns its keep: it is the state a
+   counter is looking at when they are deciding where to type. The
+   placeholder takes the entity's own ink, softened, rather than the
+   generic grey every empty box in the product shares. */
+.disp-dense .lane-field.disp-patient-field input::placeholder {
+  color: var(--e-person); opacity: 0.62;
+}
+.disp-dense .lane-field.disp-doctor input::placeholder {
+  color: var(--e-prescriber); opacity: 0.62;
+}
+.disp-dense .lane-field.disp-patient-field .lane-icon { color: var(--e-person); }
+.disp-dense .lane-field.disp-doctor .lane-icon { color: var(--e-prescriber); }
+
+/* THE CURRENCY THE FUND SETTLES IN, where the membership number used to be.
+   Reads as a mark rather than as more of the scheme's name, because it is a
+   different KIND of fact: the name is ours and this is the funder's answer. */
+.aid-cur {
+  margin-left: 6px; padding: 0 5px;
+  border: 1px solid var(--e-money-line); border-radius: var(--r-sm, 4px);
+  background: var(--e-money-soft);
+  font-size: var(--t-xs); font-weight: 600;
+  font-variant-numeric: tabular-nums; letter-spacing: 0.02em;
+  white-space: nowrap;
+}
