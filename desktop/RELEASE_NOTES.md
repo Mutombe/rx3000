@@ -1,5 +1,28 @@
 # What is new
 
+## A reversed dispensing says so, and offers nothing
+
+In Dispensing History, a claim you had taken back still showed its full set
+of buttons — file the script, print the label, and a menu offering to add it
+to a bill or withdraw it. There is nothing left to do to a reversed claim,
+and every one of those either refuses or does something nobody meant.
+
+The row now carries a single word in that column:
+
+> **Reversed**
+
+Only the Reverse icon itself used to be withheld. The other three stayed.
+
+**The column has not moved.** The label spans the whole of the controls cell
+rather than sitting in one of its slots, so the paperclip, the printer and
+the dots on every other row stay exactly in their tracks, and the rows stay
+the same height. Measured, not eyeballed: every row's controls end on the
+same edge, to the pixel.
+
+The row is still a link to the dispensing, and still exports with the rest.
+The reversal itself — what went back, when and why — is on the **Reversed**
+tab, as before.
+
 ## "The shelf holds it" — and now the console agrees
 
 Pay & dispense refused scripts with the medicine visibly on the shelf:

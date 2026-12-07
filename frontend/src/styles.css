@@ -21254,6 +21254,38 @@ td.actions.dh-actions .icon-btn.has-count { width: 100%; }
    up. */
 .icon-btn.is-gap { visibility: hidden; }
 
+/* A REVERSED ROW SAYS SO AND OFFERS NOTHING.
+
+   ACROSS ALL FOUR TRACKS, not into one of them. `.dh-actions` is a grid of
+   four fixed tracks and the count is load-bearing - its own comment above
+   records the day a fourth child silently pushed every claim row onto a
+   second line. A word placed in track four would sit under the dots' column
+   and leave three hidden slots to its left; `1 / -1` keeps the cell one line
+   wide and one line tall, so the icons on every other row stay exactly where
+   they were and the 11rem column does not move.
+
+   Right-aligned to match `justify-content: end`, so the label ends on the
+   same edge the dots end on down the rest of the column.
+
+   A LABEL AND NOT A BADGE. The row already carries the Reversed badge in the
+   verdict cell and the mark down its left edge; a third red thing in the
+   controls column would read as an alarm about the row rather than as the
+   reason there is nothing to press. Quiet, and the title says where the
+   reversal itself can be read. */
+td.actions.dh-actions .dh-reversed {
+  grid-column: 1 / -1;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-sm);
+  padding: 0 var(--s2);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  color: var(--ink-mid);
+}
+
 /* THE SENTENCES SOMEBODY WOULD OTHERWISE HAVE TO COMPOSE.
 
    A row of offered phrases under a free-text box - see `CorrectTender.tsx`.

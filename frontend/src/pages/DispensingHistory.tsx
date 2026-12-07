@@ -1126,6 +1126,39 @@ export default function DispensingHistory() {
                         between rows cannot be hit without looking at it, and
                         this is a screen worked down. See `.dh-actions`. */}
                     <td className="actions dh-actions">
+                      {/* A REVERSED CLAIM IS FINISHED, SO THE CELL SAYS SO
+                          AND OFFERS NOTHING.
+
+                              "did you make sure in the dispensary history
+                               that a reversed item, has no other action
+                               buttons except a label that says 'Reversed',
+                               dont break out UI alignment"
+
+                          Only the Reverse icon was withheld. The paperclip,
+                          the printer and the dots stayed, so a row that had
+                          been taken back still offered to file a script
+                          against a withdrawn claim, reprint its label, add it
+                          to a bill or withdraw it again - four controls whose
+                          endpoints either refuse or do something nobody meant.
+                          A control that cannot honestly be pressed is worse
+                          than no control, because somebody presses it.
+
+                          ALIGNMENT, WHICH IS THE OTHER HALF OF THE ASK. The
+                          label spans all four tracks of `.dh-actions` rather
+                          than sitting in one of them, so the cell keeps its
+                          width and its single line and every icon on every
+                          other row stays in its track. The column itself is a
+                          fixed 11rem from `DISPENSED` and does not move.
+                          See `.dh-reversed`. */}
+                      {said?.word === "Reversed" ? (
+                        <span className="dh-reversed"
+                              title={"This claim was reversed"
+                                     + (r.scheme_name ? ` with ${r.scheme_name}` : "")
+                                     + ". Nothing further can be done to it here; "
+                                     + "the reversal is on the Reversed tab."}>
+                          Reversed
+                        </span>
+                      ) : (<>
                       {/* WHAT THIS SCREEN IS FOR, AND WHAT IT MERELY ALLOWS.
                           There were six icon squares here in an order
                           nobody chose. Two of them are what a dispensary
@@ -1163,7 +1196,13 @@ export default function DispensingHistory() {
                           reversal and retires the chip if the chip happened
                           to be about this sale. One act, one implementation:
                           a second copy here would be the one that drifts. */}
-                      {r.claim_id && r.claim_status !== "reversed" ? (
+                      {/* The reversed case never reaches here - it is answered
+                          at the top of this cell - so this is the cash/claim
+                          question only. `claim_status !== "reversed"` used to
+                          be tested here as well and is not a second guard
+                          worth keeping: two places deciding the same thing is
+                          how they come to disagree. */}
+                      {r.claim_id ? (
                         <button
                           className="icon-btn is-reverse"
                           onClick={() => takeItBack({
@@ -1392,6 +1431,7 @@ export default function DispensingHistory() {
                           },
                         ]}
                       />
+                      </>)}
                     </td>
                   </RowLink>
                   );
