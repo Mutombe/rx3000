@@ -1,5 +1,40 @@
 # What is new
 
+## A ZiG claim says ZiG
+
+A claim on a fund that settles in ZiG was printing its figures with **USD**
+beside them:
+
+> Claimed **USD980.00** · Maisha Health pays **USD35.40** · Patient pays
+> **USD944.60**
+
+on a script that came to **USD 28.00** and a patient who owed **USD 26.99**.
+
+**Nothing was wrong with the money.** The sale was 28.00, the claim went to
+the fund as ZWG 980.00 — 28.00 at 35, which is what a ZiG fund has to be
+asked for — and the till collected 26.99. Only the three letters in front of
+the figures were wrong, and they were wrong by a factor of thirty-five.
+
+The currency came out of the **funder's reply**. Since 3 December their
+answers on ZiG funds have carried `USD`; before that they carried `ZWG`, and
+all forty-five ZiG claims in November came back correctly marked. Their
+answer cannot be restating ours — their claim format has no currency field
+at all, which is exactly why the whole claim is converted before it is sent —
+so the claim's own currency now wins outright.
+
+**And the panel now says what the counter will actually take.** Everything
+on it is the fund's money, correctly; the person reading it is about to ask
+somebody for money in the money the shop takes. Under the patient's share
+there is now a second line:
+
+> **USD 26.99 at the till**
+
+shown only where the fund settles in a different currency from the shop.
+
+Four claims were affected, all this month, all on ZiG funds. Every one of
+them was checked: the amounts claimed, the amounts allowed and the amounts
+owed were right on all four.
+
 ## A reversed dispensing says so, and offers nothing
 
 In Dispensing History, a claim you had taken back still showed its full set

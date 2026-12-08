@@ -53,6 +53,9 @@ from sqlalchemy.orm import Session
 from ..models import Claim, Dispensing, Patient, Sale
 from . import (claim_switch, claim_trail, claims_engine, gateway,
                script_documents)
+#: Aliased because `result` has a local named `currency` in its totals block
+#: and a bare import would be shadowed by it on the one line that matters.
+from . import currency as _currency
 
 log = logging.getLogger("rx5000.claim_capture")
 
@@ -169,8 +172,31 @@ def result(db: Session, claim: Claim) -> dict:
     # raised in the currency of the fund it is addressed to, so a figure that
     # came back from that fund is in that currency whether they restated it or
     # not.
-    if not (totals.get("currency") or "").strip():
-        totals["currency"] = claim.currency_code or ""
+    #
+    # AND WHEN THEY RESTATE IT WRONGLY, WHICH IS THE WORSE CASE AND WAS NOT
+    # COVERED. Filling in a blank was half the rule. Since 3 December 2026
+    # NH263 have been answering ZiG funds with `"currency": "USD"` - four
+    # claims, four out of four, where all forty-five ZiG claims in November
+    # came back correctly marked ZWG. CLM261200048, 8 December: a USD 28.00
+    # script, converted at 35 and claimed as ZWG 980.00, which is what we
+    # sent and what the gateway row still holds - and the capture panel drew
+    # it as "Claimed USD980.00 / MAISHA HEALTH MANUAL PAYS USD35.40 /
+    # PATIENT PAYS USD944.60" over a patient who owed USD 26.99. Every
+    # figure arithmetically right, every one of them labelled in a money
+    # thirty-five times its own.
+    #
+    # Their reply cannot be restating ours, because there is nothing to
+    # restate: NH263's claim request carries no currency field at all (their
+    # 5.4, and `claim_switch.payload` converts the whole claim for exactly
+    # that reason). A code in their answer is their own system's default,
+    # not a fact about this claim. So the claim row wins outright wherever
+    # it has one, and theirs is kept only where ours is empty - a claim
+    # raised before `currency_code` existed.
+    ours = (claim.currency_code or "").strip()
+    if ours:
+        totals["currency"] = ours
+    elif not (totals.get("currency") or "").strip():
+        totals["currency"] = ""
 
     # AND WHAT THE PATIENT PAYS WHERE THE WHOLE CLAIM WAS REFUSED.
     #
@@ -188,6 +214,28 @@ def result(db: Session, claim: Claim) -> dict:
                   "patient_pays": billed if ours else totals.get("patient_pays")}
     if not totals.get("asked_for"):
         totals = {**totals, "asked_for": billed}
+
+    # AND WHAT THE COUNTER WILL ACTUALLY TAKE, WHERE THAT IS A DIFFERENT
+    # MONEY FROM THE REST OF THE PANEL.
+    #
+    # Every figure above is in the fund's currency, correctly, because that
+    # is the claim. The person reading the panel is about to ask somebody for
+    # money in the base currency, and on a ZiG fund the two differ by the
+    # rate: ZWG 944.60 against USD 26.99 on CLM261200048. Labelling it right
+    # stops it being a lie; it does not stop it being the wrong question.
+    #
+    # `patient_liable` is already the base-currency answer and is what
+    # `pos_router` collects - see its note on the models - so this says it
+    # rather than deriving a second one that could disagree with the till.
+    # Only where the two monies differ: on a USD fund in a USD shop the
+    # sentence would repeat the figure above it.
+    base = _currency.base_code()
+    fund = (claim.currency_code or "").strip().upper()
+    liable = claim.patient_liable
+    if fund and fund != base and liable is not None:
+        totals = {**totals,
+                  "patient_pays_base": round(float(liable or 0.0), 2),
+                  "base_currency": base}
 
     lines = kept.get("lines") or _lines_from_sale(db, sale)
     # AND WHICH MEDICINE EACH OF THEM IS, IN THIS PHARMACY'S OWN TERMS.

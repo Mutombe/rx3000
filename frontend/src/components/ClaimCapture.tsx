@@ -145,6 +145,15 @@ export type Capture = {
      *  "Claimed 0.00" on a claim for 1.56 is wrong about the one figure this
      *  screen is certain of. Optional, for an older server. */
     asked_for?: number | null;
+    /** What the patient owes in the money the TILL takes, where the fund
+     *  settles in another one. Every other figure on this panel is the
+     *  fund's, correctly — it is the claim — and on a ZiG fund in a dollar
+     *  shop that is the rate out from what somebody is about to be asked
+     *  for: ZWG 944.60 against USD 26.99 on CLM261200048. Absent where the
+     *  two monies are the same, and on a server that predates it. */
+    patient_pays_base?: number | null;
+    /** The money the line above is in. */
+    base_currency?: string;
     levy: number | null;
     dispensing_fee: number | null;
     professional_fee: number | null;
@@ -592,11 +601,25 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
               the whole thing; their nought under this label said the
               opposite to the one person who has to collect it. Marked as
               the till's, because it is. */}
+          {/* AND IN WHICH MONEY, WHERE THE FUND DOES NOT SETTLE IN OURS.
+              The figure beside it is the fund's and right; the person
+              reading it is about to ask for money in the shop's. On
+              CLM261200048 those were ZWG 944.60 and USD 26.99, the rate
+              apart, and nothing on the panel said so. The till's own figure
+              is the claim's `patient_liable`, so this quotes it rather than
+              dividing and risking a second answer. */}
           <Money label="Patient pays" amount={t.patient_pays} currency={currency}
-                 big ours={t.patient_pays_is_ours
-                   ? `at the till · ${capture.funder || "the scheme"} `
-                     + "refused it and named no share"
-                   : undefined} />
+                 big ours={[
+                   t.patient_pays_is_ours
+                     ? `at the till · ${capture.funder || "the scheme"} `
+                       + "refused it and named no share"
+                     : "",
+                   t.patient_pays_base !== null
+                     && t.patient_pays_base !== undefined
+                     ? `${money(t.patient_pays_base,
+                                t.base_currency || undefined)} at the till`
+                     : "",
+                 ].filter(Boolean).join(" · ") || undefined} />
           <Money label="Levy" amount={t.levy || null} currency={currency} />
           <Money label="Dispensing fee" amount={t.dispensing_fee || null} currency={currency} />
           <Money label="Professional fee" amount={t.professional_fee || null} currency={currency} />
