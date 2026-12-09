@@ -108,14 +108,56 @@ def for_a_patient(db: Session, patient) -> str:
     if not aid_id:
         return base
 
+    # THE FUND THE CLAIM IS ACTUALLY SENT TO DECIDES THE MONEY.
+    #
+    # THE FAULT THIS FIXES, found on 9 December 2026. A claim is ROUTED by
+    # `patients.funder_fund_code` - the fund the funder's own platform named
+    # for that membership, which `claim_switch.route_in` prefers above the
+    # aid's links - and it was DENOMINATED here off the aid's own fund rows.
+    # Two facts about one claim, and at Care Xpress 39 patients had them
+    # disagree across a currency.
+    #
+    # On CLM261200081 the card is on FMGUZW, First Mutual's US dollar fund
+    # while the patient record sits on the FIRST MUTUAL HEALTH ZWG row, so it
+    # was sent to the US dollar vault with 26.00 multiplied by 35 on it, asked
+    # for 910.00, and was part-paid 136.74. CLM261100213 went the same way at
+    # 490.00 and was APPROVED. It also accounts for the four December claims
+    # whose stored answer named USD on what we had recorded as ZiG: the
+    # funder's echo was right and our record was wrong.
+    #
+    # `named_fund` is `route_in`'s own test, called rather than copied, so the
+    # money and the routing cannot drift apart again - including when it falls
+    # through, which it does for a fund this register does not hold or one
+    # whose switch goes nowhere.
+    from .claim_switch import named_fund
+
+    theirs = named_fund(db, patient)
+    if theirs is not None and (theirs.currency_code or "").strip():
+        return _usable(db, (theirs.currency_code or "").upper())
+
     codes = {(f.currency_code or "").upper()
              for f in db.query(Funder).filter(Funder.medical_aid_id == aid_id,
                                               Funder.active.is_(True)).all()
              if (f.currency_code or "").strip()}
     if len(codes) != 1:
         return base
-    code = codes.pop()
-    if code == base or code not in supported():
+    return _usable(db, codes.pop())
+
+
+def _usable(db: Session, code: str) -> str:
+    """`code`, where this shop can actually price in it; the base code if not.
+
+    AND ONLY A CURRENCY THIS SHOP CAN PRICE. A dispensing in a currency with
+    no rate on record cannot be totalled, VATed, tendered or banked, and an
+    unpriceable sale is far worse than a held claim - the held claim says what
+    to do about itself. So a missing rate falls back to the base currency and
+    the claim waits.
+
+    Split out because both halves of `for_a_patient` need it and a second copy
+    of these three tests is a second answer to "may this shop quote in ZiG".
+    """
+    base = base_code()
+    if not code or code == base or code not in supported():
         return base
     try:
         current_rate(db, code)

@@ -192,10 +192,31 @@ def result(db: Session, claim: Claim) -> dict:
     # not a fact about this claim. So the claim row wins outright wherever
     # it has one, and theirs is kept only where ours is empty - a claim
     # raised before `currency_code` existed.
+    #
+    # AND A DISAGREEMENT IS NOW SAID OUT LOUD RATHER THAN OVERRIDDEN IN
+    # SILENCE, which is the lesson of the day after this was written. On 9
+    # December 2026 CLM261200081 came back naming USD on
+    # what our row called a ZiG claim, and this time THEY WERE RIGHT: the
+    # claim had been routed to First Mutual's US dollar fund and denominated
+    # off her medical aid's ZiG row, so it asked a dollar vault for 910.00
+    # against a 26.00 dollar script. The cause is fixed where it belongs -
+    # `currency.for_a_patient` now takes the money off the fund the claim is
+    # actually sent to, see `claim_switch.named_fund` - and a rule that
+    # quietly prefers our own record would have hidden it for a second time.
+    # So the override stands, because our row is now the authority, and the
+    # log carries the disagreement.
     ours = (claim.currency_code or "").strip()
+    theirs = (totals.get("currency") or "").strip()
+    if ours and theirs and ours.upper() != theirs.upper():
+        log.warning(
+            "Claim %s is recorded in %s and the funder answered in %s. The "
+            "fund a claim is sent to decides what its figures mean, so one of "
+            "the two is wrong about where this claim went - check "
+            "patients.funder_fund_code against the fund on the medical aid.",
+            claim.claim_number, ours, theirs)
     if ours:
         totals["currency"] = ours
-    elif not (totals.get("currency") or "").strip():
+    elif not theirs:
         totals["currency"] = ""
 
     # AND WHAT THE PATIENT PAYS WHERE THE WHOLE CLAIM WAS REFUSED.

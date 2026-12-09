@@ -274,7 +274,27 @@ def faults() -> list[str]:
                 f"question, asked on every navigation and on a timer, so a "
                 f"counter would wait on sixteen funders to draw a number "
                 f"nobody asked for.")
-    if "funder_fund_code" not in code_only:
+    # EITHER IN `route_in` OR IN THE FUNCTION IT NOW CALLS.
+    #
+    # The test moved into `claim_switch.named_fund` on 9 December 2026,
+    # because the money needed to ask the same question and was answering it
+    # for itself: a claim was ROUTED by the fund the funder named and
+    # DENOMINATED off the aid's own fund rows, and 39 patients at Care Xpress
+    # had those two disagree across a currency:
+    # CLM261200081 asked a US dollar vault for 910.00 against a 26.00 US
+    # dollar script. So what this rule requires is that `route_in` uses the
+    # named fund - not which line of which function spells it out. The
+    # agreement between the routing and the money has its own guard:
+    # `a-claim-is-priced-in-the-money-of-the-fund-it-reaches`.
+    named_here = "funder_fund_code" in code_only
+    named_next = "named_fund(" in code_only and hasattr(claim_switch,
+                                                        "named_fund")
+    if named_next:
+        helper = "\n".join(
+            line for line in inspect.getsource(claim_switch.named_fund).split("\n")
+            if not line.lstrip().startswith("#"))
+        named_next = "funder_fund_code" in helper
+    if not (named_here or named_next):
         bad.append(
             "route_in ignores the fund the funder named. It is a column, "
             "already filled from the lookup that happens when a patient is "

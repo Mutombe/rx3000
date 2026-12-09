@@ -197,6 +197,66 @@ def member_fund(db: Session, patient: Patient, sale: Sale) -> Route | None:
     return Route(funder=row, linked=True)
 
 
+def named_fund(db: Session, patient: Patient):
+    """The fund the funder's OWN PLATFORM named for this membership, or None.
+
+    THE FUND THEY NAMED BEATS ANYTHING THIS SIDE CAN WORK OUT.
+
+    `patients.funder_fund_code` is a column, written by `member_standing` from
+    the lookup that already happens when a patient is chosen at the counter.
+    No call is made here.
+
+    Measured at Care Xpress Chinamano on 19 November 2026 against their
+    production estate: every fingerprint sent under a fund the funder had
+    named matched (25 of 39); every one sent under a different fund of the
+    same administrator was refused (0 of 18). Their platform answers a
+    wrong-fund verify with "Biometric VERIFY Failed" and three null scores,
+    which this product then read out as a finding about the patient.
+
+    WHY IT IS A FUNCTION OF ITS OWN, which is the lesson of 9 December 2026.
+
+    This test used to live inside `route_in` alone, so the claim was ROUTED by
+    the fund the funder named and DENOMINATED by `currency.for_a_patient`,
+    which read the currency off the active funds on the patient's medical aid
+    row. Those are two different facts about one claim, and 39 patients at
+    Care Xpress had them disagree ACROSS A CURRENCY. On CLM261200081 the
+    card is on FMGUZW, First Mutual's US dollar fund, while the patient
+    record sits on the FIRST MUTUAL HEALTH ZWG row, so it asked a US
+    dollar vault for 910.00 against a 26.00 US dollar script - the rate, 35,
+    applied to a claim that was never going to a ZiG vault - and they
+    part-paid 136.74. CLM261100213 went the same way and was APPROVED at
+    490.00.
+
+    It also explains the four December claims whose stored answer said "USD"
+    on what we had recorded as a ZiG claim. That was read on 8 December as
+    NH263 echoing the wrong currency. They were right and we were wrong: the
+    claim really had gone to a US dollar fund. See
+    `a-funders-echo-can-name-the-wrong-money`.
+
+    So the fund is decided ONCE, here, and both the routing and the money ask
+    this question rather than each answering it for itself.
+    """
+    if patient is None:
+        return None
+    named = str(getattr(patient, "funder_fund_code", "") or "").strip().upper()
+    if not named:
+        return None
+    theirs = (db.query(Funder)
+              .filter(func.upper(Funder.switch_fund_code) == named,
+                      Funder.active.is_(True))
+              .order_by(Funder.id).first())
+    if theirs is None:
+        return None
+    adapter = gateway.ADAPTERS.get((theirs.switch_id or "").upper())
+    # A simulator is not a switch; see `decide`. Falling through to the aid's
+    # own table is right - their fund existing on a row that goes nowhere is
+    # not a reason to stop claiming, and the money must fall through with it
+    # or the two disagree again.
+    if adapter is None or adapter.switch_id == "SIMULATOR":
+        return None
+    return theirs
+
+
 def route_in(db: Session, patient: Patient, currency: str) -> Route:
     """The same routing for a counter that has a currency and no sale yet.
 
@@ -231,19 +291,9 @@ def route_in(db: Session, patient: Patient, currency: str) -> Route:
     # and on a timer, and it stays as cheap as it was - which was the whole
     # reason the question was left to `route`, and the whole reason this is
     # remembered rather than asked.
-    named = str(getattr(patient, "funder_fund_code", "") or "").strip().upper()
-    if named:
-        theirs = (db.query(Funder)
-                  .filter(func.upper(Funder.switch_fund_code) == named,
-                          Funder.active.is_(True))
-                  .order_by(Funder.id).first())
-        if theirs is not None:
-            adapter = gateway.ADAPTERS.get((theirs.switch_id or "").upper())
-            # A simulator is not a switch; see `decide`. Falling through to
-            # the table is right here - their fund existing on a row that
-            # goes nowhere is not a reason to stop claiming.
-            if adapter is not None and adapter.switch_id != "SIMULATOR":
-                return Route(funder=theirs, linked=True)
+    theirs = named_fund(db, patient)
+    if theirs is not None:
+        return Route(funder=theirs, linked=True)
 
     funders = (db.query(Funder)
                .filter(Funder.medical_aid_id == patient.medical_aid_id,
