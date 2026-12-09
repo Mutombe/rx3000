@@ -1,5 +1,35 @@
 # What is new
 
+## The till holds as many bags as the customer is carrying
+
+Adding a second script to the till used to replace the first one. A customer
+with three bags had to be served three times, or the cashier found out at the
+receipt that only the last one had gone through.
+
+The counter now holds all of them. Each bag is a row in the table with **its
+own figure**, each has its own **remove** button, and the total underneath is
+what the customer hands over once. Front-shop goods scanned alongside them go
+onto the first bag, so there is no extra invoice for a chocolate.
+
+**The green "Adding to RX…" bar is gone.** It named one bag, which is not a
+thing that can be said about three, and the only job it had left was being the
+way to take a bag off the till - which is now a button on the row itself.
+
+**Each bag keeps its own invoice and its own claim.** They are not merged into
+one sale, and that is deliberate: a bag's claim has already been priced by the
+medical aid, and re-raising it would break the link between a claim number and
+the medicine it paid for. What is shared is the payment, not the record.
+
+**The change is counted once**, on the last bag settled, so it is the change
+for the whole counter rather than three part-figures. If a payment is refused
+part way through, it stops, says which bags were paid for, and says plainly
+that no change has been given - the rest are still in Awaiting payment.
+
+**Cards and split payments still take one bag at a time**, and this is a limit
+rather than an oversight: a card is authorised against one invoice, and the
+bank statement is matched to a sale by that authorisation code. One swipe
+against three invoices reconciles to nothing.
+
 ## The medicine search stopped disappearing
 
 Typing a short product code into the till's box - **AMOX500**, **ORS200**,
