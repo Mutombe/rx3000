@@ -122,8 +122,23 @@ def limit_up(db: Session) -> float:
     widened the one it loses money by has not asked for a tighter bound on
     the one it does not, and a setting that silently undercut the other
     would be a surprise in the direction nobody is watching.
+
+    AND ZERO MEANS OFF, IN BOTH DIRECTIONS. `LIMIT_KEY` says so in as many
+    words - "zero switches the whole thing off" - and it did not: this read
+    its own setting, which defaults to ten units, so a pharmacy that had
+    deliberately switched rounding off still had the counter asking for up to
+    ten units more than the arithmetic produced. Only upward, so nothing on
+    any screen looked wrong and the money came IN, which is the direction
+    nobody audits.
+
+    One switch, not two. A pharmacy that wants to round up and not down sets
+    the down limit tight rather than to zero - the dialog already says when
+    the limit is the only reason a figure is not offered.
     """
-    return round(max(limit(db),
+    down = limit(db)
+    if down <= 0:
+        return 0.0
+    return round(max(down,
                      max(0.0, config.number(db, LIMIT_UP_KEY, DEFAULT_UP))), 2)
 
 
@@ -243,8 +258,25 @@ def apply(db: Session, sale: Sale, to: float | None, actor: User | None = None,
     cashier can type another figure; at the moment of dispensing it is not,
     because the medicine has already left the shelf.
     """
+    # AND THE UP-BOUND FOLLOWS THE CAP THE CALLER GAVE, not the setting.
+    #
+    # This read `limit_up(db)` whenever `up` was not passed, which meant an
+    # explicit `cap=0.0` was honoured downward and silently overruled upward
+    # from the database. A caller that states the cap has stated the bound;
+    # going behind it to config makes the argument a half-truth, and the
+    # failure is invisible because it only ever loosens.
+    #
+    # `stated` IS READ BEFORE `cap` IS FILLED IN, and that ordering is the
+    # whole of it: written the other way round, `cap` is never None by the
+    # time it is tested, so the up-bound collapses to the down-cap for EVERY
+    # caller - including the till, whose dialog would silently stop offering
+    # the coarser figures the counter asked for.
+    stated = cap is not None
     cap = limit(db) if cap is None else cap
-    up = limit_up(db) if up is None else max(cap, up)
+    if up is None:
+        up = cap if stated else limit_up(db)
+    else:
+        up = max(cap, up)
     exact = owed_before(db, sale)
 
     if to is None:
