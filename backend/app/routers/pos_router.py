@@ -12,7 +12,7 @@ from ..auth import get_current_user
 from .. import audit
 from ..database import get_db
 from .periods_router import require_step_up
-from ..models import (AuditLog, BatchAllocation, CreditAccount, Patient,
+from ..models import (AuditLog, BatchAllocation, Claim, CreditAccount, Patient,
                       Prescription,
                       PrescriptionItem, Product, Sale, SaleItem,
                       SaleTender, User, PriceOverride,
@@ -1436,6 +1436,7 @@ def rounding_for(amount: float = 0.0, db: Session = Depends(get_db),
 
 @router.post("/sales/{sale_id}/rounding", response_model=schemas.SaleOut)
 def round_a_sale(sale_id: int, to: float | None = Body(default=None, embed=True),
+                 nearest: bool = Body(default=False, embed=True),
                  db: Session = Depends(get_db),
                  user: User = Depends(get_current_user),
                  acting: User = Depends(auth.acting_user)):
@@ -1445,6 +1446,24 @@ def round_a_sale(sale_id: int, to: float | None = Body(default=None, embed=True)
     end of the shop: an over-the-counter sale has no dispenser to have decided
     it, and a bag that arrived exact and is being paid in notes still has to
     be settled by somebody. `to` of null puts the exact figure back.
+
+    `nearest` IS FOR A HANDFUL OF BAGS AT ONCE, and it exists so the figure is
+    worked out here rather than there. A cashier who ticks five bags and asks
+    for round figures is making one decision, but the figure is a different
+    one for each bag, and the only honest answer is the one `rounding.nearest`
+    gives for that bag's own shortfall.
+
+    A client could ask `GET /rounding` five times and then post five figures.
+    That is two round trips a bag instead of one, and worse, it puts the
+    arithmetic in two places - which the note on `rounding_for` above says is
+    exactly how somebody comes to be offered a figure the till will not take.
+    So the flag says "whatever this one's nearest is", and `to` is ignored
+    when it is set.
+
+    It is NOT a way past the limit. The figure still goes through
+    `rounding.apply`, which refuses anything beyond the cap, so a bag whose
+    nearest round figure is further away than the pharmacy allows is refused
+    by name and the rest still go.
 
     REFUSED HERE RATHER THAN IGNORED, which is the difference between this and
     the dispensary. A cashier who is told the figure is too far away can type
@@ -1460,6 +1479,42 @@ def round_a_sale(sale_id: int, to: float | None = Body(default=None, embed=True)
             detail=(f"{sale.sale_number} has already been settled, so the "
                     "figure it was paid at cannot be moved. A sale that was "
                     "rung up wrong is voided and rung up again."))
+    if nearest:
+        # Worked out from this bag's own shortfall, through the same two
+        # functions the dialog uses, so the figure a cashier gets in a batch
+        # of five is one the dialog would also have offered.
+        #
+        # BOUNDED BY THE DOWN CAP IN BOTH DIRECTIONS, AND THAT IS NOT WHAT
+        # THE DIALOG DOES. `limit_up` is ten units, deliberately: asking for
+        # MORE happens in front of a patient who can refuse, so the dispensary
+        # is allowed to offer a much coarser figure and a pharmacist picks it
+        # by eye. Nobody picks anything here. The guard found what that costs
+        # - a bag owing exactly 12.00 has no rounding inside a one-unit cap,
+        # so `nearest` with the dialog's bounds reached ten units up and
+        # answered 15.00, and a batch would have moved a round figure three
+        # dollars for no reason and told nobody.
+        #
+        # So the up-bound here is the down-bound: the smallest move that makes
+        # a figure a drawer can hand over. A bag with no such move inside that
+        # is refused below rather than stretched to find one.
+        cap = rounding.limit(db)
+        to = rounding.nearest(rounding.owed_before(db, sale), cap, cap)
+        if to is None:
+            # Already a round figure, or nothing owed to round.
+            #
+            # REFUSED BY NAME RATHER THAN ANSWERED SILENTLY, and the choice
+            # matters for the batch. Returning the sale untouched would count
+            # as a success, so a cashier who ticked five and moved four would
+            # be told five were rounded - and the one that did not move is
+            # the only one they might need to know about. The bulk bar names
+            # refusals and leaves them ticked, so "already round" arrives as
+            # a sentence rather than as a figure that quietly did not change.
+            owed = rounding.owed_before(db, sale)
+            raise HTTPException(
+                status_code=400,
+                detail=(f"{sale.sale_number} asks for {owed:.2f}, and there "
+                        f"is no rounder figure within {cap:.2f} of it. "
+                        "Nothing was moved."))
     try:
         said = rounding.apply(db, sale, to, acting)
     except rounding.TooFar as exc:
@@ -1912,32 +1967,93 @@ def what_is_waiting(db: Session = Depends(get_db),
     }
 
 
+def _asked_about(db: Session, query, term: str):
+    """Narrow a query of sales to the one thing somebody has in their hand.
+
+    FOUR PIECES OF PAPER, ONE BOX. A person at a counter is holding exactly
+    one of these, and which one is not a question they should be made to
+    answer before they are allowed to look it up:
+
+        the slip            `sales.sale_number`
+        the person          the patient's first or last name
+        the bag's label     the script number, which is on the dispensary
+                            label and in its barcode
+        the claim copy      `claims.claim_number`
+
+    THE CLAIM NUMBER WAS THE MISSING ONE, and it is the one that arrives by
+    telephone. A patient rings about CLM261299777, or a funder queries it, or
+    a dispenser is holding the claim copy that was sent up: the number on all
+    three is the claim's, and the sale's number is a different string. The
+    only route from one to the other was to open the claim, read the sale
+    number off it and type that instead - three steps for a question that is
+    one, performed while somebody waits on the line.
+
+    BOTH OF THE LAST TWO ARE SUBQUERIES RATHER THAN JOINS, and the reason is
+    narrower than it looks. Sale to line is one to many and sale to claim is
+    too - a reversal and its replacement both point at the same sale - so a
+    join matches the bag once per matching row.
+
+    THE LIST WOULD STILL LOOK RIGHT, which is what makes this worth writing
+    down. Legacy `Query.all()` returns unique entities, so the rows come back
+    deduplicated and a join is invisible on screen. What is NOT deduplicated
+    is `paging.page`'s `total`, which is a separate `count()` over the same
+    query: the register would state "2 sales" above a list showing one, and
+    its last page would be empty. A guard that only compared the rows would
+    pass - `qa/a-sale-is-found-by-whatever-is-in-your-hand.py` reads the
+    total for exactly this reason.
+
+    AND THERE IS NO NULL CHECK ON THE CLAIM'S SALE, because `claims.sale_id`
+    is NOT NULL: a claim in this product cannot exist without the sale it is
+    against. A filter for that would read as though it could, which is worse
+    than no filter - the next person would preserve it, and eventually
+    explain it. If that column is ever made nullable, this becomes a
+    `notin_` trap rather than an `in_` one, and the place to say so is there.
+
+    ONE DEFINITION, because this was two: the awaiting-payment list and the
+    register each carried their own copy of it, which is how the register
+    came to search three of the four and nobody noticed. A box that answers
+    about a claim number on one screen and not on the next is worse than one
+    that answers nowhere, because the first teaches you to trust it.
+    """
+    like = f"%{term.strip().lower()}%"
+    off_a_script = (
+        db.query(SaleItem.sale_id)
+        .join(PrescriptionItem,
+              SaleItem.prescription_item_id == PrescriptionItem.id)
+        .join(Prescription,
+              PrescriptionItem.prescription_id == Prescription.id)
+        .filter(func.lower(Prescription.rx_number).like(like))
+    )
+    on_a_claim = (
+        db.query(Claim.sale_id)
+        .filter(func.lower(Claim.claim_number).like(like))
+    )
+    return (query.outerjoin(Patient, Sale.patient_id == Patient.id)
+            .filter(or_(
+                func.lower(Sale.sale_number).like(like),
+                func.lower(Patient.first_name).like(like),
+                func.lower(Patient.last_name).like(like),
+                Sale.id.in_(off_a_script),
+                Sale.id.in_(on_a_claim),
+            )))
+
+
 @router.get("/sales", response_model=list[schemas.SaleOut])
 def list_sales(status: str = "", q: str = "", limit: int = 100,
                on_account: str = "",
                db: Session = Depends(get_db), _: User = Depends(get_current_user)):
     """What the till has taken, newest first.
 
-    `q` searches the invoice number, the customer's name, and the RX NUMBER of
-    the script the sale came off — the three things anybody actually has when
-    they ask: a slip in their hand, the name of the person standing there, or
-    the script itself.
-
-    The rx number was the one missing, and it is the one a cashier is holding
-    most often: a dispensary sale arrives at the till as a bag with a label on
-    it, and the label carries the script number and its barcode. Without this
-    the only way to find it was to recognise the patient's name in a list of
-    twenty, which is not a way to find anything in a queue.
+    `q` is `_asked_about` above: the invoice number, the customer's name, the
+    script number off the bag's label, or the claim number off the claim copy
+    — the four things anybody actually has when they ask, and the box does not
+    make them say which kind they are holding.
 
     `status` takes a comma separated list, because "awaiting payment" is two
     states and not one. A sale somebody has part paid is still owed for, still
     accepted by `pay_sale` below, and was invisible to the only screen that
     collects it: the till asked for `pending` alone, so a part payment made a
     sale vanish from the list it was waiting in.
-
-    The rx match is a subquery rather than a join, deliberately. Sale to line is
-    one to many, so joining it would return a sale once per line that matched
-    and the list would show the same bag three times.
 
     The patient is joined rather than lazily loaded — the list renders a name
     per row, and fifty rows was fifty extra queries against a hosted database.
@@ -1964,22 +2080,7 @@ def list_sales(status: str = "", q: str = "", limit: int = 100,
         query = query.filter(Sale.status.in_(wanted))
     term = (q or "").strip()
     if term:
-        like = f"%{term.lower()}%"
-        off_a_script = (
-            db.query(SaleItem.sale_id)
-            .join(PrescriptionItem,
-                  SaleItem.prescription_item_id == PrescriptionItem.id)
-            .join(Prescription,
-                  PrescriptionItem.prescription_id == Prescription.id)
-            .filter(func.lower(Prescription.rx_number).like(like))
-        )
-        query = (query.outerjoin(Patient, Sale.patient_id == Patient.id)
-                 .filter(or_(
-                     func.lower(Sale.sale_number).like(like),
-                     func.lower(Patient.first_name).like(like),
-                     func.lower(Patient.last_name).like(like),
-                     Sale.id.in_(off_a_script),
-                 )))
+        query = _asked_about(db, query, term)
     return query.order_by(Sale.created_at.desc()).limit(max(1, min(limit, 200))).all()
 
 
@@ -2122,22 +2223,7 @@ def register_query(db: Session, *, status: str = "paid", q: str = "",
 
     term = (q or "").strip()
     if term:
-        like = f"%{term.lower()}%"
-        off_a_script = (
-            db.query(SaleItem.sale_id)
-            .join(PrescriptionItem,
-                  SaleItem.prescription_item_id == PrescriptionItem.id)
-            .join(Prescription,
-                  PrescriptionItem.prescription_id == Prescription.id)
-            .filter(func.lower(Prescription.rx_number).like(like))
-        )
-        query = (query.outerjoin(Patient, Sale.patient_id == Patient.id)
-                 .filter(or_(
-                     func.lower(Sale.sale_number).like(like),
-                     func.lower(Patient.first_name).like(like),
-                     func.lower(Patient.last_name).like(like),
-                     Sale.id.in_(off_a_script),
-                 )))
+        query = _asked_about(db, query, term)
     return query
 
 

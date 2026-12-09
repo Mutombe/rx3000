@@ -32,8 +32,8 @@ import AdjustStock from "../components/AdjustStock";
 import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import MobileMoney from "../components/MobileMoney";
-import { ClockCounterClockwise, Eye, Plus, Printer, Stack, Truck,
-         Warning } from "@phosphor-icons/react";
+import { ClockCounterClockwise, Coins, CurrencyDollar, Eye, Plus, Printer,
+         Stack, Truck, Warning } from "@phosphor-icons/react";
 import { KeyBar } from "../components/KeyMap";
 import { Command } from "../commands";
 import { useCommands } from "../hooks/useCommands";
@@ -56,6 +56,8 @@ import SettleSale from "../components/SettleSale";
 import { useDoing } from "../components/Doing";
 import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
+import BulkAction from "../components/BulkAction";
+import { useConfirm } from "../components/Confirm";
 import DateField from "../components/DateField";
 import ExportButton from "../components/ExportButton";
 
@@ -473,6 +475,9 @@ export default function POS() {
   ];
   const [tab, setTab] = usePageTabs<Tab>(TABS, "till");
   const toast = useToast();
+  /** Put only where something would otherwise be lost silently. See
+   *  `startAdding`, which is the one place this page asks. */
+  const askToSwapBags = useConfirm();
   // Scans from whichever scanner this workstation has, phone or wedge.
   useScanFeed("Till", (code, _format, source) => void fromPhone(code, source));
   const doing = useDoing();
@@ -935,7 +940,58 @@ export default function POS() {
    *  be a second place for that check to be forgotten. Not `replace`, so
    *  Back leaves the bag alone and returns to the list.
    */
-  function startAdding(sale: Sale) {
+  async function startAdding(sale: Sale) {
+    /* PUTTING ONE BAG DOWN TO PICK UP ANOTHER, SAID OUT LOUD.
+     *
+     * This was four lines and a silent bug, and it is the one that was
+     * reported: "if I search a script and then I select it, it appears in the
+     * table. When I search another one so that I can add it into the list,
+     * into that bucket for me to make a sale, it doesn't allow me to do
+     * that. It actually ends the session."
+     *
+     * WHAT WAS ACTUALLY HAPPENING. `addingTo` holds ONE bag. Setting `?add=`
+     * to a second one made the effect above load the second and replace the
+     * first - and the BASKET was left exactly where it was. So the items rung
+     * up against the first bag silently became items on the second bill, the
+     * first bag left the counter with no word said, and the only sign was the
+     * name in the bar at the top of the till changing. The first bag's
+     * session on the till really did end.
+     *
+     * WHY NOT "LET TWO BAGS BE OPEN AT ONCE". Because a scanned chocolate has
+     * to go onto a bill, and with two bags open there is no answer to which
+     * one - and an answer the till picks for itself is the same silent bug
+     * wearing a different hat. Two bags WANTED TOGETHER is a payment, not a
+     * basket, and that is now what the ticks on Awaiting payment are for: tick
+     * both and take the money once, each keeping its own receipt.
+     *
+     * So this stays one bag, and asks. The question is only put when there is
+     * something to lose - a different bag, with goods rung onto it - because a
+     * confirmation on a harmless act is one people learn to click through.
+     * And it is a question, not a refusal: a counter told "no" goes looking
+     * for a way round, and the way round here is two sales and two slips,
+     * which is the outcome `addingTo` exists to prevent.
+     */
+    if (addingTo && addingTo.id !== sale.id && cart.length > 0) {
+      const leaving = addingTo.rx_number || addingTo.sale_number;
+      const taking = sale.rx_number || sale.sale_number;
+      const ok = await askToSwapBags({
+        title: `Put ${leaving} down and pick up ${taking}?`,
+        body: (
+          <>
+            {cart.length === 1 ? "The item" : `The ${cart.length} items`} in the
+            basket {cart.length === 1 ? "was" : "were"} going onto{" "}
+            <b>{leaving}</b>. {cart.length === 1 ? "It" : "They"} will go onto{" "}
+            <b>{taking}</b> instead, and <b>{leaving}</b> goes back to Awaiting
+            payment exactly as it was.
+            <br /><br />
+            To take the money for both bags at once, leave this and tick them
+            both in Awaiting payment instead.
+          </>
+        ),
+        confirmLabel: `Pick up ${taking}`,
+      });
+      if (!ok) return;
+    }
     const next = new URLSearchParams(params);
     next.set("add", String(sale.id));
     setParams(next);
@@ -1170,7 +1226,33 @@ export default function POS() {
    *  data carries shorter ones, so anything beginning RX with digits after it
    *  is offered and the server decides whether it exists.
    */
-  const looksLikeScript = (text: string) => /^rx[- ]?\d{3,}$/i.test(text.trim());
+  /*  WHAT IT ACCEPTED, AND WHY THAT WAS TOO NARROW.
+   *
+   *  `/^rx[- ]?\d{3,}$/` — RX and then digits, and nothing else. The comment
+   *  above it already said the portal writes DR-prefixed numbers, which is
+   *  the sentence that should have been read as a bug report: a DR script
+   *  typed into this box fell straight through to the product search, found
+   *  no medicine called DR261200114, and said "we could not read that" about
+   *  a number that is on a label in the cashier's hand.
+   *
+   *  A CLAIM NUMBER WAS NEVER OFFERED AT ALL. `CLM261200081` is the number
+   *  on the claim copy and the number a funder quotes down the telephone, and
+   *  the server can now answer about it (`_asked_about`), so the box should
+   *  pass it on.
+   *
+   *  So the test is a LETTERED PREFIX AND DIGITS rather than one prefix:
+   *  anything two to four letters followed by at least three digits. That
+   *  takes RX, DR, CLM and whatever the next portal writes without this line
+   *  having to be edited again, and it cannot swallow a product search,
+   *  because a medicine nobody has ever typed is "amoxil 500", not four
+   *  letters and five digits with nothing else.
+   *
+   *  A BARE RUN OF DIGITS IS DELIBERATELY NOT HERE. Six digits is as likely
+   *  to be a pack barcode as an invoice number, and the box is primarily a
+   *  scanner's. Those still go to `/api/scan`, which knows the difference.
+   */
+  const looksLikeScript = (text: string) =>
+    /^[a-z]{2,4}[- ]?\d{3,}$/i.test(text.trim());
 
   useEffect(() => {
     // AN ANSWER TO A QUESTION NOBODY IS ASKING ANY MORE IS THROWN AWAY.
@@ -2688,10 +2770,232 @@ export default function POS() {
     }
   }
 
+  /** Settle ONE bag as part of a batch, and nothing else.
+   *
+   *  WHY THIS IS NOT `settlePending`. That function is right for the row's own
+   *  Pay button and wrong for five of them, in three ways that each matter:
+   *
+   *    it swallows its errors   A refusal becomes a toast and the promise
+   *                             resolves, so a batch would count a bag that
+   *                             was not paid for as paid for. This throws,
+   *                             which is how `useBulkWork` knows to name it
+   *                             and leave it ticked.
+   *    it opens the receipt     `setReceipt` puts the slip on screen. Five of
+   *                             those is four receipts nobody asked for in
+   *                             front of the one they did.
+   *    it reloads the list      `loadPending` per bag is five requests to
+   *                             redraw a list that is only read at the end.
+   *
+   *  THE RECEIPT IS STILL PRINTED, one a bag, because that is the pharmacy's
+   *  own decision: each sale keeps its own number, its own claim and its own
+   *  VAT line, so each keeps its own slip and the register reads exactly as it
+   *  did. `noDialog` is what stops a till with no roll opening five print
+   *  dialogs over the counter - see `labelRun.sendReceipt`.
+   */
+  async function settleInABatch(sale: Sale, method: string): Promise<Sale> {
+    const owed = patientOwes(sale);
+    const paid = await api.post<Sale>(`/api/pos/sales/${sale.id}/pay`, {
+      payment_method: method,
+      // Cash is the only method where the figure handed over is the figure
+      // tendered; the others are authorised for exactly what is owed. The
+      // same shaping the row's own Pay does, deliberately: two arrangements
+      // of this would eventually disagree about what a part payment is.
+      amount_tendered: method === "cash" ? owed : 0,
+    });
+    const complaint = await labelRun.sendReceipt(paid, pharmacy,
+                                                 { noDialog: true });
+    if (complaint) setReceiptTrouble(complaint);
+    return paid;
+  }
+
+  /** The printer's one complaint, said once however many bags there were.
+   *
+   *  Five bags on a till with no roll is one fact about the till, not five
+   *  facts, and five identical warnings is how a counter learns to dismiss
+   *  warnings without reading them. */
+  const [receiptTrouble, setReceiptTrouble] = useState("");
+
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
-     that left; see hooks/useRowPicker.tsx. */
-  const pick = useRowPicker(pending ?? [], (s) => s.id, { noun: "held sale" });
+     that left; see hooks/useRowPicker.tsx.
+
+     AND WHAT THE TICKS ARE FOR, which until now was nothing.
+
+     This list has had ticks since the picker was written and never had an
+     `actions`, so `BulkBar` drew with the export alone: a cashier could tick
+     five bags and be offered a spreadsheet. Reported in those words - "in the
+     awaiting payments, we have multi-selectors, why isn't it possible for us
+     to select multiple items".
+
+     The hook's own test for whether something belongs here is whether ONE
+     decision honestly covers every ticked row. Three things do:
+
+       Take the money   one method, one customer, each bag's own figure. The
+                        amounts differ per row and that is not a second
+                        decision - nobody is asked how much, they are asked
+                        for what is owed.
+       Round each       one decision ("ask for round figures"), and the figure
+                        is worked out per bag by the server, from the same
+                        rule the dialog uses. NOT one round figure for the
+                        total: five bags rounded to a total would have to
+                        apportion the difference across five claims, and each
+                        bag's own record would then carry a share of somebody
+                        else's rounding.
+       Hand over        for bags the scheme covers in full, where there is no
+                        money to take and what the patient is waiting for is
+                        the slip.
+
+     A FOURTH DOES NOT, and is deliberately absent: card. A card payment is
+     authorised per sale, with its own auth code and its own last four, and
+     the card reconciliation matches a statement line to a sale by them. Five
+     bags on one swipe is one statement line against five sales, which
+     reconciles to nothing; five swipes is worse at the counter than paying
+     them one at a time. So card stays on the row, where it works. */
+  const pick = useRowPicker(pending ?? [], (s) => s.id, {
+    noun: "held sale",
+    actions: (chosen, picker) => {
+      // Only the rows the action can honestly reach. A bag a driver is out
+      // with is collected at the door, and a bag mid-settlement is already
+      // being paid for; both already replace their own buttons with a line
+      // of words, and a bulk action that ignored that would be the one way
+      // left to take the money twice.
+      const canTake = chosen.filter((s) => takeable(s) && !nothingToCollect(s));
+      const covered = chosen.filter((s) => takeable(s) && nothingToCollect(s));
+      const owedNow = round2(canTake.reduce((n, s) => n + patientOwes(s), 0));
+      return (
+        <>
+          {canTake.length > 0 && (
+            <BulkAction<Sale>
+              rows={canTake}
+              label={`Take ${money(owedNow)}`}
+              icon={<CurrencyDollar size={14} weight="bold" />}
+              plan={{
+                ask: {
+                  title: `Take ${money(owedNow)} for ${canTake.length} `
+                         + `bag${canTake.length === 1 ? "" : "s"}`,
+                  body: (
+                    <>
+                      Each bag is settled for what it owes and prints its own
+                      receipt, so the register and the funders see exactly what
+                      they would have seen had you taken them one at a time.
+                      {covered.length > 0 && (
+                        <> {covered.length} of the ticked{" "}
+                          bag{covered.length === 1 ? " is" : "s are"} covered in
+                          full by a scheme and{" "}
+                          {covered.length === 1 ? "is" : "are"} not included —
+                          hand {covered.length === 1 ? "it" : "them"} over
+                          instead.</>
+                      )}
+                    </>
+                  ),
+                  confirmLabel: "Take the money",
+                  field: "How it is being paid",
+                  choices: [
+                    { value: "cash", says: "Cash",
+                      why: "Notes and coin, into this till's drawer" },
+                    { value: "mobile_money", says: "Mobile money",
+                      why: "EcoCash or another transfer" },
+                  ],
+                },
+                each: (s, method) => settleInABatch(s, method || "cash"),
+                name: (s) => s.rx_number || s.sale_number,
+                ok: (n) => `${money(owedNow)} taken. ${n} `
+                           + `bag${n === 1 ? "" : "s"} settled, `
+                           + `${n === 1 ? "its" : "each with its"} own receipt.`,
+                refused: "were not settled and are still awaiting payment",
+                after: () => {
+                  loadPending();
+                  if (tab === "history") loadHistory();
+                },
+                settle: picker.keepOnly,
+              }} />
+          )}
+          {canTake.length > 0 && (
+            <BulkAction<Sale>
+              rows={canTake}
+              label="Round each"
+              icon={<Coins size={14} weight="bold" />}
+              plan={{
+                ask: {
+                  title: `Ask for round figures on ${canTake.length} `
+                         + `bag${canTake.length === 1 ? "" : "s"}`,
+                  body: (
+                    <>
+                      Each bag moves to its own nearest round figure, inside
+                      this pharmacy&rsquo;s rounding limit, and each is recorded
+                      as rounded with who asked and when. A bag that is already
+                      round, or whose nearest figure is further away than the
+                      limit allows, is left alone and named.
+                      <br /><br />
+                      Five round figures do not add up to a round total. This
+                      makes each bag easy to hand over, not the sum.
+                    </>
+                  ),
+                  confirmLabel: "Round each of them",
+                },
+                each: (s) => api.post<Sale>(
+                  `/api/pos/sales/${s.id}/rounding`, { nearest: true }),
+                name: (s) => s.rx_number || s.sale_number,
+                ok: (n) => `${n} bag${n === 1 ? "" : "s"} now `
+                           + `ask${n === 1 ? "s" : ""} for a round figure.`,
+                refused: "were left at their exact figure",
+                after: () => loadPending(),
+                settle: picker.keepOnly,
+              }} />
+          )}
+          {covered.length > 0 && (
+            <BulkAction<Sale>
+              rows={covered}
+              label={`Hand over ${covered.length}`}
+              icon={<Printer size={14} weight="bold" />}
+              plan={{
+                ask: {
+                  title: `Hand over ${covered.length} `
+                         + `bag${covered.length === 1 ? "" : "s"}`,
+                  body: (
+                    <>
+                      A scheme covers {covered.length === 1 ? "this one" : "these"}
+                      {" "}in full, so there is no money to take and what the
+                      patient is waiting for is the slip. Each prints its own.
+                      The server checks the arithmetic again and refuses any
+                      bag that still owes something.
+                    </>
+                  ),
+                  confirmLabel: "Hand them over",
+                },
+                each: async (s) => {
+                  const done = await api.post<Sale>(
+                    `/api/pos/sales/${s.id}/hand-over`, {});
+                  const complaint = await labelRun.sendReceipt(
+                    done, pharmacy, { noDialog: true });
+                  if (complaint) setReceiptTrouble(complaint);
+                  return done;
+                },
+                name: (s) => s.rx_number || s.sale_number,
+                ok: (n) => `${n} bag${n === 1 ? "" : "s"} handed over.`,
+                refused: "were not handed over and are still waiting here",
+                after: () => {
+                  loadPending();
+                  if (tab === "history") loadHistory();
+                },
+                settle: picker.keepOnly,
+              }} />
+          )}
+        </>
+      );
+    },
+  });
+
+  /* The printer's complaint, once the batch is over rather than during it.
+     Raised from inside the loop it would be five toasts; held in state and
+     said here it is one, and it is said AFTER the money, which is the order
+     the counter cares about. */
+  useEffect(() => {
+    if (!receiptTrouble) return;
+    toast.warn(`${receiptTrouble} Every receipt can be printed again from `
+               + "the register.");
+    setReceiptTrouble("");
+  }, [receiptTrouble]);
 
   /* What the shop is waiting on, and whether this is all of it.
      The list asks for the twenty newest, so a full page is not evidence that
@@ -3005,8 +3309,8 @@ export default function POS() {
               had to know which customer it belonged to and spot the name. */}
           <div className="toolbar">
             <input type="search" id="pos-find" value={pendingQ}
-                   aria-label="Find a sale by script number, invoice number or name"
-                   placeholder="Scan or type a script number, invoice number or name…"
+                   aria-label="Find a sale by script number, claim number, invoice number or name"
+                   placeholder="Scan or type a script, claim or invoice number, or a name…"
                    onChange={(e) => setPendingQ(e.target.value)} />
             {pendingQ.trim() !== "" && (
               <button type="button" className="btn secondary"
@@ -3237,7 +3541,7 @@ export default function POS() {
                     <button className="btn small secondary"
                             title={"Put this bag on the till and ring more "
                                    + "goods onto the same bill"}
-                            onClick={() => startAdding(s)}>
+                            onClick={() => void startAdding(s)}>
                       Add
                     </button>{" "}
                     {/* NO "PART" BUTTON. It opened a second dialog that asked
@@ -3323,7 +3627,7 @@ export default function POS() {
               <>
                 <input className="page-search" value={historyQ}
                        onChange={(e) => setHistoryQ(e.target.value)}
-                       placeholder="Invoice number, customer, or script number" />
+                       placeholder="Invoice, script or claim number, or customer" />
                 {/* WHICH DAYS. Chips rather than two date boxes: the question
                     a till asks about its own register is almost always one of
                     these five, and a pair of calendars makes somebody pick two
@@ -3610,7 +3914,7 @@ export default function POS() {
               // resolve one; the box just never said so and this screen never
               // acted on it. A placeholder that names two of the three things
               // it accepts is a feature nobody finds.
-              placeholder="Scan a pack or a script, or type a product or Rx number…"
+              placeholder="Scan a pack or a script, or type a product, Rx or claim number…"
               /* THE WHOLE SALE, ON ONE KEY.
                  Down and up walk whatever the box has found; Enter takes it.
                  And an Enter on an EMPTY box is the end of the basket - the
@@ -3689,7 +3993,7 @@ export default function POS() {
                           onClick={(e) => {
                             e.stopPropagation();
                             setScan("");
-                            startAdding(s);
+                            void startAdding(s);
                           }}>
                     Add to the till
                   </button>
@@ -3700,7 +4004,8 @@ export default function POS() {
               <div className="pick-none">
                 <span>
                   Nothing is waiting to be paid for on &ldquo;{scan.trim()}&rdquo;.
-                  It is either settled already or was never dispensed.
+                  It is either settled already, or was never dispensed, or that
+                  is not a script, invoice or claim number.
                 </span>
               </div>
             )}

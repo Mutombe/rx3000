@@ -285,15 +285,32 @@ export async function sendLabels(rxId: number, run: Run = {}): Promise<Sent> {
  *  Never throws. The money is taken and the sale is recorded by the time this
  *  runs, so a receipt that will not print is a warning and never a failure.
  *  What it returns is the complaint, or empty where there was none.
+ *
+ *  `noDialog` IS FOR SEVERAL RECEIPTS AT ONCE, and it exists because the
+ *  dialog is the one route that does not scale. A cashier settling five bags
+ *  in one action on a till with a receipt roll gets five slips and notices
+ *  nothing; on a till with no roll, the same action would open five browser
+ *  print dialogs, each of which blocks the page until somebody dismisses it,
+ *  stacked in front of a counter with a customer at it. That is not a
+ *  fallback, it is the page being taken away.
+ *
+ *  So a batch passes `noDialog` and gets a sentence instead of a dialog. The
+ *  sale is settled either way and every receipt can be reprinted from the
+ *  register, which is what the sentence says. ONE receipt still gets the
+ *  dialog, because for one slip it is the only printer there is.
  */
-export async function sendReceipt(sale: Sale,
-                                  shop: PharmacyIdentity): Promise<string> {
+export async function sendReceipt(
+  sale: Sale, shop: PharmacyIdentity,
+  options?: { noDialog?: boolean },
+): Promise<string> {
+  const quiet = !!options?.noDialog;
   if (await roll.willPrintDirectly("receipt")) {
     try {
       await roll.printReceiptDirect(sale, shop);
       return "";
     } catch (e) {
       const said = errorText(e, "The receipt printer did not take it.");
+      if (quiet) return said;
       printReceipt(sale, shop);
       return `${said} Opening the print dialogue instead.`;
     }
@@ -305,12 +322,28 @@ export async function sendReceipt(sale: Sale,
       return "";
     } catch (e) {
       const said = errorText(e, "The receipt roll did not answer.");
+      if (quiet) return said;
       printReceipt(sale, shop);
       return `${said} Opening the print dialogue instead.`;
     }
   }
+  if (quiet) return "This till has no receipt roll, so nothing was printed.";
   printReceipt(sale, shop);
   return "";
+}
+
+
+/** Will a receipt reach a roll without opening a dialog?
+ *
+ *  Asked ONCE before a batch, so that "no roll on this till" is said as one
+ *  sentence at the start rather than discovered five times over. The two
+ *  routes are `sendReceipt`'s own first two, in its order, because a third
+ *  answer to the same question is how the dispensary came to open a Windows
+ *  dialog for a packet of paracetamol.
+ */
+export async function receiptHasARoll(): Promise<boolean> {
+  if (await roll.willPrintDirectly("receipt")) return true;
+  return !!(await agent())?.printer?.ready;
 }
 
 /** Open the cash drawer, by whichever route this till has.
