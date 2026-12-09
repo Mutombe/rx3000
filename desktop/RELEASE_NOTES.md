@@ -1,39 +1,78 @@
 # What is new
 
-## A ZiG claim says ZiG
+## A claim is billed in the money of the fund it reaches
 
-A claim on a fund that settles in ZiG was printing its figures with **USD**
-beside them:
+A medical aid that trades in both currencies is **two funds** at the switch,
+and the fund a claim is sent to is what decides what its figures mean - the
+claim format carries no currency of its own at all.
 
-> Claimed **USD980.00** · Maisha Health pays **USD35.40** · Patient pays
-> **USD944.60**
+A claim was being **sent** to the fund the medical aid itself names for that
+membership, and **priced** off the fund linked to the patient's scheme row.
+Where those two disagreed, the claim asked the right vault for the wrong
+money. A US dollar card sitting on a ZiG scheme row: a **26.00** script was
+multiplied by the ZiG rate and a **US dollar** fund was asked for **910.00**.
 
-on a script that came to **USD 28.00** and a patient who owed **USD 26.99**.
+Both halves now read the same fact. The fund the medical aid named for that
+membership decides where the claim goes **and** what money it is in. Where
+they have named nothing, or named a fund this pharmacy does not hold, the
+routing and the money fall back to the scheme's own fund together.
 
-**Nothing was wrong with the money.** The sale was 28.00, the claim went to
-the fund as ZWG 980.00 — 28.00 at 35, which is what a ZiG fund has to be
-asked for — and the till collected 26.99. Only the three letters in front of
-the figures were wrong, and they were wrong by a factor of thirty-five.
+**This corrects what the last release said.** 1.8.164 reported that the funder
+had started answering ZiG funds with "USD", and that nothing was wrong with
+the money. The funder was right and we were wrong: those claims really had
+gone to US dollar funds. The claim panel still shows this pharmacy's own
+record - which is now the correct one - and a disagreement with the funder's
+answer is written to the support log rather than quietly overruled.
 
-The currency came out of the **funder's reply**. Since 3 December their
-answers on ZiG funds have carried `USD`; before that they carried `ZWG`, and
-all forty-five ZiG claims in November came back correctly marked. Their
-answer cannot be restating ours — their claim format has no currency field
-at all, which is exactly why the whole claim is converted before it is sent —
-so the claim's own currency now wins outright.
+**Thirty-nine insured patients were affected.** A claim already answered by
+the funder in the wrong money has to be reversed and re-claimed by hand; this
+release cannot do that retrospectively. Three were still standing when it was
+found.
 
-**And the panel now says what the counter will actually take.** Everything
-on it is the fund's money, correctly; the person reading it is about to ask
-somebody for money in the money the shop takes. Under the patient's share
-there is now a second line:
+## The till takes the money sooner
 
-> **USD 26.99 at the till**
+Ringing up a sale wrote the lines, the stock movements, the batch allocations
+and the shelf figures **one medicine at a time**, and read the shelf once per
+line on top of that. A five-item basket spent about **forty** separate
+journeys to the database doing work that only has to happen once.
 
-shown only where the fund settles in a different currency from the shop.
+The whole basket's stock is now read in one go, every medicine is locked
+together before any of it is read, and the writing happens once for the
+basket instead of once a line. A five-item sale is **a little under half**
+the journeys it was; an eight-item one is **not much over a third**. Nothing
+about what is recorded has changed - the same lots, in the same rotation, with
+the same allocations behind every line, which is what a void and a recall are
+read out of.
 
-Four claims were affected, all this month, all on ZiG funds. Every one of
-them was checked: the amounts claimed, the amounts allowed and the amounts
-owed were right on all four.
+Two other things that were quietly costing a cashier time now happen after the
+receipt rather than before it: the ledger posting was already moved, and the
+note that records how a bag was paid for has joined it.
+
+## Asking whether your drawer is open is instant again
+
+The till asks that when it opens, and again before it will take money. The
+answer carried the drawer's running totals, and those were worked out by
+asking the database about **each sale in the drawer separately** - so the
+question got slower all morning, and by mid-afternoon "is my drawer open" cost
+more than ringing a sale up. It is now one question whatever the drawer holds.
+
+## The till opens on two questions instead of nine
+
+Opening the till asked for eleven things at once: the currencies, the drawer,
+the bags awaiting payment, what is out with a driver, the last receipt, and
+more. None of them was slow on its own; there were simply eleven of them, each
+with its own trip to the server, with the first customer of the morning
+already at the counter.
+
+They are now two: what this till **is**, and what is **on** it. The second one
+is re-read every twenty seconds all day, by every till in the shop - so that
+alone is three quarters fewer requests, for as long as the shop is open.
+
+Each part still answers for itself. If one of them cannot be read, the screen
+says so about that part and the rest of the till carries on exactly as before:
+a reprint that cannot be offered still says so on the button, a delivery
+marker that cannot be fetched still lets the bags at the counter be settled,
+and a list that could not be read is never drawn as an empty one.
 
 ## A reversed dispensing says so, and offers nothing
 
