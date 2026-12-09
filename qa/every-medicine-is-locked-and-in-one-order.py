@@ -195,6 +195,16 @@ def faults() -> list[str]:
     return bad + structural()
 
 
+#: The batched locking entry points, either of which satisfies the rule.
+#: `lock_products` is for a caller already holding the rows, and re-reads
+#: them under the lock; `lock_product_ids` is for one holding only the ids
+#: from a request body, and locks BEFORE reading, which is a round trip
+#: cheaper. The rule is that SOMETHING in the function took every line's
+#: lock - not which of the two did it - and a check naming only one of them
+#: failed the till the day it moved to the other.
+TAKES_THE_LOCKS = {"lock_products", "lock_product_ids"}
+
+
 def structural() -> list[str]:
     """`already_locked=True` only where something took the locks.
 
@@ -222,14 +232,15 @@ def structural() -> list[str]:
                     claims.append(node)
                 if isinstance(node, ast.Call) and \
                         isinstance(node.func, ast.Attribute) and \
-                        node.func.attr == "lock_products":
+                        node.func.attr in TAKES_THE_LOCKS:
                     batches.append(node.lineno)
             if claims and not batches:
                 bad.append(
                     f"{rel}:{claims[0].lineno} {fn.name} tells the stock walk "
-                    f"the lock is already held, and nothing in that function "
-                    f"calls lock_products. Whatever it draws is drawn "
-                    f"unlocked")
+                    f"the lock is already held, and nothing in that "
+                    f"function takes them ("
+                    + " or ".join(sorted(TAKES_THE_LOCKS))
+                    + "). Whatever it draws is drawn unlocked")
             for c in claims:
                 if batches and c.lineno < min(batches):
                     bad.append(
@@ -268,6 +279,10 @@ PLANTS = {
         "backend/app/concurrency.py",
         "        if p.id not in seen:",
         "        if True:"),
+    "the till telling the walk a lock it never took is held": (
+        "backend/app/routers/pos_router.py",
+        "    _concurrency.lock_product_ids(db, [l.product_id for l in items])",
+        "    pass  # locks not taken"),
     "the walk trusting a lock nobody took": (
         "backend/app/helpers.py",
         "    if not already_locked:\n        concurrency.lock_product("

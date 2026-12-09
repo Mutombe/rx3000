@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from .. import auth, schemas
 from ..auth import get_current_user
@@ -76,7 +76,27 @@ def require_drawer(db: Session, user: User) -> Shift:
 
 
 def _shift_sales(db: Session, shift: Shift) -> list[Sale]:
-    return db.query(Sale).filter(Sale.shift_id == shift.id, Sale.status == "paid").all()
+    """Every paid sale in this drawer, WITH ITS TENDERS.
+
+    ONE MORE STATEMENT INSTEAD OF ONE A SALE.
+
+    Both callers walk `sale.tenders` - `_totals` to split the drawer into
+    cash, card and medical aid, and `takings` to split it by currency - and
+    that is a lazy relationship, so each one sent a SELECT a sale. A drawer
+    holding twenty sales cost twenty-three round trips to answer
+    `GET /api/shifts/current`, about 2.2 seconds on the hosted database, and
+    it grew all day: by mid-afternoon the question "is my drawer open" cost
+    more than ringing a sale up.
+
+    The till asks on open, and `require_drawer` asks again before it will
+    take money, so this is on the path to every payment.
+
+    `selectinload` and not `joinedload`: one sale has many tenders, and a
+    join would multiply the sale rows and then collapse them again.
+    """
+    return (db.query(Sale)
+            .options(selectinload(Sale.tenders))
+            .filter(Sale.shift_id == shift.id, Sale.status == "paid").all())
 
 
 def _totals(db: Session, shift: Shift) -> dict:

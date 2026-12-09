@@ -487,15 +487,47 @@ def _basket_onto(db: Session, sale: Sale, items, *, user: User,
     or add to an existing one.
     """
     subtotal = vat_total = 0.0
+    # EVERY LINE'S LOCK FIRST, THEN ONE READ OF THE BASKET AND ONE OF THE
+    # SHELF.
+    #
+    # `lock_product` did three things per medicine - take the lock, flush,
+    # re-read that one row - and `consume_stock_fefo` then read the shelf
+    # itself, so a five item basket spent five locks, five flushes, five
+    # re-reads and five shelf reads: about twenty round trips, nearly two
+    # seconds of a cashier's wait on the hosted database, for work that only
+    # has to happen once. `lock_products` already existed for the dispensary,
+    # which is where the fix for that was written; the till never called it.
+    #
+    # And the locks are taken BEFORE the basket is read rather than after, so
+    # the read happens once. Locking first is what makes "nothing has changed
+    # since I looked" true, and a read made under the lock needs no second
+    # look. See `concurrency.lock_product_ids`.
+    from .. import concurrency as _concurrency
+    from ..services import branches as _branches
+    stock_user = (acting or user).id
+    shelf_branch = (_branches.branch_of(db, stock_user)
+                    or _branches.default_branch(db).id)
+    _concurrency.lock_product_ids(db, [l.product_id for l in items])
     # One query for the basket rather than one a line: a ten-item sale was ten
     # round trips before the till could total it.
     basket = {p.id: p for p in db.query(Product)
-              .filter(Product.id.in_([l.product_id for l in items])).all()}
+              .filter(Product.id.in_([l.product_id for l in items]))
+              # These rows may already be in the identity map from earlier in
+              # the request, in which case the query would hand back the
+              # cached copy and the read under the lock would read nothing.
+              .populate_existing().all()}
     # The dates the cashier read off the packs, written onto this branch's stock
     # before anything is drawn from it. A shop whose opening count arrived with
     # no expiry dates cannot sell anything at all until this happens, and the
     # person holding the box is the only one who can answer.
     pack_dates.apply(db, _till_branch(db, user), user.id, basket, pack_expiries)
+    shelf = helpers.shelf_for(db, [l.product_id for l in items], shelf_branch)
+    #: A hand-set price is linked to the line it discounted, which needs the
+    #: line's id - the one thing in this loop that a flush has to have
+    #: happened for. Collected and linked after the single flush below, so a
+    #: basket with no overrides on it (nearly all of them) never flushes here
+    #: at all and the commit does the whole basket in one go.
+    priced_by_hand: list[tuple] = []
     for line in items:
         product = basket.get(line.product_id)
         if not product:
@@ -560,12 +592,10 @@ def _basket_onto(db: Session, sale: Sale, items, *, user: User,
         # before.
         if "items" in sale.__dict__:
             sale.items.append(sale_item)
-        db.flush()
         if authorised is not None:
             # The authorisation follows the money, so "who discounted this sale"
             # is one join rather than a search.
-            authorised.sale_item_id = sale_item.id
-            authorised.used_at = datetime.utcnow()
+            priced_by_hand.append((authorised, sale_item))
         if product.category != "airtime":
             # FEFO batch consumption — expired stock is never sold
             # A counter sale is a box: `line.quantity` counts packs, which is
@@ -582,15 +612,21 @@ def _basket_onto(db: Session, sale: Sale, items, *, user: User,
                 reason=line.batch_reason, note=line.batch_note,
                 user=user, acting=(acting or user), token=x_step_up)
             helpers.consume_stock_fefo(
-                db, product, line.quantity, "sale", (acting or user).id,
-                reference=sale.sale_number, sale_item_id=sale_item.id,
-                in_packs=True,
+                db, product, line.quantity, "sale", stock_user,
+                reference=sale.sale_number, sale_item=sale_item,
+                in_packs=True, branch_id=shelf_branch,
+                already_locked=True, shelf=shelf,
                 prefer_batch_id=prefer, override_note=why_taken,
             )
             helpers.record_register_entry(
                 db, product, -line.quantity, "dispense", user.id,
                 patient_id=patient_id, reference=sale.sale_number,
             )
+    if priced_by_hand:
+        db.flush()
+        for authorised, sale_item in priced_by_hand:
+            authorised.sale_item_id = sale_item.id
+            authorised.used_at = datetime.utcnow()
     return round(subtotal, 2), round(vat_total, 2)
 
 
@@ -770,19 +806,18 @@ def create_sale(body: schemas.SaleCreate, background: BackgroundTasks,
     set_committed_value(sale, "items", [])
     set_committed_value(sale, "claim", None)
 
-    # THE NUMBER, WHILE IT IS STILL FREE. `_file_after_the_money` reads
-    # `sale.sale_number` defensively before it runs anything, and by then the
-    # session has been committed and the sale expired - so reading one string
-    # for one log line reloaded the whole row. It was assigned above, so it is
-    # in hand here at no cost.
-    settled_number = sale.sale_number
-    #: And the id, for the same reason. Each bookkeeping step below commits,
-    #: and a commit expires the sale - so even `sale.id` reloads the whole row,
-    #: which is a journey to the database to be told a number this request
-    #: already chose.
+    # WHAT THE FILING BELOW NEEDS, WHILE IT IS STILL FREE.
+    #
+    # The commit below expires every object in the session, so even
+    # `sale.id` reloads the whole row afterwards - a journey to the database
+    # to be told a number this request chose itself.
     settled_id = sale.id
     settled_branch = sale.branch_id
     settled_pharmacy = tenancy.current_pharmacy_id()
+    #: And who is signed in, for the same reason again: `user` is expired by
+    #: the commit too, so naming them for the background task re-read the
+    #: whole user row.
+    settled_by = user.id
 
     subtotal, vat_total = _basket_onto(
         db, sale, body.items, user=user, x_step_up=x_step_up,
@@ -831,7 +866,7 @@ def create_sale(body: schemas.SaleCreate, background: BackgroundTasks,
     # and `/api/ledger/backfill` posts it - the existing feature for the
     # existing failure. See `posting.post_in_background`.
     background.add_task(posting.post_in_background, settled_id,
-                        settled_pharmacy, settled_branch, user.id)
+                        settled_pharmacy, settled_branch, settled_by)
     # HOW IT WAS PAID, RECORDED WHERE IT WAS PAID.
     #
     # This writes the payment method onto every dispensing behind the sale, so
@@ -841,122 +876,19 @@ def create_sale(body: schemas.SaleCreate, background: BackgroundTasks,
     # most of them, was settled here and the fact was never written. Now that
     # nothing settles anywhere else, this is the only place that knows.
     #
-    # Non-fatal and after the commit, for the same reason as the posting above:
-    # the money is in the drawer and a bookkeeping detail must not undo that.
-    try:
-        from ..services import supply_facts
-        supply_facts.settle_sale(db, settled_id)
-    except Exception:                                  # noqa: BLE001
-        log.exception("Could not record how %s was paid", sale.sale_number)
+    # Non-fatal and after the commit, for the same reason as the posting
+    # above: the money is in the drawer and a bookkeeping detail must not undo
+    # that. AND NOW IN THE SAME BACKGROUND TASK as the posting, which is the
+    # same argument carried one step further: it reads every dispensing behind
+    # the sale and writes the payment method onto them, which no part of the
+    # counter's reply shows and nobody at the till can act on. It cost a round
+    # trip on every counter sale to be told a front-shop sale has no
+    # dispensings. See `posting.post_in_background`.
     # ONE STATEMENT INSTEAD OF A REFRESH AND SEVEN LAZY LOADS. See
-    # `_one_sale_fully`.
-    return _one_sale_fully(db, sale.id)
-
-
-def _write_down_the_filing_failure(what: str, number: str) -> None:
-    """Keep a swallowed filing failure where somebody can read it.
-
-    A step that must not be allowed to fail the sale still has to be visible,
-    or "the receipt did not print" and "the ledger is short" become mysteries
-    nobody can open. The server log has it, and nobody at a pharmacy - or
-    diagnosing one remotely - can read the server log.
-
-    On its OWN session, deliberately. The caller's has just been rolled back
-    out of a failed flush, and a recorder that needs the broken thing to work
-    records nothing on exactly the occasions it is for.
-    """
-    try:
-        import sys as _sys
-        import traceback as _tb
-
-        from ..database import SessionLocal
-
-        exc = _sys.exc_info()[1]
-        detail = f"{type(exc).__name__}: {exc}".replace("\n", " ") if exc else ""
-        if not detail:
-            detail = (_tb.format_exc() or "").replace("\n", " ")[:160]
-        db = SessionLocal()
-        try:
-            db.add(AuditLog(
-                action="FILING",
-                path=f"after {number} was paid"[:200],
-                summary=f"{what} failed: {detail}"[:200],
-                # NOT 500. The sale succeeded; this is a note about paperwork,
-                # and marking it as a server error would put it in the same
-                # list as the faults that actually reached a counter.
-                status_code=200,
-                created_at=datetime.utcnow()))
-            db.commit()
-        finally:
-            db.close()
-    except Exception:                                  # noqa: BLE001
-        # A recorder that fails must never become the thing that fails.
-        pass
-
-
-def _file_after_the_money(db: Session, sale: Sale, what: str, doit,
-                          *, number: str | None = None) -> None:
-    """A bookkeeping step that runs after the money is in the drawer.
-
-    PAST THIS POINT NOTHING MAY TELL THE COUNTER THE PAYMENT FAILED, because
-    the counter's only way to act on "it failed" is to take the money again.
-
-    AND SWALLOWING THE EXCEPTION IS NOT ENOUGH ON ITS OWN.
-
-    A step that fails part way through a flush leaves SQLAlchemy's session
-    refusing every further instruction until somebody rolls it back. Catching
-    the exception and carrying on therefore does not contain that failure, it
-    MOVES it: the next filing step, or the `db.refresh(sale)` at the end of
-    the route, raises PendingRollbackError instead - and that one has nobody
-    to catch it, so it becomes the 500 the counter sees.
-
-    Care Xpress saw exactly that on 14 November, twice, on marks 57990786 and
-    58472785, both on `POST /api/pos/sales`. The till had rung the basket up,
-    taken the money, committed it and put it in the register, and the cashier
-    was shown "Something went wrong at our end" about a sale that had
-    completely succeeded. They worked around it by reprinting from the
-    register, which is a receipt for a transaction the screen had told them
-    had failed.
-
-    So a failure is logged AND the session is handed back usable. A step that
-    succeeds is committed before the next one runs, so one step's work is
-    never thrown away by a later step's rollback.
-
-    `number` is the sale number the caller already has. Without it this reads
-    `sale.sale_number`, and since the caller has usually just committed - this
-    function does, between steps - the sale is expired and that one string
-    costs a reload of the whole row. Passed in where the caller knows it,
-    which on the till's settle path it does.
-    """
-    # READ THE NUMBER WHILE THE SESSION STILL ANSWERS QUESTIONS.
-    #
-    # After a failed flush the session refuses to load an expired attribute,
-    # and `sale.sale_number` is exactly that - so reading it to write the log
-    # line raises PendingRollbackError from INSIDE the handler, which escapes
-    # as the 500 this function exists to prevent. The first version of this
-    # fix rolled back after logging and was still a 500 for that reason.
-    if number is None:
-        try:
-            number = sale.sale_number
-        except Exception:                              # noqa: BLE001
-            number = f"sale {getattr(sale, 'id', '?')}"
-
-    try:
-        doit()
-        db.commit()
-    except Exception:                                  # noqa: BLE001
-        # ROLL BACK FIRST, LOG SECOND. Nothing above this line may touch the
-        # session, and nothing below it may fail.
-        try:
-            db.rollback()
-        except Exception:                              # noqa: BLE001
-            pass
-        try:
-            log.exception("%s failed for %s, which is already paid",
-                          what, number)
-        except Exception:                              # noqa: BLE001
-            pass
-        _write_down_the_filing_failure(what, number)
+    # `_one_sale_fully`. `settled_id` and not `sale.id`: the commit above
+    # expired the sale, so reading its own id off it reloaded the whole row -
+    # a journey to the database to be told a number this request chose.
+    return _one_sale_fully(db, settled_id)
 
 
 def _would_leave_a_balance(db: Session, sale: Sale, body) -> bool:
@@ -1547,6 +1479,11 @@ def hand_over_sale(sale_id: int, background: BackgroundTasks,
     # A sale that reaches here with its stock still on the shelf had a refused
     # claim that was later answered, so the goods are going out now.
     stock_at_the_till.bill_the_stock(db, sale, (acting or user).id)
+    #: WHAT THE FILING BELOW NEEDS, WHILE IT IS STILL FREE. The commit expires
+    #: both rows, so naming the sale and the signed-in person for the
+    #: background task re-read the whole sale and the whole user - two round
+    #: trips to be told four numbers this request already has.
+    filed = (sale.id, sale.pharmacy_id, sale.branch_id, user.id)
     db.commit()
 
     # Past this line the bag has been handed over; see `pay_sale` for why none
@@ -1563,13 +1500,10 @@ def hand_over_sale(sale_id: int, background: BackgroundTasks,
     # failure. If this task never runs, `/api/ledger/unposted` lists the sale
     # and `/api/ledger/backfill` posts it - the existing feature for the
     # existing failure. See `posting.post_in_background`.
-    background.add_task(posting.post_in_background, sale.id, sale.pharmacy_id,
-                        sale.branch_id, user.id)
-    def record_how_it_was_paid():
-        from ..services import supply_facts
-        supply_facts.settle_sale(db, sale.id)
-
-    _file_after_the_money(db, sale, "recording how it was paid", record_how_it_was_paid)
+    # HOW IT WAS PAID goes with it: it is read and written after the money,
+    # the counter's reply does not show it, and it cost a round trip here. See
+    # `posting.post_in_background`, which now does both.
+    background.add_task(posting.post_in_background, *filed)
     # ONE STATEMENT INSTEAD OF A REFRESH AND THE LAZY LOADS BEHIND IT.
     #
     # `db.refresh` refreshes the row and nothing else, so serialisation
@@ -1577,8 +1511,9 @@ def hand_over_sale(sale_id: int, background: BackgroundTasks,
     # allocation's batch, the claim, the patient, their scheme and the
     # cashier - one journey each, for a reply already decided. See
     # `services/sale_reading.one_sale_fully`, which the dispensary and
-    # `create_sale` both use.
-    return _one_sale_fully(db, sale.id)
+    # `create_sale` both use. The id comes from `filed` and not off the sale,
+    # which the commit expired.
+    return _one_sale_fully(db, filed[0])
 
 
 @router.post("/sales/{sale_id}/pay", response_model=schemas.SaleOut)
@@ -1628,6 +1563,11 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, background: BackgroundTasks
                     drawer_id=drawer.id if drawer is not None else None,
                     acting=acting)
     _record_card_tender(sale, body)
+    #: WHAT THE FILING BELOW NEEDS, WHILE IT IS STILL FREE. The commit expires
+    #: both rows, so naming the sale and the signed-in person for the
+    #: background task re-read the whole sale and the whole user - two round
+    #: trips to be told four numbers this request already has.
+    filed = (sale.id, sale.pharmacy_id, sale.branch_id, user.id)
     db.commit()
 
     # PAST THIS LINE THE MONEY IS IN THE DRAWER.
@@ -1660,24 +1600,12 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, background: BackgroundTasks
     # failure. If this task never runs, `/api/ledger/unposted` lists the sale
     # and `/api/ledger/backfill` posts it - the existing feature for the
     # existing failure. See `posting.post_in_background`.
-    background.add_task(posting.post_in_background, sale.id, sale.pharmacy_id,
-                        sale.branch_id, user.id)
-    # HOW IT WAS PAID, RECORDED WHERE IT WAS PAID.
-    #
-    # This writes the payment method onto every dispensing behind the sale, so
-    # it follows the medicine onto the patient's record, the reports and the
-    # printed documents. It used to be called by the counter sale alone, which
-    # settled itself in the dispensary — so a script sent to the till, which is
-    # most of them, was settled here and the fact was never written. Now that
-    # nothing settles anywhere else, this is the only place that knows.
-    #
-    # Non-fatal and after the commit, for the same reason as the posting above:
-    # the money is in the drawer and a bookkeeping detail must not undo that.
-    try:
-        from ..services import supply_facts
-        supply_facts.settle_sale(db, sale.id)
-    except Exception:                                  # noqa: BLE001
-        log.exception("Could not record how %s was paid", sale.sale_number)
+    # HOW IT WAS PAID goes with it, in the same task: it writes the payment
+    # method onto every dispensing behind the sale, which follows the medicine
+    # onto the patient's record, the reports and the printed documents - and
+    # none of which the counter's reply shows or a cashier can act on. It cost
+    # a round trip here, on every bag paid for at the till.
+    background.add_task(posting.post_in_background, *filed)
     # ONE STATEMENT INSTEAD OF A REFRESH AND THE LAZY LOADS BEHIND IT.
     #
     # `db.refresh` refreshes the row and nothing else, so serialisation
@@ -1685,8 +1613,9 @@ def pay_sale(sale_id: int, body: schemas.PayRequest, background: BackgroundTasks
     # allocation's batch, the claim, the patient, their scheme and the
     # cashier - one journey each, for a reply already decided. See
     # `services/sale_reading.one_sale_fully`, which the dispensary and
-    # `create_sale` both use.
-    return _one_sale_fully(db, sale.id)
+    # `create_sale` both use. The id comes from `filed` and not off the sale,
+    # which the commit expired.
+    return _one_sale_fully(db, filed[0])
 
 
 @router.post("/reconciliation/card", response_model=schemas.CardReconciliation)

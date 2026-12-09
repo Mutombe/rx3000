@@ -66,6 +66,33 @@ def lock_product(db: Session, product):
     return product
 
 
+def lock_product_ids(db: Session, product_ids) -> list[int]:
+    """Take every medicine's lock BEFORE reading any of them.
+
+    `lock_products` below exists for a caller that is already holding the
+    rows: it locks, then re-reads, because what it is holding may predate
+    somebody else's commit. A caller that knows only the ids - which is what
+    arrives in a request body - can do better than that, and read them once,
+    under the lock, instead of reading them twice.
+
+    Worth one round trip a basket, and the reason it is safe is the same
+    reason the re-read was needed: the lock is what makes "nothing changed
+    since I looked" true, so looking afterwards needs no second look.
+
+    Sorted, for the same reason as below: two baskets holding the same two
+    medicines in opposite orders could otherwise each hold what the other is
+    waiting for, and `pg_advisory_xact_lock` does not time out.
+    """
+    ids = sorted({int(p) for p in product_ids if p})
+    for pid in ids:
+        serialise(db, f"product:{pid}")
+    # This request's own changes go down first, so anything read afterwards
+    # includes them - the same guarantee `lock_products` gets from its flush.
+    if ids:
+        db.flush()
+    return ids
+
+
 def lock_products(db: Session, products) -> list:
     """Several medicines at once: every lock, then ONE flush and ONE re-read.
 

@@ -375,6 +375,59 @@ def fefo_order():
             StockBatch.id.asc())
 
 
+def shelf_query(db: Session, product_ids, branch_id: int,
+                allow_expired: bool = False):
+    """The lots at one branch a stock-out may draw from, in rotation.
+
+    ONE DEFINITION, TWO CALLERS, WHICH IS THE POINT.
+
+    `consume_stock_fefo` walks this for one medicine; `shelf_for` below reads
+    it for a whole basket in one statement. The filters decide what may leave
+    a shelf - in date or undated, not quarantined, this branch - so a second
+    copy of them is a second answer to "may this go out", and the two would
+    drift the first time one of them was corrected.
+    """
+    query = (db.query(StockBatch)
+             .filter(StockBatch.product_id.in_(list(product_ids)),
+                     StockBatch.quantity_remaining > 0,
+                     StockBatch.branch_id == branch_id))
+    if not allow_expired:
+        query = query.filter(may_go_out())
+        # Quarantined stock does not go out. Held on the same flag as
+        # `allow_expired` because the two callers that pass it are a write-off
+        # and a stock take, and both of those are exactly the acts that have
+        # to be able to reach quarantined goods.
+        query = query.filter(StockBatch.status != "quarantined")
+    return query.order_by(*fefo_order())
+
+
+def shelf_for(db: Session, product_ids, branch_id: int,
+              allow_expired: bool = False) -> dict[int, list]:
+    """Every line's shelf, in ONE statement, keyed by medicine.
+
+    WHAT THIS IS WORTH, AND WHERE.
+
+    `consume_stock_fefo` read the shelf itself, once per line, so a five item
+    basket asked the database five times for five answers it could have had in
+    one: about 380ms of a cashier's wait on the hosted database at 95ms a
+    round trip, and it grew with the basket.
+
+    Passed on as `shelf=`, and the walk still filters `quantity_remaining > 0`
+    out of what it is handed - because two lines of one basket can draw on the
+    same medicine, and the first one's take is subtracted on these very
+    objects before the second one looks. The ordering is `fefo_order`, which
+    names no medicine, so grouping the rows by product preserves each one's
+    rotation exactly as a single-product query would have given it.
+    """
+    ids = {int(p) for p in product_ids if p}
+    if not ids:
+        return {}
+    out: dict[int, list] = {}
+    for batch in shelf_query(db, ids, branch_id, allow_expired).all():
+        out.setdefault(batch.product_id, []).append(batch)
+    return out
+
+
 def stock_without_a_good_date(db: Session, product: Product, branch_id: int) -> tuple[int, int]:
     """Units at this branch that dispensing cannot count: (undated, expired)."""
     undated = (db.query(func.coalesce(func.sum(StockBatch.quantity_remaining), 0))
@@ -460,6 +513,8 @@ def consume_stock_fefo(
     prefer_batch_id: int | None = None,
     override_note: str = "",
     already_locked: bool = False,
+    shelf: dict[int, list] | None = None,
+    sale_item=None,
 ) -> list[BatchAllocation]:
     """Draw stock First-Expiry-First-Out, from one branch.
 
@@ -510,22 +565,19 @@ def consume_stock_fefo(
     if not already_locked:
         concurrency.lock_product(db, product)
 
-    query = (
-        db.query(StockBatch)
-        .filter(StockBatch.product_id == product.id,
-                StockBatch.quantity_remaining > 0,
-                StockBatch.branch_id == branch_id)
-    )
-    if not allow_expired:
-        query = query.filter(may_go_out())
-        # Quarantined stock does not go out. Held on the same flag as
-        # `allow_expired` because the two callers that pass it are a write-off
-        # and a stock take, and both of those are exactly the acts that have
-        # to be able to reach quarantined goods: a batch pulled for damage is
-        # written off FROM quarantine, and a count counts what is on the shelf
-        # whether it may be sold or not.
-        query = query.filter(StockBatch.status != "quarantined")
-    batches = query.order_by(*fefo_order()).all()
+    # THE SHELF, EITHER READ HERE OR HANDED OVER ALREADY READ.
+    #
+    # `shelf` is a whole basket's lots fetched in one statement by
+    # `shelf_for`, which uses the same `shelf_query` this falls back to - so
+    # what a caller passes in cannot be a wider set than what we would have
+    # asked for ourselves. The `quantity_remaining > 0` is re-applied in
+    # Python because an earlier line of the same basket may already have
+    # drained a lot to nothing on these very objects.
+    if shelf is not None:
+        batches = [b for b in shelf.get(product.id, [])
+                   if (b.quantity_remaining or 0) > 0]
+    else:
+        batches = shelf_query(db, [product.id], branch_id, allow_expired).all()
 
     # A NAMED LOT GOES FIRST, AND ONLY FIRST.
     #
@@ -542,6 +594,14 @@ def consume_stock_fefo(
 
     available = sum(b.quantity_remaining for b in batches)
     if available < quantity:
+        # THE SENTENCE BELOW COUNTS THE SHELF WITH THREE MORE QUERIES, so
+        # what this basket's earlier lines have already taken has to be down
+        # there first. A caller that flushes once at the end (see
+        # `pos_router._basket_onto`) has those takes in Python only, and
+        # without this the refusal would quote stock another line of the same
+        # sale has already claimed. The transaction is about to be rolled
+        # back by the refusal, so this costs nothing anybody waits for twice.
+        db.flush()
         total_any = (
             db.query(StockBatch)
             .filter(StockBatch.product_id == product.id,
@@ -649,8 +709,16 @@ def consume_stock_fefo(
             # recall needs.
             batch_id=batch.id,
         ))
+        # THE LINE ITSELF WHERE THE CALLER HAS IT, so no flush is needed to
+        # learn its id. `sale_item` is the ORM object; the unit of work
+        # inserts it before this row and fills the foreign key in. That is
+        # what lets a basket flush once at the end instead of once a line -
+        # see `pos_router._basket_onto`. `sale_item_id` stays for the callers
+        # that genuinely only hold a number.
         allocation = BatchAllocation(
-            batch_id=batch.id, sale_item_id=sale_item_id, quantity=take, reference=reference,
+            batch_id=batch.id, quantity=take, reference=reference,
+            **({"sale_item": sale_item} if sale_item is not None
+               else {"sale_item_id": sale_item_id}),
         )
         db.add(allocation)
         allocations.append(allocation)

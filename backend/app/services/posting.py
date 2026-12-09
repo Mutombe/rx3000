@@ -31,7 +31,7 @@ from .. import branch_scope, tenancy
 
 from ..config import settings
 from ..models import JournalEntry, Sale
-from . import ledger
+from . import filing, ledger
 
 log = logging.getLogger("rx5000.posting")
 
@@ -79,7 +79,7 @@ def post_in_background(sale_id: int, pharmacy_id: int | None,
     decided. The customer is standing there for bookkeeping.
 
     It was already treated as work that must not hold up a sale:
-    `pos_router._file_after_the_money` ran it, committed it separately, and on
+    `pos_router` ran it after the commit, committed it separately, and on
     failure logged it and left the sale standing. This moves it the last step -
     off the request entirely - and nothing about the accounting changes except
     when it happens, which is a moment later rather than a moment sooner.
@@ -118,6 +118,11 @@ def post_in_background(sale_id: int, pharmacy_id: int | None,
         if sale is None:
             log.warning("Sale %s vanished before it could be posted", sale_id)
             return
+        #: Read now, for the notes below. A failure part way through a flush
+        #: leaves the session refusing to load an expired attribute, so the
+        #: one string the record needs has to be in hand before anything can
+        #: go wrong.
+        number = sale.sale_number
         result = post_sale(db, sale, user_id)
         db.commit()
         if not result.get("posted") and result.get("reason") not in (
@@ -132,6 +137,27 @@ def post_in_background(sale_id: int, pharmacy_id: int | None,
             db.rollback()
         except Exception:                                  # noqa: BLE001
             pass
+        # AND WHERE A PHARMACY CAN READ IT. The server log is not somewhere
+        # anybody at a counter, or diagnosing one remotely, can look. See
+        # `filing.write_down`.
+        filing.write_down("posting to the ledger", number)
+    # HOW IT WAS PAID, WRITTEN ONTO THE MEDICINE, in the same task and in its
+    # own try: it is the other piece of filing that happens after the money
+    # and that nobody at the counter can act on, and it was costing every
+    # counter sale a round trip to be told a front-shop sale has no
+    # dispensings. Its own `try` and not the one above, because a ledger
+    # refusal must not stop the patient's record being told how they paid -
+    # and because this one commits for itself.
+    try:
+        from . import supply_facts
+        supply_facts.settle_sale(db, sale_id)
+    except Exception:                                      # noqa: BLE001
+        log.exception("Could not record how sale %s was paid", sale_id)
+        try:
+            db.rollback()
+        except Exception:                                  # noqa: BLE001
+            pass
+        filing.write_down("recording how it was paid", number)
     finally:
         if token is not None:
             try:
@@ -149,9 +175,9 @@ def post_sale(db: Session, sale: Sale, user_id: int | None = None) -> dict:
     """
     # EVERYTHING THIS NEEDS OFF THE SALE, IN ONE STATEMENT.
     #
-    # The caller commits before getting here - `_file_after_the_money` does,
-    # deliberately, so one step's work is never thrown away by a later step's
-    # rollback - and a commit EXPIRES every object in the session. So the
+    # The caller commits before getting here - deliberately, so one step's
+    # work is never thrown away by a later step's rollback - and a commit
+    # EXPIRES every object in the session. So the
     # lines below walked `sale.items`, then each line's product, then the
     # claim, and each one was its own journey to the database for a row this
     # same request had just written. Three round trips on a one-line cash
