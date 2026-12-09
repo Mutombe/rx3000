@@ -58,6 +58,7 @@ import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
 import { useConfirm } from "../components/Confirm";
+import { looksLikeAPaperNumber } from "../codeShape";
 import DateField from "../components/DateField";
 import ExportButton from "../components/ExportButton";
 
@@ -1226,33 +1227,6 @@ export default function POS() {
    *  data carries shorter ones, so anything beginning RX with digits after it
    *  is offered and the server decides whether it exists.
    */
-  /*  WHAT IT ACCEPTED, AND WHY THAT WAS TOO NARROW.
-   *
-   *  `/^rx[- ]?\d{3,}$/` — RX and then digits, and nothing else. The comment
-   *  above it already said the portal writes DR-prefixed numbers, which is
-   *  the sentence that should have been read as a bug report: a DR script
-   *  typed into this box fell straight through to the product search, found
-   *  no medicine called DR261200114, and said "we could not read that" about
-   *  a number that is on a label in the cashier's hand.
-   *
-   *  A CLAIM NUMBER WAS NEVER OFFERED AT ALL. `CLM261200081` is the number
-   *  on the claim copy and the number a funder quotes down the telephone, and
-   *  the server can now answer about it (`_asked_about`), so the box should
-   *  pass it on.
-   *
-   *  So the test is a LETTERED PREFIX AND DIGITS rather than one prefix:
-   *  anything two to four letters followed by at least three digits. That
-   *  takes RX, DR, CLM and whatever the next portal writes without this line
-   *  having to be edited again, and it cannot swallow a product search,
-   *  because a medicine nobody has ever typed is "amoxil 500", not four
-   *  letters and five digits with nothing else.
-   *
-   *  A BARE RUN OF DIGITS IS DELIBERATELY NOT HERE. Six digits is as likely
-   *  to be a pack barcode as an invoice number, and the box is primarily a
-   *  scanner's. Those still go to `/api/scan`, which knows the difference.
-   */
-  const looksLikeScript = (text: string) =>
-    /^[a-z]{2,4}[- ]?\d{3,}$/i.test(text.trim());
 
   useEffect(() => {
     // AN ANSWER TO A QUESTION NOBODY IS ASKING ANY MORE IS THROWN AWAY.
@@ -1273,7 +1247,7 @@ export default function POS() {
     // A script typed in full, rather than scanned. Offered as soon as it is
     // recognisable, so somebody reading the number off a label gets the bag
     // without having to know that the pending tab is where scripts live.
-    if (looksLikeScript(scan)) {
+    if (looksLikeAPaperNumber(scan)) {
       setResults([]);
       api.get<Sale[]>("/api/pos/sales?status=pending,part_paid&limit=6"
         + `&q=${encodeURIComponent(scan.trim())}`)
@@ -4000,7 +3974,7 @@ export default function POS() {
                 </span>
               </div>
             ))}
-            {looksLikeScript(scan) && scriptHits.length === 0 && (
+            {looksLikeAPaperNumber(scan) && scriptHits.length === 0 && (
               <div className="pick-none">
                 <span>
                   Nothing is waiting to be paid for on &ldquo;{scan.trim()}&rdquo;.
@@ -4053,7 +4027,7 @@ export default function POS() {
                 types "bottled water" and finds nothing got an empty list and
                 no way forward. Same door, same dialog, same capability. */}
             {scan.trim().length >= 2 && results.length === 0
-             && !looksLikeScript(scan) && scriptHits.length === 0 && (
+             && !looksLikeAPaperNumber(scan) && scriptHits.length === 0 && (
               <div className="pick-none">
                 <span>
                   Nothing on file matches &ldquo;{scan.trim()}&rdquo;.

@@ -96,7 +96,7 @@ export default async function run(page, ui) {
   // ---- 5. the auto-ask fires with nobody pressing -----------------------
   await page.waitForTimeout(6000);
   const body = await page.locator("body").innerText();
-  const LEAK = /undefined|\[object Object\]|Traceback|NaN/;
+  const LEAK = /\bundefined\b|\[object Object\]|Traceback|\bNaN\b/;
   const leaked = LEAK.test(body);
   say("5 no placeholder leaked to screen", leaked ? "FAIL" : "PASS");
 

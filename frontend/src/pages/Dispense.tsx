@@ -12,6 +12,7 @@ import { usePatientSearch } from "../hooks/usePatientSearch";
 import { CreditAccount, useAccountSearch } from "../hooks/useAccountSearch";
 import { closeTo, matches } from "../searching";
 import { useLaneList } from "../hooks/useLaneList";
+import { looksLikeAPaperNumber } from "../codeShape";
 import { useSession } from "../session";
 import { clearScriptDraft, readScriptDraft, writeScriptDraft } from "../hooks/scriptDraft";
 import { printDocument } from "../document";
@@ -155,7 +156,12 @@ const lineName = (p: Product) => `${p.name} ${p.strength || ""}`.trim();
 //  together.
 const CAN_SEND_ANYWAY = "send it anyway";
 
-const PATIENT_HINT = "Name, ID, phone or aid no.";
+/*  The hint names the SCRIPT NUMBER last and not first, deliberately. Nine
+ *  times in ten this box is a name, and a hint that led with "Rx" would read
+ *  as though a number were what it wanted. It is here at all because a
+ *  feature nobody can find is not a feature - the till learned the same
+ *  lesson from a placeholder that named two of the three things it took. */
+const PATIENT_HINT = "Name, ID, phone, aid no. or Rx/claim no.";
 const PRESCRIBER_HINT = "Name or practice no.";
 // Short because the field is: the tools on the patient beside it took the
 // room, and a hint wider than its box is an ellipsis, not a hint.
@@ -829,6 +835,67 @@ export default function Dispense() {
           failed: patientsFailed, clear: clearPatients } = usePatientSearch(8);
   const [patient, setPatient] = useState<Patient | null>(null);
 
+  /** Scripts matching a NUMBER typed into the patient box.
+   *
+   *  "we should be capable of searching a script num in a script... In the RX
+   *  or the scripts, the script numbers should also have a live search, just
+   *  like how we search for the products in the table."
+   *
+   *  NO FOURTH FIELD, and that is the whole design. The band asks three
+   *  questions - who is it for, who wrote it, what is it - and a fourth box
+   *  for "which script" would make a dispenser decide what KIND of thing they
+   *  are holding before they were allowed to look it up. They are holding one
+   *  piece of paper. The box works out which kind it is, exactly as the till's
+   *  one box now does and exactly as `looksLikeCode` already does for a
+   *  scanned pack.
+   *
+   *  So: type a surname and the patient rows appear, as always. Type
+   *  RX261299001, DR261200114 or CLM261299777 and the SCRIPTS appear instead,
+   *  live, a letter at a time - and picking one opens it into the console
+   *  through `openQueued`, which is the same function the worklist and `?rx=`
+   *  use, so a script opened this way behaves identically to one opened from
+   *  the queue.
+   *
+   *  The server already answered this: `/api/prescriptions?q=` has searched
+   *  the number, the draft reference, the patient and the prescriber for a
+   *  while, and now the CLAIM number too. Nothing new was needed behind it. */
+  const [scriptHits, setScriptHits] = useState<Prescription[]>([]);
+  const [scriptsFailed, setScriptsFailed] = useState(false);
+  useEffect(() => {
+    if (!looksLikeAPaperNumber(patientQ)) {
+      setScriptHits([]); setScriptsFailed(false); return;
+    }
+    // `stale` closes over this run, and the cleanup retires the answer to the
+    // keystroke before it. Without it, the list for "RX26129" lands after the
+    // list for "RX261299" and the rows go backwards on a slow line - the same
+    // residue the patient lane and the till's box each had to be taught.
+    let stale = false;
+    api.get<Prescription[]>(
+      `/api/prescriptions?q=${encodeURIComponent(patientQ.trim())}&limit=6`)
+      .then((found) => { if (!stale) { setScriptHits(found); setScriptsFailed(false); } })
+      // NEVER AN EMPTY LIST FOR A LOOKUP THAT DID NOT RUN. "No script" and
+      // "we could not ask" are different answers, and the first one sends a
+      // dispenser to capture a script that already exists.
+      .catch(() => { if (!stale) { setScriptHits([]); setScriptsFailed(true); } });
+    return () => { stale = true; };
+  }, [patientQ]);
+
+  /** Open a script found by its number, and clear the box that found it. */
+  async function openFoundScript(rx: Prescription) {
+    setScriptHits([]);
+    setPatientQ("");
+    clearPatients();
+    await openQueued({
+      patient_id: rx.patient_id ?? null,
+      prescription_id: rx.id,
+      // The highest schedule on it, which is what decides whether this
+      // console may dispense it at all. Read off the rows already in hand
+      // rather than fetched again - the list carries its items.
+      schedule: Math.max(0, ...(rx.items ?? [])
+        .map((i) => i.product?.schedule ?? 0)),
+    });
+  }
+
   // script capture
   const [doctorId, setDoctorId] = useState<number | "">("");
   /** Which medicines on the capture result are being left off the claim, and
@@ -979,6 +1046,12 @@ export default function Dispense() {
 
   const patientList = useLaneList(
     patients.length ? patients : patientsNear, choosePatient);
+  /** The same arrows and Enter over the SCRIPTS the box found, so a number
+   *  typed with both hands is opened without reaching for the mouse. Its own
+   *  list rather than a merged one: the two kinds of row do different things
+   *  - one picks a patient, one opens a whole script - and a single cursor
+   *  walking both would make Enter mean two things in one box. */
+  const scriptList = useLaneList(scriptHits, openFoundScript);
   const doctorList = useLaneList(
     doctorHits.length ? doctorHits : doctorNear, chooseDoctor);
   const productList = useLaneList(
@@ -8358,7 +8431,7 @@ export default function Dispense() {
                       field spent a fifth of its width on one word. */}
                   <div className="lane-field disp-patient-field">
                     <input id="disp-patient" data-hk="patient" type="search"
-                      aria-label="Patient: search by name, ID number, phone or medical aid number"
+                      aria-label="Patient: search by name, ID number, phone or medical aid number — or type a script, draft or claim number to open that script"
                       placeholder={laneFocus === "patient" ? PATIENT_HINT : "Patient"}
                       value={patientQ}
                       onFocus={() => setLaneFocus("patient")}
@@ -8368,7 +8441,14 @@ export default function Dispense() {
                       // blur is deliberately NOT cancelled here: these rows
                       // are plain divs under the field rather than a menu, so
                       // nothing closes out from under the keyboard.
-                      onKeyDown={(e) => { patientList.keys(e); }} />
+                      // WHICHEVER LIST IS UNDER THE BOX. A number shows
+                      // scripts and a name shows patients; they are never
+                      // both there, so one cursor is enough and Enter means
+                      // exactly one thing at a time.
+                      onKeyDown={(e) => {
+                        if (scriptHits.length) { scriptList.keys(e); return; }
+                        patientList.keys(e);
+                      }} />
                     <UserCircle className="lane-icon tone-person" size={15} weight="bold" aria-hidden="true" />
                   </div>
                   {/* The end of the search is the beginning of the work.
@@ -8381,6 +8461,50 @@ export default function Dispense() {
                       lookup that failed, is how a patient gets a second record.
                       The history the next dispenser reads is then the half of
                       it that sits under the other one. */}
+                  {/* THE SCRIPTS A NUMBER FOUND, in the same place the
+                      patient rows appear, because it is the same question -
+                      what is this piece of paper - and a separate list
+                      somewhere else would be a second thing to look at. */}
+                  {scriptHits.map((rx, i) => (
+                    <div key={`rx${rx.id}`}
+                         className={`product-pick${scriptList.row(i).className}`}
+                         onMouseEnter={scriptList.row(i).onMouseEnter}
+                         onClick={() => void openFoundScript(rx)}>
+                      <span>
+                        <b>{rx.rx_number || rx.draft_ref || `#${rx.id}`}</b>{" "}
+                        <span className="muted">
+                          {rx.patient
+                            ? `${rx.patient.first_name} ${rx.patient.last_name}`
+                            : "no patient on it"}
+                        </span>
+                      </span>
+                      <span className="muted">
+                        {(rx.items ?? []).length} line(s)
+                        {rx.status === "draft" ? " · draft" : ""}
+                      </span>
+                    </div>
+                  ))}
+                  {/* A LOOKUP THAT DID NOT RUN SAYS SO. An empty list here
+                      would send a dispenser to capture a script that is
+                      already on file, under a second number. */}
+                  {scriptsFailed && (
+                    <div className="pick-none">
+                      <span>
+                        That script lookup could not be run, so this says
+                        nothing about whether the script is on file. Type the
+                        number again rather than capturing it afresh.
+                      </span>
+                    </div>
+                  )}
+                  {!scriptsFailed && looksLikeAPaperNumber(patientQ)
+                   && scriptHits.length === 0 && (
+                    <div className="pick-none">
+                      <span>
+                        No script, claim or draft on file carries
+                        &ldquo;{patientQ.trim()}&rdquo;.
+                      </span>
+                    </div>
+                  )}
                   {patientsFailed && patientQ.trim().length >= 2 && (
                     <div className="pick-none">
                       <span>

@@ -39,3 +39,37 @@ export function looksLikeCode(text: string): boolean {
   // Anything shorter is somebody typing, and anything longer is not a pack.
   return /^\d{8,14}$/.test(t);
 }
+
+
+/** Whether what landed in a box is a NUMBER OFF A PIECE OF PAPER.
+ *
+ *  THE SAME IDEA ONE STEP OUT. `looksLikeCode` above tells a scanned pack
+ *  from somebody typing. This tells a reference somebody is reading aloud
+ *  from a document - a script number, a claim number, an invoice number -
+ *  from somebody typing a medicine or a surname.
+ *
+ *  A LETTERED PREFIX AND DIGITS, rather than a list of prefixes. The till
+ *  tested `/^rx[- ]?\d{3,}$/` and the comment above it already said the
+ *  prescriber portal writes DR-prefixed numbers, which should have been read
+ *  as a bug report: a DR script typed into the till fell through to the
+ *  medicine search, found nothing called DR261200114, and said it could not
+ *  be read - about a number printed on the label in the cashier's hand. Claim
+ *  numbers (CLM...) were never offered at all.
+ *
+ *  Two to four letters and at least three digits takes RX, DR, CLM, INV and
+ *  whatever the next portal writes, without this line being edited again. It
+ *  cannot swallow a search, because a medicine nobody has ever typed is
+ *  "amoxil 500", not four letters and five digits with nothing else.
+ *
+ *  A BARE RUN OF DIGITS IS DELIBERATELY NOT HERE, and that is the division
+ *  between this and `looksLikeCode`: six digits is as likely to be a pack as
+ *  a reference, and the box a scanner types into has to keep believing the
+ *  scanner. Bare digits go to `/api/scan`, which knows the difference.
+ *
+ *  Kept here for the reason this file was created: the till asks it, the
+ *  dispensary asks it, and two copies would be two answers on two screens
+ *  that must behave the same way.
+ */
+export function looksLikeAPaperNumber(text: string): boolean {
+  return /^[a-z]{2,4}[- ]?\d{3,}$/i.test(text.trim());
+}

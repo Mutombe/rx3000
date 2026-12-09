@@ -30,6 +30,12 @@ questions. A box that answers about a claim number on one screen and not on
 the next is worse than one that answers nowhere, because the first teaches you
 to trust it.
 
+THREE SCREENS, ONE QUESTION. The awaiting-payment list and the register look
+for a SALE; the dispensary console looks for a SCRIPT. All three are asked by
+somebody holding one piece of paper, so all three are checked here - including
+the hardest one, a script found by the claim number on the claim copy, which
+has no column joining it and has to go back through the per-line link.
+
 THE DUPLICATE IS THE OTHER HALF, AND IT HIDES. Sale to line is one to many,
 and sale to claim is too: a reversal and its replacement both point at the
 same sale. Done as a join, the bag matches twice - but legacy `Query.all()`
@@ -252,6 +258,33 @@ def checks() -> list[str]:
             f"the register counts it once when found by {called} "
             f"(it says {total})")
 
+    # AND THE DISPENSARY, which is the third screen asking the same question.
+    #
+    # A dispenser holding a claim copy was the one person who could not find
+    # the SCRIPT by the number on it. There is no column joining the two - the
+    # link is per line, the same one `Sale.rx_number` walks the other way - so
+    # this goes back through the chain, and it is the part most likely to be
+    # quietly dropped in a refactor.
+    def scripts_for(term: str):
+        got = client.get(f"/api/prescriptions?q={term}&limit=20", headers=head)
+        return got.status_code, (got.json() if got.status_code == 200 else [])
+
+    for term, called in ((SCRIPT, "its own number"),
+                         (SURNAME, "the patient's surname"),
+                         (CLAIM, "the claim number off the claim copy"),
+                         (REPLACEMENT, "the replacement claim's number")):
+        code, rows = scripts_for(term)
+        numbers = [r.get("rx_number") for r in rows] if code == 200 else []
+        say(code == 200 and numbers == [SCRIPT],
+            f"the dispensary finds the script by {called}"
+            + ("" if code == 200 and numbers == [SCRIPT]
+               else f" - {code}, got {len(numbers)} {numbers}"))
+
+    code, rows = scripts_for("ZZQQ99")
+    say(code == 200 and not rows,
+        "the dispensary finds no script for a number nobody holds"
+        + ("" if code == 200 and not rows else f" - {code}, {len(rows)} row(s)"))
+
     # A TERM NOTHING CARRIES. Without this a search that returned the whole
     # list would pass every check above.
     code, rows = awaiting("ZZQQ99")
@@ -279,12 +312,21 @@ def report() -> int:
               "screens\nmust go through it - that is the whole point of it "
               "being one function.")
         return 1
-    print("\nok   the slip, the person, the script and the claim all find the "
-          "bag,\n     on both screens, and a bag with two claims appears once")
+    print("\nok   the slip, the person, the script and the claim all find it, "
+          "on all\n     three screens, and a bag with two claims appears once "
+          "and is counted once")
     return 0
 
 
 PLANTS = {
+    # THE SAME GAP ON THE DISPENSARY'S SIDE. `scripts.search` matched the
+    # script number, the draft reference, the patient and the prescriber, and
+    # not the claim number - so a dispenser holding a claim copy had nothing
+    # to type it into.
+    "the claim number dropped from the script search": (
+        "backend/app/services/scripts.py",
+        "                     Prescription.id.in_(off_a_claim),\n",
+        ""),
     # THE FAULT THIS WAS WRITTEN FOR: the claim number not searched at all,
     # which is how it stood until today.
     "the claim number dropped from the search": (

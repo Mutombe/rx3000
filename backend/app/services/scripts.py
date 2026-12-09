@@ -78,9 +78,31 @@ def search(db: Session, *, q: str = "", status: str = "", patient_id: int = 0,
     if q.strip():
         like = f"%{q.strip()}%"
         # The number first, because that is what somebody types nine times in
-        # ten, and both kinds of number are searched — a dispenser holding an
-        # N-Repeat has a draft reference in their hand and no way to know this
-        # system files it in a different column.
+        # ten, and every kind of number is searched — a dispenser holding an
+        # N-Repeat has a draft reference in their hand, one holding a claim
+        # copy has a claim number, and neither has any way to know this
+        # system files them in different columns.
+        # AND THE CLAIM NUMBER, by the chain that actually links them.
+        #
+        # There is no column joining a script to a claim, and there should not
+        # be: the truthful link is per LINE, the same one `Sale.rx_number`
+        # walks the other way. A claim knows its sale, a sale's lines know
+        # their prescription items, and an item knows its script. So the way
+        # back is three hops, and it is a subquery rather than three more
+        # outer joins because a script with four claimed lines would otherwise
+        # arrive four times.
+        #
+        # Why it belongs here at all: the till can now find a BAG by its claim
+        # number, and a dispenser holding the same claim copy was the one
+        # person who still could not find the SCRIPT. The question is the
+        # same question; only the screen differs.
+        off_a_claim = (
+            db.query(PrescriptionItem.prescription_id)
+            .join(SaleItem,
+                  SaleItem.prescription_item_id == PrescriptionItem.id)
+            .join(Claim, Claim.sale_id == SaleItem.sale_id)
+            .filter(Claim.claim_number.ilike(like))
+        )
         query = (query
                  .outerjoin(Patient, Prescription.patient_id == Patient.id)
                  .outerjoin(Doctor, Prescription.doctor_id == Doctor.id)
@@ -91,6 +113,7 @@ def search(db: Session, *, q: str = "", status: str = "", patient_id: int = 0,
                      Patient.last_name.ilike(like),
                      Patient.id_number.ilike(like),
                      Doctor.name.ilike(like),
+                     Prescription.id.in_(off_a_claim),
                  )))
     if status in ("ONHOLD", "WAITING", "COLLECTED"):
         # Filtered the way the list is read. `Prescription.status` answers

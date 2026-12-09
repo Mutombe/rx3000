@@ -62,7 +62,7 @@ def _patterns() -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for model, columns in NAMES.items():
         holders = "|".join(sorted({model, model.lower(),
-                                   re.sub(r"(?<!^)([A-Z])", r"_",
+                                   re.sub(r"(?<!^)([A-Z])", r"_\1",
                                           model).lower()}))
         for field in columns:
             if field in AMBIGUOUS:
