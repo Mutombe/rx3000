@@ -56,19 +56,37 @@ from app.database import Base, SessionLocal, engine              # noqa: E402
 
 Base.metadata.create_all(engine)
 
-#: What `serialise` was asked to lock, in the order it was asked.
+#: What the locker was asked to hold, in the order it was asked.
 ASKED: list[str] = []
 #: Statements, so "one flush and one re-read" can be counted rather than hoped.
 SEEN: list[str] = []
 WATCH = {"on": False}
 
-_real_serialise = concurrency.serialise
+# RECORDED AT `serialise_all`, WHICH IS WHERE THE LOCKS NOW GO DOWN.
+#
+# They used to be taken one key at a time, and this guard wrapped
+# `serialise`. On 9 December 2026 the batched callers moved to
+# `serialise_all`, which sends every key in ONE statement - a lock was a
+# round trip a medicine, and six medicines was six of them - so a wrapper on
+# `serialise` alone saw nothing and reported that no medicine had been
+# locked. `serialise` is wrapped too, because a caller that locks one thing
+# still goes through it, and this rule is about what was locked rather than
+# how many statements it took.
+_real_serialise_all = concurrency.serialise_all
+
+
+def _recording_serialise_all(db, keys):
+    keys = list(keys)
+    if WATCH["on"]:
+        ASKED.extend(str(k) for k in keys)
+    return _real_serialise_all(db, keys)
+
+
+concurrency.serialise_all = _recording_serialise_all
 
 
 def _recording_serialise(db, key):
-    if WATCH["on"]:
-        ASKED.append(key)
-    return _real_serialise(db, key)
+    return concurrency.serialise_all(db, [key])
 
 
 concurrency.serialise = _recording_serialise

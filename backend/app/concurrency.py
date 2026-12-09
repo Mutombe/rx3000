@@ -36,18 +36,67 @@ from sqlalchemy.orm import Session
 from . import tenancy
 
 
+def _in_order(key: str):
+    """A total order over lock keys that reads the trailing number as a number.
+
+    `sorted` on the raw strings puts "product:10" before "product:2", which is
+    still a consistent order and so still deadlock-free - any fixed order is.
+    But the rule this product states, and guards, is LOWEST ID FIRST, and a
+    rule that is true of the code and false of the sentence describing it is
+    how the next person reading either one gets it wrong.
+    """
+    head, _, tail = key.rpartition(":")
+    return (head, 0, int(tail), "") if tail.isdigit() else (head, 1, 0, tail)
+
+
 def serialise(db: Session, key: str) -> None:
     """Hold the lock for `key` until this transaction ends."""
+    serialise_all(db, [key])
+
+
+def serialise_all(db: Session, keys) -> None:
+    """Hold the locks for every one of `keys`, IN ONE ROUND TRIP.
+
+    WHY THIS EXISTS. A lock is a statement, and on the hosted database a
+    statement is about 95ms whatever it asks for. A six-medicine basket took
+    six of them to lock six rows - nearly 600ms of a cashier's wait spent
+    saying "mine" six times - and that cost is invisible on a laptop, because
+    SQLite has no advisory locks at all and takes its one write lock once.
+
+    `pg_advisory_xact_lock` is a function, so it can be applied to a set:
+    every key goes down in a single statement and the transaction comes back
+    holding all of them. The locks themselves are unchanged - same keys, same
+    scope, same release at commit or rollback.
+
+    AND THE ORDER IS STILL FIXED, which is the half that prevents a deadlock.
+    `ORDER BY` inside the subquery decides the order the function is applied
+    in, so two baskets naming the same two medicines cannot each hold what the
+    other is waiting for. Sorting here as well as in the caller is deliberate:
+    this is the function that must not be able to produce an arbitrary order,
+    whoever calls it. `pg_advisory_xact_lock` does not time out and no
+    `lock_timeout` is set anywhere, so a deadlock here is one that sits there.
+    """
+    wanted = sorted({str(k) for k in keys if str(k)}, key=_in_order)
+    if not wanted:
+        return
     dialect = db.get_bind().dialect.name
     if dialect == "sqlite":
         raw = db.connection().connection.dbapi_connection
         # Already writing means the write lock is already held; beginning again
         # would be refused ("cannot start a transaction within a transaction").
+        # SQLite has ONE writer whatever is asked for, so the set makes no
+        # difference here - which is exactly why the cost above cannot be
+        # measured locally.
         if not raw.in_transaction:
             raw.execute("BEGIN IMMEDIATE")
     elif dialect == "postgresql":
-        scoped = f"{tenancy.current_pharmacy_id() or 0}:{key}"
-        db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": scoped})
+        shop = tenancy.current_pharmacy_id() or 0
+        scoped = [f"{shop}:{key}" for key in wanted]
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(k, 0)) "
+                 "FROM (SELECT unnest(CAST(:keys AS text[])) AS k "
+                 "      ORDER BY 1) AS taken"),
+            {"keys": scoped})
 
 
 def lock_product(db: Session, product):
@@ -84,8 +133,9 @@ def lock_product_ids(db: Session, product_ids) -> list[int]:
     waiting for, and `pg_advisory_xact_lock` does not time out.
     """
     ids = sorted({int(p) for p in product_ids if p})
-    for pid in ids:
-        serialise(db, f"product:{pid}")
+    # ONE STATEMENT FOR THE WHOLE BASKET. A lock a medicine was a round trip a
+    # medicine; see `serialise_all`.
+    serialise_all(db, [f"product:{pid}" for pid in ids])
     # This request's own changes go down first, so anything read afterwards
     # includes them - the same guarantee `lock_products` gets from its flush.
     if ids:
@@ -102,8 +152,10 @@ def lock_products(db: Session, products) -> list:
     re-read that one row. A six-medicine script called it six times, so the
     flush and the re-read happened six times each: twelve round trips, about
     1.1 seconds on the hosted database at 95ms, for work that only has to
-    happen once. The LOCKS still cost one statement each, because each is a
-    different key and that is the whole point of them.
+    happen once. The LOCKS used to cost one statement each as well, because
+    each is a different key and that is the whole point of them - and they
+    now go down together in one, with the keys and their order unchanged.
+    See `serialise_all`.
 
     AND IT TAKES THEM IN A FIXED ORDER, WHICH FIXES SOMETHING ELSE.
 
@@ -127,8 +179,9 @@ def lock_products(db: Session, products) -> list:
         if p.id not in seen:
             seen.add(p.id)
             ordered.append(p)
-    for p in ordered:
-        serialise(db, f"product:{p.id}")
+    # ONE STATEMENT, not one a medicine. The locks are identical and so
+    # is their order; see `serialise_all`.
+    serialise_all(db, [f"product:{p.id}" for p in ordered])
     # Once, not once per medicine: this request's own changes go down, then
     # every locked row comes back in a single statement. `populate_existing`
     # because these objects are already in the identity map - without it the

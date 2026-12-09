@@ -256,7 +256,8 @@ def _scheme_share(db: Session, sale: Sale) -> float:
 def _settle_payment(db: Session, sale: Sale, payment_method: str,
                     amount_tendered: float, points_redeemed: int, user: User,
                     body_tenders=None, drawer_id: int | None = None,
-                    acting: User | None = None) -> None:
+                    acting: User | None = None,
+                    nothing_collected: bool = False) -> None:
     # TWO PEOPLE, AND THEY ARE NOT THE SAME QUESTION.
     #
     # `user` owns the SESSION, which is what says which drawer this money is
@@ -334,7 +335,16 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
     # the till and the step-up check above all read. Two copies of it is how
     # a screen offers to collect one figure and the server insists on
     # another.
-    already = _paid_on(db, [sale.id]).get(sale.id, 0.0) if sale.id else 0.0
+    # SAID RATHER THAN ASKED WHERE THE SALE IS ONE MILLISECOND OLD.
+    # `nothing_collected` is the counter creating the sale it is settling:
+    # no tender can exist against a row this request inserted, so the
+    # question is a round trip - about 95ms of a cashier's wait on the
+    # hosted database - to be told nought. Every other caller asks, because
+    # a bag sent over from the dispensary may have been part-paid an hour
+    # ago and getting that wrong asks a customer for money twice.
+    already = (0.0 if nothing_collected
+               else _paid_on(db, [sale.id]).get(sale.id, 0.0)
+               if sale.id else 0.0)
     amount_due = till.owed_on(sale, already + redeem_value)
     sale.payment_method = payment_method
     sale.currency_code = sale.currency_code or currency.base_code()
@@ -831,8 +841,37 @@ def create_sale(body: schemas.SaleCreate, background: BackgroundTasks,
     _settle_payment(db, sale, body.payment_method, body.amount_tendered,
                     body.loyalty_points_redeemed, user, body_tenders=body,
                     drawer_id=shift.id if shift is not None else None,
-                    acting=rang)
+                    acting=rang,
+                    # The sale was inserted by this request a few lines above,
+                    # so nothing can have been collected against it.
+                    nothing_collected=True)
     _record_card_tender(sale, body)
+    # THE REPLY IS DRAWN BEFORE THE COMMIT, NOT AFTER IT.
+    #
+    # WHY THAT IS A ROUND TRIP. A commit ends the transaction, so reading the
+    # sale back afterwards costs a BEGIN as well as the SELECT: three journeys
+    # after the last write instead of two. The receipt cannot print until this
+    # reply arrives - it carries the invoice number - so that BEGIN is about
+    # 95ms of a customer standing at the counter waiting for a slip.
+    #
+    # It is the SAME READ, moved. Inside this transaction it sees exactly what
+    # the commit is about to make permanent, because every row in it was
+    # written by this request; there is no other writer to race.
+    #
+    # FLUSHED FIRST, DELIBERATELY. `autoflush` is off in this product, so a
+    # query does not push the pending basket down by itself - and
+    # `one_sale_fully` uses `populate_existing`, which would read OVER the
+    # lines in memory and hand back a sale with none. See
+    # `an-unflushed-change-is-invisible-and-then-gone`. The flush emits the
+    # statements the commit was going to emit anyway, so it costs nothing.
+    #
+    # AND IT IS SERIALISED HERE, into the Pydantic model, rather than returned
+    # as an ORM row: the commit two lines down expires every object in the
+    # session, so handing FastAPI the row would make it reload the whole graph
+    # to render it - which is the journey this is removing.
+    db.flush()
+    reply = schemas.SaleOut.model_validate(_one_sale_fully(db, settled_id),
+                                           from_attributes=True)
     db.commit()
 
     # PAST THIS LINE THE MONEY IS IN THE DRAWER.
@@ -884,11 +923,8 @@ def create_sale(body: schemas.SaleCreate, background: BackgroundTasks,
     # counter's reply shows and nobody at the till can act on. It cost a round
     # trip on every counter sale to be told a front-shop sale has no
     # dispensings. See `posting.post_in_background`.
-    # ONE STATEMENT INSTEAD OF A REFRESH AND SEVEN LAZY LOADS. See
-    # `_one_sale_fully`. `settled_id` and not `sale.id`: the commit above
-    # expired the sale, so reading its own id off it reloaded the whole row -
-    # a journey to the database to be told a number this request chose.
-    return _one_sale_fully(db, settled_id)
+    # Drawn above, before the commit. See the note there.
+    return reply
 
 
 def _would_leave_a_balance(db: Session, sale: Sale, body) -> bool:
