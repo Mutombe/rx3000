@@ -248,6 +248,13 @@
     transition: opacity 0.28s ease;
   }
   .cbtn-wa .cbtn-glow { background: linear-gradient(135deg, #25d366, #128c7e); }
+  /* The call button needs its own glow or it has none at all: the glow is a
+     separate element and gets its colour from the parent's variant class, so
+     a variant with no rule hovers to nothing and reads as a broken button
+     beside two that work. WhatsApp keeps its own green because that green IS
+     the brand people recognise; calling is ours, so it takes the house
+     gradient's warm end. */
+  .cbtn-call .cbtn-glow { background: linear-gradient(135deg, #ed3d30, #782f41); }
   .cbtn-mail .cbtn-glow { background: var(--brand-grad); }
   .cbtn:hover { transform: translateY(-2px); border-color: transparent; }
   .cbtn:hover .cbtn-glow { opacity: 0.55; }
@@ -878,11 +885,21 @@
     <div class="contact-actions">
       <!-- WhatsApp first, deliberately: it is how business is actually done here,
            and a phone number people can tap beats a form nobody fills in. -->
-      <a class="cbtn cbtn-wa" href="https://wa.me/263785948128"
+      <a class="cbtn cbtn-wa" href="https://wa.me/263790980935"
          target="_blank" rel="noopener">
         <span class="cbtn-glow" aria-hidden="true"></span>
         <span class="cbtn-label">WhatsApp</span>
-        <span class="cbtn-value">+263 78 594 8128</span>
+        <span class="cbtn-value">+263 79 098 0935</span>
+      </a>
+      <!-- CALLING IT, which this page could not do. The same number, as a
+           `tel:` link, so a phone dials it and a desktop hands it to whatever
+           is set up to call. International form deliberately: +263 79... works
+           from a handset abroad and 079... does not, and half the people
+           reading this page are not in the country. -->
+      <a class="cbtn cbtn-call" href="tel:+263790980935">
+        <span class="cbtn-glow" aria-hidden="true"></span>
+        <span class="cbtn-label">Call</span>
+        <span class="cbtn-value">+263 79 098 0935</span>
       </a>
       <a class="cbtn cbtn-mail" href="mailto:hello@bitstudio.co.zw">
         <span class="cbtn-glow" aria-hidden="true"></span>
@@ -892,7 +909,7 @@
     </div>
 
     <div class="contact-cta">
-      <a class="btn btn-primary" href="https://wa.me/263785948128"
+      <a class="btn btn-primary" href="https://wa.me/263790980935"
          target="_blank" rel="noopener">
         Arrange a walkthrough
       </a>
@@ -938,7 +955,7 @@
 
 <!-- The same number the contact section carries, reachable from anywhere on
      the page rather than only from the bottom of it. -->
-<a class="wa-float" href="https://wa.me/263785948128"
+<a class="wa-float" href="https://wa.me/263790980935"
    target="_blank" rel="noopener"
    aria-label="Ask a question on WhatsApp">
   <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"
