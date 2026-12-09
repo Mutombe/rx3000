@@ -1,5 +1,22 @@
 # What is new
 
+## The dispensary box takes a script number too
+
+Typing a number into the patient box now searches the **scripts**, live, a
+letter at a time, the same way typing a surname searches the patients. A
+script number, a **DR** number from the prescriber portal, a draft reference,
+or a **claim number** off the claim copy - any of them. The arrows walk the
+matches and Enter opens one, and a script opened this way behaves exactly
+like one taken off the worklist.
+
+There is **no new field**. The band asks three questions already, and a fourth
+box for "which script" would mean deciding what kind of paper you are holding
+before you were allowed to look it up. The box works it out.
+
+A dispenser holding a claim copy was the last person in the building who could
+not find anything by the number in their hand: the till could, the register
+could, and the dispensary could not.
+
 ## Several bags, one payment
 
 The list of bags awaiting payment has had tick boxes for a long time and
