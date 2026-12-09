@@ -1,5 +1,47 @@
 # What is new
 
+## The medicine search stopped disappearing
+
+Typing a short product code into the till's box - **AMOX500**, **ORS200**,
+**VIT1000**, **BP200** - searched the *sales* and reported nothing about a pack
+sitting on the shelf behind the counter. Two releases ago the box learned to
+recognise script and claim numbers, and anything four letters or fewer followed
+by digits looked like one.
+
+Nothing is hidden now. Both searches run: the scripts appear, the medicines
+appear under them, and whoever is holding the thing can see which it is. There
+is no way to tell "ORS200" apart by its shape, so the box stops trying.
+
+It also starts narrowing from the **first** digit rather than the third, so a
+script number filters the list as it is typed instead of staying blank until
+the fourth keystroke.
+
+## The till is one screen and never scrolls
+
+A till is a working station, not a document. The page now fits the height of
+the screen whatever is on it, and the things that grow scroll **inside
+themselves** - the basket list, the awaiting-payment table - exactly as the
+dispensary console already worked.
+
+Two measured constants are gone with it. The console used to subtract a fixed
+212 pixels for the bars above and below it, which was right for one
+arrangement of the screen and wrong the moment anything conditional appeared:
+the Adding-to bar, the no-drawer notice, or the banner that says the server
+needs restarting. The page was then too tall by exactly the height of whatever
+was showing. Nothing is assumed now - each bar takes its own share and the
+console takes the rest.
+
+The awaiting-payment search box and the actions bar stay put while the rows
+scroll under them, rather than sliding away with the list.
+
+## The no-drawer notice is a third of the height
+
+The card that says a drawer has not been opened was 66 pixels of a screen the
+basket needs. It is 26 now, saying exactly the same thing: its sentence was
+only ever one line, and almost all of its height was the button beside it,
+which is now a plain link. Opening a drawer from the Cash Office and from the
+payment dialog is unchanged.
+
 ## The dispensary box takes a script number too
 
 Typing a number into the patient box now searches the **scripts**, live, a
