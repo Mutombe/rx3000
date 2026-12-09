@@ -19,9 +19,8 @@
  * banner on any morning between a deploy and a restart.
  *
  * THE INTERESTING CASE IS THE ONE WITH BARS ON IT, and it cannot be reached by
- * waiting: the no-drawer card needs `/api/pos/opening` to answer `false`, and
- * the Adding-to bar needs a bag on the till. So this INSERTS real elements of
- * those classes and measures again. That is the honest test of the property
+ * waiting: the no-drawer card needs `/api/pos/opening` to answer `false`. So
+ * this INSERTS real elements of that class and measures again. That is the honest test of the property
  * claimed - the page absorbs what appears above the console - and the first
  * version of this measurement, which did not insert anything, passed while
  * reporting `notice_h: null` and proved nothing about the case that was
@@ -148,11 +147,18 @@ export default async function run(page, ui) {
     pane.insertBefore(notice, pane.firstChild);
     made.push(notice);
 
+    // A SECOND BAR OF THE SAME KIND, rather than the old "Adding to RX..."
+    // one, which no longer exists: the counter holds several bags as rows now
+    // and the bar had nothing left to say. Two notices is still the test that
+    // matters - the page absorbs whatever accumulates above the console - and
+    // injecting a class the product no longer has would be measuring a bar
+    // that can never appear.
     const adding = document.createElement("div");
-    adding.className = "adding-to";
-    adding.innerHTML = '<span>Adding to <b>RX261299001</b>. Scan what they are '
-      + 'buying; it goes on the same bill.</span>'
-      + '<button class="btn ghost small">Not this bag</button>';
+    adding.className = "till-nodrawer";
+    adding.innerHTML = '<div><b>A second standing notice.</b> <span> Of the '
+      + 'same kind, to prove the page absorbs more than one of them rather '
+      + 'than exactly one.</span></div>'
+      + '<button class="btn-link">Do something</button>';
     pane.insertBefore(adding, pane.firstChild);
     made.push(adding);
 
@@ -171,7 +177,7 @@ export default async function run(page, ui) {
   });
   out.withBars = withBars;
 
-  ok("a no-drawer notice and an Adding-to bar together do not make the page "
+  ok("two standing notices together do not make the page "
      + "scroll", withBars.page <= SLACK, `${withBars.page}px over`);
   ok("nor the console", withBars.pane <= SLACK, `${withBars.pane}px over`);
   // THE NOTICE'S HEIGHT, which was asked to be halved. Measured at 66px

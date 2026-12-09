@@ -17994,7 +17994,6 @@ button.fin-ack { cursor: pointer; }
      a small failure and losing the key strip is not. */
   .pos-page { flex: 1 1 auto; min-height: 0; overflow: auto; }
 
-  .pos-page > .adding-to,
   .pos-page > .till-nodrawer,
   .pos-page > .page-head,
   .pos-page > .pill-tabs-wrap,
@@ -23223,20 +23222,13 @@ td.actions.dh-actions .dh-reversed {
 /* Adding shop goods to a bag the dispensary already sent over. Above the
    till's own heading, because every figure under it is going onto somebody
    else's invoice and that is not a thing to discover from the receipt. */
-.adding-to {
-  display: flex; align-items: center; gap: var(--s3);
-  margin-bottom: var(--s3); padding: var(--s3) var(--s4);
-  border: 1px solid var(--ok-line); border-radius: var(--r-lg);
-  background: var(--ok-soft); color: var(--ink);
-  font-size: var(--t-sm);
-}
-.adding-to > span:nth-child(2) { flex: 1 1 auto; min-width: 0; }
-.adding-to .btn { flex: none; }
-.adding-mark {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; flex: none; border-radius: var(--r-pill);
-  background: var(--surface); color: var(--ok); border: 1px solid var(--ok-line);
-}
+/* THE "ADDING TO RX..." BAR'S STYLES ARE GONE WITH THE BAR. It named the one
+   bag on the counter and carried the only way to take it off again; the
+   counter holds several now and every row has its own remove, so there was
+   nothing left for it to say that the table does not. Removed rather than
+   left orphaned: `dead-classes.py` catches a class in the markup with no
+   rule, and cannot catch a rule with no markup, so that direction has to be
+   swept by hand. */
 
 /* A bag the counter was called about and somebody chose to come back to. It
    sits at the top of Awaiting payment, out of date order, and without a word
