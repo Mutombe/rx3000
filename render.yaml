@@ -28,7 +28,13 @@ services:
     name: rx3000-api
     runtime: python
     plan: standard
-    region: oregon
+    # THE LIVE SERVICE RUNS IN FRANKFURT, and this line said oregon until
+    # 9 December 2026, when the Render API was asked rather than this file.
+    # A region is fixed when a service is created and cannot be changed
+    # afterwards, so a wrong word here is not a setting that drifted - it is
+    # a claim nobody checked. Frankfurt is also the nearer of the two to
+    # Zimbabwe, and the database was moved to eu-central-1 to sit beside it.
+    region: frankfurt
     branch: main
     healthCheckPath: /api/health
 
