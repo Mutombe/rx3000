@@ -234,11 +234,40 @@ def link(cur, source: str) -> None:
     cur.execute(f"IMPORT FOREIGN SCHEMA public FROM SERVER {SERVER} "
                 f"INTO {MIRROR}")
 
+#: The tables a cutover has to be quiet in. A sale is the money; an audit row
+#: is every other write the application makes, including the ones that take no
+#: money at all; and a dispensing, a claim or a stock movement is a counter
+#: still working even if nobody has paid yet. If none of these five has moved
+#: between two readings a minute apart, nobody is using the system.
+WATCH = ["sales", "audit_logs", "claims", "prescriptions", "stock_movements"]
+
+
+def latest(cur, names):
+    """When each of these was last written to, ON THE SOURCE.
+
+    Asked ACROSS THE LINK, so this is still one connection to the destination
+    and still nothing but a SELECT on the old region. Deliberately NOT the
+    application's own clock: `now()` here and `max(created_at)` there are read
+    in the same breath, so a reading carries its own reference point.
+    """
+    out = []
+    for name in names:
+        table = psycopg2.extensions.quote_ident(name, cur)
+        cur.execute(f"SELECT max(created_at)::text, count(*) "
+                    f"FROM {MIRROR}.{table}")
+        when, rows = cur.fetchone()
+        out.append((name, when, rows))
+    return out
+
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--copy", action="store_true",
                     help="link, then copy every table that is empty here")
+    ap.add_argument("--quiet", action="store_true",
+                    help="say when the SOURCE was last written to, so a "
+                         "cutover is started on evidence rather than on "
+                         "somebody's word that the tills are closed")
     ap.add_argument("--check", action="store_true",
                     help="count both sides and say where they differ")
     ap.add_argument("--wipe", action="store_true",
@@ -254,7 +283,8 @@ def main() -> int:
     ap.add_argument("--only", default="",
                     help="one table, for a retry")
     args = ap.parse_args()
-    if not any((args.copy, args.check, args.wipe, args.teardown, args.link)):
+    if not any((args.copy, args.check, args.wipe, args.teardown, args.link,
+                args.quiet)):
         ap.error("say what to do")
 
     source, dest = addresses()
@@ -265,6 +295,17 @@ def main() -> int:
     cur.execute("SELECT current_setting('server_version'), current_database()")
     version, dbname = cur.fetchone()
     print(f"destination: PostgreSQL {version}, database {dbname}")
+
+    if args.quiet:
+        link(cur, source)
+        cur.execute("SELECT now()::text")
+        print(f"read at {cur.fetchone()[0]}")
+        for name, when, rows in latest(cur, WATCH):
+            print(f"  {name}: last written {when or 'never'}, "
+                  f"{rows} row(s)")
+        print("Read this TWICE, a minute apart. Two identical readings is "
+              "the evidence; one reading is a guess.")
+        return 0
 
     if args.link:
         clock = time.time()
