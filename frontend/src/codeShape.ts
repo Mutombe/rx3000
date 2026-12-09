@@ -56,14 +56,24 @@ export function looksLikeCode(text: string): boolean {
  *  be read - about a number printed on the label in the cashier's hand. Claim
  *  numbers (CLM...) were never offered at all.
  *
- *  Two to four letters and at least three digits takes RX, DR, CLM, INV and
- *  whatever the next portal writes, without this line being edited again. It
- *  cannot swallow a search, because a medicine nobody has ever typed is
- *  "amoxil 500", not four letters and five digits with nothing else.
+ *  Two to four letters and at least one digit takes RX, DR, CLM, INV and
+ *  whatever the next portal writes, without this line being edited again.
  *
- *  A BARE RUN OF DIGITS IS DELIBERATELY NOT HERE, and that is the division
- *  between this and `looksLikeCode`: six digits is as likely to be a pack as
- *  a reference, and the box a scanner types into has to keep believing the
+ *  ONE DIGIT, SO THE LIST FILTERS AS SOMEBODY TYPES. Three was the first
+ *  version and it meant nothing appeared until the fourth keystroke after the
+ *  prefix, which does not read as a search narrowing - it reads as a box that
+ *  ignores you and then suddenly answers.
+ *
+ *  AND IT DOES NOT DECIDE ANYTHING ON ITS OWN. It very deliberately CANNOT
+ *  tell a reference from a product code - "ORS200", "AMOX500", "VIT1000" and
+ *  "BP200" are honestly both - so no caller may use it to choose which search
+ *  to run and hide the other. It says "this might be a reference, ask about
+ *  that TOO". The till shipped for a few hours doing it the other way and the
+ *  medicine search went silent on exactly those strings.
+ *
+ *  A BARE RUN OF DIGITS IS STILL NOT HERE, and that is the division between
+ *  this and `looksLikeCode`: six digits is as likely to be a pack as a
+ *  reference, and the box a scanner types into has to keep believing the
  *  scanner. Bare digits go to `/api/scan`, which knows the difference.
  *
  *  Kept here for the reason this file was created: the till asks it, the
@@ -71,5 +81,5 @@ export function looksLikeCode(text: string): boolean {
  *  that must behave the same way.
  */
 export function looksLikeAPaperNumber(text: string): boolean {
-  return /^[a-z]{2,4}[- ]?\d{3,}$/i.test(text.trim());
+  return /^[a-z]{2,4}[- ]?\d+$/i.test(text.trim());
 }

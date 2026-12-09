@@ -17938,25 +17938,121 @@ button.fin-ack { cursor: pointer; }
    whatever is left after the lane and the total, and the payment rail keeps its
    own width so the figures do not move as lines are added.
    ========================================================================== */
+/* ---- the page itself, which is the thing that must not scroll ----------
+   Asked for in these words: "WE NEED ALL COMPONENTS OF THE TILL PAGE TO FIT
+   INTO THE HEIGHT OF THE SCREEN AND FIT NOMATTER WHAT, ALL THE THINGS THAT
+   CAN GROW AND NEED SCROLLONG WILL BE SCROLLED IN THEIR COMPONENTS LIKE THE
+   TABLE LIST, BUT ALL WILL BE CONTAINED... ITS A WORKIGN STATION CONSOLE LIKE
+   THE DISPENSARY CONSOLE".
+
+   Same shape as `.disp-dense`, and `auto` rather than `hidden` for the same
+   reason that one spells out at length: hidden does not mean "make it fit",
+   it means "cut off whatever did not", and a pane clipped out of existence
+   looks exactly like a pane that was never built. On any ordinary screen the
+   children below shrink and nothing scrolls here; on a 600px laptop the
+   scrollbar is the honest answer.
+
+   WHAT THIS REPLACES is a measured constant. `.till-dense.pos-layout` below
+   subtracted 212px for the furniture above and below it, which was correct
+   for the markup on the day it was measured and wrong the moment anything
+   conditional appeared - the Adding-to bar, the no-drawer notice - because
+   those take height ABOVE the grid while the grid goes on subtracting 212.
+   The page overflowed by exactly whatever was showing. Now the bars take
+   their share, the open tab takes the rest, and there is no number to keep in
+   step with the JSX. */
+.pos-page { display: flex; flex-direction: column; min-height: 0; }
+
+@media (min-width: 861px) {
+  /* NO ARITHMETIC. The first version of this said
+     `height: calc(100vh - var(--above-main) - var(--s5))`, copied from the
+     dispensary, and that is wrong for a reason worth writing down once:
+     `--above-main` knows about the top bar and the demo countdown and nothing
+     else, and `.stale-api` - the banner that appears when the API is behind
+     the code - is a SIBLING of `<main>` inside `.content`. So on any morning
+     after a deploy and before a restart, the banner takes its height out of
+     `.main` while the page goes on subtracting only the bars the variable
+     knows about, and the page is too tall by exactly the banner. Measured at
+     97px, which is a note already in the project's memory as something that
+     "silently wrong-foots every layout measurement".
+     Every number in a layout is a promise about markup somewhere else. So
+     this makes none: `.content` is already a flex column and `.main` is
+     already a flex child with a resolved height, so the page simply takes
+     what is left of `.main`. A banner, a second banner, a bar nobody has
+     written yet - each takes its share above and this takes the rest.
+     Scoped to the desktop width for the same reason the shell's own lock is:
+     below 861px the sidebar is a drawer and ordinary page scrolling is what a
+     phone should do. */
+  .main:has(> .pos-page) {
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  /* `auto`, NOT `hidden`, and the dispensary's note on `.disp-dense` is the
+     argument: hidden does not mean "make it fit", it means "cut off whatever
+     did not", and a pane clipped out of existence looks exactly like a pane
+     that was never built. With the children below shrinking properly this
+     never scrolls on an ordinary screen; on a very short one a scrollbar is
+     a small failure and losing the key strip is not. */
+  .pos-page { flex: 1 1 auto; min-height: 0; overflow: auto; }
+
+  .pos-page > .adding-to,
+  .pos-page > .till-nodrawer,
+  .pos-page > .page-head,
+  .pos-page > .pill-tabs-wrap,
+  .pos-page > .till-switch,
+  .pos-page > .keybar { flex: 0 0 auto; }
+
+  /* The three tab panes. Whichever is open takes the remainder and scrolls
+     INSIDE itself - the register's table, the awaiting-payment table - so the
+     page never has to. `min-height: 0` is what lets a flex child be shorter
+     than its content; without it a table of fifty rows pushes the bottom of
+     the page off the screen and the scroll moves back up here. */
+  .pos-page > .pos-pending,
+  .pos-page > .pos-history {
+    flex: 1 1 auto; min-height: 0;
+  }
+  /* THE TABLE SCROLLS, NOT THE PANE - "ALL THE THINGS THAT CAN GROW AND NEED
+     SCROLLONG WILL BE SCROLLED IN THEIR COMPONENTS LIKE THE TABLE LIST".
+     Scrolling the whole pane would take the search box and the bulk bar up and
+     away with the rows, and the search box is how somebody finds the row they
+     are scrolling for. So the card is a column, its toolbar is fixed, and
+     `.refreshable` - the div Refreshable wraps the table in - is the one thing
+     that moves. */
+  .pos-page > .pos-pending {
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .pos-page > .pos-pending > .toolbar { flex: 0 0 auto; }
+  .pos-page > .pos-pending > .refreshable {
+    flex: 1 1 auto; min-height: 0;
+    overflow-y: auto; overflow-x: clip;
+  }
+  /* The register is paged at twenty-five rows and carries its filters and its
+     pager inside the table component, so the pane is the right scroller here:
+     a reader who has gone down a page wants the pager at the end of it, not
+     pinned over the last row. */
+  .pos-page > .pos-history { overflow-y: auto; overflow-x: clip; }
+}
+/* Every bar, notice, tab strip and key strip keeps its own height and gives
+   nothing away. Listed rather than `> *`, because `> *` would also catch the
+   tab panes below, which are the things that must flex. */
+
 .till-dense.pos-layout {
   grid-template-columns: minmax(0, 1fr) 22.5rem;
   gap: var(--s3);
   align-items: stretch;
   flex: 1 1 auto; min-height: 0;
-  /* Capped, so the basket scrolls inside itself rather than growing the page
-     and pushing the key strip off the bottom of the screen. Measured at
-     1512x950: the layout starts 205px down, the keys want 43 plus a gap, and
-     the main column pads 48 below — 212px of furniture below the top bar. A
-     trolley of forty items now scrolls where it used to shove F12 out of
-     sight, which is the one key a till cannot afford to lose. */
-  /* A definite height, not a max. With `max-height` the grid row is still
-     sized by its content and merely clipped, so the basket kept growing and
-     its total — the one figure the customer is waiting for — was painted
-     below the cut and simply vanished. A definite height gives the flex
-     column inside something to resolve against, so the list of lines is what
-     shrinks and scrolls. */
-  height: calc(100vh - var(--above-main, var(--topbar-h, 56px)) - 212px);
-  min-height: 22rem;
+  /* NO MEASURED CONSTANT HERE ANY MORE. This was
+     `height: calc(100vh - topbar - 212px)`, where 212 was the furniture above
+     and below it measured at 1512x950. It did its job - a trolley of forty
+     items scrolls instead of shoving F12 off the bottom - and it could only
+     ever be right for one arrangement of the markup. `.pos-page` above owns
+     the height now and this takes what is left of it.
+
+     `min-height: 0` rather than a floor in rem, deliberately. A floor is what
+     makes a flex child refuse to shrink, which is the same overflow in a
+     different place: the basket would keep 22rem on a short screen and push
+     the key strip out, which is the one strip a till cannot afford to lose.
+     The list of lines inside is already the thing that scrolls. */
+  min-height: 0;
   /* A grid row is sized by its content's minimum unless it is told otherwise,
      so the basket grew past the cap and laid its total across the key strip.
      Hidden here, `min-height: 0` on both columns, and the scroll happens where
@@ -23511,16 +23607,51 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
    and scanning and pricing work perfectly well in the meantime. Red here would
    say the till is faulty, which is the reading being corrected. */
 .till-nodrawer {
+  /* HALF THE HEIGHT IT WAS, asked for in those words. It is a standing
+     condition rather than an event - a drawer stays unopened for as long as
+     nobody opens it - so this card is on screen for whole stretches of a
+     shift, and every pixel of it is a pixel off the basket.
+
+     It loses the height, not the words: `--s3` padding becomes `--s2`, the
+     two lines are one line (`.till-nodrawer > div` is a flex row now), and
+     the sentence after the bold part is the same sentence. A notice that has
+     to be shortened to fit is a notice that gets skimmed; one that is thinner
+     reads the same and costs less. */
   display: flex; align-items: center; gap: var(--s3);
-  padding: var(--s3) var(--s4); margin-bottom: var(--s3);
+  padding: var(--s1) var(--s3); margin-bottom: var(--s2);
   background: var(--warn-soft); color: var(--warn);
   border: 1px solid var(--warn-line); border-radius: var(--r-md);
-  font-size: var(--t-base);
+  font-size: var(--t-sm); line-height: 1.35;
+  flex: 0 0 auto;
 }
-.till-nodrawer > div { flex: 1 1 auto; }
+/* ONE LINE, NOT TWO. The bold sentence and the explanation sat as two
+   stacked lines inside this card, which is most of where its height went.
+   Flowed as a row they wrap only on a narrow screen, where wrapping is the
+   right answer anyway. */
+.till-nodrawer > div {
+  flex: 1 1 auto; display: flex; flex-wrap: wrap;
+  align-items: baseline; gap: 0 6px; min-width: 0;
+}
+/* NO HEIGHT OVERRIDE HERE, AND THAT IS THE POINT. This said
+   `padding-block: 2px; min-height: 0` for a while and did nothing at all:
+   `button, .btn` sets `height: var(--control)` outright, so padding cannot
+   move it. Dead CSS that reads like a fix is worse than no CSS, because the
+   next person believes it.
+   The height comes from the class on the button instead - `small`, which is
+   `var(--control-sm)`, 32px against 40. Controls are sized by the system and
+   never by the page; see `one-control-one-height`. 32px is the floor for
+   something a cashier taps, so a card with a button in it cannot be thinner
+   than 32 plus its padding. */
 .till-nodrawer b { font-weight: 700; }
 .till-nodrawer span { color: var(--ink-mid); }
 .till-nodrawer .btn { flex: 0 0 auto; }
+/* The target, widened sideways only. `.btn-link` is `height: auto`, which is
+   what lets this card be 26px instead of 42 - so any padding ABOVE or BELOW
+   goes straight back into the height this change exists to remove. Sideways
+   costs nothing and is where a short phrase has room to grow. */
+.till-nodrawer .btn-link {
+  flex: 0 0 auto; padding: 0 var(--s2); font-weight: 600;
+}
 
 /* ---------- opening a drawer ----------
    The same form in two places: Cash Office, where a run is started

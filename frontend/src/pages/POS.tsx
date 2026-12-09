@@ -1247,15 +1247,28 @@ export default function POS() {
     // A script typed in full, rather than scanned. Offered as soon as it is
     // recognisable, so somebody reading the number off a label gets the bag
     // without having to know that the pending tab is where scripts live.
+    //
+    // BOTH LOOKUPS RUN. THE SCRIPT BRANCH USED TO SUPPRESS THE MEDICINES, and
+    // that was fine only while the test was `^rx\d{3,}$`. Widening it to any
+    // short lettered prefix made it catch what a cashier types to find a
+    // MEDICINE: AMOX500, ORS200, VIT1000, BP200 are all four letters or fewer
+    // and three digits, so the catalogue search was skipped and the box
+    // answered "nothing" about a pack on the shelf behind them.
+    //
+    // There is no version of this that guesses right. "ORS200" is honestly
+    // both shapes, and a box that picks one and hides the other is wrong
+    // silently - which is the expensive way to be wrong at a counter. So
+    // neither is hidden: the scripts show, the medicines show under them, and
+    // whoever is holding the thing can see which it is. Two lookups on a
+    // keystroke is two round trips; a pack nobody can find is a lost sale.
     if (looksLikeAPaperNumber(scan)) {
-      setResults([]);
       api.get<Sale[]>("/api/pos/sales?status=pending,part_paid&limit=6"
         + `&q=${encodeURIComponent(scan.trim())}`)
         .then((r) => { if (!stale) setScriptHits(r); })
         .catch(() => { if (!stale) setScriptHits([]); });
-      return () => { stale = true; };
+    } else {
+      setScriptHits([]);
     }
-    setScriptHits([]);
     // And the warning goes with the question: "we could not read that" about
     // letters no longer in the box is the same residue in words.
     if (scan.length < 2) { setResults([]); setScanFailed(false); return; }
@@ -2979,7 +2992,25 @@ export default function POS() {
   const pendingCapped = pending.length >= PENDING_PAGE && !pendingQ.trim();
   const waitingFor = round2(pending.reduce((n, s) => n + patientOwesOn(s), 0));
   return (
-    <>
+    /* A WORKING STATION, NOT A DOCUMENT - so the page is a fixed-height column
+       and never the thing that scrolls.
+       "WE NEED ALL COMPONENTS OF THE TILL PAGE TO FIT INTO THE HEIGHT OF THE
+        SCREEN AND FIT NOMATTER WHAT... WE DONT WANT THE TILL PAGE TO BE
+        SCROLLABLE, BECAUSE ITS A WORKIGN STATION CONSOLE LIKE THE DISPENSARY
+        CONSOLE"
+       The dispensary already works this way (`.disp-dense`) and the till half
+       did: `.till-dense.pos-layout` took a definite height of
+       `100vh - topbar - 212px`, where 212 was a measured guess at the
+       furniture above and below it. A guess is why the page still scrolled.
+       Anything conditional - the Adding-to bar, the no-drawer notice - adds
+       its height ABOVE that grid while the grid goes on subtracting 212, so
+       the page overflowed by exactly the height of whatever happened to be
+       showing. Halving the notice would have halved that, not ended it.
+       This element owns the height instead. Every bar inside it is
+       `flex: 0 0 auto` and takes its own share; the open tab is
+       `flex: 1 1 auto; min-height: 0` and gets the remainder, whatever the
+       bars took. No number to keep in step with the markup. */
+    <div className="pos-page">
       {/* One line, not a masthead. A till is looked at all day by somebody who
           knows what screen they are on; the strapline under the title was
           costing the basket a hundred and thirty pixels to say so again. The
@@ -3041,7 +3072,27 @@ export default function POS() {
               a drawer is open, so that what you take belongs to your own count.
             </span>
           </div>
-          <button className="btn" onClick={() => setOpeningDrawer(true)}>
+          {/* A LINK, NOT A BUTTON, AND THE PHARMACY CHOSE IT KNOWING WHY.
+              Asked for: "THIS CARD IN THE TILL PAGE SHOULD BE 2X THINNER
+              WHICH MEANS ITS HEIGHT SHUOLD BE HALF OF WHAT IT IS RIGHT NOW."
+              Measured at 1280x720, the card was 66px: 8px of padding either
+              side, the sentence on ONE line at 16px, and a 40px button. The
+              button was the card. Trimming padding moved it to 58; `small`
+              took the button to the system's 32px floor and the card to 42.
+              42 is as thin as a card with a tappable control can be -
+              `--control-sm` is 32px and controls are sized by the system, not
+              the page (`one-control-one-height`).
+              So half means the control stops being a control. That is a real
+              cost at a counter - a link is a smaller target than a button and
+              the till is where that matters most - so it was put to the
+              pharmacy rather than decided here, with both heights measured,
+              and the thinner one was chosen. The words are untouched: this is
+              a warning, and a warning's sentence stays on screen
+              (`prose-goes-behind-the-icon` exempts exactly this case).
+              The drawer is still openable the ordinary way from Cash Office
+              and from the payment dialog, so this is a shortcut rather than
+              the only road to it. */}
+          <button className="btn-link" onClick={() => setOpeningDrawer(true)}>
             Open the drawer
           </button>
         </div>
@@ -3275,7 +3326,10 @@ export default function POS() {
       )}
 
       {tab === "pending" ? (
-        <div className="card">
+        /* `pos-pending` so the page can give this pane the height that is
+           left and let its TABLE scroll rather than the page. `card` alone
+           is used five times in this file and could not be targeted. */
+        <div className="card pos-pending">
           {/* FIND THE BAG, RATHER THAN RECOGNISE IT.
               A dispensary sale arrives here as a bag with a label on it, and
               the label carries the script number. The list was the twenty
@@ -3974,7 +4028,10 @@ export default function POS() {
                 </span>
               </div>
             ))}
-            {looksLikeAPaperNumber(scan) && scriptHits.length === 0 && (
+            {/* Only when NEITHER list has anything. This sentence over a
+                list of packs is a box contradicting itself. */}
+            {looksLikeAPaperNumber(scan) && scriptHits.length === 0
+             && results.length === 0 && (
               <div className="pick-none">
                 <span>
                   Nothing is waiting to be paid for on &ldquo;{scan.trim()}&rdquo;.
@@ -4966,6 +5023,6 @@ export default function POS() {
       {/* The keys this screen answers to, said out loud. The till had them all
           along and showed none of them, so every cashier used the mouse. */}
       {tab === "till" && <KeyBar keys={bindings} />}
-    </>
+    </div>
   );
 }
