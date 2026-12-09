@@ -1,5 +1,81 @@
 # What is new
 
+## Several bags, one payment
+
+The list of bags awaiting payment has had tick boxes for a long time and
+nothing to do with them. Ticking five and being offered a spreadsheet is not
+what anybody was ticking them for.
+
+They now carry three actions, and each one is a single decision that honestly
+covers every bag ticked:
+
+- **Take the money.** One method, chosen once, for a customer collecting
+  several bags. Each bag is settled for what IT owes and prints its own
+  receipt, so the register and the medical aids see exactly what they would
+  have seen had you taken them one at a time.
+- **Round each.** Every ticked bag moves to **its own** nearest round figure,
+  inside this pharmacy's rounding limit, each recorded as rounded with who
+  asked and when. Five round figures do not add up to a round total: this
+  makes each bag easy to hand over, not the sum. A bag with no rounding
+  within the limit is left alone and named rather than quietly skipped.
+- **Hand over.** For bags a scheme covers in full, where there is no money to
+  take and what the patient is waiting for is the slip.
+
+**Card is deliberately not offered for several bags at once.** A card payment
+is authorised per sale, with its own authorisation code, and the card
+reconciliation matches a bank statement line to a sale by it. Five bags on one
+swipe is one statement line against five sales, which reconciles to nothing.
+Card stays on the bag's own row.
+
+A till with no receipt roll gets one sentence instead of a print dialogue for
+every bag, and every receipt can still be printed again from the register.
+
+## A second script no longer ends the first one
+
+Putting a bag on the till to ring more goods onto it, and then doing the same
+with a second bag, **replaced the first silently** - and the basket stayed
+where it was, so goods rung up against one bill became goods on another. The
+first bag left the counter with nothing said about it.
+
+It now asks, says which bag is being put down and what happens to the items
+in the basket, and only asks when there is something to lose. To take the
+money for two bags at once, tick them both in Awaiting payment instead.
+
+## The till finds a bag by any number you are holding
+
+Four pieces of paper reach a counter, and which one somebody is holding is not
+a question they should have to answer before they are allowed to look it up:
+
+- the **invoice** number off the slip
+- the **patient's name**
+- the **script number** off the bag's label
+- the **claim number** off the claim copy
+
+The claim number was missing, and it is the one that arrives by telephone -
+a patient asking about a claim, or a medical aid querying one. The only route
+from a claim number to its sale was to open the claim, read the sale number
+off it, and type that in instead.
+
+It was also missing twice: the awaiting-payment list and the register each had
+their own copy of the search, which is how the register came to answer about
+three of the four. There is now one definition and both screens use it.
+
+**And the till's box no longer only understands "RX".** Scripts written by the
+prescriber portal carry a **DR** number, and typing one found nothing at all -
+the box searched the medicine catalogue for it and said it could not be read.
+Any script, claim or invoice number is recognised now.
+
+## Rounding switched off is switched off
+
+A pharmacy that sets its rounding limit to **zero** - which is how rounding is
+turned off - still had the counter able to ask for up to **ten units more**
+than the figure the arithmetic produced. Only upward, so nothing on any screen
+looked wrong and the money came in, which is the direction nobody checks.
+
+Zero now means off in both directions. No pharmacy currently has a limit set,
+so nothing changes today for anybody; the setting binds from now on, which is
+what reading it is supposed to mean.
+
 ## A claim is billed in the money of the fund it reaches
 
 A medical aid that trades in both currencies is **two funds** at the switch,
