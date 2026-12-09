@@ -1013,6 +1013,143 @@ def _paid_on(db: Session, sale_ids: list[int]) -> dict[int, float]:
     return till.collected_on(db, sale_ids)
 
 
+def _best_effort(db: Session, part: str, run, missing: list[str]):
+    """One part of a combined read, which may not take the others down.
+
+    WHY THIS IS HERE AND NOT A PLAIN CALL.
+
+    The till used to ask for these one request at a time, and every one of
+    those asks had its own `.catch` on the browser side with its own
+    documented fallback: a reprint button that cannot be offered says so, a
+    delivery marker that cannot be read still lets the rest of the list be
+    settled, a figure that cannot be read falls back to counting the page
+    rather than printing a wrong one. Four requests meant three of them could
+    still answer while one did not.
+
+    One request would have thrown all of that away: a fault in the driver list
+    would empty the list of bags awaiting payment, which on a till reads as
+    "nobody owes anything" and the sale sits unsettled all day. So each part
+    is read on its own and a part that refuses is NAMED in `unavailable`
+    rather than returned as an empty answer - which is what lets the screen go
+    on saying "this could not be read" instead of "there is none".
+    """
+    try:
+        return run()
+    except Exception:                                      # noqa: BLE001
+        log.exception("The till's combined read could not answer %s", part)
+        missing.append(part)
+        # AND THE SESSION IS HANDED BACK USABLE. Catching is not releasing: a
+        # statement that failed leaves SQLAlchemy refusing every further
+        # instruction until somebody rolls back, so without this the first
+        # part to refuse would take every part after it down with it - and
+        # each of those would be reported as unavailable, which looks like
+        # four faults rather than one.
+        try:
+            db.rollback()
+        except Exception:                                  # noqa: BLE001
+            pass
+        return None
+
+
+@router.get("/opening")
+def till_opening(db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    """What this till IS, in one request instead of three.
+
+    WHY A COMBINED READ AT ALL, WHEN NONE OF THE PARTS IS SLOW.
+
+    The till opened with eleven requests. Not one of them was slow; what they
+    cost was eleven of everything AROUND them - a TLS leg each, six middleware
+    layers each, a signed-in user read each, a transaction each - with the
+    first customer of the morning already standing at the counter. Measured on
+    9 December 2026: these three parts cost fifteen round trips as three
+    requests and nine as one, because two thirds of them were the asking
+    rather than the answering.
+
+    THIS AND `/counter` BELOW ARE SPLIT ALONG THE ONLY LINE THAT MATTERS,
+    which is how often each thing changes. What a till IS - the pharmacy's
+    currencies, whose drawer is open, what an adjustment may be worth - is
+    read when a cashier arrives and does not change under them. What is ON the
+    counter is re-read every twenty seconds, all day, by every till in the
+    shop. One envelope for both would re-read the currency list a hundred and
+    eighty times an hour to learn nothing.
+
+    Every part is its own endpoint's function, CALLED rather than copied, so
+    there is no second version of any of these answers to keep in step. Those
+    endpoints stay: this is an extra door, not a replacement, and the cash
+    office and the offline catalogue still use them.
+    """
+    from .currency_router import currency_state
+    from .settings_router import one as one_setting
+
+    missing: list[str] = []
+
+    def drawer():
+        shift = shifts_router.get_current(db, user)
+        return (schemas.ShiftOut.model_validate(shift, from_attributes=True)
+                if shift is not None else None)
+
+    def ceiling():
+        return float(one_setting("stock.adjust_threshold", db)["value"] or 0)
+
+    return {
+        "currency": _best_effort(db, "currency",
+                                 lambda: currency_state(db), missing),
+        # None here means NO DRAWER IS OPEN. "We could not find out" is
+        # `"drawer" in unavailable`, and the till must treat the two
+        # differently: it holds the sale back where it knows there is no
+        # drawer, and sends it to be judged where it does not know.
+        "drawer": _best_effort(db, "drawer", drawer, missing),
+        "adjust_threshold": _best_effort(db, "adjust_threshold", ceiling, missing),
+        "unavailable": missing,
+    }
+
+
+@router.get("/counter")
+def whats_on_the_counter(limit: int = 6, q: str = "",
+                         db: Session = Depends(get_db),
+                         user: User = Depends(get_current_user)):
+    """What is ON the counter right now, in one request instead of four.
+
+    THE ONE THAT IS ASKED ALL DAY. `loadPending` on the till runs when the
+    page opens, whenever a sale is settled, AND ON A TWENTY-SECOND BEAT - so
+    four requests became four every twenty seconds, per till, for as long as
+    the shop is open. Three tills is thirty-six requests a minute to draw one
+    list. Measured: twenty-four round trips as four requests, fifteen as one.
+
+    The four are one picture - the page of bags awaiting payment, the shape of
+    the whole list behind that page, which of them a driver is out collecting
+    for, and whatever was settled last for the reprint button - and they go
+    stale together.
+
+    `limit` and `q` are the pending list's own, passed straight through, so
+    "show all" and the search box behave exactly as they did.
+    """
+    from .dispensing_extras_router import sales_out_with_a_driver
+
+    missing: list[str] = []
+    out = schemas.SaleOut.model_validate
+
+    def bags():
+        rows = list_sales(status="pending,part_paid", q=q, limit=limit,
+                          db=db, _=user)
+        return [out(s, from_attributes=True) for s in rows]
+
+    def last():
+        rows = list_sales(status="paid", limit=1, db=db, _=user)
+        return out(rows[0], from_attributes=True) if rows else None
+
+    return {
+        "pending": _best_effort(db, "pending", bags, missing),
+        "last_paid": _best_effort(db, "last_paid", last, missing),
+        "waiting": _best_effort(db, "waiting",
+                                lambda: what_is_waiting(db=db, _=user), missing),
+        "out_with": _best_effort(db, "out_with",
+                                 lambda: sales_out_with_a_driver(db), missing),
+        "unavailable": missing,
+    }
+
+
 @router.get("/owed")
 def money_owed(patient_id: int = 0, db: Session = Depends(get_db),
                _: User = Depends(get_current_user)):

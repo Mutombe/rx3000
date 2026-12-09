@@ -61,6 +61,41 @@ import ExportButton from "../components/ExportButton";
 
 type Tab = "till" | "pending" | "history";
 
+/** Which sales a driver is out collecting for, by sale id. */
+type OutWithADriver = Record<string, {
+  waybill_number: string; driver: string; driver_id: number | null;
+  cod_amount: number; status: string;
+}>;
+
+/** WHAT THIS TILL IS - `GET /api/pos/opening`, three reads in one request.
+ *
+ *  `unavailable` names the parts the server could not read, which is not the
+ *  same as a part that came back empty. `drawer: null` means nobody has
+ *  opened one; `unavailable: ["drawer"]` means we do not know, and the till
+ *  behaves differently: it holds the sale back where it knows there is no
+ *  drawer and sends it to be judged where it cannot tell.
+ */
+interface TillOpening {
+  currency: CurrencyState | null;
+  drawer: Shift | null;
+  adjust_threshold: number | null;
+  unavailable: string[];
+}
+
+/** WHAT IS ON THE COUNTER - `GET /api/pos/counter`, four reads in one.
+ *
+ *  Re-read on the twenty-second beat. `unavailable` as above: each part keeps
+ *  the fallback it had when it was its own request, so a fault in one cannot
+ *  empty the list of bags awaiting payment.
+ */
+interface OnTheCounter {
+  pending: Sale[] | null;
+  last_paid: Sale | null;
+  waiting: { count: number; owed: number } | null;
+  out_with: OutWithADriver | null;
+  unavailable: string[];
+}
+
 /** `currency` SITS WITH THE SLIP BECAUSE IT IS READ OFF THE SLIP.
  *
  *  A card is swiped in whatever the machine is set to, and in a shop trading
@@ -564,11 +599,44 @@ export default function POS() {
   useEffect(() => {
     deviceAgent.probe().then(setAgent).catch(() => setAgent(null));
   }, []);
+  /** WHAT THIS TILL IS, in one request.
+   *
+   *  Three separate reads on arrival - the pharmacy's currencies, whose
+   *  drawer is open, what an adjustment may be worth - each costing its own
+   *  TLS leg, its own six middleware layers, its own signed-in user read and
+   *  its own transaction, with the first customer of the morning already at
+   *  the counter. Fifteen round trips as three requests, nine as one. See
+   *  `pos_router.till_opening`, and `/api/pos/counter` for the other half,
+   *  which is the half that is re-read all day.
+   *
+   *  A part the server could not read is NAMED in `unavailable` rather than
+   *  returned empty, so each of the three keeps the fallback it had when it
+   *  was its own request. The currencies are the one that is shouted about:
+   *  tender lines built on a guess take the wrong money.
+   */
   useEffect(() => {
-    api.get<CurrencyState>("/api/currency").then((c) => {
-      setCurrencyState(c);
-      setChangeCurrency(c.base);
-      setTenderLines([{ method: "cash", currency_code: c.base, amount: "" }]);
+    api.get<TillOpening>("/api/pos/opening").then((o) => {
+      const lost = o.unavailable || [];
+      if (o.currency && !lost.includes("currency")) {
+        setCurrencyState(o.currency);
+        setChangeCurrency(o.currency.base);
+        setTenderLines([{ method: "cash",
+                          currency_code: o.currency.base, amount: "" }]);
+      } else {
+        toast.error("The till could not read this pharmacy's currencies. "
+          + "Reload before taking money, or the tender lines will be wrong.");
+      }
+      // null means NO DRAWER IS OPEN; named in `unavailable` means we could
+      // not find out, and those are different answers. A till that assumed
+      // "open" would send a sale to be refused in front of the customer.
+      setDrawerOpen(lost.includes("drawer") ? null : !!o.drawer);
+      // Read for everybody now rather than only where `stock.adjust` is
+      // granted, because it arrives in the same envelope. Nothing is exposed
+      // that was not: `GET /api/settings/{key}` has no permission of its own,
+      // and the figure is only ever used on a screen the permission opens.
+      if (!lost.includes("adjust_threshold")) {
+        setAdjustCeiling(Number(o.adjust_threshold) || 0);
+      }
     }).catch((e) => toast.error(errorText(e,
       "The till could not read this pharmacy's currencies. Reload before "
       + "taking money, or the tender lines will be wrong.")));
@@ -593,38 +661,49 @@ export default function POS() {
    *
    *  One request for the whole list rather than a lookup per row.
    */
-  const [outWith, setOutWith] = useState<Record<string, {
-    waybill_number: string; driver: string; driver_id: number | null;
-    cod_amount: number; status: string;
-  }>>({});
+  const [outWith, setOutWith] = useState<OutWithADriver>({});
 
+  /** WHAT IS ON THE COUNTER, in one request.
+   *
+   *  THE ONE THAT IS ASKED ALL DAY. This runs when the page opens, whenever a
+   *  sale is settled, and on a twenty-second beat - so four requests were
+   *  four every twenty seconds, per till, for as long as the shop is open.
+   *  Three tills is thirty-six requests a minute to draw one list.
+   *  Twenty-four round trips as four requests, fifteen as one.
+   *
+   *  The four are one picture and they go stale together: the page of bags
+   *  awaiting payment, the shape of the whole list behind that page, which of
+   *  them a driver is out collecting for, and whatever was settled last for
+   *  the reprint button.
+   *
+   *  Every fallback below is the one that part had when it was its own
+   *  request, chosen off `unavailable` rather than off an empty answer - so a
+   *  fault in the driver list still cannot empty the list of bags awaiting
+   *  payment, which on a till reads as "nobody owes anything" and leaves the
+   *  sale unsettled all day. See `pos_router.whats_on_the_counter`.
+   */
   function loadPending() {
-    // Whatever was settled last, for the reprint in the header. It rides on
-    // this load rather than a timer of its own: this already runs when the
-    // page opens, every twenty seconds, and the moment a sale is settled -
-    // which is exactly when the answer changes.
-    api.get<Sale[]>("/api/pos/sales?status=paid&limit=1")
-      .then((r) => setLastPaid(r[0] || null))
-      // A reprint that cannot be offered says so on the button. It is never
-      // allowed to be the reason a till screen fails to load.
-      .catch(() => setLastPaid(null));
-    // BOTH STATES THAT ARE STILL OWED FOR.
-    // This asked for `pending` alone, so the moment a cashier took part of what
-    // was owed the sale became `part_paid` and vanished from the only list that
-    // collects it — while `pay_sale` on the server went on accepting it. The
-    // balance was findable through the patient's "owes" banner and nowhere
-    // else. A shortfall settled in two goes is an ordinary afternoon.
-    // THE WHOLE LIST'S SHAPE, which the page of rows cannot tell us. One
-    // cheap request beside the page, on the same twenty-second beat.
-    api.get<{ count: number; owed: number }>("/api/pos/sales/waiting")
-      .then(setWaiting)
-      // A figure that cannot be read is not allowed to be a figure that is
-      // wrong: the strapline falls back to counting the page and says so.
-      .catch(() => setWaiting(null));
-    api.get<Sale[]>("/api/pos/sales?status=pending,part_paid"
-      + `&limit=${showAllPending ? 200 : PENDING_PAGE}`
+    api.get<OnTheCounter>("/api/pos/counter"
+      + `?limit=${showAllPending ? 200 : PENDING_PAGE}`
       + (pendingQ.trim() ? `&q=${encodeURIComponent(pendingQ.trim())}` : ""))
-      .then((r) => {
+      .then((all) => {
+        const lost = all.unavailable || [];
+        // A reprint that cannot be offered says so on the button. It is never
+        // allowed to be the reason a till screen fails to load.
+        setLastPaid(lost.includes("last_paid") ? null : (all.last_paid || null));
+        // A figure that cannot be read is not allowed to be a figure that is
+        // wrong: the strapline falls back to counting the page and says so.
+        setWaiting(lost.includes("waiting") ? null : all.waiting);
+        // The list still renders. A delivery marker that cannot be fetched
+        // must not stop a cashier settling the sales that are genuinely at
+        // the counter.
+        setOutWith(lost.includes("out_with") ? {} : (all.out_with || {}));
+        if (lost.includes("pending")) {
+          setPending([]);
+          setPendingUnknown(true);
+          return;
+        }
+        const r = all.pending || [];
         // FRESH FIRST. A bag the counter was called about and somebody chose
         // to come back to goes to the top of this list and says so, which is
         // what "deal with it later" has to mean: a decision to defer that
@@ -651,14 +730,14 @@ export default function POS() {
       // A `.finally` is not a `.catch`. This one turned the spinner off and
       // left an empty list behind, which on a till reads as "nothing is
       // waiting to be paid for" — and the sale sits unsettled all day.
-      .catch(() => { setPending([]); setPendingUnknown(true); })
+      .catch(() => {
+        setPending([]);
+        setPendingUnknown(true);
+        setLastPaid(null);
+        setWaiting(null);
+        setOutWith({});
+      })
       .finally(() => setPendingLoading(false));
-    api.get<typeof outWith>("/api/deliveries/out-sales")
-      .then(setOutWith)
-      // The list still renders. A delivery marker that cannot be fetched must
-      // not stop a cashier settling the sales that are genuinely at the
-      // counter.
-      .catch(() => setOutWith({}));
   }
 
   /* WHETHER THE PROMPT MAY OPEN ITSELF, answered by the only screen that
@@ -1888,17 +1967,14 @@ export default function POS() {
       setDrawerOpen(!!shift);
     } catch { setDrawerOpen(null); }
   }
-  useEffect(() => { void askAboutDrawer(); }, []);
+  // NOT ON MOUNT ANY MORE: the opening read above carries the drawer, so
+  // asking here as well was the same question twice before the first sale.
+  // `askAboutDrawer` stays for the two things that change the answer - a
+  // drawer opened, a drawer counted - which are rare and are nobody's wait.
 
-  // What an adjustment may be worth before a second person is asked. One read,
-  // on mount, and a failure leaves it at zero — which asks nobody, exactly as
-  // a pharmacy that has never named a figure intends.
-  useEffect(() => {
-    if (!session.can("stock.adjust")) return;
-    api.get<{ value: string }>("/api/settings/stock.adjust_threshold")
-      .then((s) => setAdjustCeiling(Number(s.value) || 0))
-      .catch(() => undefined);
-  }, [session.known]);
+  // What an adjustment may be worth before a second person is asked now rides
+  // on the opening read above. A failure still leaves it at zero — which asks
+  // nobody, exactly as a pharmacy that has never named a figure intends.
 
   function completeSale() {
     // A BAG ON THE TILL IS SOMETHING TO BILL WITH AN EMPTY BASKET. The
