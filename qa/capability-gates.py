@@ -64,8 +64,15 @@ def check(condition, message):
 # Services as well as routers. A rule enforced in a service is enforced: the
 # hold and the script cancellation are decided there, and reading only routers
 # reported both as unprotected while they were refusing people all along.
+# MIDDLEWARE TOO, for the same reason services were added. A rule asked once
+# where every request passes is the strongest enforcement in the product, not
+# the weakest: `record.delete` is checked in `middleware_delete` precisely
+# BECAUSE thirty of thirty-five delete routes carried no capability, and a
+# scan that read only routers reported it as "administrable and unenforced"
+# while it was refusing people over HTTP.
 ROUTERS = (sorted((BACKEND/"app"/"routers").glob("*.py"))
-           + sorted((BACKEND/"app"/"services").glob("*.py")))
+           + sorted((BACKEND/"app"/"services").glob("*.py"))
+           + sorted((BACKEND/"app").glob("middleware_*.py")))
 # The two files that DESCRIBE capabilities rather than enforce them. Reading
 # them would mark every capability as gated by virtue of being declared, which
 # is the one answer this check must never give.

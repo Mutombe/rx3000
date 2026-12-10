@@ -44,6 +44,7 @@ import Field, { FormRow, CheckRow } from "../components/Field";
 import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
 import ModalClose from "../components/ModalClose";
+import { useCan } from "../session";
 
 interface Day {
   id: number;
@@ -80,6 +81,15 @@ function years(): number[] {
 }
 
 export default function Holidays() {
+  /** WHETHER THE WRITE CONTROLS ARE DRAWN AT ALL.
+   *
+   *  This screen opens on `hr.view`, which the client's
+   *  accountants hold so they can read the HR numbers. They may
+   *  not add a public holiday, and the server refuses it whatever is on
+   *  screen - so the button is not offered. A control that always
+   *  says no is read as the software being broken.
+   */
+  const mayChange = useCan("hr.manage");
   const [year, setYear] = useState(new Date().getFullYear());
   const [d, setD] = useState<Calendar | null>(null);
   const [offer, setOffer] = useState<Proposed | null>(null);
@@ -208,11 +218,11 @@ export default function Holidays() {
             options={years().map((y) => ({ value: String(y), label: String(y) }))}
           />
         }
-        primary={
+        primary={mayChange ? (
           <button className="btn primary" onClick={() => setAdding(true)}>
             <Plus size={14} weight="bold" /> Add a day
           </button>
-        }
+        ) : undefined}
       />
       <SectionNav tabs={HR_TABS} end="/people" />
 

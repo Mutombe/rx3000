@@ -35,6 +35,7 @@ import Field, { FormRow } from "../components/Field";
 import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
 import ModalClose from "../components/ModalClose";
+import { useCan } from "../session";
 
 export interface Run {
   id: number; reference: string;
@@ -68,6 +69,15 @@ export const STATE: Record<string, { label: string; cls: string }> = {
 };
 
 export default function Payroll() {
+  /** WHETHER THE WRITE CONTROLS ARE DRAWN AT ALL.
+   *
+   *  This screen opens on `hr.view`, which the client's
+   *  accountants hold so they can read the HR numbers. They may
+   *  not open a payroll run, and the server refuses it whatever is on
+   *  screen - so the button is not offered. A control that always
+   *  says no is read as the software being broken.
+   */
+  const mayChange = useCan("hr.payroll");
   const [data, setData] = useState<Answer | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(false);
@@ -102,11 +112,11 @@ export default function Payroll() {
         count={<Figure ready={!loading} w="8ch">
           {data && `${data.total} run(s)`}
         </Figure>}
-        primary={
+        primary={mayChange ? (
           <button className="btn primary" onClick={() => setOpening(true)}>
             <Plus size={14} weight="bold" /> Start a run
           </button>
-        }
+        ) : undefined}
       />
       <SectionNav tabs={HR_TABS} end="/payroll" />
 

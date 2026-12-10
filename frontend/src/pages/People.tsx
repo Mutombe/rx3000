@@ -33,6 +33,7 @@ import Th from "../components/Th";
 import InfoHint from "../components/InfoHint";
 import { EmptyRow } from "../components/Empty";
 import EmployeeForm from "../components/EmployeeForm";
+import { useCan } from "../session";
 
 export interface Person {
   id: number;
@@ -74,6 +75,15 @@ const TYPES: Record<string, string> = {
 };
 
 export default function People() {
+  /** WHETHER THE WRITE CONTROLS ARE DRAWN AT ALL.
+   *
+   *  This screen opens on `hr.view`, which the client's
+   *  accountants hold so they can read the HR numbers. They may
+   *  not add somebody to the staff file, and the server refuses it whatever is on
+   *  screen - so the button is not offered. A control that always
+   *  says no is read as the software being broken.
+   */
+  const mayChange = useCan("hr.manage");
   const [data, setData] = useState<Answer | null>(null);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
@@ -140,11 +150,11 @@ export default function People() {
             ? `${data.total} on the staff`
             : `${rows.length} of ${data.total}`)}
         </Figure>}
-        primary={
+        primary={mayChange ? (
           <button className="btn primary" onClick={() => setAdding(true)}>
             <Plus size={14} weight="bold" /> Add somebody
           </button>
-        }
+        ) : undefined}
       />
       <SectionNav tabs={HR_TABS} end="/people" />
 

@@ -288,7 +288,7 @@ def list_employees(q: str = "", status: str = "", branch_id: int | None = None,
                    department: str = "", employment_type: str = "",
                    page: int = 1, per_page: int = 50,
                    db: Session = Depends(get_db),
-                   _may=Depends(_auth.requires("hr.manage"))):
+                   _may=Depends(_auth.requires("hr.view"))):
     """The staff file.
 
     NO SALARY ON THIS ENDPOINT, deliberately. A leave approver has to be able
@@ -356,7 +356,7 @@ def add_employee(body: EmployeeIn, db: Session = Depends(get_db),
 @router.get("/employees/{employee_id}")
 def one_employee(employee_id: int, db: Session = Depends(get_db),
                  user: User = Depends(get_current_user),
-                 _may=Depends(_auth.requires("hr.manage"))):
+                 _may=Depends(_auth.requires("hr.view"))):
     row = db.get(Employee, employee_id)
     if not row:
         raise HTTPException(status_code=404,
@@ -494,7 +494,7 @@ def _run(db: Session, row: PayrollRun) -> dict:
 @router.get("/payroll")
 def list_runs(status: str = "", page: int = 1, per_page: int = 25,
               db: Session = Depends(get_db),
-              _may=Depends(_auth.requires("hr.payroll"))):
+              _may=Depends(_auth.requires("hr.pay_view"))):
     query = db.query(PayrollRun)
     if status:
         query = query.filter(PayrollRun.status == status)
@@ -565,7 +565,7 @@ def build_run(run_id: int, db: Session = Depends(get_db),
 
 @router.get("/payroll/{run_id}")
 def one_run(run_id: int, db: Session = Depends(get_db),
-            _may=Depends(_auth.requires("hr.payroll"))):
+            _may=Depends(_auth.requires("hr.pay_view"))):
     row = db.get(PayrollRun, run_id)
     if not row:
         raise HTTPException(status_code=404, detail="No such payroll run.")
@@ -891,7 +891,7 @@ def mark_paid(run_id: int, db: Session = Depends(get_db),
 
 @router.get("/tax-tables")
 def list_tables(db: Session = Depends(get_db),
-                _may=Depends(_auth.requires("hr.payroll"))):
+                _may=Depends(_auth.requires("hr.pay_view"))):
     """Every PAYE table on file, with its bands.
 
     Shown in full and editable, because ZIMRA publish these annually and
@@ -960,7 +960,7 @@ def add_table(body: TableIn, db: Session = Depends(get_db),
 
 @router.get("/leave-types")
 def list_leave_types(db: Session = Depends(get_db),
-                     _may=Depends(_auth.requires("hr.manage"))):
+                     _may=Depends(_auth.requires("hr.view"))):
     rows = db.query(LeaveType).filter(LeaveType.active).order_by(
         LeaveType.name).all()
     return {
@@ -996,7 +996,7 @@ def add_leave_type(body: LeaveTypeIn, db: Session = Depends(get_db),
 def list_leave(status: str = "", employee_id: int | None = None,
                page: int = 1, per_page: int = 50,
                db: Session = Depends(get_db),
-               _may=Depends(_auth.requires("hr.manage"))):
+               _may=Depends(_auth.requires("hr.view"))):
     query = db.query(LeaveRequest)
     if status:
         query = query.filter(LeaveRequest.status == status)
@@ -1045,7 +1045,7 @@ def _works_saturdays(db: Session) -> bool:
 
 @router.get("/holidays")
 def list_holidays(year: int | None = None, db: Session = Depends(get_db),
-                  _may=Depends(_auth.requires("hr.manage"))):
+                  _may=Depends(_auth.requires("hr.view"))):
     """The pharmacy's own calendar for a year.
 
     Not paged. A year has a dozen or so holidays and the whole point of the
@@ -1080,7 +1080,7 @@ def list_holidays(year: int | None = None, db: Session = Depends(get_db),
 
 @router.get("/holidays/proposed")
 def proposed_holidays(year: int | None = None, db: Session = Depends(get_db),
-                      _may=Depends(_auth.requires("hr.manage"))):
+                      _may=Depends(_auth.requires("hr.view"))):
     """What Zimbabwe's calendar looks like for a year, and what is missing.
 
     THE DOUBT COMES BACK WITH IT. Easter is arithmetic and so are the fixed
@@ -1222,7 +1222,7 @@ def remove_holiday(holiday_id: int, db: Session = Depends(get_db),
 @router.get("/leave/working-days")
 def leave_working_days(from_date: date, to_date: date,
                        db: Session = Depends(get_db),
-                       _may=Depends(_auth.requires("hr.manage"))):
+                       _may=Depends(_auth.requires("hr.view"))):
     """How many working days a span costs, and the sentence that shows it.
 
     Called by the leave form as the dates are chosen, so the number is on
@@ -1304,7 +1304,7 @@ def decide_leave(request_id: int, body: DecisionIn,
 
 @router.get("/employees/{employee_id}/leave-balance")
 def leave_balance(employee_id: int, db: Session = Depends(get_db),
-                  _may=Depends(_auth.requires("hr.manage"))):
+                  _may=Depends(_auth.requires("hr.view"))):
     """What is left, per kind of leave.
 
     ACCRUED FROM THE ENGAGEMENT DATE, not granted in full on the first of
@@ -1353,7 +1353,7 @@ def leave_balance(employee_id: int, db: Session = Depends(get_db),
 
 @router.get("/diary")
 def diary(db: Session = Depends(get_db),
-          _may=Depends(_auth.requires("hr.manage"))):
+          _may=Depends(_auth.requires("hr.view"))):
     """The dates in employing people that have consequences if they pass."""
     return hr_diary.everything(db)
 
@@ -1379,7 +1379,7 @@ def notify(db: Session = Depends(get_db),
 @router.get("/overview")
 def overview(db: Session = Depends(get_db),
              user: User = Depends(get_current_user),
-             _may=Depends(_auth.requires("hr.manage"))):
+             _may=Depends(_auth.requires("hr.view"))):
     """The headline figures, and the wage bill if they may see it."""
     active = (db.query(func.count(Employee.id))
               .filter(Employee.status.in_(("active", "on_leave"))).scalar() or 0)

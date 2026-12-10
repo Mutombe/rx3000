@@ -10,6 +10,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from .middleware_tenancy import TenancyMiddleware
+from .middleware_delete import DeletesNeedTheRightMiddleware
 from .middleware_freeze import BranchFreezeMiddleware
 from fastapi.responses import JSONResponse
 from fastapi import encoders
@@ -373,6 +374,11 @@ app = FastAPI(title="RX5000 Pharmacy Management System", version="1.0.0", lifesp
 # Inside tenancy, so the pharmacy is already in force, and before
 # anything writes. A freeze enforced in each router is a freeze missing
 # from the one endpoint nobody remembered.
+# INNERMOST of the three, so the pharmacy is already in force when it asks
+# `permissions.check` what this role may do here - the role matrix is a
+# per-pharmacy table. Starlette runs the LAST one added outermost, so first
+# here is innermost. Only DELETE requests reach past its first line.
+app.add_middleware(DeletesNeedTheRightMiddleware)
 app.add_middleware(BranchFreezeMiddleware)
 app.add_middleware(TenancyMiddleware)
 app.add_middleware(RequestSizeLimit)

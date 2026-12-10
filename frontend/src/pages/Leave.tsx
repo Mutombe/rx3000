@@ -32,6 +32,7 @@ import Field, { FormRow } from "../components/Field";
 import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
 import ModalClose from "../components/ModalClose";
+import { useCan } from "../session";
 
 interface Ask {
   id: number; employee_id: number; name: string; leave_type: string;
@@ -56,6 +57,15 @@ const STANDING: Record<string, { label: string; cls: string }> = {
 };
 
 export default function Leave() {
+  /** WHETHER THE WRITE CONTROLS ARE DRAWN AT ALL.
+   *
+   *  This screen opens on `hr.view`, which the client's
+   *  accountants hold so they can read the HR numbers. They may
+   *  not record a leave request, and the server refuses it whatever is on
+   *  screen - so the button is not offered. A control that always
+   *  says no is read as the software being broken.
+   */
+  const mayChange = useCan("hr.manage");
   const [asks, setAsks] = useState<Ask[] | null>(null);
   const [meta, setMeta] = useState<Paged<Ask> | null>(null);
   const [page, setPage] = useState(1);
@@ -114,11 +124,11 @@ export default function Leave() {
         count={<Figure ready={!loading} w="8ch">
           {asks && `${rows.length} request(s)`}
         </Figure>}
-        primary={
+        primary={mayChange ? (
           <button className="btn primary" onClick={() => setAsking(true)}>
             <Plus size={14} weight="bold" /> Record a request
           </button>
-        }
+        ) : undefined}
       />
       <SectionNav tabs={HR_TABS} end="/people" />
 

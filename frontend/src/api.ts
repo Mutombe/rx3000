@@ -33,6 +33,10 @@ function resolveBase(): string {
  *  Session storage rather than local: a branch switched to in order to answer
  *  one question must not still be in force next Monday, quietly scoping a
  *  morning's work to a shop nobody is standing in. Closing the tab forgets it.
+ *
+ *  One value, which may name SEVERAL branches as `3,7`. See `viewingBranches`
+ *  below for why the comma-separated string is the stored form rather than
+ *  something parsed into a list and re-joined on every request.
  */
 const VIEWING = "viewing_branch";
 
@@ -46,12 +50,34 @@ export function viewingBranch(): string {
   }
 }
 
-/** Look at one branch, or "" for everything this person may see. */
+/** Look at one branch, or "" for everything this person may see.
+ *
+ *  Kept because it is the single-branch case said plainly, and because the
+ *  stored value has always been the header's own string. `viewBranches` is
+ *  the general form.
+ */
 export function viewBranch(id: string) {
   try {
     if (id) sessionStorage.setItem(VIEWING, id);
     else sessionStorage.removeItem(VIEWING);
   } catch { /* see above */ }
+}
+
+/** The branches being looked at, as ids. An empty list is the whole group.
+ *
+ *  THE STORED VALUE IS THE HEADER, which is why there is no parsing to keep
+ *  in step with the server: what is in session storage is exactly what goes
+ *  out as `X-Branch`, and the server intersects it with what the token
+ *  allows. A list here can therefore never widen anybody's reach - the worst
+ *  a hand-edited value does is show its author what they already had.
+ */
+export function viewingBranches(): string[] {
+  return viewingBranch().split(",").map((x) => x.trim()).filter(Boolean);
+}
+
+/** Look at these branches, or none of them for the whole group. */
+export function viewBranches(ids: string[]) {
+  viewBranch(ids.filter(Boolean).join(","));
 }
 
 /** Who is standing at this keyboard, signed by the server.

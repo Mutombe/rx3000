@@ -427,7 +427,88 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     ("crm.work",
      "Work the selling side: leads, opportunities, campaigns and key accounts",
      ("admin", "manager", "sales")),
+    # READING WHAT HR HOLDS, WITHOUT BEING ABLE TO CHANGE IT.
+    #
+    # Asked for by the client, whose accountants need the HR numbers: the
+    # payroll figures, what leave is owed, who is on the books. Every one of
+    # those screens was gated on `hr.manage` - "Add staff, change roles, stop
+    # a login" - so the only way to let somebody READ the staff file was to
+    # let them hire and fire from it. That is the shape of fault the whole of
+    # `permissions.py` exists to stop: a permission too coarse does not make a
+    # pharmacy stricter, it makes somebody hand out an authority nobody
+    # intended.
+    #
+    # It is IMPLIED by `hr.manage` and `hr.payroll` - see `IMPLIES` below -
+    # so nothing an administrator or a manager could open yesterday closes
+    # today, and the fourteen read endpoints ask for this one capability
+    # rather than listing two.
+    ("hr.view",
+     "Read the staff file, leave and holidays without changing them",
+     ("admin", "manager", "accountant")),
+    # AND THE SALARIES SEPARATELY, which is not fussiness.
+    #
+    # Payroll reads were gated on `hr.payroll`, which is the administrator's
+    # alone - a manager cannot see what anybody earns and that is the whole
+    # design. Letting the payroll screens accept plain `hr.view` would have
+    # handed every manager in the group sight of every salary, as a side
+    # effect of giving an accountant the staff file. It would have shipped
+    # looking like a tidy-up.
+    #
+    # Implied by `hr.payroll`, so the administrator loses nothing, and
+    # deliberately NOT given to the manager.
+    ("hr.pay_view",
+     "Read the payroll figures and payslips without running payroll",
+     ("admin", "accountant")),
+    # DELETING, AS A THING IN ITSELF.
+    #
+    # There are thirty-five DELETE endpoints in this product and five of them
+    # carried a capability. A CRM template, an automation rule, a deal line, a
+    # driver, a doctor, a payment instrument - any signed-in account could
+    # remove those, and nothing about the code that allowed it looked
+    # different from the code that did not. So "this person may not delete
+    # things" was not a thing a pharmacy could configure: there was nothing to
+    # configure.
+    #
+    # It is one capability rather than thirty-five because the act is one act.
+    # `middleware_delete.py` checks it for every DELETE that reaches the
+    # application, which is the same argument `branch_scope` and
+    # `middleware_freeze` already make in their own words: a guard added to
+    # forty endpoints is a guard missing from the forty-first, and the
+    # forty-first is the one somebody uses.
+    #
+    # EVERY ROLE BUT THE ACCOUNTANT holds it by default, which is deliberately
+    # the least disruptive default that answers the question asked: the point
+    # was that the people checking the figures cannot remove them, and
+    # tightening it further is a decision for a pharmacy rather than for this
+    # list. The role matrix moves it either way.
+    ("record.delete",
+     "Delete a record outright, rather than retiring or reversing it",
+     ("admin", "manager", "supervisor", "pharmacist", "cashier", "assistant",
+      "sales")),
 ]
+
+#: WHAT HOLDING ONE CAPABILITY ALREADY SAYS ABOUT ANOTHER.
+#:
+#: Reading is implied by acting. Somebody who may run payroll can obviously see
+#: payroll; somebody who may change a leave record can see leave. Writing that
+#: down once is the alternative to either granting the read capability to every
+#: role that already holds the write one - which goes stale the first time a
+#: pharmacy moves `hr.manage` onto a supervisor - or gating fourteen endpoints
+#: on a list of two capabilities, which the fifteenth endpoint gets wrong.
+#:
+#: ONLY EVER A FALLBACK, AND NEVER OVER A DENIAL. `check` consults this after
+#: the person's own grants and their role's default have both come up empty.
+#: A denial on the implied capability still refuses, because a denial is
+#: somebody deciding this person must not do this thing, and an implication
+#: that could undo it would make every denial unreliable - which is the rule
+#: stated at the top of this file.
+#:
+#: Keep it shallow on purpose: one hop, no chains. A graph of implications is
+#: a thing nobody can answer "why can she see this?" about.
+IMPLIES: dict[str, tuple[str, ...]] = {
+    "hr.view": ("hr.manage", "hr.payroll"),
+    "hr.pay_view": ("hr.payroll",),
+}
 
 #: What an accountant is deliberately NOT given, and why it is written down.
 #:
@@ -468,6 +549,22 @@ ACCOUNTANT_WITHHELD = (
     #                     the same question as what the order became, which is
     #                     the ledger and the debtors and is theirs.
     "crm.work",
+    #   deleting          record.delete. THE ONE THE CLIENT ASKED FOR IN SO
+    #                     MANY WORDS - "they are accountants so a lot of
+    #                     things they just see/read". Whoever checks a figure
+    #                     must not be able to make it disappear, and a
+    #                     reversal or a retirement leaves a record where a
+    #                     delete leaves a gap. They keep every reversal and
+    #                     write-off their job needs: claims.write_off is
+    #                     theirs, and it writes a row rather than removing
+    #                     one.
+    #
+    #                     SAID PLAINLY, because it will be asked: this also
+    #                     means they cannot drop a line from a payroll run,
+    #                     which is the one deletion an accountant might
+    #                     reasonably do. Grant it to her by name if that day
+    #                     comes.
+    "record.delete",
 )
 
 #: THE CAPABILITIES THAT REACH PAST THE PERSON'S OWN COUNTER.
@@ -766,7 +863,8 @@ def check(db: Session, user: User, capability: str, *,
           branch_id: int | None = None, amount: float = 0.0,
           at: datetime | None = None,
           grants: list[UserPermission] | None = None,
-          role_rows: dict[tuple[str, str], bool] | None = None) -> dict:
+          role_rows: dict[tuple[str, str], bool] | None = None,
+          _implied: bool = False) -> dict:
     """May this person do this, here, now, for this much.
 
     `grants` and `role_rows` are the two tables this needs. Passed in by
@@ -812,6 +910,23 @@ def check(db: Session, user: User, capability: str, *,
                        + (f" on {g.days}" if g.days else "")
                        + (f" between {g.hours}" if g.hours else "")
                        + ", and it is outside those hours now.")
+        # IMPLIED BY SOMETHING STRONGER THEY ALREADY HOLD. See `IMPLIES`:
+        # whoever may run payroll may obviously look at it. Asked AFTER the
+        # denial loop above, so a denial still refuses, and asked with
+        # `_implied` set so this is one hop and can never become a chain.
+        if not _implied:
+            for stronger in IMPLIES.get(capability, ()):
+                verdict = check(db, user, stronger, branch_id=branch_id,
+                                at=at, grants=grants, role_rows=role_rows,
+                                _implied=True)
+                if verdict["allowed"]:
+                    # The stronger capability's own description, uncapitalised
+                    # so it reads as the middle of a sentence rather than the
+                    # start of one: "Allowed, because they may Keep the staff
+                    # file" is what happens if you forget.
+                    says = (BY_KEY.get(stronger) or ("", stronger))[1]
+                    says = says[:1].lower() + says[1:]
+                    return _yes(capability, f"Allowed, because they may {says}.")
         entry = BY_KEY.get(capability)
         who = ", ".join(entry[2]) if entry else "an administrator"
         return _no(capability,

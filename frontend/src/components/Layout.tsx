@@ -70,7 +70,7 @@ import ActingAs from "./ActingAs";
 import Blobatar from "./Blobatar";
 import BranchPicker from "./BranchPicker";
 import { routeTone } from "../entityTone";
-import { viewBranch, viewingBranch } from "../api";
+import { viewBranches, viewingBranches } from "../api";
 import { api, configureLocale, fmtDateTime, setToken, takeTheShopSession,
          terminalToken } from "../api";
 import { User } from "../types";
@@ -609,19 +609,29 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
     // a different question - who may sign in. Two items called Staff in one
     // sidebar is worse than either name alone.
     section: "People",
+    // THE READ CAPABILITIES, not the write ones.
+    //
+    // Every item here asked for `hr.manage` - "Add staff, change roles, stop
+    // a login" - so the only way to let the client's accountants READ the
+    // staff file was to let them hire from it. `hr.view` and `hr.pay_view`
+    // are implied by the write capabilities they replace, so nothing an
+    // administrator or a manager could open yesterday closes today; and
+    // payroll keeps a capability of its own, because gating salaries on the
+    // same word as the holiday list would have shown every manager in the
+    // group what everybody earns.
     links: [
       { to: "/people", label: "Staff File", page: "Staff File",
-        icon: IdentificationBadge, needs: "hr.manage" },
+        icon: IdentificationBadge, needs: "hr.view" },
       { to: "/people/diary", label: "Needs Attention", page: "Needs Attention",
-        icon: BellRinging, needs: "hr.manage" },
+        icon: BellRinging, needs: "hr.view" },
       // Its own item rather than a tab inside the staff file, because
       // whoever runs payroll is often the only person who may see salaries
       // and should not have to pass through the staff file to reach it.
-      { to: "/payroll", label: "Payroll", icon: Money, needs: "hr.payroll" },
+      { to: "/payroll", label: "Payroll", icon: Money, needs: "hr.pay_view" },
       { to: "/people/leave", label: "Leave", icon: Island,
-        needs: "hr.manage" },
+        needs: "hr.view" },
       { to: "/people/holidays", label: "Holidays", icon: CalendarX,
-        needs: "hr.manage" },
+        needs: "hr.view" },
     ],
   },
   {
@@ -1344,8 +1354,13 @@ export default function Layout({ children }: { children: ReactNode }) {
           {session.me && (() => {
             const me = session.me;
             const choices = me.may_switch ?? [];
-            const viewing = viewingBranch();
-            const here = choices.find((b) => String(b.id) === viewing);
+            const viewing = viewingBranches();
+            // The one-branch case, which is what the chip below the picker
+            // and the "you are standing in" fact both want. Several picked
+            // is deliberately NOT one of these: see `branchesSaid`.
+            const here = viewing.length === 1
+              ? choices.find((b) => String(b.id) === viewing[0])
+              : undefined;
 
             /* A choice, for the two people who have one.
                Drawn by this product rather than by the operating system: see
@@ -1357,7 +1372,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                   choices={choices}
                   viewing={viewing}
                   onPick={(value) => {
-                    viewBranch(value);
+                    viewBranches(value);
                     /* Reloaded rather than re-rendered. Every figure on
                        screen was fetched under the previous branch, and
                        swapping the header without re-fetching leaves one

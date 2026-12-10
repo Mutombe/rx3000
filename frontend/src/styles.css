@@ -13033,6 +13033,30 @@ table.dt.sub th { font-size: var(--t-xs); }
   margin-left: auto; font-size: var(--t-xs); color: var(--ink-faint);
   white-space: nowrap;
 }
+/* A ROW THAT IS TICKED RATHER THAN CHOSEN. The box is drawn here and not with
+   an <input type=checkbox>, for the reason the whole panel exists: the
+   operating system draws that one, and this control's whole point is that it
+   is ours. It also keeps the names in one column - a native box brings its own
+   margins and the list stops lining up with the group row above it. */
+.bp-box {
+  flex: none; display: grid; place-items: center;
+  width: 14px; height: 14px; border-radius: 3px;
+  border: 1px solid var(--line-strong); color: var(--accent-ink);
+}
+.bp-row.is-tick.is-on .bp-box { background: var(--accent); border-color: var(--accent); }
+/* THE ACT, as against the ticks. Only rendered when the draft has moved; see
+   BranchPicker for why a button that is always there and usually does nothing
+   is worse than one that appears. A full-width row rather than a floating
+   button, so it reads as the bottom of this list and not as a dialog growing
+   out of a menu. */
+.bp-apply {
+  display: block; width: 100%; padding: var(--s2) var(--s3);
+  border: 0; border-top: 1px solid var(--line); border-radius: 0;
+  background: var(--accent); color: var(--accent-ink);
+  font-size: var(--t-sm); font-weight: 600; text-align: left; cursor: pointer;
+  height: auto;
+}
+.bp-apply:hover { filter: brightness(1.06); }
 /* A row that LEAVES, under a rule. Flush beneath three rows that merely
    change a filter is how somebody navigates away by accident. */
 .bp-add {
