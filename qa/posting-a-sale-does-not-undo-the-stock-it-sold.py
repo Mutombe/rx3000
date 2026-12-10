@@ -147,7 +147,16 @@ PLANT = (
 def plant() -> int:
     path, before, after = PLANT
     target = ROOT / path
-    was = target.read_text(encoding="utf-8")
+    # RESTORED BYTE FOR BYTE.
+    #
+    # `read_text` translates newlines on the way in and `write_text(...,
+    # newline="")` writes them back as it found them in memory - so a
+    # CRLF repo came back LF and every planted file was left "modified"
+    # with no content change at all. A whole-file line-ending diff is a
+    # diff nobody can review, and it sits in the tree waiting to be
+    # committed by the next `git add -A`. Bytes in, bytes out.
+    raw = target.read_bytes()
+    was = raw.decode("utf-8")
     flat = was.replace("\r\n", "\n")
     if before not in flat:
         print("PLANT NOT APPLIED - the flush this plants against has moved")
@@ -161,7 +170,7 @@ def plant() -> int:
         run = subprocess.run([sys.executable, "-E", str(pathlib.Path(__file__))],
                              capture_output=True, text=True, env=env, cwd=ROOT)
     finally:
-        target.write_text(was, encoding="utf-8", newline="")
+        target.write_bytes(raw)
     if run.returncode == 0:
         print("PLANT NOT CAUGHT - taking the flush out changed nothing")
         print(run.stdout[-900:])

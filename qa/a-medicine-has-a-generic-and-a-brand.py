@@ -149,7 +149,12 @@ PLANTS = {
 
 def plant(which: str) -> int:
     target, before, after = PLANTS[which]
-    was = target.read_text(encoding="utf-8")
+    # RESTORED BYTE FOR BYTE - see the sibling guards. `read_text`
+    # translates newlines in and `newline=""` writes them back as
+    # held, so a CRLF repo came back LF and every planted file was
+    # left "modified" with no content change at all.
+    raw = target.read_bytes()
+    was = raw.decode("utf-8")
     flat = was.replace("\r\n", "\n")
     if before not in flat:
         print(f"PLANT NOT APPLIED - what \"{which}\" plants against has moved")
@@ -163,7 +168,7 @@ def plant(which: str) -> int:
         run = subprocess.run([sys.executable, "-E", str(pathlib.Path(__file__))],
                              capture_output=True, text=True, env=env, cwd=ROOT)
     finally:
-        target.write_text(was, encoding="utf-8", newline="")
+        target.write_bytes(raw)
     if run.returncode == 0:
         print(f"PLANT NOT CAUGHT - \"{which}\" changed nothing this measures")
         return 1
