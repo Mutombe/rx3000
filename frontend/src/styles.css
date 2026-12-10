@@ -23766,7 +23766,11 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   position: absolute; right: 0; top: calc(100% + 8px); z-index: 40;
   width: 23rem; max-width: calc(100vw - 2rem);
   background: var(--surface); border: 1px solid var(--line);
-  border-radius: var(--r-md); box-shadow: var(--e2);
+  /* Square where the seriousness bars run, rounded at the far end. Clipped
+     by an 8px radius on all four corners, the first and last bar would curve
+     away from the edge - which is the sharp end that was asked for. */
+  border-radius: 0 var(--r-md) var(--r-md) 0; overflow: clip;
+  box-shadow: var(--e2);
   display: flex; flex-direction: column;
 }
 
@@ -23782,31 +23786,115 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
    behind it, which is the page somebody is in the middle of using. */
 .bell-list {
   max-height: 24rem; overflow-y: auto; overflow-x: clip;
-  padding: var(--s1);
+  /* Edge to edge, so the seriousness bar sits on the panel's own left edge
+     rather than 4px inside it. */
+  padding: 0;
 }
 
+/* A ROW IS NOT A CONTROL, AND SAYING SO IS THE WHOLE FIX.
+ *
+ * Both lists draw their rows as <button>, so both inherited the base control
+ * at the top of this file: `height: var(--control)` - a hard 40px -
+ * `align-items: center`, and `white-space: nowrap`. Neither row opted out,
+ * and the three of those together are every layout fault reported here.
+ *
+ * MEASURED BEFORE THIS, on the page and in the panel alike: every row 40px
+ * tall over 49px of content, centred - so each row's own text began 4px ABOVE
+ * its top edge and ended 5px BELOW its bottom one, drawing over the row
+ * underneath. Three rows, three overlaps, which is the reported "some are on
+ * top of each other". And in the 368px panel a long body could not wrap, so
+ * it laid out at its max-content 575px and ran 217px past the dropdown's
+ * right edge.
+ *
+ * So: `height: auto`, `white-space: normal`, and the text clamped rather than
+ * left to run. A notification row is a block of prose that happens to be
+ * pressable, not a button with a label in it.
+ *
+ * qa/a-notification-row-holds-its-own-text.mjs measures all three and fails
+ * on any of them coming back.
+ */
+.bell-item { position: relative; }
+.bell-item + .bell-item .bell-row { border-top: 1px solid var(--line-soft); }
+
 .bell-row {
+  position: relative;
   display: flex; flex-direction: column; align-items: flex-start;
   gap: 2px; width: 100%; text-align: left;
-  padding: var(--s3); border: 0; border-radius: var(--r-sm);
+  /* 4px for the seriousness bar, then --s4 of air past it - and the same
+     --s4 at the far end, plus room for the dismiss button, so a sentence
+     stops short of the edge instead of touching it. */
+  padding: var(--s3) calc(var(--s4) + 24px) var(--s3) calc(var(--s4) + 4px);
+  height: auto; min-height: 0;        /* OFF the 40px control height */
+  white-space: normal;                /* OFF nowrap */
+  border: 0; border-radius: 0; box-shadow: none;
   background: transparent; cursor: pointer;
 }
 .bell-row:hover { background: var(--hover); }
 .bell-title {
+  display: block; width: 100%;
   font-size: var(--t-sm); font-weight: 600; color: var(--ink);
   line-height: 1.35;
+  /* One line. A title that wraps to three in a list read by scanning down it
+     is a paragraph wearing a heading's weight. */
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .bell-body {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; width: 100%;
   font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.4;
 }
 .bell-when { font-size: var(--t-xs); color: var(--ink-faint); }
 
-/* Unread is a left edge, not a background wash. A tinted row reads as
-   selected, and on a list where most rows are unread the tint becomes the
-   normal state and stops meaning anything. */
-.bell-unread { box-shadow: inset 2px 0 0 var(--accent); }
+/* THE LEFT EDGE IS THE SERIOUSNESS, AND IT IS A REAL BLOCK.
+ *
+ * It was `box-shadow: inset 2px 0 0`, which is the "coloured slab" that
+ * qa/nothing-pretends-to-float.py objects to - a shadow pressed into service
+ * as a shape. That objection is about the technique and it stands: this is
+ * drawn as an element, so nothing pretends to float.
+ *
+ * It was also the wrong colour and the wrong count. The old rule tested one
+ * word, `needs_attention`, against three the producers write - see
+ * notificationTone.ts - and both unread states shared the accent, which is
+ * near-black on light and near-white on dark, so it read as emphasis rather
+ * than as a level. Three levels, three state colours.
+ *
+ * SQUARE, deliberately: the row carried `border-radius: var(--r-sm)`, which
+ * curved the 2px strip away from the edge at top and bottom and left it
+ * looking like a sliver of nothing. The coloured end is sharp and the far end
+ * keeps the radius.
+ */
+.note-row::before,
+.bell-row::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0;
+  width: 4px; border-radius: 0;
+  background: var(--seriousness, var(--info));
+}
+.note-row.is-urgent,    .bell-item.is-urgent    { --seriousness: var(--danger); }
+.note-row.is-attention, .bell-item.is-attention { --seriousness: var(--warn); }
+.note-row.is-ordinary,  .bell-item.is-ordinary  { --seriousness: var(--info); }
+
 .bell-unread .bell-title { font-weight: 700; }
-.bell-attention.bell-unread { box-shadow: inset 2px 0 0 var(--danger); }
+
+/* "Mark as opened" - a sibling of the row, never a child of it.
+ *
+ * A <button> inside a <button> is invalid and does not reach the handler, and
+ * a role="button" row with a real button inside it is the fault in
+ * a-row-can-eat-the-field-inside-it: the row swallows the inner control's
+ * keys. Two siblings in a positioned wrapper has neither problem.
+ *
+ * ALWAYS VISIBLE, not on hover. This is read at a till with a finger as often
+ * as a mouse, and a control that only exists under a pointer does not exist
+ * on a touch screen. */
+.bell-dismiss {
+  position: absolute; top: var(--s2); right: var(--s2);
+  width: 24px; height: 24px; min-height: 0; padding: 0;
+  display: grid; place-items: center;
+  background: transparent; border: 1px solid transparent;
+  border-radius: var(--r-sm); color: var(--ink-faint); cursor: pointer;
+}
+.bell-dismiss:hover {
+  background: var(--hover); color: var(--ink); border-color: var(--line);
+}
 
 .bell-empty {
   display: flex; flex-direction: column; align-items: center;
@@ -23831,28 +23919,65 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   color: var(--ink-soft); text-transform: uppercase; letter-spacing: .05em;
 }
 
+/* The list is a card with no padding of its own, so a row runs the full width
+   and its seriousness bar lands on the card's own left edge. The rows carry
+   the padding instead. */
+.note-list {
+  padding: 0; overflow: clip;
+  /* Square at the coloured end, rounded at the other - as in the panel. */
+  border-radius: 0 var(--r-lg) var(--r-lg) 0;
+}
+
 .note-row {
+  position: relative;
   display: flex; align-items: flex-start; gap: var(--s4);
-  width: 100%; text-align: left; padding: var(--s3) var(--s4);
-  background: transparent; border: 0;
+  width: 100%; text-align: left;
+  /* 4px of bar, then --s4 past it; the same --s4 at the right end. */
+  padding: var(--s3) var(--s4) var(--s3) calc(var(--s4) + 4px);
+  /* See the note above `.bell-row`: this is the same opt-out of the base
+     control, and the same three faults. A row 40px tall over 49px of content
+     drew its own body text 5px into the row beneath it. */
+  height: auto; min-height: var(--control);
+  white-space: normal;
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
   border-bottom: 1px solid var(--line-soft); cursor: pointer;
 }
 .note-row:last-child { border-bottom: 0; }
 .note-row:hover { background: var(--hover); }
 .note-main { display: flex; flex-direction: column; gap: 2px; flex: 1;
              min-width: 0; }
-.note-title { font-size: var(--t-sm); font-weight: 600; color: var(--ink);
-              line-height: 1.35; }
-.note-body { font-size: var(--t-xs); color: var(--ink-soft); line-height: 1.45; }
-.note-when { font-size: var(--t-xs); color: var(--ink-faint);
+.note-title { display: block; font-size: var(--t-sm); font-weight: 600;
+              color: var(--ink); line-height: 1.35;
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Three rather than the panel's two: this page has 900px and its job is to be
+   read, where the panel's is to be glanced at. Clamped all the same, so one
+   long body cannot set the height of the whole list. */
+.note-body { display: -webkit-box; -webkit-line-clamp: 3;
+             -webkit-box-orient: vertical; overflow: hidden;
+             font-size: var(--t-xs); color: var(--ink-soft);
+             line-height: 1.45; }
+.note-when { flex: 0 0 auto; font-size: var(--t-xs); color: var(--ink-faint);
              font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* As in the panel: unread is a left edge, not a tint. On a list where most
-   rows are unread a tint becomes the normal state and stops meaning
-   anything. */
-.note-unread { box-shadow: inset 3px 0 0 var(--accent); }
+/* The bar is painted by the shared `::before` beside `.bell-row`, and the
+   level comes from notificationTone.ts. Read is the same colour at less than
+   half strength: the seriousness of a thing does not change because somebody
+   has looked at it, so the level must still be legible - it just stops
+   competing with what has not been read. */
 .note-unread .note-title { font-weight: 700; }
-.note-attention.note-unread { box-shadow: inset 3px 0 0 var(--danger); }
+/* 0.7, and the figure is measured rather than chosen by eye. Against the
+   surface each bar is laid on:
+
+     opacity   worst of the three, light / dark
+       0.40      1.83 : 1      2.23 : 1     all three read as no bar at all
+       0.70      3.16 : 1      4.24 : 1     over the 3:1 floor for a mark
+       1.00      5.91 : 1      7.36 : 1     the unread row
+
+   At the 0.4 this was first written with, a read urgent row and a read
+   ordinary one were the same pale nothing - which is the opposite of the
+   claim above. 0.7 still steps back from an unread row and still says which
+   level it is. */
+.note-row:not(.note-unread)::before { opacity: 0.7; }
 
 /* ---- the count sheet --------------------------------------------------- */
 

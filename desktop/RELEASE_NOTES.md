@@ -1,5 +1,54 @@
 # What is new
 
+## Notification rows no longer sit on top of each other
+
+Reported on the notifications page, and true of the bell's dropdown as well.
+One cause for both, and it was never about the notifications.
+
+Both lists draw a row as a button, and a button in this product is a control
+40 pixels tall whose label does not wrap. Neither row ever said it was not
+one. So every row was **40 pixels tall holding 49 pixels of text**, centred —
+and a row's own words began four pixels above its top edge and ended five
+below its bottom one, painting over the row underneath. In the dropdown the
+same rule stopped long sentences wrapping, so a body laid itself out at its
+natural 575 pixels inside a 368-pixel panel and **ran 217 pixels past the
+right-hand edge**.
+
+A row now grows to hold what is in it. A title is one line with an ellipsis,
+a body is clamped — two lines in the dropdown, three on the page, which has
+the room — and both ends of every row keep the same margin.
+
+## The left edge says how serious it is
+
+Three colours now, the product's own: **red** where it has already gone
+wrong, **amber** where somebody must look, **blue** for something worth
+knowing. Square at that end on purpose, so the colour reads as an edge rather
+than a sliver.
+
+**And a third of it had never worked.** The overnight HR diary raises a
+lapsed practising certificate, an unrun payroll, an unanswered leave request
+and a contract ending this week as *urgent* — and both screens were testing
+for one other word, so every one of them drew exactly like a routine notice.
+They are red now. Where each kind of notice sits is one word at the place it
+is raised, so it stays the pharmacy's judgement rather than a screen's.
+
+A notification you have read keeps its colour at reduced strength: how
+serious a thing is does not change because somebody has looked at it.
+
+## The dropdown holds only what is still waiting
+
+Opened one, dealt with it, and it stayed in the list under a badge that no
+longer counted it. The badge and the list are the same set now: read it, and
+it leaves the dropdown.
+
+Each row also has its own **mark as opened** button, for the notice you have
+seen and do not need to go anywhere about. That is one person saying they
+have looked — it is not the same as the work being finished, which clears the
+notice for the whole branch and only the work itself can do.
+
+Nothing is lost either way. The notifications page keeps everything, read or
+not, which is what the page is for.
+
 ## A notification goes away when the work is done
 
 The bell could only say "you have read this". It could not say "this is

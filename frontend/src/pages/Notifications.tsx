@@ -15,6 +15,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { api, errorText } from "../api";
+import { seriousClass } from "../notificationTone";
 
 type Note = {
   id: number;
@@ -163,12 +164,16 @@ export default function Notifications() {
         days.map(({ day, rows }) => (
           <section key={day} className="note-day">
             <h2 className="note-day-head">{day}</h2>
-            <div className="card">
+            {/* `note-list`, not a plain card: it drops the card's own 16px
+                of padding so each row runs the full width and its seriousness
+                bar lands on the card's left edge rather than floating in the
+                gutter. */}
+            <div className="card note-list">
               {rows.map((n) => (
                 <button
                   key={n.id}
-                  className={`note-row${n.read ? "" : " note-unread"}${
-                    n.urgency === "needs_attention" ? " note-attention" : ""}`}
+                  className={`note-row ${seriousClass(n.urgency)}${
+                    n.read ? "" : " note-unread"}`}
                   onClick={() => press(n)}
                 >
                   <span className="note-main">

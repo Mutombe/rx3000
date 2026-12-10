@@ -25,7 +25,9 @@
  *  the panel finds this. So that is what runs here, in a real browser, against
  *  the real stylesheet.
  */
-import { mkdtempSync, copyFileSync, writeFileSync, readFileSync } from "node:fs";
+import {
+  mkdtempSync, copyFileSync, writeFileSync, readFileSync, readdirSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -40,10 +42,24 @@ import { createRequire } from "node:module";
  *  Tried in order so this keeps working if either moves.
  */
 function theBrowser() {
-  const roots = [
-    "C:/Users/PC/.vscode/extensions/danielsanmedium.dscodegpt-3.24.84/standalone/",
-    "C:/Users/PC/AppData/Roaming/npm/node_modules/openclaw/",
-  ];
+  // SCANNED, not hardcoded. This named dscodegpt-3.24.84, which has since
+  // been updated three times - so it fell through to `playwright-core`,
+  // which is installed here with no browser downloaded, and the guard died
+  // on an install banner instead of running. A guard that cannot start is a
+  // guard that passes by never running.
+  const roots = [];
+  for (const base of ["C:/Users/PC/.vscode-server/extensions",
+                      "C:/Users/PC/.vscode/extensions"]) {
+    let dirs = [];
+    try { dirs = readdirSync(base); } catch { continue; }
+    dirs = dirs.filter((d) => d.startsWith("danielsanmedium.dscodegpt-"))
+      .sort((a, b) => a.localeCompare(b, undefined,
+        { numeric: true, sensitivity: "base" }));
+    if (dirs.length) {
+      roots.push(base + "/" + dirs[dirs.length - 1] + "/standalone/");
+    }
+  }
+  roots.push("C:/Users/PC/AppData/Roaming/npm/node_modules/openclaw/");
   for (const root of roots) {
     try {
       return createRequire(root)("patchright").chromium;
@@ -111,7 +127,11 @@ async function measure(css) {
   const dir = mkdtempSync(join(tmpdir(), "rx-trunc-"));
   const file = join(dir, "harness.html");
   writeFileSync(file, page(css), "utf8");
-  const browser = await chromium.launch();
+  // `channel: "chromium"` - the bundled headless shell is not downloaded on
+  // this machine, which is the other half of why this could not start.
+  const browser = await chromium.launch({
+    headless: true, channel: "chromium",
+    args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   try {
     const tab = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await tab.goto(pathToFileURL(file).href, { waitUntil: "load" });

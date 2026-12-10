@@ -21,13 +21,26 @@
  * It does not mark anything read by being opened. Opening a drawer is not
  * reading what is in it, and a bell that clears itself on a glance is a bell
  * that loses the one thing somebody meant to come back to. Reading is a
- * press: a row, or "mark all read".
+ * press: a row, the row's own "mark as opened", or "mark all read".
+ *
+ * THE PANEL HOLDS ONLY WHAT IS STILL WAITING
+ *
+ * Reported: "once the notification is opened, there is no need to show it in
+ * that dropdown". Right, and it is the division the two surfaces were built
+ * on anyway - the panel answers "is anything waiting for me?", so something
+ * already dealt with is the one thing it should not be holding. It asks for
+ * the unread feed, and a row leaves the moment it is read, by whichever of
+ * the three ways read it.
+ *
+ * Nothing is lost by that: the page behind it keeps everything, read or not,
+ * which is what the page is for.
  */
-import { Bell, CheckCircle } from "@phosphor-icons/react";
+import { Bell, CheckCircle, X } from "@phosphor-icons/react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { api, errorText } from "../api";
+import { seriousClass } from "../notificationTone";
 import { useSession } from "../session";
 
 type Note = {
@@ -130,13 +143,18 @@ export default function NotificationBell() {
   // The rows, only once somebody opens it. Sixty rows fetched every ninety
   // seconds to render one digit is the mistake the separate count endpoint
   // exists to avoid.
+  //
+  // `unread_only`, so the panel and the badge above it are always describing
+  // the same set. Before this the badge said 2 over a list of eleven, nine of
+  // which had been dealt with days ago - which makes the number look wrong
+  // rather than the list look long.
   useEffect(() => {
     if (!open) return;
     let alive = true;
     (async () => {
       try {
         const got = await api.get<{ notifications: Note[]; unread: number }>(
-          "/api/notifications");
+          "/api/notifications?unread_only=true");
         if (!alive) return;
         setNotes(got.notifications ?? []);
         setUnread(got.unread ?? 0);
@@ -171,25 +189,48 @@ export default function NotificationBell() {
       const got = await api.post<{ unread: number }>(
         "/api/notifications/seen", {});
       setUnread(got.unread ?? 0);
-      setNotes((was) => (was ?? []).map((n) => ({ ...n, read: true })));
+      // EMPTIED, not flagged. This list is what is still waiting, and after
+      // this nothing is: leaving eleven greyed rows behind would say the
+      // opposite of what the press just did.
+      setNotes([]);
     } catch { /* see the note on refreshCount */ }
+  }
+
+  /** Read it, and take it off this list. Shared by the row and the X. */
+  async function read(n: Note) {
+    try {
+      const got = await api.post<{ unread: number }>(
+        "/api/notifications/seen", { ids: [n.id] });
+      setUnread(got.unread ?? 0);
+    } catch {
+      // Still drop the row. The alternative is a row that refuses to go on a
+      // press, which reads as a broken control; the count puts itself right
+      // on the next poll or the next change of screen either way.
+    }
+    setNotes((was) => (was ?? []).filter((r) => r.id !== n.id));
   }
 
   async function press(n: Note) {
     const to = pathFor(n);
-    if (!n.read) {
-      try {
-        const got = await api.post<{ unread: number }>(
-          "/api/notifications/seen", { ids: [n.id] });
-        setUnread(got.unread ?? 0);
-        setNotes((was) => (was ?? []).map(
-          (r) => (r.id === n.id ? { ...r, read: true } : r)));
-      } catch { /* reading it is not worth failing the navigation over */ }
-    }
+    if (!n.read) await read(n);
     if (to) {
       setOpen(false);
       navigate(to);
     }
+  }
+
+  /** "Mark as opened": I have seen this, and I am not going anywhere.
+   *
+   *  Deliberately NOT "done". `settled_at` - the fact that the work itself is
+   *  finished - clears a notification for everybody in the group, and only
+   *  the work can set it. This is one person saying they have looked, which
+   *  is `NotificationSeen` and is theirs alone. Conflating the two would let
+   *  anybody tidying their own bell hide an unsettled difference from the
+   *  whole branch.
+   */
+  async function dismiss(e: React.MouseEvent, n: Note) {
+    e.stopPropagation();
+    await read(n);
   }
 
   if (!me) return null;
@@ -211,7 +252,11 @@ export default function NotificationBell() {
       </button>
 
       {open && (
-        <div className="bell-panel" role="menu">
+        /* `role="group"`, not `menu`. A menu promises a list of commands with
+           arrow-key navigation, and these rows are records with their own
+           second control inside each one - which is not a menu item. It also
+           made the wrapper divs below invalid children. */
+        <div className="bell-panel" role="group" aria-label="Notifications">
           <div className="bell-head">
             <strong>Notifications</strong>
             {unread > 0 && (
@@ -226,9 +271,11 @@ export default function NotificationBell() {
                drawn and does not come from the server. */
             <div className="bell-list">
               {[0, 1, 2].map((i) => (
-                <div className="bell-row" key={i}>
-                  <span className="sk sk-line" style={{ width: "72%" }} />
-                  <span className="sk sk-line" style={{ width: "45%" }} />
+                <div className="bell-item" key={i}>
+                  <div className="bell-row">
+                    <span className="sk sk-line" style={{ width: "72%" }} />
+                    <span className="sk sk-line" style={{ width: "45%" }} />
+                  </div>
                 </div>
               ))}
             </div>
@@ -244,16 +291,30 @@ export default function NotificationBell() {
           ) : (
             <div className="bell-list">
               {notes.map((n) => (
-                <button
+                /* The wrapper exists so the X can be a SIBLING of the row
+                   rather than a child: a <button> inside a <button> is
+                   invalid markup and never reaches its handler. */
+                <div
                   key={n.id}
-                  className={`bell-row${n.read ? "" : " bell-unread"}${
-                    n.urgency === "needs_attention" ? " bell-attention" : ""}`}
-                  onClick={() => press(n)}
+                  className={`bell-item ${seriousClass(n.urgency)}`}
                 >
-                  <span className="bell-title">{n.title}</span>
-                  {n.body && <span className="bell-body">{n.body}</span>}
-                  <span className="bell-when">{howLongAgo(n.at)}</span>
-                </button>
+                  <button
+                    className={`bell-row${n.read ? "" : " bell-unread"}`}
+                    onClick={() => press(n)}
+                  >
+                    <span className="bell-title">{n.title}</span>
+                    {n.body && <span className="bell-body">{n.body}</span>}
+                    <span className="bell-when">{howLongAgo(n.at)}</span>
+                  </button>
+                  <button
+                    className="bell-dismiss"
+                    title="Mark as opened, and take it off this list"
+                    aria-label={`Mark as opened: ${n.title}`}
+                    onClick={(e) => dismiss(e, n)}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
               ))}
             </div>
           )}
