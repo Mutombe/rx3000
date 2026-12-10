@@ -7744,6 +7744,33 @@ class Notification(Base, TenantMixin):
     #: rather than staying buried under everything newer.
     updated_at = Column(DateTime, default=datetime.utcnow)
 
+    #: WHEN THE WORK IT WAS ABOUT WAS DONE, which is not the same fact as
+    #: anybody having read it.
+    #:
+    #: `NotificationSeen` says "I looked at this". That is per person and it
+    #: is the right model for a thing somebody has to read. It is the wrong
+    #: model for a thing somebody has to DO: the branch counts the transfer
+    #: in, the job is finished, and the bell went on offering it to the other
+    #: nineteen members of staff and to the person who did it, because none of
+    #: them had opened the list. Reported in those words - "if they resolve
+    #: eg. an IBT, then that notification can be marked as read and done and
+    #: not show in the top nav indicator AND TOP NAV list".
+    #:
+    #: So this is a fact about the WORLD rather than about a reader, and it
+    #: clears the notification for everybody at once. Set through
+    #: `notifications.done`, which takes the entity rather than the id: the
+    #: act knows which transfer it finished and should not have to know which
+    #: notifications were written about it.
+    settled_at = Column(DateTime, nullable=True, index=True)
+    #: Who finished it, where a person did. Null for a standing fact that
+    #: simply stopped being true.
+    settled_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    #: What happened, in the words the list would have shown. Kept rather than
+    #: deleting the row: "Lobengula counted it in" is the answer to "what
+    #: became of that transfer", and a notification that vanishes takes the
+    #: answer with it.
+    settled_said = Column(String(200), default="")
+
     branch = relationship("Branch", foreign_keys=[to_branch_id])
 
 

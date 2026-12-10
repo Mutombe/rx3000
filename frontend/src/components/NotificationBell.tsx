@@ -25,7 +25,7 @@
  */
 import { Bell, CheckCircle } from "@phosphor-icons/react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { api, errorText } from "../api";
 import { useSession } from "../session";
@@ -105,12 +105,27 @@ export default function NotificationBell() {
     }
   }, []);
 
+  /** AND ON EVERY CHANGE OF SCREEN, not only on the ninety-second tick.
+   *
+   *  A notification is now cleared for everybody when the work it was about
+   *  is done - the branch counts the transfer in and it stops being
+   *  outstanding. Reported alongside that: "i go there click it and go to
+   *  the action page and do the action, then i think the indication in the
+   *  nav should reduce the number".
+   *
+   *  On the poll alone it does reduce, up to a minute and a half later,
+   *  which reads as the badge being wrong rather than slow. Doing the work
+   *  almost always means leaving the screen afterwards, so the route change
+   *  is the cheapest honest signal there is: one request, on a navigation
+   *  that was already fetching a page.
+   */
+  const where = useLocation();
   useEffect(() => {
     if (!me) return;
     refreshCount();
     const t = window.setInterval(refreshCount, EVERY);
     return () => window.clearInterval(t);
-  }, [me, refreshCount]);
+  }, [me, refreshCount, where.pathname]);
 
   // The rows, only once somebody opens it. Sixty rows fetched every ninety
   // seconds to render one digit is the mistake the separate count endpoint

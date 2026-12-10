@@ -26,6 +26,8 @@ done rather than on a list where it has to be found again.
 """
 from __future__ import annotations
 
+import logging
+
 import calendar
 from datetime import date, timedelta
 
@@ -52,6 +54,8 @@ PROBATION_DAYS = 30
 #: payroll it reports has actually been run.
 REMITTANCE_DAY = 10
 
+
+log = logging.getLogger("rx5000.hr_diary")
 
 def _plural(n: int, one: str, many: str | None = None) -> str:
     return one if n == 1 else (many or one + "s")
@@ -324,6 +328,17 @@ def tell_everyone(db: Session, *, today: date | None = None) -> int:
     today = today or date.today()
     sent = 0
 
+    # EVERY KEY THIS RUN FOUND STILL TRUE, so the ones it did not can be
+    # cleared below. A closure rather than four `.add()` lines beside four
+    # `tell` calls: the key is built in the `tell` argument and the two must
+    # not be allowed to say different things, which is what happens when
+    # somebody edits one of a pair.
+    standing: set[str] = set()
+
+    def keep(key: str) -> str:
+        standing.add(key)
+        return key
+
     for row in certificates(db, today=today):
         notifications.tell(
             db, kind="hr.certificate", capability="hr.manage",
@@ -331,7 +346,8 @@ def tell_everyone(db: Session, *, today: date | None = None) -> int:
                    + ("has lapsed" if row["lapsed"] else "expires soon")),
             body=row["says"], urgency=row["urgency"],
             entity_type="employee", entity_id=row["employee_id"],
-            dedupe_key=f"hr.cert.{row['employee_id']}.{row['expires_on']}")
+            dedupe_key=keep(f"hr.cert.{row['employee_id']}."
+                            f"{row['expires_on']}"))
         sent += 1
 
     for row in contracts(db, today=today):
@@ -340,7 +356,8 @@ def tell_everyone(db: Session, *, today: date | None = None) -> int:
             title=f"{row['name']}: {row['kind']} ends {row['on']}",
             body=row["says"], urgency=row["urgency"],
             entity_type="employee", entity_id=row["employee_id"],
-            dedupe_key=f"hr.{row['kind']}.{row['employee_id']}.{row['on']}")
+            dedupe_key=keep(f"hr.{row['kind']}.{row['employee_id']}."
+                            f"{row['on']}"))
         sent += 1
 
     for row in payroll_due(db, today=today):
@@ -352,9 +369,9 @@ def tell_everyone(db: Session, *, today: date | None = None) -> int:
                         f"{row['due_on']}"),
             body=row["says"], urgency=row["urgency"],
             entity_type="payroll_run", entity_id=row.get("run_id"),
-            dedupe_key=(f"hr.payroll.notrun.{row['period']}"
-                        if row["kind"] == "not_run"
-                        else f"hr.payroll.remit.{row['run_id']}"))
+            dedupe_key=keep(f"hr.payroll.notrun.{row['period']}"
+                            if row["kind"] == "not_run"
+                            else f"hr.payroll.remit.{row['run_id']}"))
         sent += 1
 
     for row in leave_waiting(db, today=today):
@@ -363,8 +380,25 @@ def tell_everyone(db: Session, *, today: date | None = None) -> int:
             title=f"{row['name']}: leave from {row['from_date']} unanswered",
             body=row["says"], urgency=row["urgency"],
             entity_type="leave_request", entity_id=row["request_id"],
-            dedupe_key=f"hr.leave.{row['request_id']}")
+            dedupe_key=keep(f"hr.leave.{row['request_id']}"))
         sent += 1
 
+    # AND WHAT STOPPED BEING TRUE STOPS BEING TOLD.
+    #
+    # The diary recomputes the whole of what it knows on every run, so any
+    # `hr.` key it did not write this time is a fact that has been dealt
+    # with: the certificate was renewed, the leave was answered, the payroll
+    # was run. Before this they stayed on the bell until somebody opened the
+    # list, and even then only for that person.
+    #
+    # AFTER the four loops and before the commit, so a run that raised part
+    # way through clears nothing - see `notifications.only_these_stand`. A
+    # diary that cleared "payroll not run" because the query that finds it
+    # failed is the one mistake here that matters.
+    cleared = notifications.only_these_stand(
+        db, prefix="hr.", keys=standing,
+        said="This has been dealt with.")
     db.commit()
+    if cleared:
+        log.info("HR diary: %s notification(s) no longer true", cleared)
     return sent

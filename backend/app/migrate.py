@@ -14,6 +14,16 @@ log = logging.getLogger("rx5000.migrate")
 
 # table -> column -> DDL type (must be nullable / have a default for ALTER TABLE)
 ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    # A NOTIFICATION CAN NOW BE FINISHED, not merely read. `NotificationSeen`
+    # is per person and answers "did you look"; these answer "was it done",
+    # which is one fact about the world and clears the bell for everybody.
+    # Nullable, and null means outstanding - every row that exists today was
+    # written before the distinction and is correctly still open.
+    "notifications": {
+        "settled_at": "DATETIME",
+        "settled_by_id": "INTEGER",
+        "settled_said": "VARCHAR(200)",
+    },
     # A delivery can now be booked in with no purchase order behind it, and
     # the figure it is checked against is the supplier's own invoice total.
     # Nullable: a delivery note without an invoice is ordinary trade, and a

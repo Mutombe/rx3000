@@ -407,6 +407,19 @@ def agree(db: Session, *, note_id: int, user: User) -> dict:
     note.despatched_by_id = user.id
     note.authorised_by_id = user.id
     note.despatched_at = datetime.utcnow()
+    # THE REQUEST HAS BEEN ANSWERED, so the bell stops asking. Only that
+    # kind: `_tell_about` is about to raise the "stock is coming" one for the
+    # OTHER branch, and clearing everything about this note would clear the
+    # notification nobody has acted on yet.
+    #
+    # Imported here rather than at the top, as everywhere else in this file:
+    # `notifications` reaches `permissions`, which reaches back.
+    from . import notifications
+
+    notifications.done(
+        db, entity_type="transfer_note", entity_id=note.id,
+        kind="transfer.awaiting_approval", by=user,
+        said=f"{user.full_name or user.username} agreed it")
     db.commit()
     db.refresh(note)
     _tell_about(db, note, lines)
@@ -449,10 +462,18 @@ def turn_down(db: Session, *, note_id: int, user: User, why: str = "") -> dict:
     note.notes = ((note.notes or "") + (" " if note.notes else "")
                   + f"Turned down by {who}."
                   + (f" {why.strip()}" if why.strip() else ""))[:4000]
+    # ANSWERED, even though the answer is no. A refusal is a normal answer -
+    # see the docstring - and the shop that was asked has now dealt with it,
+    # so the approval request stops being outstanding work on their bell.
+    from . import notifications
+
+    notifications.done(
+        db, entity_type="transfer_note", entity_id=note.id,
+        kind="transfer.awaiting_approval", by=user,
+        said=f"{who} turned it down")
     db.commit()
     db.refresh(note)
     try:
-        from . import notifications
         notifications.tell(
             db, kind="transfer.turned_down", branch_id=note.to_branch_id,
             title=f"{note.from_branch.name} cannot send {note.reference}",
@@ -602,6 +623,32 @@ def count_in(db: Session, *, note_id: int, counts: dict[int, int],
     note.status = "counted" if disagreements else "closed"
     if not disagreements:
         note.closed_at = datetime.utcnow()
+
+    # THE VAN HAS BEEN COUNTED IN, which is the act the bell was asking for.
+    #
+    # This is the case that was reported: "when there is a notification in the
+    # top of the nav and i go there click it and go to the action page and do
+    # the action, then i think the indication in the nav should reduce the
+    # number". `transfer.incoming` is now answered and stops being
+    # outstanding for everybody - the person who counted, and the other
+    # nineteen who never opened the list.
+    #
+    # `transfer.turned_down` goes with it where there is one: a note that was
+    # refused, raised again and counted in has nothing left to tell anybody.
+    #
+    # NOT the disagreement, which is raised immediately below and is the one
+    # thing here that still needs somebody.
+    from . import notifications
+
+    who = user.full_name or user.username
+    for kind in ("transfer.incoming", "transfer.turned_down"):
+        notifications.done(
+            db, entity_type="transfer_note", entity_id=note.id, kind=kind,
+            by=user,
+            said=(f"{who} counted it in"
+                  + (f", with {len(disagreements)} difference"
+                     f"{'' if len(disagreements) == 1 else 's'}"
+                     if disagreements else "")))
     db.commit()
     db.refresh(note)
 
@@ -782,6 +829,18 @@ def settle(db: Session, *, discrepancy_id: int, user: User,
     if not still_open:
         note.status = "closed"
         note.closed_at = datetime.utcnow()
+        # AND THE BELL STOPS, but only now. `transfer.disagreed` was raised
+        # to two branches and to whoever may settle it; while ANY line on the
+        # note is still open it is still true for all of them, so it is
+        # cleared on the last one rather than on each - a bell that went
+        # quiet after the first of three differences was settled would be
+        # telling every one of those people the argument was over.
+        from . import notifications
+
+        notifications.done(
+            db, entity_type="transfer_note", entity_id=note.id,
+            kind="transfer.disagreed", by=user,
+            said=f"settled by {user.full_name or user.username}")
     db.commit()
     db.refresh(row)
     return row

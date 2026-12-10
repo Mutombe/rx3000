@@ -37,7 +37,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from ..models import Notification, NotificationSeen, User
@@ -136,7 +136,12 @@ def _addressed_to(db: Session, user: User):
     if held:
         clauses.append(Notification.to_capability.in_(held))
 
-    return or_(*clauses)
+    # STILL OUTSTANDING, and this is why it lives here rather than in each
+    # reader. `unread_count` and `feed` both filter on this function and
+    # nothing else; putting the settled test in one of them and forgetting
+    # the other is a bell that says 3 over a list of none, which is exactly
+    # the shape of complaint this change answers.
+    return and_(or_(*clauses), Notification.settled_at.is_(None))
 
 
 def unread_count(db: Session, user: User) -> int:
@@ -188,6 +193,102 @@ def feed(db: Session, user: User, *, unread_only: bool = False) -> dict:
         "unread": unread_count(db, user),
         "most": MOST,
     }
+
+
+def done(db: Session, *, entity_type: str, entity_id: int,
+         kind: str | None = None, by: User | None = None,
+         said: str = "") -> int:
+    """The work this was about is finished. Clear it, for everybody.
+
+    WHY THIS IS NOT `mark_seen`.
+
+    `mark_seen` is one person saying "I have read this", and it is the right
+    model for news. It is the wrong model for work: a branch counts a transfer
+    in, the job is over, and the bell goes on offering it to the other
+    nineteen members of staff - and to the person who did it, because they
+    never opened the list. Reported as "if they resolve eg. an IBT, then that
+    notification can be marked as read and done and not show in the top nav
+    indicator AND TOP NAV list ... IT GOES THE SAME FOR ALL NOTIFICATIONS".
+
+    TAKES THE ENTITY, NOT THE NOTIFICATION ID.
+    
+    The act knows which transfer it just finished. It does not know - and must
+    not have to know - that three notifications were written about that
+    transfer, to two branches and a capability, by a function in another
+    module. One call clears all of them, and a notification added for that
+    entity next year is cleared by the same call without anybody editing it.
+
+    IDEMPOTENT, and silent when there is nothing to clear. Most acts in this
+    product can be repeated; an act that raised on a second press would be a
+    worse citizen than one that does nothing.
+
+    THE ROW IS KEPT. "Lobengula counted it in" is the answer to "what became
+    of that transfer", and a notification that is deleted takes the answer
+    with it. `settled_said` holds it.
+    """
+    rows = (db.query(Notification)
+            .filter(Notification.entity_type == entity_type,
+                    Notification.entity_id == int(entity_id),
+                    Notification.settled_at.is_(None)))
+    if kind:
+        rows = rows.filter(Notification.kind == kind)
+    found = rows.all()
+    when = datetime.utcnow()
+    for row in found:
+        row.settled_at = when
+        row.settled_by_id = getattr(by, "id", None)
+        row.settled_said = (said or "")[:200]
+    # NOT COMMITTED HERE. Every caller is in the middle of the act this
+    # settles - counting a transfer in, approving one - and a notification
+    # cleared by a transaction that then rolls back is a bell that has gone
+    # quiet about work that did not happen. It commits with the act or not at
+    # all.
+    return len(found)
+
+
+def only_these_stand(db: Session, *, prefix: str, keys: set[str],
+                     said: str = "") -> int:
+    """For a RECOMPUTED fact: everything with this prefix that is no longer
+    true is done.
+
+    WHY A STANDING FACT NEEDED ITS OWN ANSWER.
+
+    `dedupe_key` means a sweep can say "fourteen products are below reorder
+    level" tonight and "nine" tomorrow in one row rather than two. What it
+    could not say was NONE. The stock sweep tallies the open alerts and
+    writes one row per (branch, kind, month); when a kind drops to zero the
+    loop never visits it, so nothing rewrites that row and nothing clears it.
+    "14 products are below reorder level" stayed on the bell after every one
+    of them had been reordered - the same complaint as an IBT that stays
+    after it is counted in, wearing different clothes.
+
+    So the sweep hands over the keys that are STILL TRUE and everything else
+    under the prefix is settled. That is the right shape for a recomputed
+    fact: the sweep already knows the whole truth each time it runs, and
+    asking it to also remember what it said last time is asking it to keep a
+    second copy of that truth.
+
+    CALLED ONLY WHEN THE SWEEP FINISHED. A half-finished sweep knows a
+    half-truth, and clearing "nine products are short" because the query that
+    would have found them raised is the one failure mode here that matters.
+    Both callers have this inside the same `try` as their writes, after them.
+
+    No `by`: nobody did this. It stopped being true.
+    """
+    rows = (db.query(Notification)
+            .filter(Notification.dedupe_key.isnot(None),
+                    Notification.dedupe_key.like(f"{prefix}%"),
+                    Notification.settled_at.is_(None))
+            .all())
+    when = datetime.utcnow()
+    cleared = 0
+    for row in rows:
+        if row.dedupe_key in keys:
+            continue
+        row.settled_at = when
+        row.settled_said = (said or "This is no longer the case.")[:200]
+        cleared += 1
+    return cleared
 
 
 def mark_seen(db: Session, user: User, ids: list[int] | None = None) -> int:

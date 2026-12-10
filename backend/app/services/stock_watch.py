@@ -389,15 +389,42 @@ def _tell_the_branches(db: Session, *, today: date) -> None:
                 continue
             tally[(row.branch_id, row.kind)] =                 tally.get((row.branch_id, row.kind), 0) + 1
 
+        standing_keys: set[str] = set()
         for (branch_id, kind), how_many in tally.items():
             says, urgency = WORTH_TELLING[kind]
+            key = f"stock.{kind}:{branch_id}:{period}"
+            standing_keys.add(key)
             notifications.tell(
                 db, kind=f"stock.{kind}", branch_id=branch_id,
                 title=f"{how_many} {says}",
                 body=("Counted on the shelves overnight. Opening the stock "
                       "screen shows which, and what each is worth."),
                 entity_type="stock_alert", urgency=urgency,
-                dedupe_key=f"stock.{kind}:{branch_id}:{period}")
+                dedupe_key=key)
+
+        # AND WHAT IS NO LONGER TRUE STOPS BEING TOLD.
+        #
+        # The loop above can say fourteen and then nine. It could not say
+        # none: a kind that drops to zero is not in `tally`, so nothing
+        # rewrites its row and "14 products are below reorder level" stayed
+        # on the bell after every one had been reordered.
+        #
+        # Inside this `try` and AFTER the writes on purpose - see
+        # `only_these_stand`. A sweep that raised half way through knows half
+        # the truth, and clearing a shortage because the query that would
+        # have found it failed is the one mistake here that matters.
+        cleared = notifications.only_these_stand(
+            db, prefix="stock.", keys=standing_keys,
+            said="The shelves no longer show this.")
+        # COMMITTED HERE. `tell` commits its own writes; `only_these_stand`
+        # deliberately does not, because its sibling `done` is always called
+        # in the middle of somebody's act and must settle or roll back with
+        # it. A sweep has no surrounding act, so the commit is the caller's -
+        # and without it every clearing in this function is discarded while
+        # each step still reports success.
+        if cleared:
+            db.commit()
+            log.info("Stock watch: %s notification(s) no longer true", cleared)
     except Exception:                                          # noqa: BLE001
         # A sweep that wrote its findings has done its job. Failing to ring a
         # bell about them must not undo that.
