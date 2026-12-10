@@ -33,7 +33,7 @@
  */
 import { FormEvent, useEffect, useRef, useState } from "react";
 
-import { api, errorText } from "../api";
+import { api, errorText, money } from "../api";
 import ModalClose from "./ModalClose";
 import { Product } from "../types";
 import { useToast } from "./Toast";
@@ -223,16 +223,35 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
                     onChange={(v) => setForm({ ...form, schedule: String(v) })}
                     options={SCHEDULES} />
           </div>
+          {/* PER PACK, AND THESE SAID "EACH".
+              They write `unit_price` and `cost_price`, which despite their
+              names are the PACK price and the PACK cost - the model calls
+              that naming "a lie of long standing" and keeps it because it is
+              on every importer and half the reports. This form repeated the
+              lie in words a dispenser reads, so somebody adding a medicine
+              at the counter with 30 units to a pack and typing 0.47 for a
+              tablet set the price of the whole box to 47 cents. The field
+              below says what one unit works out at, which is the figure they
+              were trying to type. */}
           <div className="field span-3">
-            <label>Selling price, each</label>
+            <label>Selling price, per pack</label>
             <input type="number" step="0.01" min={0}
                    value={form.unit_price} onChange={set("unit_price")} />
           </div>
           <div className="field span-3">
-            <label>Cost, each</label>
+            <label>Cost, per pack</label>
             <input type="number" step="0.01" min={0}
                    value={form.cost_price} onChange={set("cost_price")} />
           </div>
+          {Number(form.units_per_pack) > 1 && (
+            <p className="hint span-6 stock-each">
+              Each unit: <b>{money(form.unit_price / Number(form.units_per_pack))}</b>
+              {form.cost_price > 0 && (
+                <> · {money(form.cost_price / Number(form.units_per_pack))} cost</>
+              )}
+              {" "}— {form.units_per_pack} to a pack.
+            </p>
+          )}
         </div>
 
         <h3 className="med-legend">What arrived

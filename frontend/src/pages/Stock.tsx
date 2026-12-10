@@ -90,6 +90,62 @@ const KIND_FIELDS: Record<string, {
 
 const kindOf = (category: string) => KIND_FIELDS[category] ?? KIND_FIELDS.medicine;
 
+/** How many units are in a pack, asked as a number.
+ *
+ *  Beside the free-text pack size rather than instead of it, because they
+ *  answer different questions: "500ml" is what is written on the box and is
+ *  what somebody looks for on a shelf; 1 is how many dispensable units that
+ *  bottle is. A tub of a thousand capsules is "1000s" and 1000. A 500ml
+ *  bottle of syrup is "500ml" and 1.
+ *
+ *  Not derived from the text, deliberately. "200 doses", "500ml" and "12s"
+ *  do not parse to the same thing, and a field that silently guesses a
+ *  dispensing quantity is the fault this whole change exists to end.
+ */
+function PerPackField({ form, set }: {
+  form: { units_per_pack: number };
+  set: (k: string) => (e: { target: { value: string } }) => void;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor="units-per-pack">Units per pack</label>
+      <input id="units-per-pack" type="number" min={1} step={1}
+             value={form.units_per_pack}
+             onChange={set("units_per_pack")} />
+      <span className="hint">
+        {Number(form.units_per_pack) > 1
+          ? `Dispensing 1 takes one of ${form.units_per_pack} off the pack.`
+          : "1 means the pack is the unit — a bottle, a tube, a box sold whole."}
+      </span>
+    </div>
+  );
+}
+
+/** What one unit costs and sells for, under the pack figures that decide it.
+ *
+ *  Asked for directly: "if she prices the pack the units should
+ *  automatically price themselves". They always did - `per_unit()` is the
+ *  pack price over the pack size and every till and dispensary already
+ *  reads it - but nothing on this form ever showed the answer, so a
+ *  pharmacist typing 14.00 had no way to see whether the system agreed that
+ *  a tablet was 47 cents or thought it was 14 dollars. That was the whole
+ *  of the reported fault, visible in one line.
+ */
+function EachLine({ perPack, price, cost, money }: {
+  perPack: number; price: number; cost: number;
+  money: (n: number) => string;
+}) {
+  if (!(perPack > 1)) return null;
+  const each = (n: number) => money(Math.round((n / perPack) * 10000) / 10000);
+  return (
+    <p className="hint stock-each">
+      Each unit: <b>{each(price)}</b> to sell
+      {cost > 0 && <> · {each(cost)} cost</>}
+      {" "}— {perPack} to a pack.
+    </p>
+  );
+}
+
 /** What each kind of movement is called on a screen, and how loud it is.
  *
  *  The Type filter has carried these words since it was written while the
@@ -117,7 +173,30 @@ function expiryBadge(expiry: string | null) {
 
 const EMPTY = {
   name: "", nappi_code: "", barcode: "", category: "medicine", schedule: 0,
-  dosage_form: "", strength: "", pack_size: "", unit_price: 0, cost_price: 0,
+  dosage_form: "", strength: "", pack_size: "",
+  /** HOW MANY DISPENSABLE UNITS ARE IN ONE PACK, and the reason this form
+   *  grew a field.
+   *
+   *  `pack_size` beside it is free text off the supplier's file - "30s",
+   *  "500ml", "200 doses" - and the model's own comment calls it "useless
+   *  for arithmetic". This is the number. Until now the form collected only
+   *  the words, so `units_per_pack` kept its default of 1 whatever anybody
+   *  typed, and with 1 the pack IS the unit everywhere:
+   *
+   *    "she added [Fexofenadine 180mg, Pack size 30, Cost $9 per pack,
+   *     Retail $14 per pack] and when she tried dispensing it, when she put
+   *     quantity it was dispensing packs instead of units, and was using the
+   *     price of packs on units"
+   *
+   *  Exactly that. `per_unit()` is the pack price over this, so 1 charges a
+   *  whole pack for one tablet, and receiving a pack adds one unit instead
+   *  of thirty.
+   *
+   *  1 is still the right default and the safe one: a bottle of syrup, a
+   *  tube of cream and every front-shop line really are one unit per pack.
+   */
+  units_per_pack: 1,
+  unit_price: 0, cost_price: 0,
   vat_rate: 0.15, quantity_on_hand: 0, reorder_level: 10, max_level: 0,
   reorder_quantity: 20,
   supplier_id: "" as string | number,
@@ -940,7 +1019,13 @@ export default function Stock() {
   function openEdit(p: Product) {
     setEditing(p);
     setFromScan(null);
-    setForm({ ...p, supplier_id: p.supplier_id ?? "", category_id: p.category_id ?? "" });
+    // `units_per_pack` defaulted, because a product created before the form
+    // collected it comes back null and a null in a number input makes it
+    // uncontrolled - React then stops reporting what is in it, and the save
+    // would send whatever was last typed into some other row's field.
+    setForm({ ...p, supplier_id: p.supplier_id ?? "",
+              category_id: p.category_id ?? "",
+              units_per_pack: Number(p.units_per_pack) || 1 });
     setShowForm(true);
   }
 
@@ -948,7 +1033,13 @@ export default function Stock() {
     e.preventDefault();
     const body = { ...form,
                    supplier_id: form.supplier_id === "" ? null : Number(form.supplier_id),
-                   category_id: form.category_id === "" ? null : Number(form.category_id) };
+                   category_id: form.category_id === "" ? null : Number(form.category_id),
+                   // AT LEAST ONE, ALWAYS. An emptied number input reads as
+                   // "" and `set` turns that into 0 - and 0 would be stored,
+                   // then floored back to 1 by `Product.per_pack` on every
+                   // read. The record would disagree with the arithmetic
+                   // done on it, which is the whole class of fault here.
+                   units_per_pack: Math.max(1, Number(form.units_per_pack) || 1) };
     delete body.id; delete body.active; delete body.medical_aid;
 
     // A FIELD THAT IS NOT ASKED FOR IS NOT SAVED.
@@ -1382,7 +1473,11 @@ export default function Stock() {
               <div className="form-row">
                 <div className="field"><label>Strength</label><input value={form.strength} onChange={set("strength")} /></div>
                 <div className="field"><label>Dosage form</label><input data-caps value={form.dosage_form} onChange={set("dosage_form")} /></div>
-                <div className="field"><label>Pack size</label><input value={form.pack_size} onChange={set("pack_size")} /></div>
+                <div className="field"><label>Pack size</label>
+                  <input value={form.pack_size} onChange={set("pack_size")}
+                         placeholder="As on the box: 30s, 500ml" />
+                </div>
+                <PerPackField form={form} set={set} />
               </div>
               )}
               {!kindOf(form.category).clinical && kindOf(form.category).stocked && (
@@ -1391,6 +1486,7 @@ export default function Stock() {
                     <input value={form.pack_size} onChange={set("pack_size")}
                            placeholder="e.g. 500ml, 12s" />
                   </div>
+                  <PerPackField form={form} set={set} />
                 </div>
               )}
               <div className="form-row">
@@ -1487,9 +1583,21 @@ export default function Stock() {
               </div>
               )}
               <div className="form-row">
-                <div className="field"><label>Selling price (incl. VAT)</label><input type="number" step="0.01" value={form.unit_price} onChange={set("unit_price")} /></div>
-                <div className="field"><label>Cost price</label><input type="number" step="0.01" value={form.cost_price} onChange={set("cost_price")} /></div>
+                {/* PER PACK, SAID ON THE LABEL. The column behind this is
+                    called `unit_price` and holds the PACK price - the
+                    model calls that name "a lie of long standing" and keeps
+                    it because it is on every importer and half the reports.
+                    The form has no such excuse: somebody typing 14.00 for a
+                    box of thirty needs the label to agree with what they
+                    mean, and `EachLine` below says what that makes a
+                    tablet. */}
+                <div className="field"><label>Selling price per pack (incl. VAT)</label><input type="number" step="0.01" value={form.unit_price} onChange={set("unit_price")} /></div>
+                <div className="field"><label>Cost price per pack</label><input type="number" step="0.01" value={form.cost_price} onChange={set("cost_price")} /></div>
               </div>
+              <EachLine perPack={Number(form.units_per_pack) || 1}
+                        price={Number(form.unit_price) || 0}
+                        cost={Number(form.cost_price) || 0}
+                        money={money} />
               {kindOf(form.category).stocked && (
               <div className="form-row">
                 {!editing && <div className="field"><label>Opening stock</label><input type="number" value={form.quantity_on_hand} onChange={set("quantity_on_hand")} /></div>}

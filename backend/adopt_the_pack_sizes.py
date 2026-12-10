@@ -122,6 +122,153 @@ def whole(value) -> int | None:
     return None if got is None else int(round(got))
 
 
+def restore_from(path: str, pharmacy: int, by: str, confirmed: bool,
+                 models, tenancy, job_session) -> int:
+    """Put back exactly what a `--backup` file recorded.
+
+    THE UNDO HAS TO BE A THING THAT RUNS, not a file somebody could in
+    principle read. A backfill that rewrites thousands of live shelves is
+    only reversible if reversing it is one command, and the figures it
+    overwrote exist nowhere else.
+
+    Matched on `product_id`, not on the stock code: the code is the thing
+    that turned out to be duplicated 49 times, and a restore that wrote one
+    row onto three products would be a second fault on top of the first.
+    """
+    import csv
+
+    db = job_session()
+    tenancy.set_current_pharmacy(pharmacy)
+    with open(path, newline="", encoding="utf-8") as fh:
+        saved = list(csv.DictReader(fh))
+    print(f"{len(saved)} row(s) in {path}")
+
+    # ONE QUERY, NOT 8,386 OF THEM.
+    #
+    # `db.get` per row is a round trip per row, and this database is in
+    # Frankfurt: at ~95ms each that is thirteen minutes to read back a file
+    # somebody is running because something has gone wrong. An undo that
+    # takes thirteen minutes is not an undo anybody reaches for.
+    wanted = [int(r["product_id"]) for r in saved if r.get("product_id")]
+    held = {p.id: p for p in db.query(models.Product).filter(
+        models.Product.id.in_(wanted),
+        models.Product.pharmacy_id == pharmacy).all()}
+
+    changes = []
+    missing = 0
+    for row in saved:
+        product = held.get(int(row["product_id"]))
+        if product is None:
+            missing += 1
+            continue
+        was = {
+            "units_per_pack": int(float(row["units_per_pack"] or 1)),
+            "quantity_on_hand": int(float(row["quantity_on_hand"] or 0)),
+            "unit_price": float(row["unit_price"] or 0),
+            "cost_price": float(row["cost_price"] or 0),
+            "strength": row["strength"] or "",
+        }
+        differs = any(
+            str(getattr(product, field)) != str(value)
+            for field, value in was.items())
+        if differs:
+            changes.append((product, was))
+    print(f"{len(changes)} product(s) differ from the saved state"
+          + (f", {missing} no longer here" if missing else ""))
+
+    if not confirmed:
+        print("\nNothing was written. Add --by <username> --yes to put it "
+              "back.")
+        db.close()
+        return 0
+
+    actor = (db.query(models.User)
+             .filter(models.User.username == (by or "").strip(),
+                     models.User.pharmacy_id == pharmacy).first())
+    if actor is None:
+        print(f"\nNo account {by!r} at pharmacy {pharmacy}.")
+        db.close()
+        return 1
+
+    from app import audit
+
+    for product, was in changes:
+        for field, value in was.items():
+            setattr(product, field, value)
+    audit.note(db, actor,
+               f"Restored {len(changes)} product(s) to the state saved in "
+               f"{path}")
+    db.commit()
+    print(f"\nPut back: {len(changes)} product(s) by {actor.username}.")
+    db.close()
+    return 0
+
+
+def audit_only(pharmacy: int, models, tenancy, job_session) -> int:
+    """What the catalogue says about itself, with nothing written.
+
+    Run after a backfill to see whether it landed, and run before one to see
+    what is already wrong. Every line here is an invariant somebody at a
+    counter depends on without knowing it.
+    """
+    db = job_session()
+    tenancy.set_current_pharmacy(pharmacy)
+    products = (db.query(models.Product)
+                .filter(models.Product.pharmacy_id == pharmacy).all())
+    total = len(products)
+    print(f"{total} product(s) at pharmacy {pharmacy}\n")
+
+    def say(count: int, what: str, bad: bool = False) -> None:
+        mark = "   X  " if bad and count else "  ok  "
+        print(f"{mark}{count:>7}  {what}")
+
+    # THE SHELF CANNOT BE BELOW ZERO. Nothing can be dispensed from it and
+    # every valuation that includes it is wrong by that much.
+    negative = [p for p in products if int(p.quantity_on_hand or 0) < 0]
+    say(len(negative), "shelves below zero", bad=True)
+    for p in negative[:6]:
+        print(f"           {(p.stock_code or '?'):<12} "
+              f"{(p.name or '')[:34]:<34} {p.quantity_on_hand}")
+
+    # A PACK IS AT LEAST ONE. `per_pack` floors it anyway, so a zero here is
+    # silently read as one and the record disagrees with the arithmetic.
+    bad_pack = [p for p in products if int(p.units_per_pack or 1) < 1]
+    say(len(bad_pack), "pack sizes below one", bad=True)
+
+    # AND HOW MANY NOW KNOW WHAT A PACK IS, which is the thing that was
+    # broken: a catalogue where every pack is one unit cannot dispense a
+    # tablet out of a box.
+    real = [p for p in products if int(p.units_per_pack or 1) > 1]
+    say(len(real), f"products that know their pack size "
+                   f"({len(real) * 100 // max(total, 1)}% of the catalogue)")
+
+    # A PRICE ON A PACK NOBODY CAN BUY ONE OF.
+    priced = [p for p in products
+              if float(p.unit_price or 0) > 0 and int(p.units_per_pack or 1) > 1]
+    say(len(priced), "priced products with a real pack, so a unit price "
+                     "can be worked out")
+    nothing = [p for p in products if float(p.unit_price or 0) <= 0
+               and int(p.quantity_on_hand or 0) > 0]
+    say(len(nothing), "products on the shelf with no price at all", bad=True)
+
+    # THE MATCHING KEYS, because an import can only ever be as good as these.
+    codeless = [p for p in products if not (p.stock_code or "").strip()]
+    say(len(codeless), "products with no stock code", bad=True)
+    seen: dict[str, int] = {}
+    for p in products:
+        code = (p.stock_code or "").strip()
+        if code:
+            seen[code] = seen.get(code, 0) + 1
+    shared = {c: n for c, n in seen.items() if n > 1}
+    say(sum(shared.values()), f"products sharing {len(shared)} stock "
+                              f"code(s) between them", bad=True)
+
+    blank = [p for p in products if not (p.strength or "").strip()]
+    say(len(blank), "products with no strength recorded")
+    db.close()
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--sheet", required=True, help="the .xlsx export")
@@ -138,10 +285,27 @@ def main() -> int:
                          "writes a snapshot over live movement.")
     ap.add_argument("--show", type=int, default=25,
                     help="how many rows of each kind to print")
+    ap.add_argument("--restore", default="",
+                    help="put back the before state from a --backup file. "
+                         "Needs --by and --yes, like any other write.")
+    ap.add_argument("--audit", action="store_true",
+                    help="check the catalogue's own consistency and stop. "
+                         "Reads nothing from the sheet.")
+    ap.add_argument("--backup", default="",
+                    help="where to write the BEFORE state of everything "
+                         "this touches. Written before any change, and "
+                         "required for --shelves.")
     args = ap.parse_args()
 
     from app import models, tenancy
     from app.database import job_session
+
+    if args.audit:
+        return audit_only(args.pharmacy, models, tenancy, job_session)
+
+    if args.restore.strip():
+        return restore_from(args.restore.strip(), args.pharmacy, args.by,
+                            args.yes, models, tenancy, job_session)
 
     rows = read_sheet(args.sheet)
     print(f"{len(rows)} row(s) in the sheet")
@@ -371,8 +535,54 @@ def main() -> int:
         print(f"\nNo account {args.by!r} at pharmacy {args.pharmacy}. "
               f"Attributing this to somebody who did not do it would be "
               f"worse than not recording it.")
+        admins = (db.query(models.User)
+                  .filter(models.User.pharmacy_id == args.pharmacy,
+                          models.User.role == "admin",
+                          models.User.active.is_(True))
+                  .order_by(models.User.username).limit(10).all())
+        if admins:
+            print("Administrators at this pharmacy: "
+                  + ", ".join(a.username for a in admins))
         db.close()
         return 1
+
+    # AN UNDO, WRITTEN BEFORE ANYTHING IS CHANGED.
+    #
+    # `--shelves` resets thousands of live shelf counts to a snapshot. That
+    # is a legitimate thing to want - it is a stocktake - but it is not a
+    # thing to do without a way back, and the figures it overwrites exist
+    # nowhere else once they are gone. So the before state of every column
+    # this touches goes to a file first, and the run refuses if it cannot
+    # be written.
+    if args.shelves and not args.backup.strip():
+        print("\nRefusing --shelves without --backup. This overwrites live "
+              "shelf counts that exist nowhere else; name a file to put "
+              "them in first.")
+        db.close()
+        return 1
+    if args.backup.strip():
+        import csv
+
+        try:
+            with open(args.backup, "w", newline="", encoding="utf-8") as fh:
+                out = csv.writer(fh)
+                out.writerow(["product_id", "stock_code", "name",
+                              "units_per_pack", "quantity_on_hand",
+                              "unit_price", "cost_price", "strength"])
+                for product, _row, _edits in changes:
+                    out.writerow([product.id, product.stock_code or "",
+                                  product.name or "",
+                                  product.units_per_pack,
+                                  product.quantity_on_hand,
+                                  product.unit_price, product.cost_price,
+                                  product.strength or ""])
+        except OSError as exc:
+            print(f"\nCould not write the backup to {args.backup}: {exc}. "
+                  f"Nothing has been changed.")
+            db.close()
+            return 1
+        print(f"\nBefore state of {len(changes)} product(s) written to "
+              f"{args.backup}")
 
     from app import audit
 
