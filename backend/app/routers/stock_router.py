@@ -725,6 +725,23 @@ def create_product(body: schemas.ProductCreate, db: Session = Depends(get_db),
         if clash:
             raise HTTPException(409, f"Stock code {code} already belongs to "
                                      f"{clash.name}. Two lines cannot share one.")
+    # THE DISPLAY NAME IS COMPOSED, NOT TYPED.
+    #
+    # The form asks for the brand and the generic; `name` is what 379 other
+    # places read, what the label prints and what a claim carries, so it is
+    # built here rather than left to the browser. Doing it on the server
+    # means an importer, a script and the screen cannot each invent their
+    # own spelling of the same rule.
+    #
+    # A caller that sends neither keeps whatever `name` it sent, which is
+    # every importer and every integration written before this.
+    data["name"] = Product.compose_name(
+        data.get("brand_name", ""), data.get("generic_name", ""),
+        data.get("name", ""))
+    if not data["name"]:
+        raise HTTPException(400, "A medicine needs a generic name, a brand "
+                                 "name, or both.")
+
     opening = data.pop("quantity_on_hand", 0)
     product = Product(**data, quantity_on_hand=0)
     db.add(product)
@@ -801,6 +818,20 @@ def update_product(product_id: int, body: schemas.ProductBase,
 
     for key, value in body.model_dump().items():
         setattr(product, key, value)
+
+    # AND THE DISPLAY NAME RE-COMPOSED, BUT ONLY FROM SOMETHING.
+    #
+    # The form sends the brand and the generic; `name` follows from them, by
+    # the same rule the create path uses. The guard on it is the one that
+    # matters: a product made before these columns existed has NEITHER, and
+    # composing from two empty strings would blank the only name it has -
+    # on an ordinary edit of a bin location, through a form where nobody
+    # typed a name at all. So the fallback is the name already on the row,
+    # and a row with nothing to compose from keeps it untouched.
+    composed = Product.compose_name(
+        body.brand_name, body.generic_name, product.name or "")
+    if composed:
+        product.name = composed
 
     # Trimmed and cut to the column width on the way in, so a bin typed with a
     # trailing space is the same shelf as one typed without, everywhere.

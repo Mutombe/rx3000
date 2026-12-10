@@ -180,6 +180,13 @@ def reprice(item: QuotationItem, *, quantity: float | None = None,
         item.quantity = float(quantity)
     if unit_price is not None:
         item.unit_price = round(float(unit_price), 4)
+    # A quotation is quoted in PACKS and says so on its own face. The line
+    # carries a `pack` column - "30s", filled from `product.per_pack` in
+    # `add_line` - and the screen draws it between Qty and Unit price, so a
+    # row reads "2 | 30s | 14.00 | 28.00": two packs at the pack price.
+    #
+    # units ok: both sides count packs. The price copied off the catalogue
+    # in `add_line` is `product.unit_price`, which IS the pack price.
     item.line_total = (0.0 if item.is_heading
                        else round((item.quantity or 0)
                                   * (item.unit_price or 0), 2))

@@ -392,6 +392,9 @@ def compare(db: Session, rfq: Rfq) -> dict:
                 "answered": quote is not None,
                 "available": bool(quote.available) if quote else None,
                 "unit_price": round(quote.unit_price, 4) if quote and quote.available else None,
+                # units ok: `quote.unit_price` is the SUPPLIER's own figure,
+                # typed in off their answer, against the quantity this RFQ
+                # asked them for. Nothing here reads `Product.unit_price`.
                 "line_total": (round(quote.unit_price * (line.quantity or 0), 2)
                                if quote and quote.available else None),
                 "lead_days": quote.lead_days if quote else None,

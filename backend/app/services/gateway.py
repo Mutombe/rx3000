@@ -298,6 +298,11 @@ def validate_line_arithmetic(line) -> None:
     quantity times its price is a line somebody will have to explain, whichever
     code book priced it.
     """
+    # units ok: this is a CLAIM line, not a product. `claim_switch.lines`
+    # builds it with `unit_price = amount / quantity`, so the price here is
+    # already per whatever the quantity counts and the two are the same unit
+    # by construction. `Product.unit_price` - the pack price - never reaches
+    # this function.
     expected = round(line.unit_price * line.quantity, 2)
     if abs(expected - line.total_price) > 0.01:
         raise GatewayError(

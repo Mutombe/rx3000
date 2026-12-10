@@ -187,6 +187,34 @@ def post_sale(db: Session, sale: Sale, user_id: int | None = None) -> dict:
     # without it the loader options are skipped and the lazy loads come back.
     from ..models import SaleItem as _SaleItem
 
+    # FLUSHED FIRST, OR `populate_existing` READS OVER THE CALLER'S WORK.
+    #
+    # `populate_existing()` exists to overwrite what is in the identity map
+    # with what is in the database, which is exactly right for the sale and
+    # exactly wrong for anything the caller has changed and not yet written.
+    # Autoflush is off in this application, so a pending change is not
+    # written on the way past: it is simply overwritten and gone, with no
+    # error and nothing in a log.
+    #
+    # The joinedload reaches `SaleItem.product`, so the objects quietly
+    # restored include the PRODUCTS on the sale. A caller that takes stock
+    # off a shelf and then posts the sale in the same session, before
+    # committing, loses the stock movement - the row for it is written and
+    # `quantity_on_hand` goes back to what it was. Found as four units
+    # appearing out of nothing in
+    # qa/a-returned-supply-is-not-still-on-the-shelf.py, which seeds exactly
+    # that order.
+    #
+    # Today's three callers all commit before they get here, so this is a
+    # trap rather than a live fault. It is the kind that is sprung by the
+    # next person to call this correctly, and the same mistake has already
+    # been made once in this codebase - see
+    # `an-unflushed-change-is-invisible-and-then-gone`, where a claim
+    # silently covered all four lines of a script.
+    #
+    # One flush, which costs nothing when there is nothing pending.
+    db.flush()
+
     (db.query(Sale)
        .options(joinedload(Sale.items).joinedload(_SaleItem.product),
                 joinedload(Sale.claim))

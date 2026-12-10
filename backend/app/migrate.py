@@ -705,6 +705,13 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     },
     "products": {
         "category_id": "INTEGER",
+        # What it is and what it is called, as two facts rather than one
+        # free-text `name` carrying both plus the strength and the pack.
+        # Empty on every product that predates them, which is the truth:
+        # nobody has said which part of its name is the brand. `name` keeps
+        # whatever it already held - see `Product.compose_name`.
+        "generic_name": "VARCHAR(160) DEFAULT ''",
+        "brand_name": "VARCHAR(160) DEFAULT ''",
         # The ceiling to go with the reorder level's floor. A floor alone
         # answers "order now" and never catches the opposite mistake: a line
         # nobody is selling, reordered to the same level every month.

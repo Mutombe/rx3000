@@ -90,6 +90,26 @@ const KIND_FIELDS: Record<string, {
 
 const kindOf = (category: string) => KIND_FIELDS[category] ?? KIND_FIELDS.medicine;
 
+/** What the product will be filed as, by the server's own rule.
+ *
+ *  MIRRORS `Product.compose_name`, which is the authority - the server
+ *  composes the stored name whatever the browser sends. This exists only so
+ *  the form can show the answer before it is saved; if the two ever
+ *  disagree, the server is right and this is the bug.
+ *
+ *  Returns "" where there is nothing to compose from, which is a product
+ *  created before these fields existed. The caller then says that the name
+ *  already on the row is being kept, rather than drawing a blank.
+ */
+function composedName(form: { generic_name: string; brand_name: string }): string {
+  const brand = (form.brand_name || "").trim();
+  const generic = (form.generic_name || "").trim();
+  if (brand && generic && brand.toUpperCase() !== generic.toUpperCase()) {
+    return `${brand} (${generic})`;
+  }
+  return brand || generic;
+}
+
 /** How many units are in a pack, asked as a number.
  *
  *  Beside the free-text pack size rather than instead of it, because they
@@ -172,7 +192,11 @@ function expiryBadge(expiry: string | null) {
 }
 
 const EMPTY = {
-  name: "", nappi_code: "", barcode: "", category: "medicine", schedule: 0,
+  // `name` is still here and is still sent: the server composes it from the
+  // two below, and a product that predates them keeps whatever it had. The
+  // FORM no longer asks for it - see the fields and `composedName`.
+  name: "", generic_name: "", brand_name: "",
+  nappi_code: "", barcode: "", category: "medicine", schedule: 0,
   dosage_form: "", strength: "", pack_size: "",
   /** HOW MANY DISPENSABLE UNITS ARE IN ONE PACK, and the reason this form
    *  grew a field.
@@ -1025,7 +1049,12 @@ export default function Stock() {
     // would send whatever was last typed into some other row's field.
     setForm({ ...p, supplier_id: p.supplier_id ?? "",
               category_id: p.category_id ?? "",
-              units_per_pack: Number(p.units_per_pack) || 1 });
+              units_per_pack: Number(p.units_per_pack) || 1,
+              // Defaulted for the same reason: a product from before these
+              // columns returns null, and a null in a text input makes it
+              // uncontrolled.
+              generic_name: p.generic_name ?? "",
+              brand_name: p.brand_name ?? "" });
     setShowForm(true);
   }
 
@@ -1455,16 +1484,54 @@ export default function Stock() {
                 </div>
                 <span className="hint">{kindOf(form.category).hint}</span>
               </div>
+              {/* TWO FACTS, NOT ONE FREE-TEXT LINE.
+                  Asked for as "remove the 'name' entirely and put the
+                  generic and the brand name". One field had to carry both,
+                  and usually the strength and the pack as well -
+                  "AMARIL 1MG TABS 30S(GLIMEPIRIDE)" - so a dispenser looking
+                  for glimepiride had to know somebody had typed it in
+                  brackets, and nothing could tell a brand from a molecule.
+
+                  The stored `name` has not gone: 379 places read it, the
+                  label prints it and a claim carries it. It is COMPOSED from
+                  these two by the server - see `Product.compose_name` - so
+                  the one rule lives in one place and the screen below only
+                  shows what it will produce. */}
+              <div className="form-row">
+                <div className="field">
+                  <label htmlFor="p-generic">Generic name</label>
+                  <input id="p-generic" data-caps value={form.generic_name}
+                         onChange={set("generic_name")}
+                         placeholder="The molecule, as a doctor writes it" />
+                </div>
+                <div className="field">
+                  <label htmlFor="p-brand">Brand name</label>
+                  <input id="p-brand" data-caps value={form.brand_name}
+                         onChange={set("brand_name")}
+                         placeholder="As printed on the box, if any" />
+                </div>
+              </div>
               <div className="field">
-                <label>Name</label>
-                <input data-caps required value={form.name} onChange={set("name")} />
+                {/* WHAT IT WILL BE CALLED, shown rather than typed.
+                    Nobody has to work out the house rule for combining them,
+                    and - the half that matters - an OLD product that has
+                    neither keeps the name it already had, which this says
+                    out loud instead of leaving the form looking empty. */}
+                <span className="hint">
+                  {composedName(form)
+                    ? <>Filed as <b>{composedName(form)}</b></>
+                    : "Give it a generic name, a brand name, or both."}
+                  {!form.generic_name.trim() && !form.brand_name.trim()
+                    && form.name
+                    && <> — the name it already has, which nothing here changes.</>}
+                </span>
                 {/* What the catalogue already holds under this name, as it is
                     typed. It informs and never blocks - see the component.
                     `openEdit` is handed straight over: it already loads a
                     product into this very form, so "open this one" lands on
                     the line being duplicated rather than somewhere else. */}
                 <AlreadyInTheCatalogue
-                  name={form.name}
+                  name={composedName(form) || form.name}
                   editingId={editing?.id ?? null}
                   onOpen={openEdit}
                 />

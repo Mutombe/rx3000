@@ -1449,6 +1449,33 @@ class Product(Base, TenantMixin):
     # The molecule, not the brand. Two products sharing this are substitutable,
     # which is what makes a formulary rejection actionable rather than a dead end.
     active_ingredient = Column(String(160), default="", index=True)
+    #: WHAT IT IS, AND WHAT IT IS CALLED, AS TWO FACTS.
+    #:
+    #: `name` above is one free-text field that has had to carry both, plus
+    #: the strength and often the pack: "AMARIL 1MG TABS 30S(GLIMEPIRIDE)".
+    #: A dispenser looking for glimepiride has to know somebody typed it in
+    #: brackets, and a dispenser looking for Amaril has to know it is first.
+    #:
+    #: So they are asked for separately now, and the product form asks for
+    #: these two instead of `name`:
+    #:
+    #:   generic_name   the molecule as a prescriber writes it - GLIMEPIRIDE
+    #:   brand_name     what is printed on the box - AMARIL
+    #:
+    #: `name` is NOT going away and is not deprecated. 379 places read it,
+    #: it is what the label prints and what a claim carries, and it is the
+    #: only one of the three that every product has. It becomes a COMPOSED
+    #: column: `compose_name` below builds it from these two, and a product
+    #: that predates them keeps the name it already had, untouched.
+    #:
+    #: `active_ingredient` above is deliberately not reused. It is the
+    #: substitutability axis - two products sharing it are interchangeable -
+    #: and it is indexed and read by the formulary. A generic NAME is what
+    #: somebody types in a search box. On most rows they will be the same
+    #: words, and on a combination product they are not: TEN300/LAM300/
+    #: DOLUTEGRAVIR is one generic name and three ingredients.
+    generic_name = Column(String(160), default="", index=True)
+    brand_name = Column(String(160), default="", index=True)
     #: What the pack is called on the box — "30S", "100ml", "1000s". Free text,
     #: because that is what a supplier's file contains, and therefore useless
     #: for arithmetic. `units_per_pack` below is the number.
@@ -1472,6 +1499,30 @@ class Product(Base, TenantMixin):
     # portion is capped here, and the patient pays the difference.
     mmap_price = Column(Float, default=0.0)
     vat_rate = Column(Float, default=0.15)
+
+    @staticmethod
+    def compose_name(brand: str, generic: str, fallback: str = "") -> str:
+        """The one display name, built from the two facts that make it.
+
+        THE ORDER IS THE PHARMACY'S OWN, not a preference. Every medicine in
+        this client's catalogue that carries both is written brand first with
+        the molecule after it - "AMARIL 1MG TABS 30S(GLIMEPIRIDE)" - because
+        that is what is readable on a shelf: the box says AMARIL, and the
+        bracket answers "what is it" for whoever is substituting.
+
+        WITH ONLY ONE OF THEM the name is that one, with no empty bracket and
+        no stray punctuation. A generic-only line is the commonest row in the
+        catalogue and must not read "(PARACETAMOL)".
+
+        WITH NEITHER the fallback stands. That is a product created before
+        these columns existed, and rewriting its name to nothing would take
+        the only name it has - which is what 379 other places read.
+        """
+        brand = (brand or "").strip()
+        generic = (generic or "").strip()
+        if brand and generic and brand.upper() != generic.upper():
+            return f"{brand} ({generic})"[:200]
+        return (brand or generic or (fallback or "").strip())[:200]
 
     @property
     def per_pack(self) -> int:

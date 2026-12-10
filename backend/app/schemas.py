@@ -417,6 +417,13 @@ class ProductBase(BaseModel):
     dosage_form: str = ""
     strength: str = ""
     active_ingredient: str = ""
+    #: The molecule as a prescriber writes it, and what is on the box. The
+    #: product form asks for these two instead of `name`, and the server
+    #: composes `name` from them - see `Product.compose_name`. Both optional,
+    #: because every product created before them has neither and editing one
+    #: must not be made to invent them.
+    generic_name: str = ""
+    brand_name: str = ""
     #: What the box is called — "1000s", "100ml". Free text, and therefore
     #: useless for arithmetic; `units_per_pack` is the number.
     pack_size: str = ""

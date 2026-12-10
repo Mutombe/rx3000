@@ -149,6 +149,15 @@ def stock_check(lines: list[dict] = Body(..., embed=True),
 #: printed on something the dispenser is holding.
 MEDICINE_FIELDS = (
     Product.name,
+    # BOTH HALVES OF THE NAME, because a dispenser types whichever one they
+    # are holding. `name` is composed as "AMARIL (GLIMEPIRIDE)" so it does
+    # happen to contain both - for a product created since these columns
+    # existed. Everything older has only the one free-text name it was given,
+    # and anything imported later may fill these and not rewrite `name`.
+    # Searching the columns themselves is the only reading that does not
+    # depend on how the name happened to be built.
+    Product.generic_name,
+    Product.brand_name,
     Product.active_ingredient,
     Product.barcode,
     Product.nappi_code,

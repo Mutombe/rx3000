@@ -162,6 +162,12 @@ export interface Product {
   /** What the medicine actually is. The only thing that makes two products
    *  interchangeable, so it is what variants are grouped on. */
   active_ingredient: string;
+  /** The molecule as a prescriber writes it, and what is on the box. `name`
+   *  above is composed from these by the server - see `Product.compose_name`
+   *  - and is still what everything else reads. Optional, because every
+   *  product created before these columns has neither. */
+  generic_name?: string;
+  brand_name?: string;
   /** Published ceiling and molecule reference price, both loaded from a price
    *  file rather than typed. Zero means none is published. */
   sep_price: number;
