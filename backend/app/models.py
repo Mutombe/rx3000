@@ -2587,6 +2587,25 @@ class Claim(Base, TenantMixin):
     #: which is what the funder asks when the two systems disagree.
     reversed_at = Column(DateTime, nullable=True)
     reversal_reason = Column(String(200), default="")
+    #: THIS CLAIM WAS MADE ON THE FUNDER'S OWN PLATFORM AND TYPED IN HERE.
+    #:
+    #: A "manual claim": the pharmacy raised it on NH263 themselves and
+    #: recorded the answer so the shortfall reaches the till, the stock moves
+    #: and the money reconciles. `status` is `approved` or `partial` because
+    #: for every purpose that counts money it IS answered and part paid -
+    #: and that is exactly why this column has to exist beside it. Without
+    #: it a figure nobody here verified is indistinguishable from one the
+    #: switch got back, on every report and in the short-payments queue.
+    #:
+    #: NOT A STATUS OF ITS OWN. A fifth status would have to be taught to
+    #: every screen, report and filter that reads this column, and each one
+    #: would have to decide again whether it counts as paid. It does count as
+    #: paid. What differs is who established it, which is one bit.
+    #:
+    #: `from_the_funder` on the capture stays false - our gateway was never
+    #: asked - so the result screen reads this column before it reads that
+    #: one. See `ClaimCapture.badge`.
+    recorded_by_hand = Column(Boolean, default=False)
 
     sale = relationship("Sale", back_populates="claim")
     patient = relationship("Patient")

@@ -208,22 +208,43 @@ def candidates_for(db: Session, line: RemittanceLine, *,
         # FBC advice quotes "25459-mugayi" where the claim is 25459: the
         # number appears whole, inside something else.
         if reference:
-            ours = _tidy(claim.claim_number)
             theirs = _tidy(reference)
             ref_digits = "".join(ch for ch in reference if ch.isdigit())
-            our_digits = "".join(ch for ch in (claim.claim_number or "")
-                                 if ch.isdigit())
-            same = bool(ours) and (
-                ours == theirs
-                or (len(ours) >= 4 and ours in theirs)
-                or (bool(our_digits) and our_digits == ref_digits)
-                or (len(our_digits) >= 5 and our_digits in ref_digits))
-            evidence.append(Evidence(
-                "reference", same,
-                f"The advice quotes {reference}, which carries this claim's "
-                f"number." if same
-                else f"The advice quotes {reference}; this claim is "
-                     f"{claim.claim_number}."))
+
+            def carries(number: str) -> bool:
+                mine = _tidy(number)
+                digits = "".join(ch for ch in (number or "") if ch.isdigit())
+                return bool(mine) and (
+                    mine == theirs
+                    or (len(mine) >= 4 and mine in theirs)
+                    or (bool(digits) and digits == ref_digits)
+                    or (len(digits) >= 5 and digits in ref_digits))
+
+            # THEIR NUMBER AS WELL AS OURS, AND ON A MANUAL CLAIM IT IS THE
+            # ONLY ONE THAT CAN MATCH.
+            #
+            # A claim the pharmacy raised on the funder's own platform was
+            # numbered by that platform, and `claim.claim_number` is a CLM
+            # this building issued afterwards. Their advice quotes theirs,
+            # so matching on ours alone sent every manual claim to the review
+            # queue by hand, every month, for ever. `authorisation` is where
+            # the funder's reference already lives on both paths.
+            mine = carries(claim.claim_number)
+            funders = carries(getattr(claim, "authorisation", "") or "")
+            same = mine or funders
+            if same and funders and not mine:
+                why = (f"The advice quotes {reference}, which is the funder's "
+                       f"own reference for this claim.")
+            elif same:
+                why = (f"The advice quotes {reference}, which carries this "
+                       f"claim's number.")
+            else:
+                why = (f"The advice quotes {reference}; this claim is "
+                       f"{claim.claim_number}"
+                       + (f", and the funder knows it as "
+                          f"{claim.authorisation}." if claim.authorisation
+                          else "."))
+            evidence.append(Evidence("reference", same, why))
 
         if policy:
             same = bool(member) and member == policy

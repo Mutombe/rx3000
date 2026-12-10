@@ -4,6 +4,7 @@ This is a simulated switch with the same request/response shape a real
 integration (e.g. MediSwitch / Healthbridge) would use — swap `submit_claim`
 for a real HTTP call when credentials are available.
 """
+import json
 from datetime import datetime
 
 from sqlalchemy.orm import Session
@@ -119,6 +120,212 @@ def defer_claim(db: Session, sale: Sale, patient: Patient, reason: str) -> Claim
     )
     db.add(claim)
     return claim
+
+
+def record_by_hand(db: Session, sale: Sale, patient: Patient, *,
+                   paid_by_line: dict, funder_reference: str = "",
+                   reason: str = "", by: str = "") -> Claim:
+    """A claim the pharmacy already made on the funder's own platform.
+
+    THE CASE. The switch was down, the scheme is one we do not route, or an
+    authorisation had to be argued on the telephone - so somebody raised the
+    claim on NH263 themselves and the funder has already answered. What this
+    building still needs is the consequence of that answer: the shortfall at
+    the till, the stock off the shelf, and a row the month's reconciliation
+    can find. Typing it in is the whole of this function.
+
+    NOTHING IS SENT. There is no gateway call here and there must never be
+    one: the funder has this claim already, and sending it again is a
+    duplicate against a member's benefit. `prescriptions_router` reaches this
+    instead of `submit_claim`, never as well.
+
+    THE MONEY, WHICH IS THE PART THAT CAN HURT
+    ------------------------------------------
+    `paid_by_line` is what the dispenser read off the funder's screen, so it
+    is in the FUND's currency - the same money `amount_claimed` and
+    `amount_approved` are already held in, and the same money their
+    remittance will quote. The till is in the base currency. Subtracting one
+    from the other is the mistake `Claim.patient_liable` carries a scar from:
+    it "would have asked a patient for 53.16 for two dollars of amoxycillin,
+    at the one rate where the mistake is 26 times the bill."
+
+    So the funder's share is brought back across before it comes off the
+    sale, exactly as `claim_switch._answered` does it for a real reply.
+
+    A LINE WITH NO AMOUNT IS NOT A LINE PAID NOUGHT
+    -----------------------------------------------
+    Three different things, and the arithmetic only treats two of them
+    alike:
+
+      not ticked        the funder was never asked. `claimable_lines`
+                        already drops it, so it is not in here at all and
+                        the patient pays it as cash.
+      ticked, 0.00      the funder was asked and allowed nothing. A refusal,
+                        and worth having on the record as one.
+      ticked, no entry  nobody has typed it yet. The patient pays it for now
+                        and the line says so in words rather than showing a
+                        nought, which would read as the funder refusing it.
+
+    The caller is expected to have warned about the third - see the Record
+    button - but it is handled here rather than rejected, because a part
+    recorded claim is better than a dispensing that would not finish.
+    """
+    code, rate = currency.for_a_claim(db, patient)
+    claimable = claimable_lines(sale)
+
+    def in_fund(amount: float) -> float:
+        return round(currency.from_base(float(amount), code, rate), 2)
+
+    lines: list[dict] = []
+    allowed = 0.0
+    unpriced = 0
+    for number, item in enumerate(claimable, start=1):
+        gross = in_fund(asked_for(item))
+        said = paid_by_line.get(str(item.product_id))
+        if said is None:
+            unpriced += 1
+            nett = None
+            pays = None
+        else:
+            nett = round(max(float(said), 0.0), 2)
+            allowed += nett
+            # Floored, not capped. A funder allowing more than was asked is
+            # a typo, and the place to catch a typo is the field it is
+            # typed into - silently rewriting it here would leave the screen
+            # and the record disagreeing about what somebody entered.
+            pays = round(max(gross - nett, 0.0), 2)
+        script = getattr(item, "prescription_item", None)
+        lines.append({
+            "line_number": number,
+            "code": "",
+            "product_id": item.product_id,
+            "description": item.description or "",
+            "icd10": (getattr(script, "icd10_code", "") or "").strip(),
+            "directions": (getattr(script, "dosage_instructions", "") or "").strip(),
+            "quantity": item.quantity,
+            "gross": gross,
+            "their_gross": None,
+            "nett": nett,
+            "patient_pays": pays,
+            # OURS, AND SAID SO. Every figure on this line was worked out in
+            # this building from one number somebody typed. The result screen
+            # draws that distinction already and it has never mattered more
+            # than it does here.
+            "patient_pays_is_ours": True,
+            "status": "" if nett is None else ("refused" if nett <= 0 else "paid"),
+            "said": ("No amount has been recorded for this medicine yet."
+                     if nett is None else ""),
+            "answered": nett is not None,
+            "said_is_about_the_claim": False,
+            "funder_reference": funder_reference or "",
+            "values": [],
+        })
+
+    asked = in_fund(asked_of_the_funder(sale))
+    allowed = round(allowed, 2)
+    # Back into the shop's money before it touches the sale - see above.
+    theirs = (allowed if rate == 1.0
+              else currency.to_base(allowed, code, rate))
+    whole = round(float(sale.total or 0.0), 2)
+    liable = round(min(max(whole - theirs, 0.0), whole), 2)
+
+    # THE EXISTING VOCABULARY, NOT A NEW WORD FOR IT.
+    #
+    # For every purpose that counts money this claim IS answered: part of it
+    # was allowed and the rest is the patient's. A fifth status would have to
+    # be taught to every report, filter and queue that reads this column, and
+    # each one would have to decide again whether it counts as paid. It does.
+    # What differs is who established it, and that is `recorded_by_hand`.
+    if asked and allowed <= 0:
+        status = "rejected"
+    elif allowed + 0.005 >= asked:
+        status = "approved"
+    else:
+        status = "partial"
+
+    claim = Claim(
+        claim_number=_next_claim_number(db),
+        sale_id=sale.id,
+        patient_id=patient.id,
+        medical_aid_id=patient.medical_aid_id,
+        amount_claimed=asked,
+        amount_approved=allowed,
+        patient_liable=liable,
+        currency_code=code,
+        status=status,
+        recorded_by_hand=True,
+        # NOT A REHEARSAL, and this is the one path where that default is
+        # wrong. `filed_as_test` is True by default because nothing had been
+        # filed for real when the column was added - but a manual claim is a
+        # claim the pharmacy really did raise on the funder's platform and
+        # really does expect to be paid for. Marking it as a test would hide
+        # it from every screen that asks what is owed.
+        filed_as_test=False,
+        # THEIR NUMBER FOR IT. `claim_matching` reads this alongside our own
+        # claim number, because their remittance quotes theirs.
+        authorisation=(funder_reference or "")[:40],
+        submitted_at=datetime.utcnow(),
+        response_message=_recorded_said(allowed, asked, code, unpriced, reason),
+    )
+    db.add(claim)
+    db.flush()
+
+    capture = {
+        "funder": getattr(getattr(patient, "medical_aid", None), "name", "") or "",
+        "status": status,
+        # FALSE, AND IT HAS TO STAY FALSE. Our gateway was never asked, and
+        # the one thing this screen must never do is show a figure nobody
+        # here verified under a heading that says the funder sent it. The
+        # result screen reads `recorded_by_hand` first and says what this
+        # actually is - see `ClaimCapture.badge`.
+        "from_the_funder": False,
+        "recorded_by_hand": True,
+        "claim_number": funder_reference or claim.claim_number,
+        "authorisation": funder_reference or "",
+        "member_number": patient.medical_aid_number or "",
+        "suffix": patient.dependent_code or "",
+        "captured_at": claim.submitted_at,
+        "money_per_line": any(line["nett"] is not None for line in lines),
+        "lines": lines,
+        "totals": {
+            "currency": code,
+            "gross": asked,
+            "asked_for": asked,
+            "nett": allowed,
+            "patient_pays": round(max(asked - allowed, 0.0), 2),
+            "patient_pays_is_ours": True,
+            "levy": 0.0,
+            "dispensing_fee": 0.0,
+            "professional_fee": 0.0,
+            "discount": 0.0,
+        },
+        "messages": [],
+    }
+    claim.capture_json = json.dumps(capture, default=str)
+
+    claim_trail.record(
+        db, claim.id, "recorded_by_hand", source="person", by=(by or "")[:50],
+        currency=code, amount=allowed,
+        said=(f"Raised on the funder's own platform and recorded here"
+              + (f" as {funder_reference}" if funder_reference else "")
+              + (f". {reason}" if reason else ".")
+              + (f" {unpriced} line(s) have no amount recorded."
+                 if unpriced else "")))
+    db.flush()
+    return claim
+
+
+def _recorded_said(allowed: float, asked: float, code: str,
+                   unpriced: int, reason: str) -> str:
+    """The sentence on a claim nobody here sent. Says who worked it out."""
+    said = (f"Recorded by hand from the funder's own platform: "
+            f"{code} {allowed:.2f} allowed of {code} {asked:.2f}.")
+    if unpriced:
+        said += (f" {unpriced} line(s) have no amount recorded, so the "
+                 f"patient is carrying them for now.")
+    if reason:
+        said += f" {reason}"
+    return said[:2000]
 
 
 def submit_deferred(db: Session, claim: Claim) -> Claim:

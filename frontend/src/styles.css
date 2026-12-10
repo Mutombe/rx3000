@@ -14696,6 +14696,14 @@ table.dt.sub th { font-size: var(--t-xs); }
    it wears the same amber as a claim that is being held. */
 .cap.is-ours   { --cap-tone: var(--warn); --cap-tone-soft: var(--warn-soft);
                  --cap-tone-line: var(--warn-line); }
+/* RECORDED BY HAND: the funder really did pay, and nothing here checked it.
+   Blue rather than the default green for the same reason `.is-ours` is
+   amber - green is this panel's word for "a funder agreed to this and our
+   switch has their answer", and on a manual claim only the first half is
+   true. `--info` is already this product's "asked and not yet answered",
+   which is the nearest honest thing to "answered, but not to us". */
+.cap.is-manual { --cap-tone: var(--info); --cap-tone-soft: var(--info-soft);
+                 --cap-tone-line: var(--info-line); }
 .cap.is-refused,
 .cap.is-reversed { --cap-tone: var(--danger); --cap-tone-soft: var(--danger-soft);
                    --cap-tone-line: var(--danger-line); }
@@ -15994,6 +16002,65 @@ button.fin-ack { cursor: pointer; }
 .fin-code-qty { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
 .fin-code-money { display: none; }
 .fin-codes .sc-input { width: 100%; }
+
+/* ---- a claim recorded by hand ------------------------------------------
+   The amount the funder allowed, in the column the scheme code usually
+   holds. Asked for there, and it is the right place: it is where the eye
+   already goes on this list for a per-line number, and the grid above needs
+   no new column for it.
+
+   The code is not lost to make room. It is a learned product-to-scheme
+   mapping that improves every time somebody fills one in, and it is what the
+   claim copy carries - so it moves to a chip beside the medicine, still on
+   the record, just not the thing being typed.
+
+   RIGHT ALIGNED AND TABULAR, because a column of money that is read down is
+   read on its decimal point. The code field it replaces is left aligned
+   because a code is a word. */
+.fin-paid-amount {
+  width: 100%; box-sizing: border-box;
+  height: 30px; min-height: 0; padding: 2px 8px;
+  text-align: right; font-variant-numeric: tabular-nums;
+  font-size: var(--t-sm);
+}
+/* A line taken off the aid has no amount to record: the funder was never
+   asked about it. Disabled rather than hidden, so the row keeps its shape
+   and the tick is still obviously the thing that changes it. */
+.fin-paid-amount:disabled { background: var(--tint-weak); cursor: not-allowed; }
+.fin-code-chip {
+  color: var(--ink-faint); font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+}
+.fin-manual-ref { align-items: flex-end; gap: var(--s3); }
+.fin-manual-ref .field { flex: 0 0 14rem; }
+.fin-manual-note {
+  margin: 0 0 6px; font-size: var(--t-xs); color: var(--ink-soft);
+  line-height: 1.4;
+}
+.fin-manual-rate { color: var(--ink-faint); font-weight: 400; }
+/* A figure that is a fact rather than a door. Every other value in this list
+   opens a line-by-line panel; these two are already the line-by-line answer,
+   so they are not buttons and must not look like ones. */
+.fin-figure.is-flat { cursor: default; background: none; border: 0; padding: 0; }
+
+/* THE FOURTH SEGMENT, AND IT IS THE ONE THAT SENDS NOTHING.
+   The other three decide what happens to a claim that has not been made
+   yet; this records one the funder answered on their own platform before
+   this dialog was opened. Blue rather than the segment's own ink for that
+   reason and not for emphasis - and `--info`, which is already this
+   product's "asked and not yet answered", because no other hue is free:
+   green, amber and red mean states here and a state colour always wins.
+   See entityTone.ts. */
+.fin-aid-when button.is-manual.on {
+  background: var(--info); border-color: var(--info); color: #fff;
+}
+.fin-aid-when button.is-manual:not(.on) { color: var(--info); }
+.btn.fin-dispense.is-manual {
+  background: var(--info); border-color: var(--info); color: #fff;
+}
+.btn.fin-dispense.is-manual:hover {
+  background: var(--info); border-color: var(--info); filter: brightness(1.08);
+}
 /* The "add it" button replaces the field, so it must not be wider than the
    column the field sits in or the medicine's name is pushed off the row. */
 .fin-codes .sc-missing {
@@ -17273,7 +17340,14 @@ button.fin-ack { cursor: pointer; }
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
   flex: 1 1 0; min-width: 18rem;
 }
-.fin-aid-row:has(.fin-aid-reason) .fin-aid-when { flex: 0 0 19rem; }
+/* 22rem FOR FOUR, and the figure is measured rather than chosen.
+   This was 19rem, which is what three buttons need. A fourth - "Manual" -
+   divides the same 304px into 73px columns, and "Hold the claim" needs 75:
+   `.fin-aid-when button` is `white-space: nowrap`, so it was cut rather
+   than wrapped, by two pixels, on the row somebody reads to decide what
+   happens to a claim. The same column-count-in-one-place-changed-in-another
+   fault the comment above this one is about, one button later. */
+.fin-aid-row:has(.fin-aid-reason) .fin-aid-when { flex: 0 0 22rem; }
 .fin-aid-when button { justify-content: center; white-space: nowrap; }
 .fin-aid-reason { flex: 1 1 auto; min-width: 0; height: auto; min-height: 34px; padding: 6px 8px; box-sizing: border-box; }
 .fin-aid .fin-note { margin: 0; }

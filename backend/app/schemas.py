@@ -797,6 +797,43 @@ class DispenseClaim(BaseModel):
     #: Recorded against the claim with their name when taken.
     claim_anyway: bool = False
 
+    #: THE CLAIM WAS ALREADY MADE, ON THE FUNDER'S OWN PLATFORM, BY HAND.
+    #:
+    #: The pharmacy raised it on NH263 themselves - the switch was down, the
+    #: scheme is one we do not route, an authorisation had to be argued on
+    #: the phone - and what is wanted here is the record of it: the medicines,
+    #: what the funder actually paid for each one, the shortfall for the till,
+    #: and the stock movement. Nothing is sent. See
+    #: `claims_engine.record_by_hand`.
+    #:
+    #: Mutually exclusive with `hold`, and the router refuses both at once
+    #: rather than picking one: they are opposite claims about the same fact.
+    manual: bool = False
+    #: What the funder allowed, per line, IN THE FUND'S OWN CURRENCY.
+    #:
+    #: Keyed by product id, as a string, because that is what a JSON object
+    #: gives us. The value is what the dispenser read off the funder's screen.
+    #:
+    #: A PRODUCT THAT IS NOT IN HERE IS NOT NOUGHT. A line the funder refused
+    #: outright is 0.00 and is a fact; a line nobody has typed yet is absent
+    #: and is the absence of one. The two fall to the patient in the same way
+    #: and mean completely different things on the record, so they are stored
+    #: differently - see `record_by_hand`.
+    paid_by_line: dict[str, float] = Field(default_factory=dict)
+    #: The funder's own number for the claim they already hold.
+    #:
+    #: Their remittance will quote THEIR reference, not ours, so without this
+    #: a manual claim can never match an advice line automatically and lands
+    #: in the review queue by hand every month - see
+    #: `claim_matching.candidates_for`, which now reads it. Asked for, not
+    #: required: it is often on another screen and a dispensing must not stop
+    #: for it.
+    funder_reference: str = ""
+    #: Why it was done by hand, in the dispenser's words. Kept because "the
+    #: switch was down" and "this scheme does not route" are different
+    #: problems and only one of them is ours to fix.
+    manual_reason: str = ""
+
 
 class DispenseRequest(BaseModel):
     item_ids: list[int]

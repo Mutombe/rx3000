@@ -92,6 +92,20 @@ EVENTS = {
     # belongs on the record under their name, because the alternative is a
     # claim that looks identical to one nothing was ever said about.
     "repeat_overruled": "A repeated-dispensing hold was overruled here",
+    # THE CLAIM WAS MADE SOMEWHERE ELSE AND TYPED IN HERE.
+    #
+    # A "manual claim": raised on the funder's own platform - the switch was
+    # down, the scheme is one we do not route - and recorded so the shortfall
+    # reaches the till and the month reconciles. This is the only event on
+    # such a claim, and it is the whole of its provenance: every figure on
+    # the row came from a person reading another screen, and six weeks later
+    # "who said the aid paid 525" has exactly one answer, here.
+    #
+    # NAME LENGTH CHECKED by `_names_fit_the_column` below: 16 characters
+    # against String(20), which is the trap `documents_late_ok` was renamed
+    # for.
+    "recorded_by_hand": "The claim was raised on the funder's own platform "
+                        "and recorded here",
     "queried": "The pharmacy asked the funder about it",
     "paid": "Money arrived against it",
     "short_paid": "Money arrived, less than was claimed",

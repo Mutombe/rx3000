@@ -240,7 +240,11 @@ export default function NotificationBell() {
     <div className="bell-wrap" ref={box}>
       <button
         className={`bell${unread ? " bell-live" : ""}`}
-        aria-haspopup="menu"
+        // `true`, not `menu`: what opens is a labelled group of records with
+        // a second control in each row, which the panel's own role now says.
+        // A reader announcing "menu" promises arrow-key navigation that is
+        // not there.
+        aria-haspopup="true"
         aria-expanded={open}
         aria-label={unread
           ? `Notifications, ${unread} unread`

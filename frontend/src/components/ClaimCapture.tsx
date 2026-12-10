@@ -109,6 +109,12 @@ export type Capture = {
   status: string;
   said: string;
   from_the_funder: boolean;
+  /** Whether a person typed this in off the funder's own screen, rather than
+   *  our gateway having been answered. Read BEFORE `from_the_funder` - see
+   *  `badge` - because a manual claim is genuinely answered and genuinely
+   *  unverified here, and those are both things the reader has to know.
+   *  Optional, for a server that predates it. */
+  recorded_by_hand?: boolean;
   simulated: boolean;
   claim_number: string;
   provider_number: string;
@@ -266,6 +272,26 @@ function standing(c: Capture): { tone: string; word: string } {
   // now, so it arrives here as `deferred` - and these three lines answer for
   // the rows raised before that, which keep the status they were written
   // with. For those, "Nobody was asked" is the whole of what is true.
+  // A CLAIM THE PHARMACY RAISED ON THE FUNDER'S OWN PLATFORM, READ FIRST.
+  //
+  // This has to come above the `from_the_funder` test below, and the order
+  // is the whole point. A manual claim IS answered - the funder allowed
+  // money and the patient owes the rest - but our gateway was never asked,
+  // so `from_the_funder` is false and the next branch would head it "Nobody
+  // was asked" over figures a funder really did pay.
+  //
+  // Nor can it read "Accepted": a green Accepted is a statement OUR switch
+  // got an answer, and nothing here verified any of this. Somebody typed it
+  // off another screen, and six weeks later, looking at a short payment,
+  // that is the first thing anybody needs to know.
+  if (c.recorded_by_hand) {
+    if (status === "rejected")
+      return { tone: "is-refused", word: "Refused · recorded by hand" };
+    if (status === "partial")
+      return { tone: "is-manual", word: "Part paid · recorded by hand" };
+    return { tone: "is-manual", word: "Recorded by hand" };
+  }
+
   if (!c.from_the_funder) {
     if (status === "approved" || status === "partial")
       return { tone: "is-ours", word: "Nobody was asked" };

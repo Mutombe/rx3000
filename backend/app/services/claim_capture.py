@@ -287,6 +287,15 @@ def result(db: Session, claim: Claim) -> dict:
         "status": claim.status or "",
         "said": claim.response_message or "",
         "from_the_funder": theirs,
+        # AND WHETHER A PERSON TYPED IT IN OFF THE FUNDER'S OWN SCREEN.
+        #
+        # Read off the claim, not off the stored capture, so it is true for a
+        # row however the JSON was written. The result screen tests this
+        # BEFORE `from_the_funder`: a manual claim is genuinely answered -
+        # the funder allowed money and the patient owes the rest - but our
+        # gateway was never asked, and without this the screen would head it
+        # "Nobody was asked" over figures a funder really did pay.
+        "recorded_by_hand": bool(getattr(claim, "recorded_by_hand", False)),
         # THE REST OF THEIR HEADER FIGURES AND WHETHER THEY PRICED THE
         # MEDICINES, both of which decide what the table is allowed to draw.
         # See `_did_they_price_the_medicines`.

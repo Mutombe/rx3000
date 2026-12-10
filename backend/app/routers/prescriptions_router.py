@@ -343,6 +343,25 @@ def claim_estimate(patient_id: int | None = Body(default=None),
         going = claim_switch.route_in(
             db, patient, currency.for_a_patient(db, patient))
 
+    # AND WHAT MONEY THE FUND SETTLES IN, WITH THE RATE OUT TO THE TILL.
+    #
+    # For a MANUAL claim the console has to do arithmetic the server normally
+    # owns: the dispenser types what the funder allowed, which is in the
+    # fund's money, and the figure beside it has to be the shortfall the till
+    # will take, which is in the shop's. Asked for as "the top right numbers
+    # will be talking about the amount paid and the shortfall in real time as
+    # we update", so it cannot wait for a round trip per keystroke.
+    #
+    # FROM `currency.for_a_claim`, which is the same call `record_by_hand`
+    # uses to convert it for real. A second opinion in the browser would
+    # disagree with the server eventually, and the day it did, the figure
+    # read out to the patient and the figure the till asked for would differ.
+    # The server's answer still decides what is stored; this is only so the
+    # screen can show the same thing before it gets there.
+    fund_code, fund_rate = "", 1.0
+    if patient is not None and getattr(patient, "medical_aid_id", None):
+        fund_code, fund_rate = currency.for_a_claim(db, patient)
+
     return out | {
         "will_reach_funder": bool(going.usable) if going is not None else None,
         # The sentence names the field to fix. Empty where the claim will go,
@@ -350,6 +369,9 @@ def claim_estimate(patient_id: int | None = Body(default=None),
         # anything and there is nothing wrong with that.
         "routing_said": (going.said if going is not None and not going.usable
                          else ""),
+        "fund_currency": fund_code,
+        "fund_rate": fund_rate,
+        "base_currency": currency.base_code(),
     }
 
 
@@ -1044,6 +1066,22 @@ def _dispense(
                 f"Enter the {chosen_scheme.name} member number from the patient's card."))
         if body.claim.hold and len(body.claim.hold_reason.strip()) < 3:
             raise HTTPException(status_code=400, detail="Say why the claim is being held.")
+        # TWO OPPOSITE CLAIMS ABOUT THE SAME FACT, REFUSED RATHER THAN RANKED.
+        # Held means nobody has answered it; recorded by hand means the funder
+        # already has. Silently preferring one would write a claim the screen
+        # did not ask for.
+        if body.claim.manual and body.claim.hold:
+            raise HTTPException(status_code=400, detail=(
+                "A claim cannot be both held and already recorded by hand."))
+        # AND RECORDING MONEY A FUNDER PAID IS NOT A COUNTER HAND'S JOB.
+        # Every figure on a manual claim is typed by a person and verified by
+        # nobody, and it reduces what a patient is asked for. The same reach
+        # that may reverse a claim may record one.
+        if body.claim.manual:
+            from ..services import permissions as _permissions
+            decision = _permissions.check(db, user, "claim.record_by_hand")
+            if not decision["allowed"]:
+                raise HTTPException(403, decision["why"])
 
     # The expiry read off the pack, for stock that arrived without one. Written
     # onto the undated stock before anything is drawn, inside this transaction —
@@ -1533,7 +1571,21 @@ def _dispense(
             log.info("Medical aid on patient %s set from the card at dispensing: %s %s",
                      patient.id, chosen_scheme.name, patient.medical_aid_number)
         db.flush()
-        if body.claim.hold:
+        if body.claim.manual:
+            # ALREADY RAISED ON THE FUNDER'S OWN PLATFORM.
+            #
+            # This branch sends nothing and must never grow a gateway call:
+            # the funder has this claim, and submitting it again is a
+            # duplicate against the member's benefit. It is an `if` of its
+            # own above the hold rather than a flag inside the send, so
+            # there is no path from here into `submit_claim`.
+            claims_engine.record_by_hand(
+                db, sale, patient,
+                paid_by_line=body.claim.paid_by_line or {},
+                funder_reference=body.claim.funder_reference.strip(),
+                reason=body.claim.manual_reason.strip(),
+                by=(user.username or ""))
+        elif body.claim.hold:
             claims_engine.defer_claim(db, sale, patient, body.claim.hold_reason.strip())
         else:
             # THE PRINT, VALIDATED HERE AND KEPT NOWHERE.

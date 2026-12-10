@@ -657,6 +657,11 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # When the claim was taken back off the funder, and on whose word.
         "reversed_at": "DATETIME",
         "reversal_reason": "VARCHAR(200) DEFAULT ''",
+        # Raised on the funder's own platform and typed in here, so a figure
+        # nobody in this system verified can be told from one the switch got
+        # back. 0 for everything before this, which is the truth: every claim
+        # up to now either went through the switch or was never answered.
+        "recorded_by_hand": "BOOLEAN DEFAULT 0",
         "submitted_at": "DATETIME",
         "submit_attempts": "INTEGER DEFAULT 0",
         "gross": "FLOAT DEFAULT 0",

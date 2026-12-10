@@ -1353,8 +1353,38 @@ export default function Dispense() {
    *  INSTEAD of "Medical aid" — a payment choice standing in for a claiming
    *  decision. With that chooser gone it says so directly, and it belongs here
    *  because this is where the scheme is. */
-  const [aidWhen, setAidWhen] = useState<"now" | "hold" | "none">("now");
+  const [aidWhen, setAidWhen] = useState<"now" | "hold" | "none" | "manual">("now");
   const [aidHoldReason, setAidHoldReason] = useState("");
+
+  /** A claim this pharmacy already made on the funder's own platform.
+   *
+   *  "there are claims where sometimes they have been done in the actual
+   *  NH263 platform and we just want to record in the system that they have
+   *  been done ... it helps them make the patient pay the shortfall at the
+   *  till, it also helps keep records and reconciliation and data
+   *  aggregations and stock updates."
+   *
+   *  So the funder has already answered, somewhere else. Nothing is sent
+   *  from here - see `claims_engine.record_by_hand`, which has no gateway
+   *  call in it and must never grow one.
+   *
+   *  WHAT IS TYPED IS IN THE FUND'S MONEY, because that is what is on the
+   *  funder's screen in front of the dispenser. The till is in the shop's.
+   *  The conversion is the server's and is the one part of this feature that
+   *  can hand somebody a bill thirty-five times what they owe - see the
+   *  guard, whose plant for dropping it has the counter asking for 0.00 on a
+   *  thirty-five dollar script.
+   */
+  const [paidByLine, setPaidByLine] = useState<Record<number, string>>({});
+  /** The funder's own number for the claim they already hold.
+   *
+   *  Theirs, not ours: their remittance quotes it, and `claim_matching` now
+   *  reads it alongside our CLM number. Without it a manual claim lands in
+   *  the review queue by hand every month for ever. Asked for, never
+   *  required - it is often on another screen and a dispensing must not stop
+   *  for it. */
+  const [manualRef, setManualRef] = useState("");
+  const [manualReason, setManualReason] = useState("");
 
   /** What happens to this script once it leaves the shelf.
    *
@@ -1379,6 +1409,13 @@ export default function Dispense() {
   // say otherwise. A card on file is not an instruction to bill it.
   const claiming = !!patient?.medical_aid_id && aidWhen !== "none"
     && agreedPay === "medical_aid";
+  /** Recording a claim the funder has already answered elsewhere.
+   *
+   *  Inside `claiming` deliberately: everything the scheme panel draws - the
+   *  card, the line ticks, the code list - is wanted here too. What changes
+   *  is that the list takes amounts rather than codes, the figures are past
+   *  tense, and the button records instead of dispensing. */
+  const manualClaim = claiming && aidWhen === "manual";
   const payHow = deliver ? "delivery" : claiming ? "aid" : "till";
   useEffect(() => {
     if (payHow !== "aid" || schemes.length) return;
@@ -6928,6 +6965,29 @@ export default function Dispense() {
             // "we never received it" is answered from.
             hold: aidWhen === "hold",
             hold_reason: aidWhen === "hold" ? aidHoldReason.trim() : "",
+            // ALREADY CLAIMED ON THE FUNDER'S OWN PLATFORM.
+            //
+            // The server reaches `record_by_hand` instead of the switch on
+            // this flag, never as well - there is no path from that branch
+            // into a send, because the funder has this claim and sending it
+            // again is a duplicate against the member's benefit.
+            //
+            // A LINE WITH NOTHING TYPED IS NOT SENT AS NOUGHT. It is left
+            // out of the object entirely, which is how the server tells "the
+            // funder refused this" from "nobody has filled this in" - see
+            // `record_by_hand`. Keyed by product id, which is what the
+            // server looks the line up by.
+            ...(manualClaim ? {
+              manual: true,
+              manual_reason: manualReason.trim(),
+              funder_reference: manualRef.trim(),
+              paid_by_line: Object.fromEntries(
+                items
+                  .filter((i) => !i.no_claim
+                                 && (paidByLine[i.product.id] ?? "").trim() !== "")
+                  .map((i) => [String(i.product.id),
+                               Number(paidByLine[i.product.id])])),
+            } : {}),
             // The print, where one was taken a moment ago on this counter's
             // reader. Sent and then forgotten by both ends: there is no
             // column for a template anywhere in this product.
@@ -7739,6 +7799,17 @@ export default function Dispense() {
      *  asks nobody anything. `routing_said` names the field to fix. */
     will_reach_funder?: boolean | null;
     routing_said?: string;
+    /** THE MONEY THE FUND SETTLES IN, AND THE RATE OUT TO THE TILL.
+     *
+     *  Only a manual claim needs these, and it needs them badly: what the
+     *  dispenser types is what is on the funder's screen, which is the
+     *  fund's money, and the shortfall beside it has to be the shop's. From
+     *  `currency.for_a_claim` - the same call the server converts with when
+     *  it stores the claim - so the figure shown before the round trip and
+     *  the figure the till takes afterwards cannot disagree. */
+    fund_currency?: string;
+    fund_rate?: number;
+    base_currency?: string;
   } | null>(null);
 
   // On the medical aid choice the estimate is made against the card, which may
@@ -7747,6 +7818,56 @@ export default function Dispense() {
     ? { medical_aid_id: aidScheme, member_number: aidMember } : {};
   /** Whether the bill should show the scheme carrying part of it. */
   const claimHeld = payHow === "aid" && aidWhen === "hold";
+
+  /** The fund's money, and the rate back to the shop's.
+   *
+   *  Defaults to the base at 1.0 so that a server which has not answered
+   *  yet, or one that predates these fields, reads as "the same money" -
+   *  which is the common case and the safe one. A wrong RATE would be
+   *  dangerous; a missing one just means no conversion is shown.
+   */
+  const fundMoney = {
+    code: (split?.fund_currency || "").toUpperCase(),
+    rate: Number(split?.fund_rate) || 1,
+    base: (split?.base_currency || "").toUpperCase(),
+  };
+  /** Whether the fund settles in a different money from the till. */
+  const twoMonies = !!fundMoney.code && !!fundMoney.base
+    && fundMoney.code !== fundMoney.base;
+
+  /** WHAT THE FUNDER ALLOWED, LIVE, AS IT IS TYPED.
+   *
+   *  Two figures and they are in two different currencies, which is the
+   *  whole care of this feature:
+   *
+   *    `paid`      the sum of what was typed, in the FUND's money. This is
+   *                the number that can be checked against the funder's own
+   *                screen, so it is the one shown under their name.
+   *    `shortfall` what the till will ask for, in the SHOP's money: the
+   *                whole sale less the funder's share brought back across.
+   *
+   *  `blank` is counted separately from a line recorded as nought. A line
+   *  nobody has typed is carried by the patient for now and is a gap in the
+   *  data entry; a line recorded as 0.00 is the funder refusing it. Treating
+   *  them alike would make the two indistinguishable on the record for ever.
+   */
+  const manualMoney = (() => {
+    let paid = 0;
+    let blank = 0;
+    for (const line of items) {
+      if (line.no_claim) continue;
+      const said = (paidByLine[line.product.id] ?? "").trim();
+      if (!said) { blank += 1; continue; }
+      paid += Number(said) || 0;
+    }
+    const whole = split?.total ?? pricing?.totals.gross ?? 0;
+    const theirsInBase = fundMoney.rate ? paid / fundMoney.rate : paid;
+    return {
+      paid: Math.round(paid * 100) / 100,
+      blank,
+      shortfall: Math.round(Math.max(whole - theirsInBase, 0) * 100) / 100,
+    };
+  })();
   // AND ONLY IF A CLAIM IS ACTUALLY GOING.
   // `split` is an estimate against the card on the record, and it is computed
   // whether or not anybody means to claim. Without `claiming` here, choosing
@@ -7903,9 +8024,17 @@ export default function Dispense() {
     // the till would ask for if the claim were refused outright - so the
     // figure is the safe one either way, and the screen says beside it that
     // the claim's answer is what settles it.
+    // A MANUAL CLAIM IS THE ONE CASE WHERE THE SHORTFALL IS ALREADY KNOWN.
+    //
+    // Every other branch here is an estimate - what the terms suggest, or
+    // the whole gross where nothing can be estimated. This one is not: the
+    // funder has answered, somebody is reading that answer off their screen,
+    // and what is left is arithmetic. So it goes to the till as the figure
+    // rather than as a guess, and it moves as the amounts are typed.
+    if (manualClaim) { setDueNow(manualMoney.shortfall); return; }
     setDueNow(claiming && aidWhen === "now" && split && split.basis === "terms"
       ? split.patient_pays : gross);
-  }, [items, split, claiming, aidWhen]);
+  }, [items, split, claiming, aidWhen, manualClaim, manualMoney.shortfall]);
 
   /** The quote, as something a patient can take away and think about.
    *
@@ -11659,15 +11788,29 @@ ${d.action}`}
                                     as "bring back the cash option": the cash
                                     path was here all along under a name that
                                     never says the word. */}
+                                {/* FOUR NOW. "Manual" is not a fourth way of
+                                    sending a claim - it is the one option
+                                    here that sends nothing, because the
+                                    funder answered it on their own platform
+                                    before anybody opened this dialog. It
+                                    carries its own colour for that reason
+                                    rather than for emphasis: the other three
+                                    are decisions about a claim that has not
+                                    happened yet, and this one is a record of
+                                    one that has. */}
                                 {([["now", "Claim now", "The scheme is billed now"],
                                    ["hold", "Hold the claim", "Dispense now, claim later"],
                                    ["none", "Not this time",
-                                    "No claim. The patient pays at the till"]] as const)
+                                    "No claim. The patient pays at the till"],
+                                   ["manual", "Manual",
+                                    "Already claimed on the funder's own "
+                                    + "platform. Record what they paid"]] as const)
                                   .map(([key, label, does]) => (
                                   <button key={key} type="button" role="radio"
                                           aria-checked={aidWhen === key}
                                           title={does}
-                                          className={aidWhen === key ? "on" : ""}
+                                          className={`${aidWhen === key ? "on" : ""}`
+                                                     + (key === "manual" ? " is-manual" : "")}
                                           onClick={() => setAidWhen(key)}>
                                     {label}
                                   </button>
@@ -11680,7 +11823,42 @@ ${d.action}`}
                                        aria-label="Why the claim is held"
                                        onChange={(e) => setAidHoldReason(e.target.value)} />
                               )}
+                              {aidWhen === "manual" && (
+                                <input id="aid-manual-reason" className="fin-aid-reason"
+                                       value={manualReason} maxLength={200}
+                                       placeholder="Why it was done by hand. Switch down, scheme not routed…"
+                                       aria-label="Why the claim was made by hand"
+                                       onChange={(e) => setManualReason(e.target.value)} />
+                              )}
                               </div>
+                              {manualClaim && (
+                                <div className="fin-aid-row fin-manual-ref">
+                                  <div className="field">
+                                    <label htmlFor="aid-manual-ref">
+                                      {schemeName || "Funder"} claim no.
+                                    </label>
+                                    <input id="aid-manual-ref" value={manualRef}
+                                           maxLength={40}
+                                           placeholder="Off their screen"
+                                           onChange={(e) => setManualRef(e.target.value)} />
+                                  </div>
+                                  {/* WHY IT IS WORTH TYPING, SAID WHERE IT IS
+                                      TYPED. Their remittance quotes THEIR
+                                      number, not ours, so a manual claim
+                                      without this can never match an advice
+                                      line on its own and lands in the review
+                                      queue by hand every month. It does not
+                                      block: the number is often on another
+                                      screen and a dispensing must not wait. */}
+                                  <p className="fin-manual-note">
+                                    {manualRef.trim()
+                                      ? "This claim will match their remittance "
+                                        + "on its own."
+                                      : "Without their number this claim has to "
+                                        + "be matched to their payment by hand."}
+                                  </p>
+                                </div>
+                              )}
                               {/* What the funder will actually be sent.
                                   The claim is adjudicated on the code, not the
                                   name: a line with none is rejected, and the
@@ -11693,8 +11871,27 @@ ${d.action}`}
                               {claiming && aidScheme !== "" && items.length > 0 && (
                                 <div className="fin-panel fin-codes">
                                   <h4>
-                                    What {schemeName} will be billed
-                                    {(() => {
+                                    {manualClaim
+                                      ? `What ${schemeName} paid`
+                                      : `What ${schemeName} will be billed`}
+                                    {manualClaim && (() => {
+                                      // HOW MANY STILL HAVE NO FIGURE. Not a
+                                      // refusal and not nought - see the
+                                      // amount field below. The count is
+                                      // here because this heading is where
+                                      // somebody checks their own work
+                                      // before pressing Record.
+                                      const blank = items.filter(
+                                        (i) => !i.no_claim
+                                          && !(paidByLine[i.product.id] || "").trim()
+                                      ).length;
+                                      return blank ? (
+                                        <span className="badge warn">
+                                          {blank} with no amount yet
+                                        </span>
+                                      ) : null;
+                                    })()}
+                                    {!manualClaim && (() => {
                                       // ONLY THE LINES ACTUALLY GOING. A line
                                       // the dispenser has taken off the aid is
                                       // paid at the till, so the scheme never
@@ -11730,6 +11927,54 @@ ${d.action}`}
                                             onChange={(e) =>
                                               setLineOnAid(at, e.target.checked)} />
                                         </label>
+                                        {manualClaim ? (
+                                          /* THE AMOUNT THE FUNDER ALLOWED,
+                                             IN THE SLOT THE CODE USUALLY
+                                             HOLDS. Asked for there, and it
+                                             is the right slot: it is where
+                                             the eye already goes for a
+                                             per-line number.
+
+                                             The code is NOT lost for it. It
+                                             is a learned product-to-scheme
+                                             mapping that improves every time
+                                             somebody fills one in, and it is
+                                             what the claim copy carries - so
+                                             it moves to a chip beside the
+                                             medicine, still on the record,
+                                             just not taking the input.
+
+                                             BLANK IS NOT NOUGHT. An empty
+                                             field means nobody has typed it;
+                                             0 means the funder refused the
+                                             line. The two fall to the
+                                             patient alike and mean opposite
+                                             things on the record, so the
+                                             field sends one as absent and
+                                             the other as a figure. */
+                                          <input
+                                            className="fin-paid-amount"
+                                            type="text" inputMode="decimal"
+                                            disabled={i.no_claim}
+                                            value={paidByLine[i.product.id] ?? ""}
+                                            placeholder={fundMoney.code || "Paid"}
+                                            aria-label={`What ${schemeName} paid for `
+                                                        + `${i.product.name}, in `
+                                                        + `${fundMoney.code || "their currency"}`}
+                                            autoFocus={at === items.findIndex(
+                                              (x) => !x.no_claim
+                                                && !(paidByLine[x.product.id] || "").trim())}
+                                            onChange={(e) => {
+                                              const said = e.target.value;
+                                              // Digits and one point only. A
+                                              // word here is a figure nobody
+                                              // can see is missing.
+                                              if (said && !/^\d*\.?\d{0,2}$/.test(said)) return;
+                                              setPaidByLine((was) => ({
+                                                ...was, [i.product.id]: said }));
+                                            }}
+                                          />
+                                        ) : (
                                         <SchemeCodeField
                                           compact
                                           // The cursor starts on the first
@@ -11750,8 +11995,19 @@ ${d.action}`}
                                           known={schemeCodes[i.product.id]}
                                           onSaved={reloadSchemeCodes}
                                         />
+                                        )}
                                         <span className="fin-code-name">
                                           <span className="tone-medicine">{i.product.name}</span>{" "}{i.product.strength}
+                                          {/* The code, where the amount has
+                                              taken its field. Still on the
+                                              claim, still learned, just not
+                                              the thing being typed. */}
+                                          {manualClaim && !i.no_claim && (
+                                            <small className="fin-code-chip">
+                                              {" "}{(schemeCodes[i.product.id]?.code || "").trim()
+                                                    || "no code on file"}
+                                            </small>
+                                          )}
                                           {/* WHERE IT IS GOING INSTEAD. An
                                               unticked line dimmed on a list
                                               headed "what the scheme will be
@@ -12371,7 +12627,64 @@ ${d.action}`}
                                   anything. A figure of nought is not an
                                   answer to "what does the scheme pay"; it is
                                   the absence of the question. */}
-                              {schemeCarries && onAidCount > 0 && (
+                              {/* A MANUAL CLAIM'S FIGURES ARE PAST TENSE, AND
+                                  THAT IS NOT A WORDING CHOICE.
+                                  Every other row in this list is a
+                                  prediction - what the terms suggest, what
+                                  the scheme is about to be asked for. These
+                                  two are a record of something that already
+                                  happened on another screen. "pays" and
+                                  "paid" are the difference between a figure
+                                  that may still move and one that cannot.
+
+                                  AND THEY ARE IN TWO DIFFERENT MONIES where
+                                  the fund settles in its own, which is said
+                                  out loud rather than left to the reader:
+                                  the amount is checked against the funder's
+                                  screen and the shortfall is handed to a
+                                  till, and labelling either one wrongly is
+                                  the whole of the 35x fault this feature
+                                  had to be built around. */}
+                              {manualClaim && onAidCount > 0 && (
+                                <>
+                                  <dt>{schemeName || "Scheme"} paid</dt>
+                                  <dd>
+                                    <span className="fin-figure is-flat">
+                                      {money(manualMoney.paid,
+                                             fundMoney.code || undefined)}
+                                    </span>
+                                  </dd>
+                                  <dt>Shortfall</dt>
+                                  <dd>
+                                    <span className="fin-figure is-flat">
+                                      <b>{money(manualMoney.shortfall)}</b>
+                                      {twoMonies && (
+                                        <small className="fin-manual-rate">
+                                          {" "}· their {fundMoney.code} at{" "}
+                                          {fundMoney.rate} to the {fundMoney.base}
+                                        </small>
+                                      )}
+                                    </span>
+                                  </dd>
+                                  {manualMoney.blank > 0 && (
+                                    <>
+                                      <dt>Not yet recorded</dt>
+                                      <dd>
+                                        <span className="fin-figure is-flat">
+                                          {manualMoney.blank} of {onAidCount}{" "}
+                                          medicine
+                                          {manualMoney.blank === 1 ? "" : "s"}
+                                          <small>
+                                            {" "}· carried by the patient until
+                                            an amount is entered
+                                          </small>
+                                        </span>
+                                      </dd>
+                                    </>
+                                  )}
+                                </>
+                              )}
+                              {schemeCarries && !manualClaim && onAidCount > 0 && (
                                 <>
                                   <dt>
                                     {/* "First Mutual Health pays 2.44" sat
@@ -12902,13 +13215,27 @@ ${d.action}`}
                         {/* One press: dispense, and print what is lit above. And it
                             says how many, so what comes off the printers is never a
                             surprise. */}
-                        <button type="button" className="btn primary fin-dispense"
+                        <button type="button"
+                                className={`btn primary fin-dispense${
+                                  manualClaim ? " is-manual" : ""}`}
                                 disabled={busy || printing || !!why || !complianceReady}
-                                title="Dispense, and print what is switched on (F12)"
+                                title={manualClaim
+                                  ? "Record what the funder paid, and print "
+                                    + "what is switched on (F12)"
+                                  : "Dispense, and print what is switched on (F12)"}
                                 onClick={createAndDispense}>
                           <span className="fin-dispense-main">
+                            {/* "Record", not "Dispense", and the medicine
+                                still leaves the shelf either way. The word
+                                names the part that is different: the claim
+                                behind this one has already been answered, so
+                                nothing is being sent and nothing is being
+                                decided - what happens here is that it is
+                                written down. */}
                             {busy || printing ? "Working…"
-                              : `Dispense ${items.length} item${items.length === 1 ? "" : "s"}`}
+                              : manualClaim
+                                ? `Record ${items.length} item${items.length === 1 ? "" : "s"}`
+                                : `Dispense ${items.length} item${items.length === 1 ? "" : "s"}`}
                           </span>
                           <span className="fin-dispense-sub">
                             {(() => {

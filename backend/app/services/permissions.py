@@ -354,6 +354,23 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin", "manager", "pharmacist", "accountant")),
     ("claims.write_off", "Write off a claim shortfall",
      ("admin", "manager", "accountant")),
+    # RECORDING WHAT A FUNDER PAID, WITHOUT THE FUNDER HAVING TOLD US.
+    #
+    # A manual claim is one the pharmacy raised on NH263's own platform; the
+    # figures are read off their screen and typed in here. Every one of them
+    # reduces what the patient is asked for at the till, and nothing in this
+    # building verifies any of it - there is no reply to check it against,
+    # which is the whole reason the feature exists.
+    #
+    # So it sits with the reach that may already move claim money, and not
+    # with dispensing. A cashier or an assistant can dispense all day and
+    # still not be the person who decides a medical aid paid 40 dollars.
+    # NOT folded into `claims.submit`: that sends a claim the funder then
+    # answers for itself, and this is the one case where nobody does.
+    ("claim.record_by_hand",
+     "Record a claim already made on the funder's own platform, and what "
+     "they paid for each medicine",
+     ("admin", "manager", "pharmacist")),
     # SEEING WHAT IS OWED IS NOT PAYING IT, and until now one capability
     # was both. A pharmacist signing for a delivery and a cashier taking
     # a call from a wholesaler are both asked what is outstanding, and
