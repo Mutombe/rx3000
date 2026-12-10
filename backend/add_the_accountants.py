@@ -38,8 +38,8 @@ guesses if either person is already there in a shape it did not expect.
 HOW TO RUN IT
 -------------
     cd backend
-    python -E add_the_accountants.py --pharmacy <id>          # says what it would do
-    python -E add_the_accountants.py --pharmacy <id> --yes    # does it
+    python -E add_the_accountants.py --pharmacy <id> --by <username>
+    python -E add_the_accountants.py --pharmacy <id> --by <username> --yes
 
 It prints each password ONCE, to be handed over and changed. Nothing is
 written to a file and nothing is logged: `auth.temporary_password` exists for
@@ -50,6 +50,20 @@ THE PASSWORD IS NOT FORCED TO CHANGE, and that is worth knowing rather than
 assuming. `temporary_password` says it is "meant to be replaced the same day"
 and nothing in the product makes anybody replace it. Until that exists, the
 change is a thing a person does, not a thing the system insists on.
+
+AND IT GOES ON THE RECORD, WHICH IS WHY `--by` IS NOT OPTIONAL
+--------------------------------------------------------------
+Widening somebody's reach and changing their role are both acts an
+administrator is answerable for. Setting the columns from a script would leave
+the group looking as though it had always been that way, and this product
+refuses that trade everywhere else - `reissue_password` says it in one line:
+"the control here is the record, not the refusal."
+
+So the reach goes through `placement.set_reach`, which writes a
+`StaffTransfer` row saying who gave it and why, and the role change is written
+to the audit trail. `--by` names the administrator authorising it, and must be
+an account at that same pharmacy: attributing the act to somebody who did not
+do it would be worse than not recording it, because it would read as evidence.
 """
 from __future__ import annotations
 
@@ -103,13 +117,21 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pharmacy", type=int, required=True,
                     help="the pharmacy id these two work for")
+    ap.add_argument("--by", default="",
+                    help="the username of the administrator authorising this. "
+                         "Recorded against both changes; required to write.")
     ap.add_argument("--yes", action="store_true",
                     help="actually write. Without it, says what it would do.")
     args = ap.parse_args()
+    if args.yes and not args.by:
+        raise SystemExit(
+            "Say who is authorising this with --by <username>. A reach widened "
+            "by nobody is a change the group cannot account for.")
 
-    from app import auth, tenancy
+    from app import audit, auth, tenancy
     from app import models
     from app.database import job_session
+    from app.services import placement
 
     token = tenancy.set_current_pharmacy(args.pharmacy)
     db = job_session()
@@ -120,6 +142,17 @@ def main() -> int:
         if shop is None:
             raise SystemExit(f"There is no pharmacy {args.pharmacy}.")
         print(f"pharmacy {args.pharmacy}: {shop.name}")
+
+        actor = None
+        if args.by:
+            actor = (db.query(models.User)
+                       .filter(models.User.username == args.by).first())
+            if actor is None:
+                raise SystemExit(
+                    f"There is nobody called {args.by} at {shop.name}. The "
+                    f"authorising account has to be one of theirs.")
+            print(f"authorised by {actor.username} ({actor.full_name}, "
+                  f"{actor.role})")
 
         for person in THE_TWO:
             found, how = find(db, models, person)
@@ -153,11 +186,26 @@ def main() -> int:
             was = found.role
             changes = []
             if found.role != ROLE:
-                found.role = ROLE
                 changes.append(f"role {was} -> {ROLE}")
+                if args.yes:
+                    found.role = ROLE
+                    audit.note(db, actor,
+                               f"changed {found.full_name} from {was} to "
+                               f"{ROLE}")
             if not found.all_branches:
-                found.all_branches = True
                 changes.append("now sees every branch")
+                # GATED ON `--yes` AND NOT ON THE ACTOR, which was a bug in
+                # the first version of this: `placement.set_reach` COMMITS,
+                # so naming an administrator on a dry run would have written
+                # the reach and then reported that nothing was written. A
+                # rehearsal that quietly does the thing is worse than no
+                # rehearsal at all.
+                if args.yes:
+                    # The product's own path, which writes the StaffTransfer
+                    # row saying who gave the reach and why. Setting the
+                    # column here would leave the group looking as though it
+                    # had always been so.
+                    placement.set_reach(db, found, True, actor=actor)
             if found.branch_id is not None:
                 # Left alone, and SAID. Clearing it would be the right thing
                 # for reach and the wrong thing for the record: her branch is
@@ -174,12 +222,25 @@ def main() -> int:
 
         print("\n".join(said))
         if not args.yes:
+            # Nothing above this line may have committed.
+            # `set_reach` does, which is why every write is
+            # gated on `args.yes` rather than on whether an
+            # administrator was named.
             db.rollback()
             print("\nNothing was written. Run it again with --yes.")
             return 0
         # job_session does NOT commit. See database.py.
         db.commit()
-        print("\nWritten. Hand the password over and have it changed today.")
+        # THE PASSWORD LINE ONLY WHEN ONE WAS MADE. Both of these people
+        # turned out to have accounts already, so there was no password to
+        # hand over - and a closing line telling somebody to pass one on sends
+        # them looking for a thing that does not exist.
+        made_one = any(line.lstrip().startswith("NEW") for line in said)
+        print("\nWritten."
+              + (" Hand the password over and have it changed today."
+                 if made_one else ""))
+        print("They have to sign out and back in: which branches a token may "
+              "see is worked out at sign-in, and a token lasts about a shift.")
         return 0
     finally:
         db.close()
