@@ -38,7 +38,7 @@ import Person from "../components/Person";
 import PageHead from "../components/PageHead";
 import ReportsPicker from "../components/ReportsPicker";
 import ExportButton from "../components/ExportButton";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import Th from "../components/Th";
 import Proportions from "../components/Proportions";
 import { useRowPicker } from "../hooks/useRowPicker";
@@ -465,6 +465,10 @@ export default function DispensingHistory() {
   const [altering, setAltering] = useState<number | null>(null);
   /** The bag being withdrawn, if any. See components/NotDispensed. */
   const [withdrawing, setWithdrawing] = useState<number | null>(null);
+  /** For the one menu action that leaves this page: the reversal
+   *  lives on the dispensing's own screen, which already holds the
+   *  whole of it. */
+  const go = useNavigate();
   const toast = useToast();
   const doing = useDoing();
   // Only for the invoice number in the money cell - see the comment there.
@@ -1425,9 +1429,49 @@ export default function DispensingHistory() {
                                    .includes(r.sale_status || ""))
                               ? undefined
                               : r.collected_at
-                                ? "This was collected, so it is a return"
-                                : "Something has been paid, so it is a refund",
+                                ? "This was collected, so it is a return — "
+                                  + "use Reverse a supply below"
+                                : "Something has been paid, so it is a "
+                                  + "refund — use Reverse a supply below",
                             run: () => setWithdrawing(r.id),
+                          },
+                          {
+                            /* THE ONE THE REFUSAL ABOVE NAMES.
+                               Reported as "when i try to 'non dispense'
+                               historical claims in the dispensary history,
+                               it say 'already dispensed' ... we should be
+                               able to non dispense anything we want to".
+
+                               There is no time window anywhere in this - see
+                               `non_dispense`, which refuses on three states
+                               and never on age. What a historical bag runs
+                               into is that it was COLLECTED: the medicine
+                               left the building, so putting it back is a
+                               return and not a cancellation. The register
+                               has to show that it went out and came back,
+                               which is the whole difference between the two.
+
+                               That distinction is right. What was wrong is
+                               that this menu named the remedy and did not
+                               offer it: "This was collected, so it is a
+                               return" with nothing to press. A notice has to
+                               open a page that can act, and the page that
+                               can act has existed all along. */
+                            key: "reverse",
+                            label: "Reverse a supply",
+                            hint: "It went out and is coming back. Keeps the "
+                                + "dispensing, restocks it and credits the "
+                                + "bill",
+                            icon: <ArrowUUpLeft size={14} />,
+                            /* ALWAYS OFFERED, because opening a page is
+                               always safe and the page is the authority on
+                               whether this one can still be taken back. The
+                               row does not carry `reversed_at` and widening
+                               the feed to grey out a link would be a second
+                               copy of a rule the detail screen already
+                               states - and the two would disagree the day
+                               one of them changed. */
+                            run: () => go(`/dispensings/${r.id}`),
                           },
                         ]}
                       />

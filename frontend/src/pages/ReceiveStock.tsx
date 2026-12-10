@@ -40,6 +40,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useJitAdd } from "../hooks/useJitAdd";
+import NewMedicine, { type MedicineDraft } from "../components/NewMedicine";
 import {
   Barcode,
   Check,
@@ -165,6 +166,11 @@ export default function ReceiveStock() {
   const [term, setTerm] = useState("");
   const [found, setFound] = useState<Found[] | null>(null);
   const [picked, setPicked] = useState<Found | null>(null);
+  /** The medicine being created because the search found none.
+   *  Holds the typed draft, so a refusal hands the typing back rather
+   *  than making somebody enter eight fields a second time - see
+   *  `NewMedicine`'s `onRefused`. */
+  const [making, setMaking] = useState<MedicineDraft | null>(null);
   const [packs, setPacks] = useState("");
   const [packCost, setPackCost] = useState("");
   const [markup, setMarkup] = useState("");
@@ -358,9 +364,22 @@ export default function ReceiveStock() {
         `/api/products?q=${encodeURIComponent(typed)}&limit=2`);
       if (rows && rows.length === 1) { pick(rows[0]); return; }
       if (!rows || rows.length === 0) {
-        toast.warn(`Nothing in the catalogue answers to ${typed}. Add the `
-          + `product first — a delivery cannot invent one, because nothing `
-          + `here would know what it is.`);
+        // THE SAME DEAD END AS THE SEARCH, AND THE COMMONER ONE.
+        //
+        // A scan is what actually happens at a van: somebody points the
+        // gun at a carton. This answered "add the product first" in a
+        // toast that vanishes, with the barcode still in the box and
+        // nowhere to go. It opens the same dialog the search does, and
+        // carries the scanned code in - a barcode read off the carton is
+        // the one field nobody should have to type twice.
+        setMaking({
+          name: /^\d{8,14}$/.test(typed) ? "" : typed,
+          barcode: /^\d{8,14}$/.test(typed) ? typed : "",
+          strength: "", dosage_form: "", schedule: "",
+          pack_size: "", units_per_pack: 1,
+          unit_price: 0, cost_price: 0,
+          quantity: "", batch: "", expiry: "",
+        } as MedicineDraft);
         return;
       }
       setFound(rows);
@@ -613,11 +632,33 @@ export default function ReceiveStock() {
               </tbody>
             </table>
           )}
+          {/* A SEARCH THAT FINDS NOTHING IS THE START OF A PIECE OF WORK.
+              This said "Add the product first - a delivery cannot invent
+              one", which is true and was also the end of the road: the van
+              is at the door, the carton is in somebody's hand, and the
+              answer was to abandon the receipt, go to the stock screen,
+              make the line, come back and start again. What actually
+              happens then is that the carton goes on a shelf and somebody
+              books it in later, or nobody does.
+
+              The same `useJitAdd` pattern this page already uses for a
+              supplier, and the same dialog the dispensary counter uses for
+              a medicine it has never heard of - which asks for exactly what
+              a delivery needs: the name, the strength, the pack and what it
+              costs. Its own stock fields are left empty, because the packs
+              that arrived are booked in by this screen a moment later and
+              counting them twice is how a shelf gains a delivery. */}
           {found && found.length === 0 && term.trim().length >= 2 && (
-            <p className="muted">
-              Nothing in the catalogue answers to “{term.trim()}”. Add the
-              product first — a delivery cannot invent one, because nothing
-              here would know what it is.
+            <p className="muted rcv-nothing">
+              Nothing in the catalogue answers to “{term.trim()}”.
+              <button className="btn small" onClick={() => setMaking({
+                name: term.trim(), strength: "", dosage_form: "",
+                schedule: "", pack_size: "", units_per_pack: 1,
+                unit_price: 0, cost_price: 0,
+                quantity: "", batch: "", expiry: "",
+              })}>
+                <Plus /> Add it to the catalogue
+              </button>
             </p>
           )}
 
@@ -713,12 +754,20 @@ export default function ReceiveStock() {
                   {money(Number(packCost) - Number(packPrice))}.
                 </p>
               )}
-              <button className="btn primary" onClick={addLine} disabled={adding}>
-                <Check /> {adding ? "Booking in…" : "Book this in"}
-              </button>
-              <button className="btn" onClick={() => setPicked(null)}>
-                Not this one
-              </button>
+              {/* ON A ROW WITH A GAP IN IT. The two were loose siblings, so
+                  they sat shoulder to shoulder with nothing between them and
+                  took whatever baseline the text around them had. Reported
+                  as wanting them "spaced between them and horizontally
+                  aligned", and `.btn-row` is what every other pair of
+                  actions in the product already uses for exactly that. */}
+              <div className="btn-row rcv-actions">
+                <button className="btn primary" onClick={addLine} disabled={adding}>
+                  <Check /> {adding ? "Booking in…" : "Book this in"}
+                </button>
+                <button className="btn" onClick={() => setPicked(null)}>
+                  Not this one
+                </button>
+              </div>
             </>
           )}
         </Panel>
@@ -781,17 +830,22 @@ export default function ReceiveStock() {
           {standing?.says && <p className={standing.agrees === false
             ? "warn" : "muted"}>{standing.says}</p>}
 
-          <button className="btn primary" onClick={() => signOff(false)}>
-            <Check /> Sign for this delivery
-          </button>
-          {standing?.agrees === false && (
-            //: OVERRULABLE, AND THE OVERRULE IS RECORDED against the receipt
-            //: with the name of whoever did it. A wall here would send the
-            //: counter to book the difference in as a fictional line.
-            <button className="btn" onClick={() => signOff(true)}>
-              Sign anyway — the invoice is the one that is wrong
+          {/* The same row, so the two panels' actions line up with each
+              other rather than each sitting however its own siblings left
+              it. */}
+          <div className="btn-row rcv-actions">
+            <button className="btn primary" onClick={() => signOff(false)}>
+              <Check /> Sign for this delivery
             </button>
-          )}
+            {standing?.agrees === false && (
+              //: OVERRULABLE, AND THE OVERRULE IS RECORDED against the receipt
+              //: with the name of whoever did it. A wall here would send the
+              //: counter to book the difference in as a fictional line.
+              <button className="btn" onClick={() => signOff(true)}>
+                Sign anyway — the invoice is the one that is wrong
+              </button>
+            )}
+          </div>
         </Panel>
       )}
 
@@ -802,6 +856,25 @@ export default function ReceiveStock() {
       {/* The just-in-time supplier's own dialog. It draws nothing until
           somebody types a wholesaler the list does not hold. */}
       {newSupplier.modal}
+
+      {/* AND THE SAME FOR A MEDICINE THE CATALOGUE HAS NEVER HEARD OF.
+          Straight onto the line being booked in: the errand was never "add
+          a product", it was "receive this carton", and making the record is
+          a step inside it. `pick` is the same call the search results make,
+          so a medicine created here lands exactly where one chosen from the
+          list does - with its pack size and its costs already filled in
+          from what was just typed. */}
+      {making && (
+        <NewMedicine
+          draft={making}
+          onClose={() => setMaking(null)}
+          onAdded={(product) => {
+            setMaking(null);
+            pick(product as unknown as Found);
+          }}
+          onRefused={(draft) => setMaking(draft)}
+        />
+      )}
     </div>
   );
 }

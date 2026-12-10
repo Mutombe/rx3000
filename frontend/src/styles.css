@@ -24848,6 +24848,19 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 /* RECEIVING A DELIVERY. The scan box wears its barcode mark inside the
    field rather than beside it, because the field is what the hand goes to
    and a mark outside it is a second thing to aim at. */
+/* THE TWO PANELS' ACTIONS, ON ONE RULE.
+   "What came off the van" and "Booked in so far" each ended in a pair of
+   loose buttons - no wrapper, so no gap between them and no agreement
+   between the panels about where the row sits. `.btn-row` gives the gap;
+   this gives both panels the same space above it, so the two read as the
+   same control in the same place rather than as two accidents. */
+.rcv-actions { margin-top: var(--s4); align-items: center; }
+
+/* A search that found nothing, and the way out of it on the same line. */
+.rcv-nothing {
+  display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap;
+}
+
 .rcv-scan { position: relative; display: block; }
 .rcv-scan > svg {
   position: absolute; left: var(--s2); top: 50%; transform: translateY(-50%);

@@ -63,6 +63,11 @@ export interface MedicineDraft {
   name: string; strength: string; dosage_form: string; schedule: string;
   pack_size: string; units_per_pack: number; unit_price: number;
   cost_price: number; quantity: string; batch: string; expiry: string;
+  /** The code off the carton, where the search that opened this was a
+   *  scan. A barcode is the one field nobody should have to type
+   *  twice, and the gun has already read it. Optional: a medicine
+   *  added by name has none yet, which is the ordinary case. */
+  barcode?: string;
 }
 
 export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
@@ -90,6 +95,7 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
     units_per_pack: draft.units_per_pack,
     unit_price: draft.unit_price,
     cost_price: draft.cost_price,
+    barcode: draft.barcode ?? "",
   });
   const [quantity, setQuantity] = useState(draft.quantity);
   const [batch, setBatch] = useState(draft.batch);
@@ -201,6 +207,18 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
             <input data-caps ref={first} value={form.name} onChange={set("name")}
                    placeholder="As it reads on the box" />
           </div>
+          {/* ONLY WHERE A SCAN OPENED THIS. A medicine being added by name
+              has no barcode yet and a blank box for one is a field to skip;
+              a carton that has just been scanned has its code already read,
+              and losing it would mean scanning the same box again from the
+              product screen afterwards. */}
+          {form.barcode && (
+            <div className="field span-6">
+              <label>Barcode</label>
+              <input value={form.barcode} onChange={set("barcode")} />
+              <span className="hint">Read off the carton just now.</span>
+            </div>
+          )}
           <div className="field span-3">
             <label>Strength</label>
             <input value={form.strength} onChange={set("strength")}

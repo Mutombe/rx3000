@@ -1,46 +1,51 @@
 # What is new
 
-## A price you set by hand now stays set
+## Taking a historical supply back
 
-Until now, changing a price in the dispensary fixed it for **one script**.
-The next dispenser met the same wrong shelf price and changed it again, and
-the catalogue never learned anything.
+Reported: *"when i try to 'non dispense' historical claims in the dispensary
+history, it says 'already dispensed'"*.
 
-**Keep this price for good** is now ticked by default. Set a price, and the
-catalogue carries it: every script after this one is priced at it, the change
-is recorded against the medicine with your name on it, and nobody has to do
-it a second time.
+**There is no time window, and there never was.** Nothing in this product
+refuses a bag for being old. What a historical bag runs into is that it was
+**collected** — the medicine left the building — and putting back something
+that left is a *return*, not a cancellation. The register has to show that it
+went out and came back, which is the whole difference between the two.
 
-The tick is still there. A price rounded off for the person at the counter is
-nobody else's business, so untick it and it stays on that one script — and the
-sentence under the tick always says which of the two is about to happen.
+That distinction is right. What was wrong is that the menu said *"this was
+collected, so it is a return"* and then offered no return. Dispensing history
+now carries **Reverse a supply** beside Not taken: it keeps the dispensing,
+puts the stock back, credits the bill and posts the reversal — which is
+exactly what a historical one needs.
 
-## Or type what the whole line comes to
+## A delivery can add the medicine it is booking in
 
-The dialog only ever took the price of **one**. What a counter agrees with the
-person standing in front of them is usually the other number: *"the two of
-them are twelve dollars."*
+**Receive Stock** used to answer a medicine it had never heard of with *"add
+the product first — a delivery cannot invent one"*. True, and also the end of
+the road with a van at the door: abandon the receipt, go to the stock screen,
+make the line, come back, start again. What really happens then is the carton
+goes on a shelf and somebody books it in later, or nobody does.
 
-So there is a second box. Type **12.00** for a quantity of two and each
-becomes **6.00** — the only per-unit price at which the line adds up to what
-was agreed. Each box keeps the other two honest as you type, including the
-margin.
+Searching or scanning something unknown now offers **Add it to the
+catalogue**, in the same dialog the dispensary uses — and a scanned carton
+carries its barcode straight in, so nobody reads the same code twice.
 
-It divides properly rather than to the nearest cent: ten dollars over three is
-3.3333, and rounding that to 3.33 would quietly bill 9.99 for something
-agreed at ten.
+Its own stock fields stay empty on purpose: the packs that arrived are booked
+in by the delivery screen a moment later, and counting them twice is how a
+shelf gains a delivery that never happened.
 
-## The price can be changed while altering a script
+## Tidier delivery buttons
 
-**Alter a script** could correct the medicine, the quantity, the directions
-and the days of supply — everything except the one figure a patient actually
-queries. It now shows what the line is priced at, and **Change the price**
-opens the same dialog the dispensary uses.
+The actions at the foot of **What came off the van** and **Booked in so far**
+had no space between them and did not line up with each other. They sit on a
+proper row now, in the same place in both panels.
 
-It is deliberately the same dialog and not a new field. A price costs your
-code and leaves a record of who authorised it; altering a script is a
-different permission. Changing one through the other would have been a way
-round that rather than through it.
+## Behind the scenes
 
-Where a script has already been dispensed the price is shown and cannot be
-moved, and the modal says so — those prices are what it was dispensed at.
+Packs and units were checked right through the pipeline — receiving, the
+dispensary, the till, transfers, adjustments and the shelf's own valuation.
+
+The two counters deliberately count in different units: the **till sells
+packs** at the pack price, the **dispensary dispenses units** at the unit
+price. What matters is that they agree on the money and on the shelf, and
+they do — one pack sold at the till costs exactly what thirty tablets
+dispensed cost, and takes exactly the same thirty off the shelf.
