@@ -31,7 +31,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarBlank, MagnifyingGlass, PencilSimple, Trash, Warning, X } from "@phosphor-icons/react";
 
-import { api, errorText } from "../api";
+import { api, errorText, money } from "../api";
+import SetThePrice from "./SetThePrice";
 import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
@@ -44,12 +45,49 @@ import { REMOVAL_REASONS } from "../reversal";
 interface Line {
   id: number; product_id: number; quantity: number;
   dosage_instructions: string; icd10_code: string; supply_days: number;
-  product?: { name: string; strength?: string } | null;
+  /** A price set by hand on this line, per unit. Null means the catalogue
+   *  decides, which is what almost every line says. Already serialised by
+   *  `PrescriptionItemOut`; this modal simply never read it. */
+  unit_price_override?: number | null;
+  product?: {
+    name: string; strength?: string;
+    /** The PACK price and the PACK cost, despite the names - see the model.
+     *  `ProductOut` has sent all three since before this modal existed. */
+    unit_price?: number; cost_price?: number; units_per_pack?: number;
+  } | null;
   /** What has gone out against this line, each with its own quantity.
    *  Typed now rather than `unknown[]`, because the modal has to sum
    *  them: a line dispensed in two parts has two rows and the patient
    *  has the sum, not the count. */
   dispensings?: { quantity?: number | null }[];
+}
+
+/** What one unit of this line is priced at, or null where nothing is known.
+ *
+ *  The hand-set price if there is one, else the catalogue's - which is the
+ *  PACK price over the pack size, the same division `Product.per_unit` does
+ *  on the server. Null rather than nought where there is no price at all:
+ *  "0.00 each" is a claim that it is free, and a medicine nobody has priced
+ *  is a different fact from one priced at nothing.
+ */
+function priceNow(line: Line): number | null {
+  if (line.unit_price_override !== null && line.unit_price_override !== undefined) {
+    return Number(line.unit_price_override);
+  }
+  const pack = Number(line.product?.unit_price);
+  if (!Number.isFinite(pack) || pack <= 0) return null;
+  return pack / Math.max(1, Number(line.product?.units_per_pack) || 1);
+}
+
+/** Whether a price on this script can still be moved.
+ *
+ *  The same two the server refuses - see `set_a_line_price`: "This script is
+ *  {status}. Its prices are what it was dispensed at." Asked here so the
+ *  screen does not offer a button that answers 400.
+ */
+function canReprice(rx: { status?: string } | null): boolean {
+  const status = (rx?.status || "").toLowerCase();
+  return status !== "dispensed" && status !== "cancelled";
 }
 
 /** A row of the picker: enough to recognise the script without opening it. */
@@ -131,6 +169,22 @@ export default function AlterScript({ onClose, onAltered, rxId,
   const [dosage, setDosage] = useState("");
   const [supplyDays, setSupplyDays] = useState("");
   const [reason, setReason] = useState("");
+  /** Whether the price dialog is open over this one.
+   *
+   *  "Can i also change the price" - asked of this modal, which could correct
+   *  the medicine, the quantity, the directions and the days and not the one
+   *  figure the patient actually argues about.
+   *
+   *  IT IS THE SAME DIALOG THE DISPENSARY USES, and that is the whole design.
+   *  A price change costs a `script.price_set` code and writes a
+   *  `PriceOverride` naming who authorised it; `alter` carries a different
+   *  code and no such row. Adding a price field to the alter request would
+   *  have been a way round the authorisation rather than through it, so this
+   *  opens `SetThePrice`, takes the id it produces, and puts it on the line
+   *  through the endpoint that already exists for exactly this.
+   */
+  const [pricing, setPricing] = useState(false);
+  const [priceBusy, setPriceBusy] = useState(false);
 
   const { guarded, prompt } = useStepUp();
   const toast = useToast();
@@ -278,6 +332,66 @@ export default function AlterScript({ onClose, onAltered, rxId,
       },
       failed: "That line could not be taken off.",
     });
+  }
+
+  /** Set this line's price, through the authorisation that owns prices.
+   *
+   *  Two calls and they are both already written: `/api/price-override`
+   *  takes the code and writes the `PriceOverride` row, and
+   *  `/items/{id}/price` puts the resulting id on the line. The figure never
+   *  travels from this screen to the line directly - the line quotes a row
+   *  that was written behind somebody's code, which is the property the
+   *  dispensary console has and this modal now shares.
+   */
+  async function setThePrice(asked: { each: number; keep: boolean;
+                                      reason: string }) {
+    if (!rx || !line || !line.product) return;
+    const before = priceNow(line);
+    if (!Number.isFinite(asked.each) || asked.each < 0) {
+      toast.warn("A price has to be a number, and not a negative one.");
+      return;
+    }
+    if (before !== null && Math.abs(asked.each - before) < 0.005) {
+      setPricing(false);
+      return;
+    }
+    setPriceBusy(true);
+    try {
+      const said = await guarded<{ id: number; now: number; kept?: boolean;
+                                   approved_by?: string }>(
+        "script.price_set",
+        (token) => api.post("/api/price-override", {
+          product_id: line.product_id,
+          now: Number(asked.each.toFixed(4)),
+          was: before ?? 0,
+          quantity: line.quantity,
+          reason: asked.reason,
+          keep: asked.keep,
+        }, token),
+        `${line.product?.name ?? "this line"} · `
+        + `${before === null ? "no price" : money(before)} → `
+        + `${money(asked.each)} each`,
+      );
+      if (said === CANCELLED) return;
+      await api.post(
+        `/api/prescriptions/${rx.id}/items/${line.id}/price`,
+        { price_override_id: said.id });
+      setPricing(false);
+      toast.ok(
+        said.kept
+          ? `${line.product?.name} is now ${money(said.now)} each on every `
+            + `script.`
+          : `${line.product?.name} is ${money(said.now)} each on `
+            + `${rx.rx_number}.`);
+      // Re-read, so the row above shows the figure the server now holds
+      // rather than the one this screen hoped for.
+      await openId(rx.id);
+      onAltered?.();
+    } catch (err) {
+      toast.error(errorText(err, "That price could not be set."));
+    } finally {
+      setPriceBusy(false);
+    }
   }
 
   async function save() {
@@ -564,6 +678,50 @@ export default function AlterScript({ onClose, onAltered, rxId,
                       </div>
                     </div>
 
+                    {/* THE PRICE, WHICH THIS MODAL COULD NOT TOUCH.
+                        It could correct the medicine, the quantity, the
+                        directions and the days - everything except the one
+                        figure the patient argues about. The button opens the
+                        dispensary's own price dialog rather than putting a
+                        field here, because a price costs a different code and
+                        leaves a different record. */}
+                    <div className="field alter-price">
+                      <label>Price</label>
+                      <div className="alter-price-row">
+                        <span>
+                          {priceNow(line) === null
+                            ? "Nothing is recorded for this medicine's price."
+                            : <>
+                                <b>{money(priceNow(line)!)}</b> each
+                                {(line.quantity || 0) > 1 && <>
+                                  {" "}· {money(priceNow(line)! * line.quantity)}
+                                  {" "}for {line.quantity}
+                                </>}
+                                {line.unit_price_override !== null
+                                  && line.unit_price_override !== undefined
+                                  && <span className="muted small"> · set by hand</span>}
+                              </>}
+                        </span>
+                        {/* REFUSED WHERE THE SERVER WOULD REFUSE IT, and said
+                            rather than hidden. `set_a_line_price` answers
+                            "this script is dispensed, its prices are what it
+                            was dispensed at" - so offering the button there
+                            would be a control that 400s. */}
+                        {canReprice(rx) ? (
+                          <button type="button" className="btn small secondary"
+                                  disabled={priceBusy || !line.product}
+                                  onClick={() => setPricing(true)}>
+                            Change the price
+                          </button>
+                        ) : (
+                          <span className="muted small">
+                            This script is {rx.status}. Its prices are what it
+                            was dispensed at.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
                     <div className="field">
                       <label>Why</label>
                       <input value={reason} onChange={(e) => setReason(e.target.value)}
@@ -600,6 +758,25 @@ export default function AlterScript({ onClose, onAltered, rxId,
         </div>
         {prompt}
       </div>
+      {/* OVER THIS ONE, not instead of it. The alter modal keeps whatever has
+          been typed into it - a quantity half corrected, a reason written -
+          because setting a price is a step inside the errand, not a different
+          errand. */}
+      {pricing && line && line.product && (
+        <SetThePrice
+          name={line.product.name}
+          strength={line.product.strength}
+          quantity={line.quantity}
+          shelf={(Number(line.product.unit_price) || 0)
+                 / Math.max(1, Number(line.product.units_per_pack) || 1)}
+          cost={(Number(line.product.cost_price) || 0)
+                / Math.max(1, Number(line.product.units_per_pack) || 1)}
+          current={priceNow(line) ?? 0}
+          busy={priceBusy}
+          onCancel={() => setPricing(false)}
+          onSet={setThePrice}
+        />
+      )}
     </div>
   );
 }

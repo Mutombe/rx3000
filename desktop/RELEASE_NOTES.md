@@ -1,64 +1,46 @@
 # What is new
 
-## A medicine is filed under what it is and what it is called
+## A price you set by hand now stays set
 
-One box on the product form had to carry everything — the brand, the
-molecule, the strength and often the pack as well. "AMARIL 1MG TABS
-30S(GLIMEPIRIDE)". Somebody looking for glimepiride had to know a colleague
-had typed it in brackets, and nothing in the record could tell a brand from
-a molecule.
+Until now, changing a price in the dispensary fixed it for **one script**.
+The next dispenser met the same wrong shelf price and changed it again, and
+the catalogue never learned anything.
 
-The form now asks for the two separately: **Generic name** and **Brand
-name**. The name everything else prints is built from them — *AMARIL
-(GLIMEPIRIDE)* — and the form shows you what it will be filed as before you
-save it. The dispensary search reads both, so either one finds the medicine.
+**Keep this price for good** is now ticked by default. Set a price, and the
+catalogue carries it: every script after this one is priced at it, the change
+is recorded against the medicine with your name on it, and nobody has to do
+it a second time.
 
-**A medicine added before this keeps the name it has.** Nothing is rewritten,
-and editing one to change its shelf or its price cannot blank it.
+The tick is still there. A price rounded off for the person at the counter is
+nobody else's business, so untick it and it stays on that one script — and the
+sentence under the tick always says which of the two is about to happen.
 
-## The pack is a number now, and the unit price follows from it
+## Or type what the whole line comes to
 
-This is the one that was reported, and it had been wrong for every product
-ever added on this screen.
+The dialog only ever took the price of **one**. What a counter agrees with the
+person standing in front of them is usually the other number: *"the two of
+them are twelve dollars."*
 
-The form asked for a pack size in words — "30s", "500ml" — which is what is
-printed on the box and is no use for arithmetic. The *number* behind it was
-never asked for, so it stayed at one, and with one the pack **is** the unit
-everywhere: a box of thirty priced at $14 charged **$14 for one tablet**, and
-receiving a pack put **one** on the shelf instead of thirty.
+So there is a second box. Type **12.00** for a quantity of two and each
+becomes **6.00** — the only per-unit price at which the line adds up to what
+was agreed. Each box keeps the other two honest as you type, including the
+margin.
 
-So the form asks **Units per pack** as a figure, beside the words rather than
-instead of them, and under the two prices it now says what one unit comes to:
+It divides properly rather than to the nearest cent: ten dollars over three is
+3.3333, and rounding that to 3.33 would quietly bill 9.99 for something
+agreed at ten.
 
-> Each unit: **$0.47** to sell · $0.30 cost — 30 to a pack.
+## The price can be changed while altering a script
 
-The prices are also labelled **per pack** now, on both forms that set them.
-The one at the counter said "Selling price, each" while storing the pack
-price, so a dispenser typing 47 cents for a tablet priced the whole box at 47
-cents.
+**Alter a script** could correct the medicine, the quantity, the directions
+and the days of supply — everything except the one figure a patient actually
+queries. It now shows what the line is priced at, and **Change the price**
+opens the same dialog the dispensary uses.
 
-## Posting a sale no longer puts the stock back
+It is deliberately the same dialog and not a new field. A price costs your
+code and leaves a record of who authorised it; altering a script is a
+different permission. Changing one through the other would have been a way
+round that rather than through it.
 
-Found while checking the first two, and not reported by anybody.
-
-Writing a sale into the ledger re-reads it from the database, which is right
-for the invoice and wrong for anything not yet saved. The re-read reached the
-**products** on the sale — so stock taken off a shelf and then posted in the
-same breath was put back, silently, with the movement still recorded. The
-stock report and the movement history would have told different stories and
-neither would have said which was wrong.
-
-No till does them in that order today, so nothing has been lost. It was a trap
-waiting for the next person to do the obvious thing, and it is closed.
-
-## Behind the scenes
-
-**The catalogue has been taught its pack sizes.** 7,192 medicines now carry a
-strength that the record simply did not hold, which is why the dispensary
-search was not showing a dose. Shelf counts and prices were brought into line
-with the stock sheet of 10 December.
-
-Three other places that multiply a price by a quantity were checked and are
-correct — a claim line, a supplier's quote, and a quotation, each of which
-counts in its own unit. Each now says so in writing where the next reader
-will look.
+Where a script has already been dispensed the price is shown and cannot be
+moved, and the modal says so — those prices are what it was dispensed at.

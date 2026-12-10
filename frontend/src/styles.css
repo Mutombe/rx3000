@@ -15183,6 +15183,35 @@ table.dt.sub th { font-size: var(--t-xs); }
 }
 .price-pair .field { margin: 0; }
 .price-pair input { width: 100%; font-variant-numeric: tabular-nums; }
+
+/* THE WHOLE LINE, TYPED.
+   Under the each/margin pair rather than beside them: it is a third way of
+   saying the same number, and a row of three equal boxes reads as three
+   things to fill in. Only drawn where the quantity is more than one, because
+   on a line of one it is the same field twice. */
+.price-whole { margin-top: var(--s3); }
+.price-whole input {
+  width: 100%; font-variant-numeric: tabular-nums;
+}
+
+/* What one unit comes to, under the pack prices that decide it. Set apart
+   from the other hints on the form because it is an ANSWER rather than an
+   instruction: everything else under a field tells you what to type, and
+   this tells you what the system made of what you typed. */
+.stock-each {
+  margin: calc(var(--s2) * -1) 0 var(--s3);
+  font-variant-numeric: tabular-nums;
+}
+.stock-each b { color: var(--ink); }
+
+/* The price on the alter modal: a fact and the button that moves it. */
+.alter-price { margin-bottom: var(--s3); }
+.alter-price-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s3); flex-wrap: wrap;
+  font-size: var(--t-sm); color: var(--ink-soft);
+}
+.alter-price-row b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .price-or { padding-bottom: 8px; font-size: var(--t-sm); color: var(--ink-soft); }
 .price-margin { display: flex; align-items: center; gap: 4px; }
 .price-margin > span { font-size: var(--t-md); color: var(--ink-soft); }

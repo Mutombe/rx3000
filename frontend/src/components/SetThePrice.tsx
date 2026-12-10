@@ -64,7 +64,30 @@ export default function SetThePrice({
 }) {
   const [each, setEach] = useState(current.toFixed(2));
   const [margin, setMargin] = useState(String(marginOf(current, cost) ?? ""));
-  const [keep, setKeep] = useState(false);
+  /** KEPT BY DEFAULT NOW, which reverses a deliberate decision.
+   *
+   *  The server's own comment argued the other way: "'This one script' or
+   *  'from now on' are two different decisions and the dispenser is the only
+   *  one who knows which they are making... Guessing either way is how a
+   *  catalogue drifts." That reasoning stands, and the pharmacy has answered
+   *  the question it was leaving open:
+   *
+   *    "once the pharmacist overrides the price of an item in the dispensary,
+   *     we save it in the database and the next time someone has to dispense
+   *     the prices are there ... THIS WILL HELP SO THAT PEOPLE DONT HAVE TO
+   *     KEEP OVERIDING THE PRICES ALL THE TIME"
+   *
+   *  Which is the fault the old default produced: a shelf price wrong on
+   *  import is wrong on every script, and a one-script override fixes it for
+   *  one patient and leaves the next dispenser to do it again. The drift the
+   *  comment feared is real, but it is the smaller of the two - a catalogue
+   *  that moves when somebody with the code says so, against a catalogue
+   *  that is known to be wrong and never changes.
+   *
+   *  The choice is not removed. The tick is still there for the genuine
+   *  one-off, and the sentence under it still says which one is happening.
+   */
+  const [keep, setKeep] = useState(true);
 
   // THE FIRST FIELD TAKES THE CARET WITHOUT ANYBODY REACHING FOR THE MOUSE.
   // `autoFocus` is on the input and is not enough: React applies it while
@@ -100,12 +123,28 @@ export default function SetThePrice({
      rewrites the other on every keystroke, so a half-typed "4" in the margin
      box becomes a price, which becomes 4%, which overwrites the "40" they were
      in the middle of. */
-  const [typing, setTyping] = useState<"price" | "margin">("price");
+  const [typing, setTyping] = useState<"price" | "margin" | "line">("price");
+
+  /** THE LINE TOTAL, TYPED RATHER THAN ONLY READ.
+   *
+   *  Asked for directly: "if the quantity is 2 and the price overridden as
+   *  $12, it means each is $6". That is how a counter thinks about it - the
+   *  figure being agreed with the person standing there is what they hand
+   *  over for the line, not what one tablet of it is worth - and until now
+   *  this dialog would only take the per-unit price and showed the total as
+   *  a sum underneath.
+   *
+   *  Held as its own string, like the margin, so a half-typed "1" on the way
+   *  to "12" does not become a price of 0.50 and rewrite the box being
+   *  typed in. `typing` is what keeps the three fields from fighting.
+   */
+  const [whole, setWhole] = useState("");
 
   useEffect(() => {
     setEach(current.toFixed(2));
     setMargin(String(marginOf(current, cost) ?? ""));
-  }, [current, cost]);
+    setWhole((current * (quantity || 1)).toFixed(2));
+  }, [current, cost, quantity]);
 
   const asked = Number(each);
   const valid = Number.isFinite(asked) && asked >= 0;
@@ -115,11 +154,16 @@ export default function SetThePrice({
 
   const wasLine = useMemo(() => shelf * (quantity || 0), [shelf, quantity]);
 
+  /** The other two boxes, from a per-unit price. One place, three callers. */
+  function followFrom(n: number) {
+    setMargin(Number.isFinite(n) && n > 0 ? String(marginOf(n, cost) ?? "") : "");
+    setWhole(Number.isFinite(n) ? (n * (quantity || 1)).toFixed(2) : "");
+  }
+
   function typePrice(value: string) {
     setTyping("price");
     setEach(value);
-    const n = Number(value);
-    setMargin(Number.isFinite(n) && n > 0 ? String(marginOf(n, cost) ?? "") : "");
+    followFrom(Number(value));
   }
 
   function typeMargin(value: string) {
@@ -128,7 +172,29 @@ export default function SetThePrice({
     const n = Number(value);
     if (!Number.isFinite(n)) return;
     const price = priceFor(n, cost);
-    if (price !== null && price >= 0) setEach(price.toFixed(2));
+    if (price !== null && price >= 0) {
+      setEach(price.toFixed(2));
+      setWhole((price * (quantity || 1)).toFixed(2));
+    }
+  }
+
+  /** What the whole line comes to, divided back out to the unit.
+   *
+   *  NOT ROUNDED TO THE CENT ON THE WAY IN. 10.00 over 3 is 3.3333, and
+   *  storing 3.33 would quietly bill 9.99 for a line somebody agreed at ten.
+   *  `unit_price_override` is a float and the server rounds to four places,
+   *  which is the same precision the catalogue's own per-unit arithmetic
+   *  carries - see `Product.per_unit`, which deliberately does not round
+   *  "because a capsule out of a tub of a thousand is a twentieth of a cent".
+   */
+  function typeWhole(value: string) {
+    setTyping("line");
+    setWhole(value);
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0) return;
+    const per = n / (quantity || 1);
+    setEach(String(Math.round(per * 10000) / 10000));
+    setMargin(per > 0 ? String(marginOf(per, cost) ?? "") : "");
   }
 
   return (
@@ -177,6 +243,26 @@ export default function SetThePrice({
             Nothing is recorded for what this costs to buy, so a margin cannot be
             worked out. The price can still be set.
           </p>
+        )}
+
+        {/* THE WHOLE LINE, TYPED. This was a read-only sum, and the figure a
+            counter actually agrees with the person in front of them is this
+            one: "the two of them are twelve dollars". Typing it divides by
+            the quantity, so each becomes six, which is what the per-unit
+            price has to be for the line to come to what was agreed. */}
+        {(quantity || 0) > 1 && (
+          <div className="field price-whole">
+            <label htmlFor="price-line">Or the whole line, for {quantity}</label>
+            <input id="price-line" type="number" min={0} step="0.01"
+                   value={whole} disabled={busy}
+                   onFocus={(e) => e.currentTarget.select()}
+                   onChange={(e) => typeWhole(e.target.value)} />
+            <span className="hint">
+              {valid && (quantity || 0) > 0
+                ? <>{money(asked)} each.</>
+                : "Divided by the quantity to give the price of one."}
+            </span>
+          </div>
         )}
 
         <dl className="price-sums">
