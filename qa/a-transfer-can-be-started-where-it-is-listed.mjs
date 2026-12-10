@@ -37,6 +37,7 @@ const ROOT = new URL("..", import.meta.url).pathname
 const FEED = join(ROOT, "frontend", "src", "pages", "TransferFeed.tsx");
 const DOCS = join(ROOT, "frontend", "src", "transferDocuments.ts");
 const NAV = join(ROOT, "frontend", "src", "components", "Layout.tsx");
+const COUNT = join(ROOT, "frontend", "src", "pages", "CountTransferIn.tsx");
 
 const read = async (path) =>
   (await readFile(path, "utf8")).split("\r\n").join("\n");
@@ -48,7 +49,7 @@ const read = async (path) =>
  *  session, a toast host and an API answering four endpoints, and a harness
  *  that mocks all four proves that the harness is wired up.
  */
-function pageFaults(feed, nav, docs) {
+function pageFaults(feed, nav, docs, count) {
   const found = [];
 
   // ----------------------------------------------- somebody can start one
@@ -154,11 +155,30 @@ function pageFaults(feed, nav, docs) {
     }
   }
 
-  // ------------------------------------- one mapper, not one per screen
-  if (!/export function toPaperNote/.test(docs)) {
-    found.push("there is no shared mapper from a note to its paper, so two "
-      + "screens that print the same transfer can print two different "
-      + "documents");
+  // --------------------------- one document, built once, and DOWNLOADED
+  //
+  // This checked for a shared `toPaperNote` mapper, which was the browser
+  // renderer's. Both documents are built on the server now and fetched as
+  // files - asked for in these words: "the transfer note should be
+  // downloadable not printed, goes the same for the reciept" - so the
+  // property worth holding is that neither screen has gone back to
+  // rendering its own.
+  if (!/export function noteFilePath/.test(docs)) {
+    found.push("there is no shared path to the transfer documents, so the "
+      + "two screens that offer them can ask two different URLs");
+  }
+  for (const [file, where] of [[feed, "the transfer feed"],
+                               [count, "the count screen"]]) {
+    if (!/fetchFile\(noteFilePath\(/.test(file)) {
+      found.push(`${where} does not download the documents. They were asked `
+        + `for as files rather than prints: a document that can only be `
+        + `printed is one somebody prints and scans back in to send it`);
+    }
+    if (/printTransferNote|printReceiptNote|transferPaper/.test(file)) {
+      found.push(`${where} renders a transfer document in the browser `
+        + `again. Two renderers for one document is how the printed copy `
+        + `and the file come to disagree`);
+    }
   }
   return found;
 }
@@ -172,16 +192,11 @@ function pageFaults(feed, nav, docs) {
 const STUB = {
   name: "stub-the-browser",
   setup(b) {
-    b.onResolve({ filter: /^\.\/(api|letterhead|transferPaper)$/ },
+    b.onResolve({ filter: /^\.\/(api|letterhead)$/ },
                 (a) => ({ path: a.path, namespace: "stub" }));
     b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
       contents: [
         "export const api = { get: async () => ({}) };",
-        "export const currentCurrency = () =>",
-        "  ({ symbol: '$', decimals: 2 });",
-        "export const letterhead = async () => ({});",
-        "export const printTransferNote = async () => {};",
-        "export const printReceiptNote = async () => {};",
       ].join("\n"),
       loader: "js",
     }));
@@ -217,8 +232,8 @@ async function loadDocs(plant = null) {
       // `} from "./transferPaper";` and would not parse. Resolving them to a
       // stub means there is nothing to strip.
       //
-      // All three reach the browser, the session or the print frame. Only
-      // `documentsFor` and `toPaperNote` are exercised and neither calls them.
+      // Both reach the browser or the session. Only `documentsFor` and
+      // `noteFilePath` are exercised and neither calls them.
       plugins: [STUB],
     });
   } finally {
@@ -264,28 +279,21 @@ function paperFaults(mod) {
       + "paper that travels in the van");
   }
 
-  // THE MAPPER MUST NOT TURN A MISSING PRICE INTO A NOUGHT. A nought in a
-  // money column reads as free, and `transferPaper` prints "no price
-  // recorded" for undefined.
-  const mapped = mod.toPaperNote({
-    id: 1, reference: "IBT1", status: "despatched",
-    from_branch: "Central", to_branch: "Lobengula",
-    lines: [{ id: 1, product: "Panado", sent: 4, counted: null,
-              cost: null, retail: null }],
-  });
-  if (mapped.lines[0].cost === 0 || mapped.lines[0].cost === null) {
-    found.push("a line with no cost recorded is mapped to a nought instead "
-      + "of nothing. A nought in a money column reads as free");
-  }
+  // THE MISSING PRICE MOVED WITH THE RENDERER. It used to be checked here,
+  // on `toPaperNote`, because the browser built the document; the server
+  // builds it now and the rule is asserted against the real PDF bytes in
+  // `qa/a-transfer-note-is-a-file-somebody-can-send.py`, which reads the
+  // document back and looks for "no price recorded" rather than 0.00.
   return found;
 }
 
 async function report() {
-  const [feed, nav, docs] = await Promise.all(
-    [FEED, NAV, DOCS].map(read));
+  const [feed, nav, docs, count] = await Promise.all(
+    [FEED, NAV, DOCS, COUNT].map(read));
   const { mod, clean } = await loadDocs();
   try {
-    const found = [...pageFaults(feed, nav, docs), ...paperFaults(mod)];
+    const found = [...pageFaults(feed, nav, docs, count),
+                   ...paperFaults(mod)];
     if (!found.length) {
       console.log("ok  a transfer can be started from the page that lists "
         + "them, by anybody holding either capability, and both shops can "

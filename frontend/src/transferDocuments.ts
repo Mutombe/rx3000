@@ -30,11 +30,6 @@
  *  take either document at any point in the note's life where it means
  *  something.
  */
-import { api, currentCurrency } from "./api";
-import { letterhead } from "./letterhead";
-import {
-  printReceiptNote, printTransferNote, type PaperLine, type PaperNote,
-} from "./transferPaper";
 
 /** The note as `transfer_notes_router._shape` returns it.
  *
@@ -72,41 +67,6 @@ export interface FullNote {
   lines: FullNoteLine[];
 }
 
-/** THE ONE MAPPER, so two screens cannot produce two different documents.
- *
- *  `undefined` rather than `null` for the two prices, because
- *  `transferPaper.amount` prints "no price recorded" for a missing one and a
- *  null would reach `toFixed`. A nought in a money column reads as free.
- */
-export function toPaperNote(note: FullNote): PaperNote {
-  const lines: PaperLine[] = note.lines.map((l) => ({
-    stock_code: l.stock_code || "",
-    product: l.product,
-    pack_size: l.pack_size || 1,
-    sent: l.sent,
-    counted: l.counted,
-    cost: typeof l.cost === "number" ? l.cost : undefined,
-    retail: typeof l.retail === "number" ? l.retail : undefined,
-  }));
-  return {
-    reference: note.reference,
-    status: note.status,
-    from_branch: note.from_branch,
-    to_branch: note.to_branch,
-    station_no: note.station_no || "",
-    order_no: note.order_no || "",
-    company_reference: note.company_reference || "",
-    notes: note.notes || "",
-    driver_name: note.driver_name || "",
-    vehicle_registration: note.vehicle_registration || "",
-    security_signed_by: note.security_signed_by || "",
-    despatched_at: note.despatched_at,
-    counted_at: note.counted_at,
-    raised_by: note.raised_by,
-    counted_by: note.counted_by,
-    lines,
-  };
-}
 
 /** Which documents a note can honestly produce right now.
  *
@@ -131,23 +91,40 @@ export function documentsFor(note: { status: string; counted_at?: string | null;
   };
 }
 
-/** Fetch a note and put one of its documents on paper.
+/** WHERE EACH OF THE TWO DOCUMENTS LIVES, AS A FILE.
  *
- *  Throws rather than toasting. The caller is a button that knows what it
- *  was trying to do and which screen it is on; a helper that handles its own
- *  errors is a helper whose failures all read the same.
+ *  Asked for: "the transfer note should be downloadable not printed, goes
+ *  the same for the reciept". An IBT note travels with a driver between two
+ *  shops and is argued about weeks later in a third place, so what the
+ *  branches need is the file - to attach, to send on, to keep. Printing left
+ *  them scanning their own document back in to send it.
+ *
+ *  The PDF is built on the SERVER, by `services/transfer_pdf`, from the same
+ *  `_shape` this screen is given. That is the pattern the account statement
+ *  already follows, and the reason is the same: a document assembled from a
+ *  second calculation is a document that eventually disagrees with the
+ *  system that produced it.
+ *
+ *  Named here rather than in the two screens that press it, because there are
+ *  two of them - the feed and the count screen - and a path written out at
+ *  each call site is a path that gets changed in one of them.
  */
-export async function printNoteDocument(
-  noteId: number, which: "sent" | "received",
-): Promise<void> {
-  const note = await api.get<FullNote>(`/api/transfers/notes/${noteId}`);
-  const head = await letterhead();
-  const paper = toPaperNote(note);
-  if (which === "sent") {
-    const { symbol, decimals } = currentCurrency();
-    const money = (v: number) => `${symbol}${v.toFixed(decimals ?? 2)}`;
-    await printTransferNote(head, paper, money);
-    return;
-  }
-  await printReceiptNote(head, paper);
+export function noteFilePath(noteId: number,
+                             which: "sent" | "received"): string {
+  return `/api/transfers/notes/${noteId}/`
+    + (which === "sent" ? "note.pdf" : "received.pdf");
 }
+
+/** What to call it while it is being fetched, in the words on the button. */
+export function noteFileCalled(which: "sent" | "received"): string {
+  return which === "sent" ? "the IBT note" : "the receipt";
+}
+
+/* `printNoteDocument` WAS HERE, and it is gone rather than kept beside
+   the download. It fetched the note, built the letterhead and rendered
+   one of the two documents in the browser for the print dialogue - the
+   whole of what was asked to change. Keeping it would leave two
+   renderers for one document, which is the drift `services/transfer_pdf`
+   was written to avoid, and the dead one is the one somebody copies.
+   The imports it needed - `letterhead`, `currentCurrency`,
+   `printTransferNote`, `printReceiptNote` - went with it. */

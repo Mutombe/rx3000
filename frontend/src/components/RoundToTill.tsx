@@ -83,6 +83,16 @@ interface Props {
   answered?: boolean;
   /** Who is paying it, for the one line of context the dispenser needs. */
   who?: string;
+  /** WHICH OF SEVERAL THIS IS, where it is one of several.
+   *
+   *  A bag can be rounded while it sits on a till holding two others. The
+   *  figure in this dialog is THAT bag's, and the figure the customer is
+   *  about to be read is the sum of all of them - so a cashier rounding the
+   *  middle row of three needs to be told which row they are in and that the
+   *  others are untouched. Without it the dialog looks exactly the same
+   *  whether the counter holds one bag or five.
+   */
+  alongside?: string;
   /** The claim is still WITH THE FUNDER, and so nothing has been promised.
    *
    *  `claims_engine` leaves the whole bill with the patient until a funder
@@ -122,7 +132,8 @@ interface Props {
 /** Two decimals, as money, with nothing clever about it. */
 const to2 = (n: number) => Math.round(n * 100) / 100;
 
-export default function RoundToTill({ exact, who = "", offAid = 0,
+export default function RoundToTill({ exact, who = "", alongside = "",
+                                      offAid = 0,
                                       answered = true, unanswered = false,
                                       funder = "", billTotal, onFunderSaid,
                                       onDone, onCancel }: Props) {
@@ -258,6 +269,8 @@ export default function RoundToTill({ exact, who = "", offAid = 0,
           <b>{money(exact)}</b>
           {who && <span className="muted small">for {who}</span>}
         </p>
+        {/* ONE OF SEVERAL, where it is. See `alongside`. */}
+        {alongside && <p className="rtt-also muted small">{alongside}</p>}
 
         {/* THE TWO PARTS, because the next question at the counter is always
             which is which. */}

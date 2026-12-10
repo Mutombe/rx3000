@@ -25280,6 +25280,16 @@ tr.qt-subtotal > td.col-money + td.col-money {
 }
 
 .pay-due-say { font-size: 13px; color: var(--ink-soft); }
+/* WHAT ELSE IS IN HAND, under the figure. Set apart from the line above it
+   rather than merged into it: that one describes the figure, and this one
+   describes everything the figure is NOT - a sentence that is easy to skip
+   when it is the only thing standing between a cashier and taking the money
+   for one bag out of three. */
+.pay-due-also, .rtt-also {
+  margin: var(--s2) 0 0; font-size: var(--t-xs); color: var(--ink);
+  background: var(--warn-soft, var(--hover)); border-radius: var(--r-sm);
+  padding: var(--s1) var(--s2);
+}
 
 .pay-told { margin: 0 0 var(--s3); }
 

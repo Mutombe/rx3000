@@ -31,7 +31,9 @@ import InfoHint from "../components/InfoHint";
 import PageHead from "../components/PageHead";
 import PageTabs from "../components/PageTabs";
 import { useToast } from "../components/Toast";
-import { documentsFor, printNoteDocument } from "../transferDocuments";
+import { documentsFor, noteFileCalled, noteFilePath }
+  from "../transferDocuments";
+import { useDownloads } from "../downloads";
 import { useCan } from "../session";
 
 type Line = { id: number; product: string; sent: number;
@@ -83,6 +85,9 @@ function standing(note: Note, way: Way): string {
 
 export default function TransferFeed() {
   const toast = useToast();
+  // The download provider, which owns the job list, the toast and the save
+  // into the desktop shell's own downloads folder. See `downloads.tsx`.
+  const { fetchFile } = useDownloads();
   const [way, setWay] = useState<Way>("in");
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [failed, setFailed] = useState("");
@@ -142,13 +147,12 @@ export default function TransferFeed() {
    *  list stays thin and the document is fetched on the click.
    */
   async function take(note: Note, which: "sent" | "received") {
-    try {
-      await printNoteDocument(note.id, which);
-    } catch (e) {
-      toast.error(errorText(e, which === "sent"
-        ? "That transfer note could not be drawn up."
-        : "That receipt could not be drawn up."));
-    }
+    // DOWNLOADED, NOT PRINTED. See `transferDocuments.noteFilePath`: the file
+    // is what the two branches actually need, and `fetchFile` is the one
+    // route that works inside the desktop shell as well as a browser tab -
+    // the shell has no downloads folder of its own, so a bare anchor lands
+    // and does nothing at all.
+    await fetchFile(noteFilePath(note.id, which), noteFileCalled(which));
   }
 
   /** Waiting on somebody first, then moving, then done. */
@@ -312,13 +316,13 @@ export default function TransferFeed() {
                  the receipt only once somebody has counted. See
                  `transferDocuments.documentsFor`. */}
             {documentsFor(note).sent && (
-              <BusyButton className="btn sm ghost" busyLabel="Drawing it up…"
+              <BusyButton className="btn sm ghost" busyLabel="Downloading…"
                           onClick={() => take(note, "sent")}>
                 <FilePdf size={14} /> IBT note
               </BusyButton>
             )}
             {documentsFor(note).received && (
-              <BusyButton className="btn sm ghost" busyLabel="Drawing it up…"
+              <BusyButton className="btn sm ghost" busyLabel="Downloading…"
                           onClick={() => take(note, "received")}>
                 <FilePdf size={14} /> Receipt
               </BusyButton>

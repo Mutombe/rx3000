@@ -74,11 +74,25 @@ export interface SettleExtra {
 }
 
 export default function SettleSale({
-  sale, owed, method = "", methodFrom = "", patientId, currencies, base, rates,
+  sale, owed, alongside = "", method = "", methodFrom = "", patientId,
+  currencies, base, rates,
   aidCovers = 0, extra = [], onCancel, onConfirm, onPart,
 }: {
   /** The invoice number, so the person can see they are settling the right one. */
   sale: string;
+  /** WHAT ELSE IS IN PLAY, where anything is.
+   *
+   *  This dialog is about ONE invoice and must stay that way - a card is
+   *  authorised per invoice, and a part payment is a balance against one
+   *  patient's account. But it is reached from screens where several bags are
+   *  in hand, and a dialog that says nothing about them lets somebody take
+   *  the money for one bag believing they have taken it for all of the ones
+   *  they ticked.
+   *
+   *  So the dialog is TOLD, and says so, rather than being made to handle
+   *  several. One sentence, under the figure, where the figure is being read.
+   */
+  alongside?: string;
   owed: number;
   /** What somebody actually said the patient would pay with.
    *
@@ -265,6 +279,10 @@ export default function SettleSale({
             Outstanding on this sale
             {aidCovers > 0.005 && <> · {money(aidCovers)} is on the scheme</>}
           </span>
+          {/* AND WHAT ELSE IS IN HAND. See `alongside`: the figure above is
+              one invoice's, and the screen this was opened from may have
+              several in play. */}
+          {alongside && <span className="pay-due-also">{alongside}</span>}
         </div>
 
         {/* A PRE-SELECTION THAT NAMES ITS SOURCE. Without this the dialog

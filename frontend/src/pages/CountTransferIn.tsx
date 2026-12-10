@@ -27,17 +27,18 @@
  * usually the one who would be blamed.
  */
 import {
-  ArrowLeft, Check, ClipboardText, Paperclip, Printer, Prohibit, Warning,
+  ArrowLeft, Check, ClipboardText, DownloadSimple, Paperclip, Prohibit,
+  Warning,
 } from "@phosphor-icons/react";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
-import { api, errorText, currentCurrency } from "../api";
+import { api, errorText } from "../api";
 import DateField from "../components/DateField";
-import { letterhead } from "../letterhead";
 import { useToast } from "../components/Toast";
 import { useCan, useSession } from "../session";
-import { printReceiptNote, printTransferNote } from "../transferPaper";
+import { noteFileCalled, noteFilePath } from "../transferDocuments";
+import { useDownloads } from "../downloads";
 
 type Line = {
   id: number;
@@ -78,6 +79,9 @@ type Note = {
 
 export default function CountTransferIn() {
   const { id } = useParams();
+  // The download provider: the job list, the toast, and the save into the
+  // desktop shell's own folder. A bare anchor does nothing inside the shell.
+  const { fetchFile } = useDownloads();
   const navigate = useNavigate();
   const [note, setNote] = useState<Note | null>(null);
   const [missing, setMissing] = useState("");
@@ -269,27 +273,23 @@ export default function CountTransferIn() {
    * The paper. Two documents, not one button: the note that travelled with
    * the van and the receipt for what was counted off it are different
    * records, and a branch keeps both.
+   *
+   * DOWNLOADED, NOT PRINTED, which is what was asked for: "the transfer note
+   * should be downloadable not printed, goes the same for the reciept". An
+   * IBT note travels with a driver between two shops and is argued about
+   * weeks later in a third place, so what the branches need is the file - to
+   * attach, to send on, to keep. Printing left them scanning their own
+   * document back in to send it.
+   *
+   * AND THE DOCUMENT IS BUILT ONCE, ON THE SERVER. This screen used to
+   * assemble it from its own copy of the note, which was a second
+   * arrangement of the same figures living beside `transferDocuments`'s - the
+   * two could and did drift. `services/transfer_pdf` builds both from the
+   * `_shape` this screen is given, and both screens now press the same URL.
    */
   async function paper(which: "sent" | "received") {
     if (!note) return;
-    const head = await letterhead();
-    const { symbol, decimals } = currentCurrency();
-    const money = (v: number) =>
-      `${symbol}${v.toFixed(decimals ?? 2)}`;
-    const forPaper = {
-      ...note,
-      lines: note.lines.map((l) => ({
-        stock_code: l.stock_code,
-        product: l.product,
-        pack_size: l.pack_size,
-        sent: l.sent,
-        counted: l.counted,
-        cost: l.cost ?? undefined,
-        retail: l.retail ?? undefined,
-      })),
-    };
-    if (which === "sent") await printTransferNote(head, forPaper, money);
-    else await printReceiptNote(head, forPaper);
+    await fetchFile(noteFilePath(note.id, which), noteFileCalled(which));
   }
 
   if (missing) {
@@ -356,12 +356,12 @@ export default function CountTransferIn() {
           )}
           {note && (
             <button className="btn ghost" onClick={() => paper("sent")}>
-              <Printer size={15} /> Transfer note
+              <DownloadSimple size={15} /> Transfer note
             </button>
           )}
           {done && (
             <button className="btn ghost" onClick={() => paper("received")}>
-              <Printer size={15} /> Receipt
+              <DownloadSimple size={15} /> Receipt
             </button>
           )}
           {!done && lines.length > 1 && (

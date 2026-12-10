@@ -25,7 +25,7 @@ transfer that needed one, which is the thing that was impossible before.
 from __future__ import annotations
 
 from fastapi import (APIRouter, Body, Depends, File, Form, Header,
-                     HTTPException, Request, UploadFile)
+                     HTTPException, Request, Response, UploadFile)
 from sqlalchemy.orm import Session, joinedload
 
 from .. import branch_scope
@@ -285,6 +285,70 @@ def one_note(note_id: int, db: Session = Depends(get_db),
         except transfer_notes.TransferError as exc:
             raise HTTPException(404, str(exc)) from exc
         return _shape(note, db)
+
+
+def _as_a_file(note_id: int, db: Session, *, receipt: bool) -> Response:
+    """The note, or its receipt, as a PDF to keep.
+
+    WHY A FILE AND NOT A PRINT. Asked for: "the transfer note should be
+    downloadable not printed, goes the same for the reciept". An IBT note
+    travels with a driver between two shops and is argued about weeks later in
+    a third place, so what the branches need is the file - to attach, to send
+    on, to keep. A document that can only be printed is one somebody prints
+    and scans back in, which is not a workflow.
+
+    BUILT FROM `_shape`, which is what the screen was given. Not a second
+    query and not a second calculation: two arrangements of one figure is how
+    a document comes to disagree with the system that produced it.
+
+    `every_branch` because both ends of a transfer have a right to the paper
+    and only one of them is the branch it was raised in - the receiving shop
+    would otherwise be refused its own receipt.
+    """
+    from ..services import pharmacy_identity, transfer_pdf
+
+    with branch_scope.every_branch():
+        try:
+            note = transfer_notes.load(db, note_id)
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        said = _shape(note, db)
+        shop = pharmacy_identity.name_of(db)
+
+    if receipt and not said.get("counted_at"):
+        # SAID RATHER THAN SERVED EMPTY. A receipt for a note nobody has
+        # counted is a page of blanks that looks like a counted note with
+        # nothing in it, and it would be filed as one.
+        raise HTTPException(
+            409, f"{said.get('reference') or 'This note'} has not been "
+                 f"counted in yet, so there is no receipt to download. The "
+                 f"note itself is available.")
+
+    body = (transfer_pdf.receipt_bytes(said, pharmacy=shop) if receipt
+            else transfer_pdf.note_bytes(said, pharmacy=shop))
+    # A FILENAME SOMEBODY CAN FIND AGAIN. It lands in a downloads folder
+    # beside forty other things and is sent on an hour later, so it carries
+    # the reference rather than "note.pdf".
+    safe = "".join(c for c in (said.get("reference") or "transfer")
+                   if c.isalnum() or c in "-_") or "transfer"
+    kind = "received" if receipt else "note"
+    return Response(content=body, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{safe}-{kind}.pdf"',
+    })
+
+
+@router.get("/notes/{note_id}/note.pdf")
+def note_as_a_file(note_id: int, db: Session = Depends(get_db),
+                   _user: User = Depends(acting_user)) -> Response:
+    """The sender's transfer note, to keep. See `_as_a_file`."""
+    return _as_a_file(note_id, db, receipt=False)
+
+
+@router.get("/notes/{note_id}/received.pdf")
+def receipt_as_a_file(note_id: int, db: Session = Depends(get_db),
+                      _user: User = Depends(acting_user)) -> Response:
+    """What the receiving branch counted, to keep. See `_as_a_file`."""
+    return _as_a_file(note_id, db, receipt=True)
 
 
 @router.post("/notes/{note_id}/count")

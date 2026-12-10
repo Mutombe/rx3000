@@ -160,25 +160,37 @@ const lineEach = (l: CartLine) => l.price ?? l.product.unit_price;
  *  and stopped. The cashier was told half of why they were about to ask for
  *  the full amount.
  *
- *  So each is two short sentences that wrap into the column, with the long
- *  form kept on the title for whoever wants the whole of it. Both halves are
- *  returned rather than the short one alone, because a tooltip nobody can
- *  reach on a touch screen is not where the meaning belongs — the short form
- *  has to stand on its own, and it does.
+ *  The first fix was two short sentences that WRAPPED into the column, which
+ *  solved the truncation and left three lines of prose under every figure in
+ *  a list a cashier reads by scanning down it. Reported:
+ *
+ *      "i need you to reduce the words in descriptions like [The scheme
+ *       refused this. It is all the patient's. -> Scheme refused] ... and
+ *       lets try to fit them in a single line as much as possible, and keep
+ *       the description line as single as possible"
+ *
+ *  So each is now TWO WORDS, which fits the column on one line at any width
+ *  this product is used at. The long form is still returned and still goes on
+ *  the title - and it has to keep being returned rather than the short one
+ *  alone, because a tooltip nobody can reach on a touch screen is not where
+ *  the meaning belongs. What makes that safe is that the two words are the
+ *  verdict itself: "Scheme refused" is not an abbreviation of the reason, it
+ *  IS the reason, and the sentence it replaced spent its length restating
+ *  what the figure beside it already said.
  */
 function wholeBillBecause(sale: Sale): { says: string; why: string } | null {
   const claim = sale.claim;
   if (!claim) return null;
   if (claim.status === "rejected")
-    return { says: "The scheme refused this. It is all the patient's.",
+    return { says: "Scheme refused",
              why: "The claim was sent and the funder refused it, so the "
                 + "whole of this sale is the patient's to pay." };
   if (claim.status === "reversed")
-    return { says: "This claim was reversed. It is all the patient's.",
+    return { says: "Claim reversed",
              why: "The claim was taken back after it was sent, so the whole "
                 + "of this sale is the patient's to pay." };
   if (claim.status === "deferred")
-    return { says: "Not sent yet. The patient pays in full.",
+    return { says: "Not claimed yet",
              why: "This claim is being held rather than sent, so nothing has "
                 + "been adjudicated. The patient pays the whole of it and is "
                 + "refunded when the claim pays." };
@@ -3697,8 +3709,23 @@ export default function POS() {
                   <td className="num">
                     <b>{money(patientOwes(s))}</b>
                     {schemeShare(s) > 0.005 && (
+                      /* THE SCHEME'S SHARE FIRST, AND NAMED.
+                         It read "of 13.80 · 12.30 on the scheme", which
+                         leads with the figure the cashier must NOT ask for
+                         and makes them read to the end of the line to find
+                         out which number is which. Asked for the other way
+                         round, and it is the right way round: the thing
+                         worth knowing is who is covering what.
+
+                         "pays" rather than "paid", which is the one word
+                         changed from the request. An accepted claim has been
+                         adjudicated and not remitted - the money arrives
+                         with a remittance weeks later - and a till that says
+                         a scheme has PAID is a till that disagrees with the
+                         debtors report. */
                       <div className="muted small">
-                        of {money(s.total)} · {money(schemeShare(s))} on the scheme
+                        Scheme pays {money(schemeShare(s))} · Claimed{" "}
+                        {money(s.total)}
                       </div>
                     )}
                     {/* WHAT THEY ALREADY HANDED OVER, said on the row.
@@ -5201,6 +5228,19 @@ export default function POS() {
           method={settling.method}
           patientId={settling.sale.patient_id ?? null}
           aidCovers={schemeShare(settling.sale)}
+          /* HOW MANY ARE TICKED BEHIND IT, where more than this one is.
+             This dialog is one invoice's and must stay so - a card is
+             authorised per invoice and a part payment is a balance against
+             one patient - but it is pressed from a list where several rows
+             can be ticked, and somebody who has ticked three and pressed Pay
+             on one of them should not find out afterwards that they took the
+             money for one. It names the way to do all three rather than
+             merely warning. */
+          alongside={pick.count > 1
+                     && pick.rows.some((r) => r.id === settling.sale.id)
+            ? `${pick.count} bags are ticked. This takes the money for this `
+              + "one only - use Add to the till to take them together."
+            : ""}
           {...currencyWorld(currencyState)}
           onCancel={() => setSettling(null)}
           onConfirm={(choice) =>
@@ -5261,6 +5301,22 @@ export default function POS() {
              recorded as 44.00 to the patient offered to put the funder on
              34.00, so the mistake compounded every time somebody fixed it. */
           billTotal={roundingSale.total}
+          /* WHICH OF THE BAGS ON THE COUNTER THIS IS.
+             "even our original modals should be aware that we are working
+             with multiple items when we are working with multiple items" -
+             and this is the dialog where it matters most, because the figure
+             in it is ONE bag's while the figure the customer is about to be
+             read is the sum of all of them. Said only when there is more
+             than one: on a single bag, or opened from the row in Awaiting
+             payment, there is nothing to disambiguate and a line saying so
+             would be furniture. */
+          alongside={(() => {
+            const at = bags.findIndex((b) => b.id === roundingSale.id);
+            if (at < 0 || bags.length < 2) return "";
+            return `Bag ${at + 1} of ${bags.length} on the till. The other `
+              + `${bags.length - 1 === 1 ? "one is" : `${bags.length - 1} are`} `
+              + `not touched, and the till asks for ${money(bagOwed)} in all.`;
+          })()}
           onFunderSaid={(shortfall, note) =>
             void recordFunderSaid(roundingSale, shortfall, note)}
           onDone={(to) => void roundToTill(roundingSale, to)}
