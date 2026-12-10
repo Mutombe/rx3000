@@ -32,7 +32,12 @@
  *     one figure for three bags.
  *  4. every row has a remove. It had none - the cell was literally
  *     `<span className="right" />` - so the only way off the till was a bar
- *     above the table.
+ *     above the table. Found BY ITS OWN CLASS and not by being the only
+ *     button in the cell: a Round button was later added ahead of it, and a
+ *     `.right button` selector then found that instead, counted it as a
+ *     remove and clicked it. Every check here would still have passed.
+ *  4b. and every row can be rounded where it stands, with the dialog the row
+ *     in Awaiting payment opens rather than a confirmation of its own.
  *  5. the "Adding to RX..." bar is gone. It named ONE bag, which is a thing
  *     that cannot be said about three, and its only remaining job was the way
  *     out that the rows now carry.
@@ -141,7 +146,19 @@ export default async function run(page, ui) {
         const cells = r.querySelectorAll(".num");
         return grab(cells[cells.length - 1].textContent);
       }),
-      removes: rows.filter((r) => r.querySelector(".right button")).length,
+      // THE REMOVE, BY WHAT IT IS, not by being the only button in the cell.
+      // It was `.right button`, which was true while remove was the only
+      // control there - and then a Round button was added to the row AHEAD of
+      // it, so the selector started finding Round, counted it as a remove,
+      // and the click below opened the rounding dialog instead of taking a
+      // bag off. Every check in this file would still have passed.
+      removes: rows.filter(
+        (r) => r.querySelector(".right .icon-btn.is-danger")).length,
+      // And the row's own rounding, which is the real dialog rather than a
+      // confirmation sheet: a bag moved to the counter could not be rounded
+      // without being taken off it again.
+      rounds: rows.filter((r) => [...r.querySelectorAll(".right button")]
+        .some((b) => /^Round/.test(b.textContent.trim()))).length,
       green_bar: document.querySelectorAll(".adding-to").length,
       complete: btn ? btn.textContent.replace(/\s+/g, " ").trim() : null,
       due: due ? due.own : null,
@@ -160,6 +177,8 @@ export default async function run(page, ui) {
      `rows ${sum}, due ${three.due}`);
   ok("every bag row has a remove button", three.removes === 3,
      `${three.removes} of ${three.bag_rows}`);
+  ok("and every bag row can be rounded where it stands", three.rounds === 3,
+     `${three.rounds} of ${three.bag_rows}`);
   ok("the Adding-to bar is gone", three.green_bar === 0, `${three.green_bar} found`);
   ok("the Complete button counts the bags", /3 bags/.test(three.complete || ""),
      three.complete);
@@ -167,7 +186,7 @@ export default async function run(page, ui) {
   // ---- and one comes off, leaving the rest --------------------------------
   await page.evaluate(() => {
     const row = document.querySelector(".till-row.is-rx");
-    const b = row && row.querySelector(".right button");
+    const b = row && row.querySelector(".right .icon-btn.is-danger");
     if (b) b.click();
   });
   await page.waitForTimeout(1500);

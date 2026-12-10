@@ -32,7 +32,7 @@ import AdjustStock from "../components/AdjustStock";
 import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import MobileMoney from "../components/MobileMoney";
-import { ClockCounterClockwise, Coins, CurrencyDollar, Eye, Plus, Printer,
+import { ClockCounterClockwise, Coins, Eye, Plus, Printer,
          Stack, Truck, Warning } from "@phosphor-icons/react";
 import { KeyBar } from "../components/KeyMap";
 import { Command } from "../commands";
@@ -1033,6 +1033,60 @@ export default function POS() {
     }
     const next = new URLSearchParams(params);
     next.set("add", [...addIds, sale.id].join(","));
+    setParams(next);
+  }
+
+  /** One bag on the counter, read again from the server.
+   *
+   *  Used after something changes a bag that is already on the till - a
+   *  rounding, today. It replaces that row and leaves the others alone, and
+   *  it deliberately does NOT go through the `?add=` effect: that one also
+   *  chooses the tab, so re-running it to refresh a figure would move
+   *  somebody off the screen they were working on.
+   *
+   *  A failure is silent HERE and loud elsewhere: whatever made the change
+   *  has already said whether it worked, and a second complaint about the
+   *  same event teaches a counter to dismiss them. The row keeps the figure
+   *  it had, which is the figure the server still holds.
+   */
+  async function refreshBag(id: number) {
+    try {
+      const fresh = await api.get<Sale>(`/api/pos/sales/${id}`);
+      setBags((all) => all.map((b) => (b.id === id ? fresh : b)));
+    } catch { /* see above */ }
+  }
+
+  /** Several bags onto the counter at once, from the ticks.
+   *
+   *  THE ACTION THAT WAS MISSING, and it was the obvious one:
+   *
+   *      "i dont see the add action button in the mutliselected's action
+   *       buttons, why is that, i think we should be able to take multile
+   *       items and go with them to the till where i can add more otc items
+   *       or more rx if i want to and then bill if i want to"
+   *
+   *  Two things built hours apart that never met. The ticks could settle bags
+   *  where they stood, and the till could hold any number of them - so the
+   *  one route between the two, which is the one a cashier actually wants,
+   *  did not exist.
+   *
+   *  THE SAME WAY IN AS ONE BAG: the address. `startAdding` goes through the
+   *  URL so that the single effect which loads bags stays the only thing that
+   *  does - it is what refuses a bag already settled - and this has to obey
+   *  the same rule or there are two places for that check to be forgotten.
+   *  Already-there ids are dropped rather than refused: ticking a bag that is
+   *  on the counter and pressing this is not a mistake worth a sentence.
+   */
+  function startAddingMany(chosen: Sale[]) {
+    const fresh = chosen.map((s) => s.id).filter((id) => !addIds.includes(id));
+    if (!fresh.length) {
+      toast.warn(chosen.length === 1
+        ? "That bag is already on the till."
+        : "Those bags are already on the till.");
+      return;
+    }
+    const next = new URLSearchParams(params);
+    next.set("add", [...addIds, ...fresh].join(","));
     setParams(next);
   }
 
@@ -2708,7 +2762,20 @@ export default function POS() {
         toast,
         // The row carries the figure, and the money-owed totals above it are
         // drawn from the same answer, so the list is what is refreshed.
-        after: () => loadPending(),
+        //
+        // AND THE BAG ON THE COUNTER, where there is one. The till's figure
+        // is the sum of the bags it is holding, so a bag rounded while it sat
+        // on the counter would have left the counter asking for the figure it
+        // had before - which is the one number in this screen a customer is
+        // reading off it.
+        //
+        // One bag refetched rather than the whole `?add=` effect re-run: that
+        // effect also sets the tab, so bumping it would yank somebody out of
+        // Awaiting payment the moment they rounded a row there.
+        after: () => {
+          loadPending();
+          if (bags.some((b) => b.id === sale.id)) void refreshBag(sale.id);
+        },
       },
     );
   }
@@ -2992,44 +3059,6 @@ export default function POS() {
     }
   }
 
-  /** Settle ONE bag as part of a batch, and nothing else.
-   *
-   *  WHY THIS IS NOT `settlePending`. That function is right for the row's own
-   *  Pay button and wrong for five of them, in three ways that each matter:
-   *
-   *    it swallows its errors   A refusal becomes a toast and the promise
-   *                             resolves, so a batch would count a bag that
-   *                             was not paid for as paid for. This throws,
-   *                             which is how `useBulkWork` knows to name it
-   *                             and leave it ticked.
-   *    it opens the receipt     `setReceipt` puts the slip on screen. Five of
-   *                             those is four receipts nobody asked for in
-   *                             front of the one they did.
-   *    it reloads the list      `loadPending` per bag is five requests to
-   *                             redraw a list that is only read at the end.
-   *
-   *  THE RECEIPT IS STILL PRINTED, one a bag, because that is the pharmacy's
-   *  own decision: each sale keeps its own number, its own claim and its own
-   *  VAT line, so each keeps its own slip and the register reads exactly as it
-   *  did. `noDialog` is what stops a till with no roll opening five print
-   *  dialogs over the counter - see `labelRun.sendReceipt`.
-   */
-  async function settleInABatch(sale: Sale, method: string): Promise<Sale> {
-    const owed = patientOwes(sale);
-    const paid = await api.post<Sale>(`/api/pos/sales/${sale.id}/pay`, {
-      payment_method: method,
-      // Cash is the only method where the figure handed over is the figure
-      // tendered; the others are authorised for exactly what is owed. The
-      // same shaping the row's own Pay does, deliberately: two arrangements
-      // of this would eventually disagree about what a part payment is.
-      amount_tendered: method === "cash" ? owed : 0,
-    });
-    const complaint = await labelRun.sendReceipt(paid, pharmacy,
-                                                 { noDialog: true });
-    if (complaint) setReceiptTrouble(complaint);
-    return paid;
-  }
-
   /** The printer's one complaint, said once however many bags there were.
    *
    *  Five bags on a till with no roll is one fact about the till, not five
@@ -3086,51 +3115,41 @@ export default function POS() {
       const owedNow = round2(canTake.reduce((n, s) => n + patientOwes(s), 0));
       return (
         <>
+          {/* ONTO THE TILL, WHICH IS WHERE THE MONEY IS TAKEN.
+              This was a bulk payment of its own: a confirmation sheet with a
+              cash-or-mobile radio, settling each bag where it stood. It was
+              reported, correctly, as a second set of dialogs doing a job the
+              product already did better:
+
+                  "why has the pay modal changed and why has the rounding
+                   modal changed. it seems as if i use the multiselect's
+                   buttons i get different modala even though we already have
+                   original modals that were the doing the job very very well"
+
+              There is nothing to defend. `SettleSale` takes tenders in more
+              than one currency, offers a part payment against a patient, and
+              counts the change; a two-option radio does none of that, so the
+              ticks offered the WEAKER way to take money and offered it on the
+              screen where several bags are easiest to find.
+
+              So the ticks gather, and the till bills. The counter already
+              holds any number of bags, puts scanned goods on the first,
+              settles each at its own figure with its own receipt and counts
+              the change once - which is what the bulk action was trying to
+              be, built properly, with the keypad and the real dialogs. One
+              payment path in the product instead of two. */}
           {canTake.length > 0 && (
-            <BulkAction<Sale>
-              rows={canTake}
-              label={`Take ${money(owedNow)}`}
-              icon={<CurrencyDollar size={14} weight="bold" />}
-              plan={{
-                ask: {
-                  title: `Take ${money(owedNow)} for ${canTake.length} `
-                         + `bag${canTake.length === 1 ? "" : "s"}`,
-                  body: (
-                    <>
-                      Each bag is settled for what it owes and prints its own
-                      receipt, so the register and the funders see exactly what
-                      they would have seen had you taken them one at a time.
-                      {covered.length > 0 && (
-                        <> {covered.length} of the ticked{" "}
-                          bag{covered.length === 1 ? " is" : "s are"} covered in
-                          full by a scheme and{" "}
-                          {covered.length === 1 ? "is" : "are"} not included —
-                          hand {covered.length === 1 ? "it" : "them"} over
-                          instead.</>
-                      )}
-                    </>
-                  ),
-                  confirmLabel: "Take the money",
-                  field: "How it is being paid",
-                  choices: [
-                    { value: "cash", says: "Cash",
-                      why: "Notes and coin, into this till's drawer" },
-                    { value: "mobile_money", says: "Mobile money",
-                      why: "EcoCash or another transfer" },
-                  ],
-                },
-                each: (s, method) => settleInABatch(s, method || "cash"),
-                name: (s) => s.rx_number || s.sale_number,
-                ok: (n) => `${money(owedNow)} taken. ${n} `
-                           + `bag${n === 1 ? "" : "s"} settled, `
-                           + `${n === 1 ? "its" : "each with its"} own receipt.`,
-                refused: "were not settled and are still awaiting payment",
-                after: () => {
-                  loadPending();
-                  if (tab === "history") loadHistory();
-                },
-                settle: picker.keepOnly,
-              }} />
+            <button className="btn primary small"
+                    title={`Put ${canTake.length === 1 ? "this bag" : "these "
+                            + canTake.length + " bags"} on the till. Scan `
+                           + "anything else they are buying, then take the "
+                           + `${money(owedNow)} in one payment.`}
+                    onClick={() => startAddingMany(canTake)}>
+              <Plus size={14} weight="bold" />
+              {canTake.length === 1
+                ? "Add to the till"
+                : `Add ${canTake.length} to the till`}
+            </button>
           )}
           {canTake.length > 0 && (
             <BulkAction<Sale>
@@ -3151,6 +3170,16 @@ export default function POS() {
                       <br /><br />
                       Five round figures do not add up to a round total. This
                       makes each bag easy to hand over, not the sum.
+                      <br /><br />
+                      <b>This asks you to confirm rather than to choose a
+                      figure</b>, which is the one way it differs from the
+                      Round button on a row. There is no single figure to type
+                      for {canTake.length} bags owing{" "}
+                      {canTake.length === 1 ? "a" : "different"} amount
+                      {canTake.length === 1 ? "" : "s"} &mdash; so this applies
+                      the same rule the dialog applies, and the dialog itself
+                      is still there on every row, in Awaiting payment and on
+                      the till, whenever the figure is yours to pick.
                     </>
                   ),
                   confirmLabel: "Round each of them",
@@ -4390,6 +4419,21 @@ export default function POS() {
                   <span className="num muted small">priced</span>
                   <span className="num"><b>{money(patientOwesOn(bag))}</b></span>
                   <span className="right">
+                    {/* THE REAL ROUNDING DIALOG, on the bag, on the till.
+                        `RoundToTill` asks for a figure inside the pharmacy's
+                        bound, offers the exact figure back, and carries the
+                        funder panel for a claim nobody has answered. The row
+                        in Awaiting payment has opened it since it was written;
+                        a bag that had been moved to the counter had nothing,
+                        so rounding meant taking the bag off the till, going
+                        back to the list, rounding it there and fetching it
+                        again. Same dialog, same bound, same record. */}
+                    <button className="btn small ghost"
+                            title={"Ask for a round figure on "
+                                   + (bag.rx_number || bag.sale_number)}
+                            onClick={() => setRoundingSale(bag)}>
+                      Round
+                    </button>
                     {/* THE CELL THAT WAS EMPTY. "why do rx items added to the
                         table dont have the remove button ?" - because this
                         was `<span className="right" />`, a blank where every
