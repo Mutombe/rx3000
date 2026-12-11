@@ -1,6 +1,13 @@
 # What is new
 
-## A card now says which fund answered
+## A card now says which fund answered — everywhere you search
+
+*1.8.179 said this too, and it only worked in one place: the New Patient
+form. The two screens actually used to look a card up — typing a number
+and picking the medical aid, and the dependant box beside the dispensary
+console — were left out. Both say it now.*
+
+### What it says
 
 A membership on a scheme row named "… ZWG" is often placed by the medical
 aid on a different fund of the same society — frequently a US dollar one.
