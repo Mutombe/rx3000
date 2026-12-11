@@ -110,6 +110,9 @@ def main(argv: list[str]) -> int:
         return fallback
 
     write = "--write" in argv
+    # Ask only the one question that decides routing, and skip the suffix
+    # sweep that makes this a day and a half instead of an afternoon.
+    fund_only = "--fund-only" in argv
     shop_wanted = after("--shop")
     try:
         only_id = int(after("--id", "0"))
@@ -235,6 +238,48 @@ def main(argv: list[str]) -> int:
                 print(f"  {len(waiting)} of them are on a medical aid whose "
                       f"claims are held. Those are the ones being asked "
                       f"about; --all would take the rest too.")
+
+            if fund_only:
+                # THE FUND ALONE, WHICH IS ONE CALL AND NOT SIX.
+                #
+                # The sweep below asks every dependant code, because it is
+                # also correcting the suffix. Measured on production that
+                # is ~20 seconds a patient, and across a register of five
+                # thousand cards it is a day and a half of funder calls.
+                #
+                # `the_fund_before_we_need_it` asks with the funder code
+                # alone and lets their platform name the fund - the one
+                # question that decides routing, pricing and which vault a
+                # fingerprint goes to. It stamps `funder_fund_seen_at`
+                # whether or not a fund came back, so a card they do not
+                # place costs one call an hour rather than one call a
+                # finger, and a second run skips it.
+                done = named = failed = 0
+                for her in waiting[:limit or None]:
+                    label = (f"  #{her.id:<7} "
+                             f"{str(getattr(her.medical_aid, 'name', ''))[:26]:<26} "
+                             f"{str(her.medical_aid_number or '')[:14]:<14}")
+                    began = time.monotonic()
+                    try:
+                        member_standing.the_fund_before_we_need_it(
+                            db, her, claim_switch.provider_at(db))
+                        db.commit()
+                    except Exception as could_not:            # noqa: BLE001
+                        failed += 1
+                        print(label + f"  could not ask: "
+                                      f"{str(could_not)[:60]}")
+                        db.rollback()
+                        continue
+                    got = str(getattr(her, "funder_fund_code", "") or "").strip()
+                    if got:
+                        named += 1
+                    done += 1
+                    print(label + f"  {got or 'no fund named':<10} "
+                                  f"{(time.monotonic() - began) * 1000:.0f}ms")
+                print(f"\nasked about {done}; fund named for {named}; "
+                      f"could not ask {failed}; skipped {already} already "
+                      f"answered.")
+                return 0
 
             for her in waiting[:limit or None]:
                 scheme = her.medical_aid
