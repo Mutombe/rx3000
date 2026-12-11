@@ -34,7 +34,7 @@ import { useEffect, useState } from "react";
 import { HardDrives, Warning } from "@phosphor-icons/react";
 import { api, errorText, fmtDateTime, isDesktop } from "../api";
 import { useToast } from "../components/Toast";
-import { Figure, GhostRows, Refreshable, TableSkeleton } from "../components/Skeleton";
+import { Figure, GhostRows, ListSkeleton, Refreshable, TableSkeleton } from "../components/Skeleton";
 import { useAppUpdate } from "../hooks/useAppUpdate";
 import PrinterRoutes from "../components/PrinterRoutes";
 import TerminalsPanel from "../components/TerminalsPanel";
@@ -279,7 +279,7 @@ export default function System() {
               </dl>
             </>
           ) : (
-            <GhostRows cols={2} rows={3} widths={["14ch", "20ch"]} />
+            <ListSkeleton rows={3} />
           )}
         </section>
 

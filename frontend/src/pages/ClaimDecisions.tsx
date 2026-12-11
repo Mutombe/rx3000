@@ -43,7 +43,7 @@ import { ArrowsLeftRight, CurrencyDollar, IdentificationCard,
          Prohibit } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import { useConfirm } from "../components/Confirm";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, GhostTableRows } from "../components/Skeleton";
 import SectionNav from "../components/SectionNav";
 import { useToast } from "../components/Toast";
 import { RECON_TABS } from "../reconTabs";
@@ -142,7 +142,7 @@ export default function ClaimDecisions() {
               <table className="dt">
                 <thead><tr>{children}</tr></thead>
                 <tbody>
-                  {loading && !queue && <GhostRows cols={cols} rows={3} />}
+                  {loading && !queue && <GhostTableRows cols={cols} rows={3} />}
                   {queue?.rows.map((row) => (
                     <Row key={row.line_id} row={row} />
                   ))}

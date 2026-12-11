@@ -23,7 +23,7 @@ import Pagination, { Paged } from "../components/Pagination";
 import { useNavigate } from "react-router-dom";
 import { Plus, Warning, WarningCircle } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, GhostRows, GhostTableRows } from "../components/Skeleton";
 import SectionNav from "../components/SectionNav";
 import { useToast } from "../components/Toast";
 import { HR_TABS } from "../hrTabs";
@@ -244,7 +244,10 @@ export default function People() {
             </tr>
           </thead>
           <tbody>
-            {loading && !data && <GhostRows cols={6} rows={8} />}
+            {/* `GhostRows` brings its own <tbody>, and this is already
+                inside one. A tbody within a tbody is how this table came
+                to load as a grid of boxes. */}
+            {loading && !data && <GhostTableRows cols={6} rows={8} />}
             {!loading && rows.length === 0 && (
               <EmptyRow
                 cols={6}

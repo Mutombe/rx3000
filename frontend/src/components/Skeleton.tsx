@@ -365,6 +365,47 @@ export function Figure({ ready, w = "3ch", children }: {
  *  inside the real `<table>`, under the real `<thead>`, so the reader can read
  *  what is coming while it comes.
  */
+/** The ghost ROWS on their own, for a table that already has a `<tbody>`.
+ *
+ *  WHY THIS EXISTS. `GhostRows` brings its own `<tbody>` and
+ *  `TableSkeleton` brings a whole `<table>`. Both were being dropped
+ *  INSIDE an existing `<tbody>` - a tbody within a tbody, a table within a
+ *  tbody - and neither is valid. The browser does not refuse it: it builds
+ *  anonymous table boxes around the stray element, which is why those
+ *  screens loaded as a grid of lines and boxes instead of skeletons.
+ *  Reported in those words from the dispensary.
+ *
+ *  So a caller that already has the table has something to reach for. The
+ *  three differ only in what they wrap the rows in, and the rows
+ *  themselves are written once, here.
+ */
+export function GhostTableRows({ cols, rows = 6, widths, secondLine,
+                                 rowHeight }: {
+  cols: number;
+  rows?: number;
+  widths?: (string | number)[];
+  secondLine?: number[];
+  rowHeight?: number;
+}) {
+  const under = new Set(secondLine ?? []);
+  return (
+    <>
+      {Array.from({ length: rows }).map((_, r) => (
+        <tr key={r}
+            style={rowHeight ? { height: `${rowHeight}px` }
+                             : { height: "var(--dt-row-h)" }}>
+          {Array.from({ length: cols }).map((_, c) => (
+            <td key={c}>
+              <Block w={widths?.[c] ?? "80%"} />
+              {under.has(c) && <Block w="55%" h={10} className="sk-under" />}
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
 export function GhostRows({ cols, rows = 6, widths, secondLine, rowHeight }: {
   cols: number;
   rows?: number;

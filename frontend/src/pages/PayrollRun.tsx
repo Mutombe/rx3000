@@ -25,7 +25,7 @@ import {
   ArrowClockwise, Bank, CheckCircle, Lock, Plus, Printer, Trash, Warning,
 } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, GhostTableRows } from "../components/Skeleton";
 import SectionNav from "../components/SectionNav";
 import { useToast } from "../components/Toast";
 import { useStepUp, CANCELLED } from "../components/StepUp";
@@ -438,7 +438,7 @@ export default function PayrollRun() {
             </tr>
           </thead>
           <tbody>
-            {loading && !d && <GhostRows cols={11} rows={6} />}
+            {loading && !d && <GhostTableRows cols={11} rows={6} />}
             {!loading && slips.length === 0 && (
               <EmptyRow cols={11} title="Nothing has been worked out yet">
                 Press “Work out the pay”. It reads each person's salary as it

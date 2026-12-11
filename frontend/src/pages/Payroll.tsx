@@ -23,7 +23,7 @@ import Pagination, { Paged } from "../components/Pagination";
 import { useNavigate } from "react-router-dom";
 import { Plus } from "@phosphor-icons/react";
 import { api, errorText, fmtDate, money } from "../api";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, GhostTableRows } from "../components/Skeleton";
 import SectionNav from "../components/SectionNav";
 import { useToast } from "../components/Toast";
 import { HR_TABS } from "../hrTabs";
@@ -161,7 +161,7 @@ export default function Payroll() {
             </tr>
           </thead>
           <tbody>
-            {loading && !data && <GhostRows cols={8} rows={6} />}
+            {loading && !data && <GhostTableRows cols={8} rows={6} />}
             {!loading && runs.length === 0 && (
               <EmptyRow cols={8} title="No payroll has been run yet">
                 That is not a wage bill of nothing — it means nothing has been

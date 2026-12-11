@@ -59,7 +59,7 @@ import { Panel } from "../components/RecordPage";
 import Select, { Option } from "../components/Select";
 import Th from "../components/Th";
 import DateField from "../components/DateField";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, ListSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useCan } from "../session";
 
@@ -904,7 +904,7 @@ export default function ReceiveStock() {
       )}
 
       {!receiptId && suppliers === null && (
-        <Panel title="Suppliers"><GhostRows rows={3} cols={2} /></Panel>
+        <Panel title="Suppliers"><ListSkeleton rows={3} /></Panel>
       )}
 
       {/* The just-in-time supplier's own dialog. It draws nothing until

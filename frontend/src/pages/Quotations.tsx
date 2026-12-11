@@ -28,7 +28,7 @@ import PageHead from "../components/PageHead";
 import { Panel } from "../components/RecordPage";
 import BusyButton from "../components/BusyButton";
 import { EmptyRow } from "../components/Empty";
-import { TableSkeleton } from "../components/Skeleton";
+import { GhostTableRows } from "../components/Skeleton";
 import Th from "../components/Th";
 import { useToast } from "../components/Toast";
 import { useCan } from "../session";
@@ -207,7 +207,10 @@ export default function Quotations() {
             </tr>
           </thead>
           <tbody>
-            {rows === null && <TableSkeleton rows={6} cols={7} />}
+            {/* ROWS ONLY: this is already inside a <tbody>, and a whole
+                <table> dropped into one draws a second set of headings
+                inside anonymous table boxes. */}
+            {rows === null && <GhostTableRows rows={6} cols={7} />}
             {rows !== null && shown.length === 0 && (
               <EmptyRow
                 cols={7}

@@ -29,7 +29,7 @@ import { api, errorText } from "../api";
 import BusyButton from "../components/BusyButton";
 import { useConfirm } from "../components/Confirm";
 import { EmptyRow } from "../components/Empty";
-import { TableSkeleton } from "../components/Skeleton";
+import { GhostTableRows } from "../components/Skeleton";
 import ModalClose from "../components/ModalClose";
 import PageHead from "../components/PageHead";
 import Person from "../components/Person";
@@ -216,7 +216,13 @@ export default function StaffPage() {
             </tr>
           </thead>
           <tbody>
-            {people === null && <TableSkeleton rows={6} cols={5} />}
+            {/* ROWS, NOT A SECOND TABLE. `TableSkeleton` renders a whole
+                <table> with its own head; inside this <tbody> the browser
+                wrapped it in anonymous table boxes and the page loaded as
+                a grid of lines. The headings above are real and drawn at
+                once, which is the rule - only the cells wait. */}
+            {people === null && <GhostTableRows rows={6} cols={5}
+              widths={["58%", "44%", "38%", "46%", "20%"]} />}
             {people !== null && shown.length === 0 && (
               <EmptyRow cols={5} title={failed || "Nobody works here yet"}>
                 {failed

@@ -20,7 +20,7 @@ import Pagination, { Paged } from "../components/Pagination";
 import { useNavigate } from "react-router-dom";
 import { Check, Plus, X } from "@phosphor-icons/react";
 import { api, errorText, fmtDate } from "../api";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, GhostTableRows } from "../components/Skeleton";
 import SectionNav from "../components/SectionNav";
 import { useToast } from "../components/Toast";
 import { HR_TABS } from "../hrTabs";
@@ -200,7 +200,7 @@ export default function Leave() {
             </tr>
           </thead>
           <tbody>
-            {loading && !asks && <GhostRows cols={7} rows={6} />}
+            {loading && !asks && <GhostTableRows cols={7} rows={6} />}
             {!loading && rows.length === 0 && (
               <EmptyRow
                 cols={7}

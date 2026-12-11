@@ -26,7 +26,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, Warning } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, GhostTableRows } from "../components/Skeleton";
 import SectionNav from "../components/SectionNav";
 import { useToast } from "../components/Toast";
 import { COUNT_TABS } from "../countTabs";
@@ -147,7 +147,7 @@ export default function StockTakeCoverage() {
             </tr>
           </thead>
           <tbody>
-            {loading && !data && <GhostRows cols={5} rows={8} />}
+            {loading && !data && <GhostTableRows cols={5} rows={8} />}
             {data?.groups.map((g) => (
               <tr key={g.label}
                   className={g.never ? "is-off" : g.partial ? "is-off" : ""}>

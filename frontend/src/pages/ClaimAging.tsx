@@ -25,7 +25,7 @@ import {
   Warning,
 } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, GhostTableRows } from "../components/Skeleton";
 import SectionNav from "../components/SectionNav";
 import { useToast } from "../components/Toast";
 import { RECON_TABS } from "../reconTabs";
@@ -221,7 +221,7 @@ export default function ClaimAging() {
             </tr>
           </thead>
           <tbody>
-            {loading && !data && <GhostRows cols={8} rows={5} />}
+            {loading && !data && <GhostTableRows cols={8} rows={5} />}
             {data?.matrix.map((c) => (
               <tr key={`${c.scheme}-${c.currency}`}>
                 <td><b>{c.scheme}</b></td>
@@ -251,7 +251,7 @@ export default function ClaimAging() {
             </tr>
           </thead>
           <tbody>
-            {loading && !data && <GhostRows cols={5} rows={6} />}
+            {loading && !data && <GhostTableRows cols={5} rows={6} />}
             {data?.detail.map((d) => (
               <tr key={d.claim_number}>
                 <td>

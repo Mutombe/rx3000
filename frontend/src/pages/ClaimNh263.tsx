@@ -31,7 +31,7 @@ import Pagination from "../components/Pagination";
 import { useSearchParams } from "react-router-dom";
 import { Warning } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
-import { Figure, GhostRows } from "../components/Skeleton";
+import { Figure, GhostTableRows } from "../components/Skeleton";
 import SectionNav from "../components/SectionNav";
 import { useToast } from "../components/Toast";
 import { RECON_TABS } from "../reconTabs";
@@ -248,7 +248,7 @@ export default function ClaimNh263() {
             </tr>
           </thead>
           <tbody>
-            {loading && !data && <GhostRows cols={7} rows={8} />}
+            {loading && !data && <GhostTableRows cols={7} rows={8} />}
             {data?.rows.map((r) => (
               <tr key={r.claim_id} title={r.says}>
                 <td>

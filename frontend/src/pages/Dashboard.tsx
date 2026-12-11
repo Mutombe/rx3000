@@ -31,7 +31,7 @@ import { ColumnChart, Donut, HeatGrid, Legend, SolidColumns, useSeries }
   from "../components/charts";
 import { againstBefore, againstPeers, gradeClass } from "../grade";
 import { EntityLink } from "../components/Filters";
-import { Block, Figure, GhostRows } from "../components/Skeleton";
+import { Block, Figure, GhostRows, ListSkeleton, StatsSkeleton } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import PageHead from "../components/PageHead";
 import Th from "../components/Th";
@@ -492,7 +492,11 @@ export default function Dashboard() {
                 Every tracker
               </Link>
             </div>
-            {!data ? <GhostRows cols={4} rows={1} /> : (
+            {/* FIGURES, NOT TABLE ROWS. `GhostRows` renders a <tbody>, and this
+                  is a row of figure tiles in a <div> - the browser wrapped it
+                  in anonymous table boxes, which is the grid of lines this
+                  section loaded as. */}
+              {!data ? <StatsSkeleton tiles={4} /> : (
               <>
                 <div className="cc-figures">
                   <div className="cc-figure">
@@ -553,7 +557,7 @@ export default function Dashboard() {
                 </span>
               </div>
             </div>
-            {!data ? <GhostRows cols={7} rows={3} /> : data.branches.length === 0 ? (
+            {!data ? <ListSkeleton rows={3} /> : data.branches.length === 0 ? (
               <p className="muted">
                 No shop has taken anything in this window, so there is
                 nothing to lay out.
@@ -612,7 +616,7 @@ export default function Dashboard() {
                 The buying view
               </Link>
             </div>
-            {!data ? <GhostRows cols={3} rows={1} /> : (
+            {!data ? <StatsSkeleton tiles={3} /> : (
               <>
                 <div className="cc-figures">
                   <div className="cc-figure">
@@ -681,7 +685,7 @@ export default function Dashboard() {
                 By dispenser
               </Link>
             </div>
-            {!data ? <GhostRows cols={6} rows={4} />
+            {!data ? <ListSkeleton rows={4} />
               : data.people.people.length === 0 ? (
                 <p className="muted">{data.people.said}</p>
               ) : (

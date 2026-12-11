@@ -917,7 +917,25 @@ export default function DispensaryWorklist({
         return (
         <div className="wl-list wl-past">
           {pastFailed && <p data-said className="wl-empty">{pastFailed}</p>}
-          {past === null && <GhostRows cols={3} rows={6} />}
+          {/* THE RAIL'S OWN GHOST ROW, NOT A TABLE'S.
+              `GhostRows` renders a <tbody> of <tr>/<td> - it is the
+              skeleton for a DATA TABLE. Dropped into this <div> list the
+              browser builds anonymous table boxes around it, which is why
+              the rail loaded as a grid of lines and boxes instead of
+              skeletons. Reported in exactly those words.
+
+              Every other panel here draws `.wl-row.wl-row-ghost` with
+              `Block`s shaped like the row that is coming, so the rail does
+              not change height when the answer lands. These three blocks
+              are the patient, the medicines and the script number. */}
+          {past === null && Array.from({ length: 6 }).map((_, i) => (
+            <div key={`sk-${i}`} className="wl-row wl-row-ghost"
+                 aria-hidden="true">
+              <Block w="58%" h={13} />
+              <Block w="80%" h={11} />
+              <Block w="34%" h={10} />
+            </div>
+          ))}
           {past !== null && !pastFailed && scripts.length === 0 && (
             <p data-said className="wl-empty">
               {forPatient
