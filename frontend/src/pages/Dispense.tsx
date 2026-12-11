@@ -14195,6 +14195,17 @@ ${d.action}`}
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
         onPick={(row) => openQueued(row)}
+        // A SCRIPT OFF THE HISTORY OPENS LIKE A QUEUED ONE. Same loader:
+        // it fetches the patient and the prescription and fills the
+        // console from both, so a dispenser repeating a script does not
+        // retype it. `schedule` is the queue's own sorting and means
+        // nothing to a dispensed script.
+        onPickPast={(row) => openQueued({ ...row, schedule: 0 })}
+        // THE SAME DIALOG THE REST OF THIS PAGE USES. It already reloads
+        // the rail on success - `setWorklistNonce` - which is what the
+        // history watches, so a line taken back disappears from it
+        // without anything new being wired.
+        onUndispense={(id) => setCancelBag(id)}
         onPickDraft={(d) => {
           // A draft is a script somebody walked away from. Opening it puts the
           // patient and the lines back on screen so it can be finished rather

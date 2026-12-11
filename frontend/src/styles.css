@@ -26453,17 +26453,28 @@ textarea.qd-in {
   display: inline-flex; align-items: center; justify-content: center;
   width: var(--control-sm); height: var(--control-sm);
   flex: 0 0 auto;
-  background: none; border: 0; border-radius: var(--r-sm);
-  color: var(--ink-soft); cursor: pointer;
+  /* VISIBLE IN BOTH THEMES, WHICH IT WAS NOT. It had no fill and wore
+     the soft ink, so against the rail's own tinted heading it read as
+     part of the background in the light theme and vanished outright in
+     the dark one. A control nobody can see is a control nobody presses,
+     and this is the only way to the other seven lists.
+
+     So it carries the surface and the line every other control here
+     carries, and the ink is the full-strength one. */
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--ink); cursor: pointer;
 }
-.wl-dots:hover { background: var(--surface-2, rgba(0,0,0,.05)); color: var(--ink); }
-.wl-dots[aria-expanded="true"] { background: var(--surface-2, rgba(0,0,0,.07)); color: var(--ink); }
+.wl-dots:hover { border-color: var(--ink-soft); }
+.wl-dots[aria-expanded="true"] {
+  background: var(--ink); border-color: var(--ink); color: var(--surface);
+}
 
 /* WHAT A THING IS, IN THE COLOUR IT ALREADY WEARS. Not new colours: the
    entity palette this product uses on every other screen. */
 .ent-medicine { color: var(--e-medicine); }
 .ent-person { color: var(--e-person); }
-.ent-prescriber { color: var(--e-prescriber); }
 
 /* The history list itself. It scrolls like the other panels; the rows
    inside it are what differ, so this carries only the room they need to
@@ -26475,12 +26486,81 @@ textarea.qd-in {
 .wl-past-row {
   display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s2);
   align-items: baseline;
+  /* IT IS A BUTTON NOW, so it has to be told not to look like one: a row
+     that opens a script is still a row of a list, and twelve buttons
+     each with their own edge is a different screen. */
+  width: 100%; text-align: left; font: inherit; cursor: pointer;
 }
-.wl-past-what { font-weight: 600; }
+/* The row is a container again; the part that OPENS the script is the
+   button inside it, so the two corrections beside it are not nested in
+   a control - which is both invalid and unclickable. */
+.wl-past-row { display: block; cursor: default; }
+.wl-past-open {
+  display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s2);
+  /* START, NOT BASELINE. Baseline alignment was here to sit the date on
+     the same line as the name, and it sized every row by its text
+     baseline instead of its height - so the medicines and the script
+     number, which are each a full-width row of their own, were drawn 6px
+     into one another. The grid placement was right the whole time; the
+     alignment was what moved them.
+
+     The two that genuinely want a shared baseline ask for it themselves,
+     below. */
+  align-items: start; width: 100%;
+  background: none; border: 0; padding: 0;
+  text-align: left; font: inherit; cursor: pointer;
+  /* AND IT IS A BUTTON, SO IT CAME WITH A HEIGHT. This product gives
+     every button `--control`, 40px, and a grid 40px tall holding three
+     rows of text crushes the middle one to 5.9px - so the medicines and
+     the script number were drawn 9px into one another.
+     `a-row-can-eat-the-field-inside-it` and the notification rows are the
+     same fault: the thing that was wrong was never in the content. */
+  height: auto; min-height: 0;
+}
+.wl-past-open:disabled { cursor: default; }
+.wl-past-open:disabled .ent-person { color: var(--ink-soft); }
+
+/* Whose money it was, and what can be done about it. */
+.wl-past-foot {
+  display: flex; align-items: center; gap: var(--s1);
+  margin-top: var(--s1);
+}
+.wl-past-spacer { flex: 1 1 auto; }
+.wl-tag {
+  display: inline-flex; align-items: center;
+  padding: 1px var(--s1);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  font-size: var(--t-xs); line-height: 1.4; color: var(--ink-soft);
+  white-space: nowrap;
+}
+/* A claim wears the money colour, because that is what it is: somebody
+   else is paying, and the correction for it is a different one. */
+.wl-tag.is-claim { color: var(--e-money); border-color: currentColor; }
+.wl-tag.is-quiet { border-color: transparent; }
+.wl-tag.is-do { background: none; cursor: pointer; color: var(--ink); }
+.wl-tag.is-do:hover { border-color: var(--ink-soft); }
+/* The script number, last and quietest: it is how a dispenser confirms
+   they have the right one, not how they find it. */
+.wl-past-rx {
+  grid-column: 1 / -1;
+  font-size: var(--t-xs); color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.wl-past-what { font-weight: 600; align-self: baseline; }
+.wl-past-when { align-self: baseline; }
 .wl-past-when { font-size: var(--t-xs); color: var(--ink-soft); white-space: nowrap; }
 .wl-past-who {
   grid-column: 1 / -1;
   font-size: var(--t-xs);
+  /* ONE LINE, CUT WITH AN ELLIPSIS. A script with three medicines ran off
+     the right edge and was cut mid-word - "AMOXYCILL" - which reads as a
+     different medicine rather than as more of the same one.
+     `-webkit-line-clamp` was tried first and gave two lines whose height
+     the grid did not count, so the next row drew on top of it. A single
+     clipped line is predictable in a grid track, and the full list is on
+     the script this row opens. */
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  min-width: 0;
   /* NO COLOUR HERE. It carries an entity class - a prescriber or a
      person - and whichever it is says what colour it wears. A default
      declared on this line sits at the same specificity and later in the

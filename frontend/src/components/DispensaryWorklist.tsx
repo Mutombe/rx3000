@@ -72,10 +72,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
-import { ArrowClockwise, ArrowsClockwise, CaretLeft, CaretRight,
-         DotsThreeVertical, MagnifyingGlass, Phone, ShieldCheck,
-         Trash, XCircle } from "@phosphor-icons/react";
+import { ArrowClockwise, ArrowsClockwise, ArrowUUpLeft, CaretLeft,
+         CaretRight, DotsThreeVertical, MagnifyingGlass, Phone,
+         ShieldCheck, Trash, XCircle } from "@phosphor-icons/react";
 import BusyButton from "./BusyButton";
+import { takeItBack } from "./TakeItBack";
 import RepeatValue from "./RepeatValue";
 import { DRAFT_SCRIPT_PLURAL } from "../terms";
 import { Block, Figure, GhostRows } from "./Skeleton";
@@ -180,10 +181,111 @@ type PastLine = {
   dispensed_at: string;
   quantity: number;
   rx_number: string;
+  prescription_id: number | null;
+  patient_id: number | null;
   patient: string;
   product: string;
   prescriber: string;
+  sale_id: number | null;
+  sale_number: string;
+  claim_id: number | null;
+  claim_number: string;
+  claim_status: string;
+  scheme_name: string;
 };
+
+/** A SCRIPT, which is what a dispenser thinks in.
+ *
+ *      "that display should be displaying dispensary history each item as
+ *       a script not just a drug, it should be script which if clicked,
+ *       its items. patient etc should fill the console"
+ *
+ *  The history comes back a DISPENSED LINE at a time, because that is what
+ *  was handed over. Four lines of one script read as four events on this
+ *  rail, and pressing one of them could only ever mean its script anyway.
+ *  So they are gathered back into the thing they came from.
+ */
+type PastScript = {
+  prescription_id: number | null;
+  patient_id: number | null;
+  patient: string;
+  rx_number: string;
+  when: string;
+  medicines: string[];
+  /** WHETHER A FUNDER PAID FOR IT, which is the first thing a dispenser
+   *  wants to know about a script they are looking back at: it decides
+   *  whether putting it right is a reversal with the medical aid or a
+   *  line taken back off a till slip. */
+  claim_id: number | null;
+  claim_number: string;
+  scheme_name: string;
+  sale_id: number | null;
+  sale_number: string;
+  /** The last line handed over, and what it was. The two corrections act
+   *  on a DISPENSING, and a script can have several - so the row names
+   *  which one it would act on rather than implying it acts on all. */
+  last_dispensing_id: number;
+  last_product: string;
+  lines: number;
+};
+
+/** The lines as the scripts they were dispensed from, newest first. */
+function intoScripts(lines: PastLine[]): PastScript[] {
+  const by = new Map<string, PastScript>();
+  for (const line of lines) {
+    // Keyed on the script where there is one, and on the dispensing where
+    // there is not: a line with no prescription is a counter supply, and
+    // folding all of those together under one key would merge unrelated
+    // handovers into a single row.
+    const key = line.prescription_id ? `rx:${line.prescription_id}`
+                                     : `one:${line.id}`;
+    const seen = by.get(key);
+    if (seen) {
+      if (!seen.medicines.includes(line.product)) {
+        seen.medicines.push(line.product);
+      }
+      // The script is dated by its LAST handover, which is the one a
+      // dispenser is thinking of when they look for it.
+      if (line.dispensed_at > seen.when) {
+        seen.when = line.dispensed_at;
+        seen.last_dispensing_id = line.id;
+        seen.last_product = line.product;
+      }
+      // A SCRIPT IS CLAIMED IF ANY OF IT WAS. Part on the aid and part in
+      // cash is ordinary here, and a row that called that "cash" because
+      // its first line happened to be would send a dispenser to the till
+      // to undo something the funder paid for.
+      if (!seen.claim_id && line.claim_id) {
+        seen.claim_id = line.claim_id;
+        seen.claim_number = line.claim_number;
+        seen.scheme_name = line.scheme_name;
+      }
+      if (!seen.sale_id && line.sale_id) {
+        seen.sale_id = line.sale_id;
+        seen.sale_number = line.sale_number;
+      }
+      seen.lines += 1;
+      continue;
+    }
+    by.set(key, {
+      prescription_id: line.prescription_id,
+      patient_id: line.patient_id,
+      patient: line.patient,
+      rx_number: line.rx_number,
+      when: line.dispensed_at,
+      medicines: [line.product],
+      claim_id: line.claim_id,
+      claim_number: line.claim_number,
+      scheme_name: line.scheme_name,
+      sale_id: line.sale_id,
+      sale_number: line.sale_number,
+      last_dispensing_id: line.id,
+      last_product: line.product,
+      lines: 1,
+    });
+  }
+  return [...by.values()].sort((a, b) => (a.when < b.when ? 1 : -1));
+}
 
 /** Band colour. Only the top band is loud — if everything is red, nothing is. */
 const BAND_CLASS: Record<number, string> = {
@@ -284,6 +386,8 @@ const hits = (
 
 export default function DispensaryWorklist({
   onPick,
+  onPickPast,
+  onUndispense,
   onPickDraft,
   onPickRepeat,
   onCancel,
@@ -316,6 +420,14 @@ export default function DispensaryWorklist({
   onPickDraft?: (draft: any) => void;
   /** Called when a dispenser clicks a queued line, so the page can open it. */
   onPick?: (row: QueueRow) => void;
+  /** A script off the history, opened into the console - its patient, its
+   *  prescriber and its lines. Separate from `onPick` because a dispensed
+   *  script is not a queued line and bending one type to fit the other is
+   *  how a row ends up carrying fields that mean nothing. */
+  onPickPast?: (row: { patient_id: number; prescription_id: number }) => void;
+  /** Take one handover back. The rail does not own the dialog - the page
+   *  does, because that dialog reloads the list behind it. */
+  onUndispense?: (dispensingId: number) => void;
   /** Cancel the script a queued line belongs to, without opening it. Absent for
    *  people who may not, and then no control is drawn. `lines` is how many
    *  queued lines that script has, since cancelling takes all of them. */
@@ -505,7 +617,10 @@ export default function DispensaryWorklist({
     let dropped = false;
     setPast(null);
     setPastFailed("");
-    const params = new URLSearchParams({ page: "1", per_page: "25" });
+    // ENOUGH TO PAGE OVER, because these are gathered into scripts before
+    // they are shown and a script is several lines. The rail pages what it
+    // holds, the same way every other panel here does.
+    const params = new URLSearchParams({ page: "1", per_page: "120" });
     if (forPatient?.id) params.set("patient_id", String(forPatient.id));
     api.get<{ items: PastLine[] }>(`/api/dispensing/history?${params}`)
       .then((r) => { if (!dropped) setPast(r.items || []); })
@@ -797,42 +912,120 @@ export default function DispensaryWorklist({
       </div>
       )}
 
-      {panel === "history" && (
+      {panel === "history" && (() => {
+        const scripts = intoScripts(past || []);
+        return (
         <div className="wl-list wl-past">
           {pastFailed && <p data-said className="wl-empty">{pastFailed}</p>}
           {past === null && <GhostRows cols={3} rows={6} />}
-          {past !== null && !pastFailed && past.length === 0 && (
+          {past !== null && !pastFailed && scripts.length === 0 && (
             <p data-said className="wl-empty">
               {forPatient
                 ? `Nothing has been dispensed to ${forPatient.name} here yet.`
                 : "Nothing has been dispensed here yet today."}
             </p>
           )}
-          {(past || []).map((line) => (
-            <div key={line.id} className="wl-row wl-past-row">
-              {/* COLOURED BY WHAT THE THING IS, in the colours this
-                  product already uses for them everywhere else: a
-                  medicine is `--e-medicine`, a person is `--e-person`, a
-                  prescriber is `--e-prescriber`. Nothing new was chosen -
-                  reading a rail of three facts is faster when the facts
-                  wear the colours they wear on every other screen. */}
-              <span className="wl-past-what ent-medicine">{line.product}</span>
-              <span className={`wl-past-who ${
-                forPatient ? "ent-prescriber" : "ent-person"}`}>
-                {/* The patient's name is the half that is redundant when
-                    the rail is already showing one patient, and the only
-                    way to tell the rows apart when it is not. */}
-                {forPatient ? line.prescriber || "no prescriber recorded"
-                            : line.patient}
+          {pageOf(scripts).map((rx) => (
+            <div
+              key={rx.prescription_id ?? `one-${rx.rx_number}-${rx.when}`}
+              className="wl-row wl-past-row"
+            >
+            <button
+              type="button"
+              className="wl-past-open"
+              // PRESSING IT OPENS THE SCRIPT, which is the point of the
+              // rail: the patient, the prescriber and the lines go into
+              // the console, the same way a queued script does.
+              //
+              // A counter supply has no script to open, so it is not a
+              // button that does nothing - the handler is simply absent
+              // and the row is inert.
+              disabled={!rx.prescription_id || !rx.patient_id}
+              onClick={() => {
+                if (!rx.prescription_id || !rx.patient_id) return;
+                onPickPast?.({ patient_id: rx.patient_id,
+                               prescription_id: rx.prescription_id });
+              }}
+            >
+              {/* THE PATIENT IS THE HEADLINE. Asked for that way, and it
+                  is what a dispenser is looking for: a script is found by
+                  remembering who it was for. Blue, because that is the
+                  colour a person wears everywhere else here. */}
+              <span className="wl-past-what ent-person">
+                {rx.patient || "no patient recorded"}
               </span>
               <span className="wl-past-when">
-                {new Date(line.dispensed_at).toLocaleDateString()}
-                {line.quantity ? ` · ${line.quantity}` : ""}
+                {new Date(rx.when).toLocaleDateString()}
               </span>
+              {/* The medicines, in the medicine colour. Named rather than
+                  counted: "3 items" tells a dispenser nothing they can
+                  recognise a script by. */}
+              <span className="wl-past-who ent-medicine">
+                {rx.medicines.join(", ")}
+              </span>
+              <span className="wl-past-rx">{rx.rx_number}</span>
+            </button>
+
+            {/* WHOSE MONEY IT WAS, AND THE ONE CORRECTION THAT FITS IT.
+                Asked for as "a tag that shows if it was a claim or not and
+                if so there can be a reverse icon just like in the
+                dispensary history and if no you can just put the non
+                dispense button".
+
+                They are not two halves of one control: reversing a claim
+                is a conversation with a funder and taking a line back is
+                an entry on a till slip. Showing the wrong one is how a
+                dispenser undoes the wrong thing. */}
+            <div className="wl-past-foot">
+              {rx.claim_id ? (
+                <span className="wl-tag is-claim" title={
+                  `${rx.claim_number || "A claim"}`
+                  + (rx.scheme_name ? ` with ${rx.scheme_name}` : "")}>
+                  {rx.scheme_name || "On a medical aid"}
+                </span>
+              ) : (
+                <span className="wl-tag">Cash</span>
+              )}
+              {rx.lines > 1 && (
+                <span className="wl-tag is-quiet">{rx.lines} lines</span>
+              )}
+              <span className="wl-past-spacer" />
+              {rx.claim_id ? (
+                <button type="button" className="icon-btn is-reverse"
+                        onClick={() => takeItBack({
+                          saleId: rx.sale_id ?? 0,
+                          saleNumber: rx.sale_number || "",
+                          claimId: rx.claim_id as number,
+                          funder: rx.scheme_name || "",
+                          rxId: rx.prescription_id ?? null,
+                        })}
+                        aria-label={`Reverse ${rx.claim_number || "this claim"}`}
+                        title={`Reverse ${rx.claim_number || "this claim"}`
+                               + (rx.scheme_name ? ` with ${rx.scheme_name}` : "")
+                               + ". The reason is asked for."}>
+                  <ArrowUUpLeft size={13} weight="bold" />
+                </button>
+              ) : (
+                <button type="button" className="wl-tag is-do"
+                        onClick={() => onUndispense?.(rx.last_dispensing_id)}
+                        // NAMED, because a script can be several handovers
+                        // and this acts on ONE. A control that says "not
+                        // dispensed" over four lines and takes back one is
+                        // worse than a control that says which.
+                        title={rx.lines > 1
+                          ? `Take back ${rx.last_product}, the last of `
+                            + `${rx.lines} handed over on this script`
+                          : `Take back ${rx.last_product}`}>
+                  Not dispensed
+                </button>
+              )}
+            </div>
             </div>
           ))}
+          {pager(scripts.length)}
         </div>
-      )}
+        );
+      })()}
 
       {panel === "drafts" && (
         <div className="wl-list">

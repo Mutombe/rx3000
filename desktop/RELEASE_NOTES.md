@@ -1,33 +1,43 @@
 # What is new
 
-## The shortlist opens on what came before
+## The shortlist shows scripts, and pressing one opens it
 
-*1.8.182 said this and it did not happen.* The rail had the right default
-in its own file and the console overrode it on every render, so it still
-opened on the queue. The console is the only default there is, and it now
-opens on history.
+Each row of the dispensary history is now **a script, not a drug**. Four
+medicines handed over on one script read as one row, headed by **the
+patient's name**, with the medicines beneath it and the script number
+under that.
 
-- **A patient on the console** — their dispensing history.
-- **Nobody on the console** — the dispensary's own.
+**Pressing a row opens it into the console** — the patient, the
+prescriber and the lines — through the same loader a queued script uses.
+Repeating a script no longer means typing it again.
 
-## One control where the info icon was
+The list pages, like every other list on that rail.
 
-The **⋯** sits on the heading line, exactly where the info icon used to
-be and level with it. The icon is gone: it explained what puts a row on a
-list the rail no longer opens on, which made it a definition of something
-nobody was looking at, in the spot the control for the thing they *are*
-looking at belongs. Each list still carries its own meaning as its title.
+## Whose money it was, and the correction that fits
 
-Behind it: Waiting, Time-Critical, Overdue, Asked, Chronic, Due and
-Drafts. Pressing it again brings the history back.
+Every row says whether a medical aid paid for it:
 
-## Each fact wears the colour it wears everywhere else
+- **On a medical aid** — the funder is named, and the **reverse** icon
+  beside it is the same one the Dispensing history page uses.
+- **Cash** — a **Not dispensed** button instead.
 
-A medicine is **pink**, a person is **blue**, a prescriber is **green** —
-the same entity colours this product uses on every other screen, not new
-ones chosen for this rail. Three facts a row read faster when the colour
-already tells you which is which.
+They are not two halves of one control. Reversing a claim is a
+conversation with a funder; taking a line back is an entry on a till
+slip, and offering the wrong one is how the wrong thing gets undone.
+Where a script was several handovers, the button names the one it acts
+on.
 
-It is the *dispensing* history, not the prescription book: a script that
-was captured and never handed over answers a different question, and the
-one asked at a counter is what the person actually received.
+## The ⋯ can be seen
+
+It had no fill and wore the soft ink, so against the rail's own heading
+it read as part of the background in the light theme and vanished
+outright in the dark one. A control nobody can see is a control nobody
+presses, and it is the only way to the other seven lists.
+
+## Fixed while building it
+
+The row that opens a script is a button, and every button here is given a
+fixed height — so a row holding three lines of text had its middle line
+crushed to six pixels and the medicines were drawn through the script
+number. The same fault as the notification rows, found by measuring the
+row rather than looking at it.

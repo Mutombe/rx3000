@@ -39,6 +39,9 @@ const PLANTS = {
                  'useState<WorklistPanel>("queue")'],
   railfallback: [RAIL, 'useState<Panel>("history")', 'useState<Panel>("queue")'],
   infoisback: [RAIL, 'className="wl-dots"', 'className="wl-dots-removed"'],
+  crushedrow: [join(ROOT, "frontend/src/styles.css"),
+               "  height: auto; min-height: 0;\n}", "}"],
+  lineperrow: [RAIL, "function intoScripts", "function intoScriptsGone"],
   greyrow: [join(ROOT, "frontend/src/styles.css"),
             ".ent-medicine { color: var(--e-medicine); }",
             ".ent-medicine { color: inherit; }"],
@@ -116,14 +119,15 @@ function checks() {
       "and the other lists are reached from where it was");
 
   // ---- A FACT WEARS THE COLOUR IT WEARS EVERYWHERE ELSE -----------
-  say(/ent-medicine/.test(rail) && /ent-person/.test(rail)
-      && /ent-prescriber/.test(rail),
-      "a medicine, a person and a prescriber each carry their own entity "
-      + "class");
+  // The row carries two facts that are entities: who it was for and what
+  // was on it. The prescriber was on an earlier draft of this row and is
+  // not any more - a fifth line on a rail this narrow buys less than it
+  // costs, and the script it opens names them.
+  say(/ent-medicine/.test(rail) && /ent-person/.test(rail),
+      "a medicine and a person each carry their own entity class");
   const css = readFileSync(join(ROOT, "frontend/src/styles.css"), "utf8");
   for (const [cls, token] of [["ent-medicine", "--e-medicine"],
-                              ["ent-person", "--e-person"],
-                              ["ent-prescriber", "--e-prescriber"]]) {
+                              ["ent-person", "--e-person"]]) {
     say(new RegExp(`\\.${cls} \\{ color: var\\(${token}\\); \\}`).test(css),
         `.${cls} is the product's own ${token}, not a colour chosen here`);
   }
@@ -132,6 +136,47 @@ function checks() {
   say(!/\.wl-past-who \{[^}]*color:/s.test(css),
       "the row itself declares no colour, so the entity class is what "
       + "decides - a default at the same specificity silently wins");
+
+  // ---- A ROW IS A SCRIPT, AND PRESSING IT OPENS THAT SCRIPT -------
+  // ANCHORED ON THE BRACKET. `/function intoScripts/` also matches
+  // `intoScriptsGone`, which is the third time in this file a substring
+  // check has read a renamed thing as present.
+  say(/function intoScripts\(/.test(rail),
+      "the dispensed lines are gathered back into the scripts they came "
+      + "from - four lines of one script are one row, not four");
+  say(/onPickPast\?\.\(/.test(rail),
+      "and pressing a row opens it");
+  say(/onPickPast=\{\(row\) => openQueued/.test(page),
+      "through the same loader a queued script uses, so the patient, the "
+      + "prescriber and the lines all land in the console");
+  say(/wl-past-what ent-person/.test(rail),
+      "the patient's name is the headline, in the person colour");
+
+  // ---- IT PAGES, LIKE EVERY OTHER PANEL HERE ----------------------
+  say(/pageOf\(scripts\)/.test(rail) && /pager\(scripts\.length\)/.test(rail),
+      "the history pages through the rail's own window rather than "
+      + "showing whatever one request returned");
+
+  // ---- WHOSE MONEY, AND THE CORRECTION THAT FITS IT ---------------
+  say(/wl-tag is-claim/.test(rail) && /Cash/.test(rail),
+      "a row says whether a funder paid for it");
+  say(/takeItBack\(\{/.test(rail),
+      "a claimed script offers the reversal, the same door the dispensing "
+      + "history uses");
+  say(/onUndispense\?\.\(rx\.last_dispensing_id\)/.test(rail),
+      "and one nobody claimed offers the line back instead - the two are "
+      + "different corrections and only one of them fits");
+  say(/onUndispense=\{\(id\) => setCancelBag\(id\)/.test(page),
+      "which opens the dialog this page already owns");
+
+  // ---- AND THE BUTTON DOES NOT CRUSH ITS OWN ROWS -----------------
+  //
+  // Every button here is `--control` tall. A grid of three text rows
+  // inside a 40px button crushed the middle track to 5.9px and drew the
+  // medicines through the script number. Measured, not guessed.
+  say(/\.wl-past-open \{[^}]*height: auto/s.test(css),
+      "the row that opens a script is let size itself, instead of "
+      + "wearing the 40px every button here is given");
 
   return wrong;
 }
