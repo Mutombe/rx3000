@@ -54,6 +54,7 @@ from __future__ import annotations
 import logging
 import time
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..models import Funder, MedicalAid
@@ -263,6 +264,22 @@ THEIRS_TO_KEEP = ("first_name", "last_name", "initials", "title", "gender",
                   "date_of_birth", "id_number", "id_type", "phone", "email",
                   "address",
                   "joined_on", "benefits_from", "is_principal")
+
+
+def _fund_called(db: Session, code: str) -> str:
+    """The register's name for a fund code, or "" where it holds none.
+
+    Deliberately not a guess. A code the register does not carry is a code
+    this pharmacy cannot route on, and inventing a name for it would hide
+    exactly the case worth seeing.
+    """
+    wanted = str(code or "").strip().upper()
+    if not wanted:
+        return ""
+    row = (db.query(Funder)
+           .filter(func.upper(Funder.switch_fund_code) == wanted)
+           .order_by(Funder.active.desc()).first())
+    return str(getattr(row, "name", "") or "") if row is not None else ""
 
 
 def _theirs_to_keep(person: dict) -> dict:
@@ -727,6 +744,21 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
         "administrator": administrator,
         "administrator_name": admin_name,
         "fund_code": fund_code.upper(),
+        # AND WHAT THAT FUND IS CALLED, BECAUSE THE ROW SOMEBODY PICKED IS
+        # OFTEN NOT IT.
+        #
+        # Reported as "the USD Vanessa is still using ZWG funder and all
+        # people in her medical aid when i search them". The record sits on
+        # FIRST MUTUAL HEALTH ZWG; the funder names FMGUZW for that
+        # membership, which is FMH GOLD (USD). Routing has preferred the
+        # funder's answer for a while, so the claim went to the right fund
+        # and was paid in US dollars - but every word on the screen came
+        # off the aid row, so it read as the system picking ZWG.
+        #
+        # A code is not an answer to that. FMGUZW tells a dispenser
+        # nothing; "FMH GOLD (USD)" tells them the card in their hand is a
+        # US dollar one and the row beside it is misleading.
+        "fund_name": _fund_called(db, fund_code),
         "found": found,
         "blanks": blanks,
         "policy": roster,

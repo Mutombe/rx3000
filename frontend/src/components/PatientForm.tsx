@@ -376,11 +376,18 @@ export default function PatientForm({
    *  itself in silence is the same fault as a code that changes in silence.
    */
   function takeWhatTheyKnow(theirs: Known): string[] {
+    // EVERY BOX THE FUNDER CAN FILL, which is eleven of this form's
+    // twelve - the twelfth being allergies, which no medical aid holds.
+    //
+    // It was four. The address in particular came back in every reply and
+    // was dropped on the floor two lines from the box it belonged in, so a
+    // counter typed out an address the medical aid had just sent us.
     const offered: [keyof PatientDraft, string | undefined, string][] = [
       ["date_of_birth", theirs.date_of_birth, "date of birth"],
       ["id_number", theirs.id_number, "ID number"],
       ["phone", theirs.phone, "phone number"],
       ["email", theirs.email, "email"],
+      ["address", theirs.address, "address"],
     ];
     const give: Partial<PatientDraft> = {};
     const did: string[] = [];
@@ -610,6 +617,12 @@ export default function PatientForm({
                 dependentCode={form.dependent_code}
                 firstName={form.first_name}
                 lastName={form.last_name}
+                // So the answer can say when the funder placed this
+                // membership on a different fund from the row that was
+                // picked - which on this register is common, and is how a
+                // US dollar card came to be read as a ZiG one.
+                aidName={aids.find((a) => String(a.id)
+                                   === String(form.medical_aid_id))?.name || ""}
                 auto
                 askNow={askNow}
                 onBusy={setWorkingOut}

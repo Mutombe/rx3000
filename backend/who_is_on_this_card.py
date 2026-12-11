@@ -182,6 +182,19 @@ def main(argv: list[str]) -> int:
         print(f"funder asked     {said.get('calls')} time(s); "
               f"roster of {len(said.get('policy') or [])}")
         print(f"matched suffix  {said.get('matched') or '(no name match)'}")
+        if "--raw" in sys.argv:
+            # EXACTLY WHAT THE BROWSER IS HANDED. The patient form fills
+            # itself from `found[].they_know`; if a field is missing here it
+            # is missing on the screen, and no amount of front-end work puts
+            # it back.
+            import json as _json
+            print("\n--- what the browser receives ---")
+            print(_json.dumps({"calls": said.get("calls"),
+                               "fund_code": said.get("fund_code"),
+                               "found": said.get("found"),
+                               "policy": said.get("policy"),
+                               "complete": said.get("complete")},
+                              indent=2, default=str)[:3000])
         print()
         found = said.get("found") or []
         if found:

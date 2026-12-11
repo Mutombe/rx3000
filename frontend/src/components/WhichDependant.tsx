@@ -57,6 +57,13 @@ type Answer = {
   administrator: string;
   administrator_name: string;
   fund_code: string;
+  /** What the fund the medical aid NAMED for this membership is called.
+   *
+   *  Not the row somebody picked. A card on FIRST MUTUAL HEALTH ZWG whose
+   *  membership the funder places on FMGUZW is a US dollar card, and the
+   *  claim already goes there - but every word on the screen used to come
+   *  off the picked row, so it read as the system choosing ZWG. */
+  fund_name?: string;
   found: Who[];
   blanks: string[];
   policy: { suffix?: string; first_name?: string; last_name?: string;
@@ -85,13 +92,24 @@ export type Known = {
   id_type?: string;
   phone?: string;
   email?: string;
+  /** Where they live, flattened from the funder's address list.
+   *
+   *  Spec 2.5 gives every beneficiary an `address` list and 2.7 gives each
+   *  entry line1-3, suburb, city, province, country and postalCode.
+   *  Nothing read it for the life of the product, so a counter retyped an
+   *  address that had arrived in the same reply that named them. */
+  address?: string;
 };
 
 export default function WhichDependant({
   schemeId, memberNumber, dependentCode, firstName, lastName, onPick,
-  onKnown, askNow = 0, onBusy, auto = false,
+  onKnown, askNow = 0, onBusy, auto = false, aidName = "",
 }: {
   schemeId: string | number;
+  /** What the picked medical-aid row is called, so the answer can say when
+   *  the funder placed this membership on a DIFFERENT fund. Optional: a
+   *  caller that does not pass it simply gets no such line. */
+  aidName?: string;
   memberNumber: string;
   dependentCode: string;
   firstName?: string;
@@ -320,6 +338,19 @@ export default function WhichDependant({
               <span className="wd-why">{answer.said}</span>
             </>
           ) : answer.said}
+          {/* WHICH FUND ANSWERED, where it is not the one on the row.
+              The claim is routed to the fund the medical aid named for
+              this membership, and that is frequently a different fund of
+              the same society - frequently in a different currency. Said
+              here because this is the moment somebody is looking at the
+              card and can tell us we have the wrong row. */}
+          {!!answer.fund_name && !!aidName
+            && answer.fund_name.toUpperCase() !== aidName.toUpperCase() && (
+            <span className="wd-fund">
+              Answered on {answer.fund_name}, not {aidName}. The claim goes
+              to {answer.fund_name}.
+            </span>
+          )}
         </div>
       )}
     </>

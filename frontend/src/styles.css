@@ -26424,6 +26424,15 @@ textarea.qd-in {
   color: var(--ink-soft); text-transform: none; letter-spacing: 0;
 }
 
+/* Which fund actually answered, where it is not the row that was picked.
+   Said quietly but not hidden: it is the difference between a US dollar
+   card and a ZiG one, and the row beside it is the misleading part. */
+.wd-fund {
+  display: block; margin-top: var(--s1);
+  font-size: var(--t-xs); line-height: 1.35;
+  color: var(--warn-ink, #8a5a12);
+}
+
 .qd-standing { width: 10rem; max-width: 100%; }
 .qd-standing .sel-trigger { height: var(--control-sm); min-height: var(--control-sm); }
 
