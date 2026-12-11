@@ -48,6 +48,20 @@ import Field, { FormRow } from "../components/Field";
 import PageHead from "../components/PageHead";
 import { Panel } from "../components/RecordPage";
 import Select, { Option } from "../components/Select";
+
+/** The five a quotation can be in, which is the server's own list -
+ *  `quotations_router.STATUSES`. Written out rather than fetched: the
+ *  endpoint already returns them on the list screen, and a dropdown that
+ *  waits on a round trip to know its own options is a dropdown that is
+ *  empty when somebody opens it. The server refuses anything not on its
+ *  list, so this cannot drift into inventing a state. */
+const STANDINGS: Option[] = [
+  { value: "draft", label: "Draft" },
+  { value: "sent", label: "Sent" },
+  { value: "accepted", label: "Accepted" },
+  { value: "declined", label: "Declined" },
+  { value: "expired", label: "Expired" },
+];
 import DateField from "../components/DateField";
 import BusyButton from "../components/BusyButton";
 import InfoHint from "../components/InfoHint";
@@ -557,9 +571,29 @@ export default function QuotationDetail() {
           </div>
           <div className="qd-fact">
             <span className="qd-lbl">Standing</span>
-            <span className={`badge ${q.status === "draft" ? "waiting" : "ok"}`}>
-              {q.status}
-            </span>
+            {/* A CHOICE, NOT A LABEL. It drew the status as a badge, so a
+                quotation that had been accepted on the telephone - or
+                declined, or left to expire - stayed "draft" for ever and
+                the list it is found in said so.
+
+                `Mark as sent` already existed and moves exactly one step,
+                draft to sent. The other three have no button and no
+                screen, which made four of the five states unreachable
+                from the product. The server has taken any of them on this
+                endpoint since it was written: `if "status" in payload and
+                payload["status"] in STATUSES`.
+
+                Disabled with the rest of the sheet when it is locked, and
+                behind the same price permission as every other edit here
+                - `_may_price` gates the whole PATCH. */}
+            <div className="qd-standing">
+              <Select
+                value={q.status}
+                onChange={(v) => v && head({ status: v })}
+                options={STANDINGS}
+                disabled={locked}
+              />
+            </div>
           </div>
         </div>
 
@@ -695,6 +729,77 @@ export default function QuotationDetail() {
           );
         })}
 
+        {/* ---- adding to it, UNDER WHAT HAS ALREADY BEEN ADDED ----
+
+            It sat below the sheet entirely, on the page, because it is
+            a control and the sheet is a document. True, and it put the
+            search for a product a scroll away from the place the
+            product lands - and on an empty quotation the sheet said
+            "add the first line below" while the thing below was the
+            banking details.
+
+            Asked for plainly: "we just want people to search their
+            products in the section areas that the products go and the
+            [Add to this quotation] will keep going in the bottom of
+            all products as we add". So it follows the lines and is
+            pushed down by each one, which is where somebody adding a
+            fourth line is already looking. ---- */}
+        {mayQuote && (
+          <div className="qd-compose">
+            <div className="qd-compose-head">Add to this quotation</div>
+            <div className="qt-add">
+              <Field label="Quantity">
+                <input type="number" min="0" step="any" value={qty}
+                       onChange={(e) => setQty(e.target.value)} />
+              </Field>
+              <Field label="Find a product" span={2}>
+                <input ref={searchBox} value={search}
+                       placeholder="Name or catalogue number"
+                       onChange={(e) => setSearch(e.target.value)} />
+              </Field>
+              <Field label="Or write it in" span={2}
+                     hint="For something the shop does not stock, or a heading.">
+                <input value={freeText}
+                       placeholder="Reteplase 18mg, or IV Solutions as a heading"
+                       onChange={(e) => setFreeText(e.target.value)}
+                       onKeyDown={(e) => {
+                         if (e.key === "Enter") {
+                           e.preventDefault(); addFreeText(false);
+                         }
+                       }} />
+              </Field>
+              <div className="qt-add-buttons">
+                <button className="btn" disabled={!freeText.trim() || busy}
+                        onClick={() => addFreeText(false)}>
+                  <Plus size={15} /> Add line
+                </button>
+                <button className="btn ghost" disabled={!freeText.trim() || busy}
+                        onClick={() => addFreeText(true)}>
+                  <TextAa size={15} /> As a heading
+                </button>
+              </div>
+            </div>
+            {found.length > 0 && (
+              <div className="qt-found">
+                {found.map((p) => (
+                  <button key={p.id} className="qt-found-row"
+                          onClick={() => addProduct(p)} disabled={busy}>
+                    <span className="qt-found-name">{p.name}</span>
+                    <span className="muted small">
+                      {p.stock_code || "no catalogue number"}
+                    </span>
+                    <span className="num">
+                      {p.unit_price != null
+                        ? `${q.currency} ${money(p.unit_price)}`
+                        : "no price on file"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ---- what is owed, in the document's order and its emphasis ---- */}
         {q.lines.length > 0 && (
           <div className="qd-totals">
@@ -816,62 +921,6 @@ export default function QuotationDetail() {
       )}
       </div>
 
-      {/* ---- adding to it: below the sheet, because it is not on it ---- */}
-      {mayQuote && (
-        <div className="qd-compose">
-          <div className="qd-compose-head">Add to this quotation</div>
-          <div className="qt-add">
-            <Field label="Quantity">
-              <input type="number" min="0" step="any" value={qty}
-                     onChange={(e) => setQty(e.target.value)} />
-            </Field>
-            <Field label="Find a product" span={2}>
-              <input ref={searchBox} value={search}
-                     placeholder="Name or catalogue number"
-                     onChange={(e) => setSearch(e.target.value)} />
-            </Field>
-            <Field label="Or write it in" span={2}
-                   hint="For something the shop does not stock, or a heading.">
-              <input value={freeText}
-                     placeholder="Reteplase 18mg, or IV Solutions as a heading"
-                     onChange={(e) => setFreeText(e.target.value)}
-                     onKeyDown={(e) => {
-                       if (e.key === "Enter") {
-                         e.preventDefault(); addFreeText(false);
-                       }
-                     }} />
-            </Field>
-            <div className="qt-add-buttons">
-              <button className="btn" disabled={!freeText.trim() || busy}
-                      onClick={() => addFreeText(false)}>
-                <Plus size={15} /> Add line
-              </button>
-              <button className="btn ghost" disabled={!freeText.trim() || busy}
-                      onClick={() => addFreeText(true)}>
-                <TextAa size={15} /> As a heading
-              </button>
-            </div>
-          </div>
-          {found.length > 0 && (
-            <div className="qt-found">
-              {found.map((p) => (
-                <button key={p.id} className="qt-found-row"
-                        onClick={() => addProduct(p)} disabled={busy}>
-                  <span className="qt-found-name">{p.name}</span>
-                  <span className="muted small">
-                    {p.stock_code || "no catalogue number"}
-                  </span>
-                  <span className="num">
-                    {p.unit_price != null
-                      ? `${q.currency} ${money(p.unit_price)}`
-                      : "no price on file"}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
 
     </div>
   );
