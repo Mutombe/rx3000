@@ -1,89 +1,79 @@
 # What is new
 
-## A fingerprint refused for no reason was usually the wrong fund
+## A card now says which fund answered
 
-A print rejected "without giving a score or a reason", with the advice to try
-the other index finger and wipe the sensor, was almost never about the finger.
+A membership on a scheme row named "… ZWG" is often placed by the medical
+aid on a different fund of the same society — frequently a US dollar one.
+The claim has been going to the right fund and being paid in the right
+money for some time. What was wrong was every word on the screen, which
+came off the row somebody picked rather than the fund that answered, so a
+correctly paid US dollar claim read as a ZiG one.
 
-A membership is routed to the fund the medical aid's own platform names for
-it, which is often not the fund the scheme row on the patient points at — and
-sometimes not even the same currency. The fingerprint was being put to the
-vault the scheme row suggested instead. Their vault holds the print under the
-fund it was enrolled against, so asked under a sibling fund it finds the
-member, matches nothing, and refuses with no score at all.
+The lookup now names the fund. Where it differs from the row, it says so
+in as many words: **"Answered on FMH GOLD USD, not FIRST MUTUAL HEALTH
+ZWG. The claim goes to FMH GOLD USD."**
 
-Enrolling had the same gap, which made the problem permanent for anybody
-enrolled through it.
+A fund code this pharmacy's register does not hold is left unnamed rather
+than shown as a code, because that is the case worth noticing.
 
-Both now ask under the fund the claim itself will reach.
+## Adding a patient fills in what the medical aid already told us
 
-## A claim says which fund it is going to
+The funder's reply carries the title, date of birth, identity number,
+telephone number, email and **address** of every beneficiary on a policy.
+The patient form was offered four of those and dropped the rest — the
+address in particular, which arrived in every reply and was typed out by
+hand anyway.
 
-A claim on a card whose fund settles in US dollars was headed with the name of
-the ZiG scheme row on the patient's record. The claim was going to the right
-place and being paid in the right money; only the name on the screen was
-wrong, and it made a correct claim look like a mis-routed one.
+Eleven of the form's twelve boxes can now be filled from a lookup. The
+twelfth is allergies, which no medical aid holds, so that is all there is
+left to type.
 
-The heading now names the fund the claim reaches, with the patient's own card
-shown beneath it.
+## Looking a card up asks once, not six times
 
-## Looking a card up is one question, not six
+Searching a membership number put up to six questions to the medical aid,
+one after another, inside a twelve-second budget. At roughly two seconds
+each that IS the budget, which is why it worked sometimes and not others.
 
-Searching a membership number put up to six enquiries to the medical aid, one
-after another, inside a twelve-second budget. At roughly two seconds each,
-whether the search finished came down to how fast the funder answered that
-minute — which is why it worked sometimes and not others.
-
-Their reply already lists every beneficiary on the policy. The search now
-stops the moment they do, and offers the whole family. A funder that only
+Their reply already lists every beneficiary on the policy, so the search
+now stops the moment they do and offers the whole family. A funder that
 answers one dependant code at a time is still asked for each.
 
-Asking about the same card twice in a couple of minutes — searching, then
-adding — no longer repeats the whole round of calls. Measured at the counter:
-**471 milliseconds**, against about four seconds before. The retry beside the
-standing mark still reaches the funder every time, which is what it is for.
+Asking about the same card twice within a couple of minutes — searching,
+then adding — no longer repeats the whole round. Measured at the counter:
+**471 milliseconds**, against about four seconds. The retry beside the
+standing mark still reaches the medical aid every time.
 
-A dependant code written onto the end of a number with no dash or slash —
-2312900102 for 23129001/02 — is now tried shortened when nothing answers.
-Those cards used to be reported as unreadable.
+A dependant code written onto the end of a number with no dash or slash
+is now tried shortened when nothing answers. Those cards used to be
+reported as unreadable.
 
-## Adding a patient from their card fills the form in
+## A fingerprint refused for no reason was usually the wrong fund
 
-Choosing somebody from the medical aid's answer now opens the patient form
-already filled in, while the record is made in the background.
+A print rejected "without giving a score or a reason", with the advice to
+try the other index finger and wipe the sensor, was almost never about
+the finger. The print was being put to the vault the scheme row
+suggested, rather than the fund the membership is actually on — and a
+vault asked about the wrong fund finds the member, matches nothing, and
+refuses with no score.
 
-Eleven of the form's twelve boxes come back in the funder's reply: name,
-title, date of birth, identity number, **telephone number**, email and
-address. The twelfth is allergies, which no medical aid holds — so that is
-all there is left to type. The address in particular was arriving in every
-reply and being thrown away.
+Enrolling had the same gap, which made it permanent for anyone enrolled
+through it. Both now ask under the fund the claim itself will reach.
 
-Closing the form without saving still selects the patient; the record was
-made the moment the name was tapped.
+## Enter reaches the price
 
-## Warnings read as warnings
+Holding Enter down to capture a script walked quantity, directions,
+repeats and days, and then jumped back to the medicine search — stepping
+straight over the price. Tab could always reach it; Enter could not,
+because the two orders were written out separately. They are one order
+now, so a column added to the row is in both.
 
-Every standing notice at the till and in the dispensary is now the same
-height, the same yellow, and sits on nothing. Two of them carried a filled box
-that none of the others had, which made the mildest notices look like the most
-serious ones.
+## Suppliers carry what paying them needs
 
-## The Round button has a column to sit in
+A supplier record held who to ring and where to send money. It now also
+carries a **vendor number**, **VAT and TIN numbers**, an **address**, and
+**whose name the bank account is in** — asked for by the accountants
+setting up the creditors ledger.
 
-On a till row for a bagged item, **Round** overlapped the total beside it. The
-actions column was sized for two icons exactly, and a bag's row puts a third
-control in it that is a word. The column is wider on every row, so the
-controls stay in line down the whole list.
-
-## The quotation page
-
-- The action buttons sit over the sheet they act on, instead of at the far
-  left of the screen.
-- **The standing is editable.** It was a badge, so a quotation could only ever
-  go from draft to sent; accepted, declined and expired were unreachable.
-- **"Add to this quotation" moved onto the sheet**, under the lines, so it is
-  where the product lands and is pushed down by each one. On an empty
-  quotation the sheet said "add the first line below" while the thing below
-  was the banking details.
-- **"As a heading" stays on the page.** It was running off the right edge of
-  the panel.
+The account name is the one that matters most: a wholesaler changing its
+bank account and a fraudster pretending to are the same message, and a
+number on its own can be checked against nothing.
