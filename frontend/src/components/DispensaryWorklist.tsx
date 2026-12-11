@@ -73,10 +73,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
 import { ArrowClockwise, ArrowsClockwise, CaretLeft, CaretRight,
-         DotsThree, MagnifyingGlass, Phone, ShieldCheck, Trash,
-         XCircle } from "@phosphor-icons/react";
+         DotsThreeVertical, MagnifyingGlass, Phone, ShieldCheck,
+         Trash, XCircle } from "@phosphor-icons/react";
 import BusyButton from "./BusyButton";
-import InfoHint from "./InfoHint";
 import RepeatValue from "./RepeatValue";
 import { DRAFT_SCRIPT_PLURAL } from "../terms";
 import { Block, Figure, GhostRows } from "./Skeleton";
@@ -698,37 +697,33 @@ export default function DispensaryWorklist({
             So it is a control, in one fixed place, and it answers for
             whichever list is open - including the two narrowed ones, where
             the tab underneath is not even the thing being described. */}
-        <InfoHint label="What puts a row on this list">
-          {MEANS[only === "critical" ? "critical"
-                 : only === "overdue" ? "overdue" : panel]}
-        </InfoHint>
+        {/* WHERE THE INFO ICON WAS, AND INSTEAD OF IT.
+            The icon explained what puts a row on a list that is no
+            longer what the rail opens on - so it was a definition of
+            something nobody is looking at, sitting where the control for
+            the thing they ARE looking at belongs. Each list still carries
+            its own meaning as its title; this is one press away.
+
+            It was briefly a full-width bar under the heading, which made
+            a door into a row of the list and put two controls on two
+            lines where the rail has room for one. */}
+        <button type="button" className="wl-dots"
+                aria-expanded={moreOpen}
+                title={moreOpen
+                  ? "Back to what came before"
+                  : "Waiting, time-critical, overdue, asked, chronic, due"}
+                onClick={() => {
+                  if (moreOpen) show("history");
+                  setMoreOpen(!moreOpen);
+                }}>
+          <DotsThreeVertical size={16} weight="bold" />
+        </button>
       </div>
 
       {/* The three numbers a dispenser acts on, before any list — and each one
           is the filter that reaches its own number. Waiting is the queue,
           Time-critical is band 1 of it, Overdue is the late end of the repeat
           book: three destinations none of the four tabs below can reach. */}
-      {/* THE OTHER LISTS, BEHIND ONE CONTROL.
-          Asked for as "you can put an 3 dot option to show other things
-          like Waiting, time critical, overdue, asked, chronic, due". They
-          are not gone and nothing about them changed - they stopped being
-          the first thing on a rail whose job, most of the time, is to say
-          what this patient has had before. */}
-      <div className="wl-more">
-        <button type="button" className="wl-more-btn"
-                aria-expanded={moreOpen}
-                onClick={() => {
-                  // Shutting it returns to the history, so the control is
-                  // a round trip rather than a door that leaves somebody
-                  // somewhere they did not choose to be.
-                  if (moreOpen) show("history");
-                  setMoreOpen(!moreOpen);
-                }}>
-          <DotsThree size={18} weight="bold" />
-          <span>{moreOpen ? "Just history" : "The other lists"}</span>
-        </button>
-      </div>
-
       {moreOpen && (
       <div className="wl-stats">
         <button
@@ -815,8 +810,15 @@ export default function DispensaryWorklist({
           )}
           {(past || []).map((line) => (
             <div key={line.id} className="wl-row wl-past-row">
-              <span className="wl-past-what">{line.product}</span>
-              <span className="wl-past-who">
+              {/* COLOURED BY WHAT THE THING IS, in the colours this
+                  product already uses for them everywhere else: a
+                  medicine is `--e-medicine`, a person is `--e-person`, a
+                  prescriber is `--e-prescriber`. Nothing new was chosen -
+                  reading a rail of three facts is faster when the facts
+                  wear the colours they wear on every other screen. */}
+              <span className="wl-past-what ent-medicine">{line.product}</span>
+              <span className={`wl-past-who ${
+                forPatient ? "ent-prescriber" : "ent-person"}`}>
                 {/* The patient's name is the half that is redundant when
                     the rail is already showing one patient, and the only
                     way to tell the rows apart when it is not. */}

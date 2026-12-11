@@ -26445,19 +26445,25 @@ textarea.qd-in {
 
 /* The rail opens on history, and everything else is behind this. One
    control, full width, reading as a door rather than as a seventh tab. */
-.wl-more { padding: 0 var(--s3) var(--s2); }
-.wl-more-btn {
-  display: flex; align-items: center; justify-content: flex-start;
-  gap: var(--s1);
-  width: 100%; padding: var(--s1) var(--s2);
-  /* A button inherits the centring of whatever it sits in, and this rail
-     centres its headings. Said here so the control reads as a row of the
-     list rather than as a title over it. */
-  text-align: left;
+/* The other lists, where the info icon used to be. Square and the height
+   of the heading row it sits on: the icon it replaces was sized that way,
+   and a control that is a pixel off the line beside it reads as crooked
+   on a strip this narrow. */
+.wl-dots {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--control-sm); height: var(--control-sm);
+  flex: 0 0 auto;
   background: none; border: 0; border-radius: var(--r-sm);
-  font-size: var(--t-xs); color: var(--ink-soft); cursor: pointer;
+  color: var(--ink-soft); cursor: pointer;
 }
-.wl-more-btn:hover { background: var(--surface-2, rgba(0,0,0,.04)); }
+.wl-dots:hover { background: var(--surface-2, rgba(0,0,0,.05)); color: var(--ink); }
+.wl-dots[aria-expanded="true"] { background: var(--surface-2, rgba(0,0,0,.07)); color: var(--ink); }
+
+/* WHAT A THING IS, IN THE COLOUR IT ALREADY WEARS. Not new colours: the
+   entity palette this product uses on every other screen. */
+.ent-medicine { color: var(--e-medicine); }
+.ent-person { color: var(--e-person); }
+.ent-prescriber { color: var(--e-prescriber); }
 
 /* The history list itself. It scrolls like the other panels; the rows
    inside it are what differ, so this carries only the room they need to
@@ -26474,7 +26480,11 @@ textarea.qd-in {
 .wl-past-when { font-size: var(--t-xs); color: var(--ink-soft); white-space: nowrap; }
 .wl-past-who {
   grid-column: 1 / -1;
-  font-size: var(--t-xs); color: var(--ink-soft);
+  font-size: var(--t-xs);
+  /* NO COLOUR HERE. It carries an entity class - a prescriber or a
+     person - and whichever it is says what colour it wears. A default
+     declared on this line sits at the same specificity and later in the
+     file, so it silently won and the row came out grey. */
 }
 
 .qd-standing { width: 10rem; max-width: 100%; }

@@ -34,7 +34,14 @@ const RAIL = join(ROOT, "frontend/src/components/DispensaryWorklist.tsx");
 const CONSOLE_PAGE = join(ROOT, "frontend/src/pages/Dispense.tsx");
 
 const PLANTS = {
-  opensonqueue: [RAIL, 'useState<Panel>("history")', 'useState<Panel>("queue")'],
+  opensonqueue: [join(ROOT, "frontend/src/pages/Dispense.tsx"),
+                 'useState<WorklistPanel>("history")',
+                 'useState<WorklistPanel>("queue")'],
+  railfallback: [RAIL, 'useState<Panel>("history")', 'useState<Panel>("queue")'],
+  infoisback: [RAIL, 'className="wl-dots"', 'className="wl-dots-removed"'],
+  greyrow: [join(ROOT, "frontend/src/styles.css"),
+            ".ent-medicine { color: var(--e-medicine); }",
+            ".ent-medicine { color: inherit; }"],
   alwaysopen: [RAIL, "const [moreOpen, setMoreOpen] = useState(false);",
                "const [moreOpen, setMoreOpen] = useState(true);"],
   ignorespatient: [RAIL, 'if (forPatient?.id) params.set("patient_id", String(forPatient.id));',
@@ -52,8 +59,18 @@ function checks() {
   const rail = readFileSync(RAIL, "utf8");
   const page = readFileSync(CONSOLE_PAGE, "utf8");
 
+  // THE ONE THAT DECIDES, WHICH IS NOT THE RAIL'S.
+  //
+  // This checked the rail's own default and passed while the screen
+  // opened on the queue, because the rail reads `panelProp ?? ownPanel`
+  // and the console ALWAYS passes a panel. A default that is never
+  // reached is not a default, and a check that reads it is measuring a
+  // dead line. Reported immediately after the release that claimed it.
+  say(/useState<WorklistPanel>\("history"\)/.test(page),
+      "the console opens the rail on what came before - it passes a panel "
+      + "on every render, so its own state is the only default there is");
   say(/useState<Panel>\("history"\)/.test(rail),
-      "the rail opens on what came before, not on the queue");
+      "and the rail falls back to the same thing when nobody tells it");
 
   say(/const \[moreOpen, setMoreOpen\] = useState\(false\)/.test(rail),
       "and the other lists start shut, so the rail opens with one control "
@@ -90,6 +107,31 @@ function checks() {
       && /Nothing has been dispensed here yet/.test(rail),
       "an empty rail says whose history is empty, rather than leaving a "
       + "dispenser to guess which question was asked");
+
+  // ---- THE HEADING CARRIES ONE CONTROL ----------------------------
+  say(!/InfoHint/.test(rail),
+      "the info icon is gone - it defined what puts a row on a list the "
+      + "rail no longer opens on, in the spot the control belongs in");
+  say(/className="wl-dots"/.test(rail),
+      "and the other lists are reached from where it was");
+
+  // ---- A FACT WEARS THE COLOUR IT WEARS EVERYWHERE ELSE -----------
+  say(/ent-medicine/.test(rail) && /ent-person/.test(rail)
+      && /ent-prescriber/.test(rail),
+      "a medicine, a person and a prescriber each carry their own entity "
+      + "class");
+  const css = readFileSync(join(ROOT, "frontend/src/styles.css"), "utf8");
+  for (const [cls, token] of [["ent-medicine", "--e-medicine"],
+                              ["ent-person", "--e-person"],
+                              ["ent-prescriber", "--e-prescriber"]]) {
+    say(new RegExp(`\\.${cls} \\{ color: var\\(${token}\\); \\}`).test(css),
+        `.${cls} is the product's own ${token}, not a colour chosen here`);
+  }
+  // And nothing may re-declare a colour over them at equal weight, which
+  // is how the prescriber and the patient came out grey the first time.
+  say(!/\.wl-past-who \{[^}]*color:/s.test(css),
+      "the row itself declares no colour, so the entity class is what "
+      + "decides - a default at the same specificity silently wins");
 
   return wrong;
 }

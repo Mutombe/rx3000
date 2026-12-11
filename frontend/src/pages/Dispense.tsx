@@ -1674,7 +1674,14 @@ export default function Dispense() {
   // Which segment of the worklist is open. Held here so F8 can reach it: the
   // rail that used to sit in the middle of this page is gone, and the shortcut
   // that opened it now opens the one queue instead of a second copy of it.
-  const [worklistPanel, setWorklistPanel] = useState<WorklistPanel>("queue");
+  // HISTORY, BECAUSE THIS IS THE ONE THAT DECIDES.
+  //
+  // The rail has its own default and it is never reached: it reads
+  // `panelProp ?? ownPanel`, and this page always passes a panel. So the
+  // rail defaulting to "history" was true in its own file and false on
+  // the screen - which is exactly what was reported after the release
+  // that claimed it.
+  const [worklistPanel, setWorklistPanel] = useState<WorklistPanel>("history");
 
   useEffect(() => {
     api.get<any>("/api/currency")
