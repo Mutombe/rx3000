@@ -1,57 +1,31 @@
 # What is new
 
-## Adding a patient from their card keeps their medical aid
+## The shortlist opens on what came before
 
-Choosing somebody from the medical aid's answer and pressing **Add it**
-created the record correctly and then saved a blank medical aid over it,
-so the patient came out as a **private patient**.
+The bar down the right of the dispensary console was built as a worklist,
+so it opened on the queue with seven controls stacked above the first
+row — three tiles (Waiting, Time-Critical, Overdue) and four tabs (Asked,
+Chronic, Due, Drafts).
 
-The form was being opened on the console's selected scheme, which is
-empty exactly when somebody searches a membership number for a patient
-who is not on file yet — the whole purpose of that search. It now opens
-on the medical aid that was actually asked.
+Every one of those answers *what else is outstanding in the shop*. That is
+a real question, and it is not the one in front of somebody halfway
+through a script, which is **what has this patient had before**.
 
-## When two of your medical aid rows carry the same fund, you choose
+So the rail now shows exactly one thing:
 
-A membership is placed by the medical aid on a fund, and this pharmacy's
-register sometimes carries that fund on more than one row — *FMH USD
-MANUAL* and *FMH GOLD USD BIOMETRIC* both hold the same fund, for
-instance.
+- **A patient on the console** — their dispensing history.
+- **Nobody on the console** — the dispensary's own.
 
-Where exactly one row carries it, the patient is filed there without
-being asked. Where several do, the lookup now lists them and the counter
-picks. Filing a card under one of two silently is how a patient ends up
-somewhere nobody expects.
+All seven lists are still there, behind a single **⋯** control. Pressing
+it again brings the history back, so it is a round trip rather than a door
+that leaves you somewhere you did not choose to be.
 
-## Which fund answered, on every screen that asks
+It is the *dispensing* history, not the prescription book: a script that
+was captured and never handed over answers a different question, and the
+one asked at a counter is what the person actually received. Each row
+carries the medicine, the prescriber (or the patient's name when the rail
+is showing the whole shop), the date and the quantity.
 
-*1.8.180 added this and it only worked in the New Patient form.* The two
-screens actually used to look a card up — typing a number and picking the
-medical aid, and the dependant box beside the dispensary console — now
-say it too:
-
-**"Answered on FMH GOLD USD, not FIRST MUTUAL HEALTH ZWG. The claim goes
-to FMH GOLD USD."**
-
-## The member list is the whole list
-
-Searching a membership number showed only the principal. The search was
-stopping as soon as any dependant code answered, on the mistaken belief
-that one reply names the whole policy. It does not — it names the person
-asked about. Every code is asked again, so a card with three people on it
-shows three.
-
-## How the fund and its currency are decided
-
-Written down because it was being asked for:
-
-- **The fund** is whatever the medical aid's own platform names for that
-  membership. Never guessed from the row somebody picked, never from a
-  currency.
-- **The currency** is the currency of that fund, checked against the fund
-  list NH263 publish. All 68 funds on this register were compared against
-  their 61 published codes: none disagree.
-- **The medical aid row is filing only.** It decides nothing.
-
-Every patient with a card is being asked this question once, so that the
-fund is their medical aid's answer rather than our inference.
+An empty rail says which history is empty — *"Nothing has been dispensed
+to Vanessa Tokonyai here yet"* rather than a blank space that could mean
+either.
