@@ -61,6 +61,13 @@ type Who = {
 type Answer = {
   administrator_name: string;
   fund_code: string;
+  /** What the fund the medical aid NAMED for this membership is called.
+   *
+   *  Not the row that was tapped. A card held on a row called "… ZWG"
+   *  whose membership the funder places on a US dollar fund is a US
+   *  dollar card, and the claim already goes there - but every word here
+   *  came off the row, so it read as the system choosing ZWG. */
+  fund_name?: string;
   found: Who[];
   matched: string;
   said: string;
@@ -127,12 +134,16 @@ export default function WhoHoldsThisCard({
   const [asking, setAsking] = useState("");
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [aidId, setAidId] = useState<number | null>(null);
+  /** The row that was tapped, kept so the answer can say when the funder
+   *  put this membership on a different fund. */
+  const [aidLabel, setAidLabel] = useState("");
   const [failed, setFailed] = useState("");
 
   const societies = societyOptions(list);
 
   async function ask(id: number, label: string) {
     setAsking(label); setFailed(""); setAnswer(null); setAidId(id);
+    setAidLabel(label);
     try {
       const got = await api.post<Answer>(
         "/api/claiming/which-dependant-code",
@@ -226,6 +237,13 @@ export default function WhoHoldsThisCard({
       {answer && (answer.found?.length ?? 0) > 0 && (
         <>
           <span className="card-ask-lead">
+            {!!answer.fund_name && !!aidLabel
+              && answer.fund_name.toUpperCase() !== aidLabel.toUpperCase() && (
+              <span className="wd-fund">
+                Answered on {answer.fund_name}, not {aidLabel}. The claim
+                goes to {answer.fund_name}.
+              </span>
+            )}
             {answer.administrator_name || "They"} hold
             {(answer.found.length === 1) ? "s" : ""} this membership. Add
             whoever is collecting:

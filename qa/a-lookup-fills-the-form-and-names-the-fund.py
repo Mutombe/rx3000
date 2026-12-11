@@ -112,10 +112,39 @@ def checks() -> list[str]:
         "back in every reply and was never read")
 
     # ---- 3. THE ANSWER SAYS WHICH FUND IT CAME FROM ------------------
-    say("fund_name" in chooser,
-        "the chooser knows what fund answered")
-    say("aidName" in chooser and "aidName" in form,
-        "and the row that was picked, so it can say when they differ")
+    # EVERY SCREEN THAT ASKS, NOT ONE OF THEM.
+    #
+    # This was wired into the patient form and nowhere else, and reported
+    # back as not working - correctly, because the two screens a counter
+    # actually searches from are the card chooser in the dispensary and
+    # the dependant picker beside it. A fix on one screen out of three
+    # reads exactly like no fix at all, and the guard said it was done.
+    # A screen either DRAWS the line or PASSES what the line needs, and
+    # the two obligations are checked separately. An `or` across both let
+    # a plant that gutted the type pass, because another mention of the
+    # same word survived further down the file - which is the same shape
+    # of mistake as the fix itself.
+    DRAWS = {
+        "the dependant picker": (CHOOSER, "aidName"),
+        "the card chooser":
+            ("frontend/src/components/WhoHoldsThisCard.tsx", "aidLabel"),
+    }
+    for what, (path, against) in DRAWS.items():
+        text = (ROOT / path).read_text(encoding="utf-8")
+        knows = "fund_name?: string;" in text
+        compares = (f"{against}.toUpperCase()" in text
+                    and "fund_name.toUpperCase()" in text)
+        say(knows and compares,
+            f"{what} carries the fund's name and compares it with the row "
+            f"that was picked (knows: {knows}, compares: {compares})")
+
+    PASSES = {"the patient form": FORM,
+              "the dispensary console": "frontend/src/pages/Dispense.tsx"}
+    for what, path in PASSES.items():
+        text = (ROOT / path).read_text(encoding="utf-8")
+        say("aidName={" in text,
+            f"{what} tells the picker which row was chosen, or the line "
+            f"can never be drawn there")
     # THE WIRING, NOT THE WORD. A check for "fund_name" anywhere in the
     # file passes just as happily when the key is returned as "" - which
     # is exactly the regression worth catching, because the screen then
@@ -137,6 +166,9 @@ PLANTS = {
     "dropaddress": ("frontend/src/components/PatientForm.tsx",
                     '      ["address", theirs.address, "address"],',
                     ""),
+    "onescreenonly": ("frontend/src/components/WhoHoldsThisCard.tsx",
+                      "  fund_name?: string;",
+                      "  fund_name_removed?: string;"),
     "guessafund": ("backend/app/services/member_identify.py",
                    '    return str(getattr(row, "name", "") or "") '
                    'if row is not None else ""',

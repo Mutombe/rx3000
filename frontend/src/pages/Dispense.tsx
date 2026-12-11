@@ -11859,6 +11859,15 @@ ${d.action}`}
                                   evidence about the new one. */}
                               <div className="fin-aid-row">
                                 <WhichDependant
+                                  // So the dispensary says which fund
+                                  // answered, not only the row that was
+                                  // picked. It was wired into the patient
+                                  // form and nowhere else, which is the
+                                  // one screen a dispenser does not use
+                                  // when a patient already exists.
+                                  aidName={schemes.find(
+                                    (m) => String(m.id) === String(aidScheme)
+                                  )?.name || ""}
                                   schemeId={aidScheme}
                                   memberNumber={aidMember}
                                   dependentCode={aidDep}
