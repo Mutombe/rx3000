@@ -285,7 +285,15 @@ def plant() -> int:
     import subprocess
 
     target = ROOT / "backend" / "app" / "routers" / "pos_router.py"
-    text = target.read_text(encoding="utf-8")
+    # READ PRESERVING THE LINE ENDINGS, so the restore below puts the
+    # file back byte for byte. Without `newline=""` here, `read_text`
+    # translates on the way in and `write_text(..., newline="")` writes
+    # back what it is holding - so a CRLF repo comes back LF and the
+    # file is left rewritten end to end with no content change. A
+    # whole-file line-ending diff is one nobody can review, and it sits
+    # in the tree waiting for the next `git add -A` to sweep it into a
+    # commit behind a real change.
+    text = target.read_text(encoding="utf-8", newline="")
 
     # Identified by what it is - the test that sends an account sale down its
     # own path - rather than by a line number that moves.
