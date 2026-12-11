@@ -167,6 +167,18 @@ def main(argv: list[str]) -> int:
               f"  {said.get('administrator_name') or ''}")
         print(f"fund            {said.get('fund_code') or '(not named)'}")
         print(f"searched fully  {said.get('complete')}")
+        if "--twice" in sys.argv:
+            # THE SAME QUESTION AGAIN, which is what pressing Add does: the
+            # server re-asks rather than trust the browser. Timed, because
+            # that second round used to be a second set of funder calls.
+            import time as _t
+            at = _t.monotonic()
+            again = member_identify.who_is_on_this_card(
+                db, scheme_id=aid_id, member_number=member,
+                dependent_code=after("--dep"),
+                first_name=after("--first"), last_name=after("--last"))
+            print(f"asked again      {again.get('calls')} time(s) in "
+                  f"{(_t.monotonic() - at) * 1000:.0f}ms")
         print(f"funder asked     {said.get('calls')} time(s); "
               f"roster of {len(said.get('policy') or [])}")
         print(f"matched suffix  {said.get('matched') or '(no name match)'}")

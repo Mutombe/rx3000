@@ -361,7 +361,8 @@ def _a_row_that_can_ask(db: Session, scheme, administrator: str):
 
 def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
                         dependent_code: str = "", first_name: str = "",
-                        last_name: str = "", codes=None) -> dict:
+                        last_name: str = "", codes=None,
+                        fresh: bool = False) -> dict:
     """Sweep the dependant codes and say who each one is.
 
     Needs no patient and writes nothing. Returns:
@@ -457,13 +458,12 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
     # `funder_fund_code` - and commits. Against this stand-in those are
     # attribute sets on a throwaway, so nothing of the patient's is touched;
     # the commits flush only what this request already had open.
-    from types import SimpleNamespace
-
     def ask(number: str, code: str) -> dict:
         return member_standing.look_up(
             db,
-            SimpleNamespace(
-                id=None, pharmacy_id=getattr(scheme, "pharmacy_id", None),
+            claim_switch.a_member(
+                None,
+                pharmacy_id=getattr(scheme, "pharmacy_id", None),
                 # THE ROW THAT CAN REACH THE SWITCH, which is usually the
                 # one chosen and occasionally a sibling of the same
                 # administrator. `look_up` routes off this, so passing the
@@ -471,11 +471,31 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
                 medical_aid_id=asking_through.id,
                 medical_aid=asking_through,
                 medical_aid_number=number, dependent_code=code,
-                first_name=mine["first_name"], last_name=mine["last_name"],
-                date_of_birth=None, national_id="", id_number="",
-                biometric_enrolment="", funder_fund_code="",
-                funder_fund_seen_at=None),
-            provider, fresh=True)
+                first_name=mine["first_name"], last_name=mine["last_name"]),
+            # THE SAME CARD ASKED TWICE IN A MINUTE IS ONE QUESTION.
+            #
+            # This sent `fresh=True`, which walks past the held answer and
+            # puts every enquiry on the wire again. The hold is keyed on
+            # exactly what makes this the same question - the pharmacy, the
+            # aid, the number and the dependant code - and holds for two
+            # minutes.
+            #
+            # It costs a counter a second full round of funder calls for:
+            # searching the same card twice, which is what somebody does
+            # when the first answer was not what they expected; and PRESSING
+            # ADD, because the server deliberately re-asks rather than trust
+            # the browser with a name and a date of birth. That re-ask is a
+            # correctness decision and stays - but it can be answered out of
+            # OUR record of THEIR reply, which is not the browser's word for
+            # anything.
+            #
+            # ONLY ANSWERS ARE HELD. `look_up` holds "ok" and "bad" - the
+            # funder speaking - and never "warn", which is the failure case,
+            # so a bad minute on their estate is never served again from a
+            # drawer. The retry beside the standing mark still passes
+            # `fresh=True` and still reaches them, which is what that button
+            # is for.
+            provider, fresh=fresh)
 
     bare, glued = nexus_member.split_membership(policy)
     number = bare if (glued and bare and bare != policy) else policy

@@ -183,6 +183,27 @@ def checks() -> list[str]:
     say(any(p["code"] == "02" for p in got.get("found") or []),
         "and the one who answered is found")
 
+    # ---- 2b. THE SAME CARD TWICE IS NOT TWO ROUNDS OF CALLS ---------
+    #
+    # The sweep sent `fresh=True`, which walks past the held answer. That
+    # cost a full second round for the commonest pair of actions there is:
+    # search a card, then press Add - because the server re-asks rather
+    # than trust the browser with a name and a birth date.
+    #
+    # Measured at the counter it is the difference between ~4s and 471ms.
+    say(member_identify.who_is_on_this_card.__defaults__ is not None
+        or "fresh" in member_identify.who_is_on_this_card.__kwdefaults__,
+        "the search takes a `fresh` flag at all")
+    say(member_identify.who_is_on_this_card.__kwdefaults__.get("fresh")
+        is False,
+        "and asks out of the held answer by default, so searching a card "
+        "and then adding them is one round of calls, not two")
+    import inspect
+    body = inspect.getsource(member_identify.who_is_on_this_card)
+    say("fresh=fresh" in body,
+        "the flag reaches the funder call rather than being accepted and "
+        "ignored")
+
     # ---- 3. THE GLUED SUFFIX, WITH NO SEPARATOR ----------------------
     #
     # 2312900102 is 23129001 under dependant 02. Nothing answers on the
@@ -233,6 +254,9 @@ PLANTS = {
                    "        at = str(one.get(\"suffix\") or \"\").strip()\n"
                    "        if True:\n"
                    "            continue"),
+    "alwaysfresh": ("backend/app/services/member_identify.py",
+                    "            provider, fresh=fresh)",
+                    "            provider, fresh=True)"),
     "noshort": ("backend/app/services/member_identify.py",
                 "    if not found and complete and len(number) > 2:",
                 "    if False:"),
