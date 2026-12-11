@@ -3665,10 +3665,29 @@ export default function Dispense() {
    *  that can only hold nought is a stop on the way to nowhere.
    */
   function captureChain(it: DraftItem): CellCol[] {
-    const chain: CellCol[] = ["qty", "sig"];
-    if (maxRepeatsFor(it) > 0) chain.push("repeats");
-    chain.push("days");
-    return chain;
+    // DERIVED FROM `CELL_ORDER`, NOT WRITTEN OUT AGAIN.
+    //
+    //     "i'm seeing that we are skipping the price field for overide,
+    //      after the price thats when we go back to the medicine search"
+    //
+    // Two orders had drifted apart. `CELL_ORDER` - what TAB walks - ends
+    // "days", "money", so the price has always been reachable sideways.
+    // This chain - what ENTER walks - was a second list, typed by hand,
+    // and "money" was never added to it. So the one key a dispenser holds
+    // down to capture a whole script was the only way of moving that could
+    // not reach the override.
+    //
+    // THE SECOND LIST IS THE FAULT, not the missing entry. A column added
+    // to the row is now in both walks or neither, and the two can no
+    // longer disagree about what a line is made of.
+    //
+    //   medicine  is not in it because the chain ENDS by going back to the
+    //             search box, which is the medicine cell by another name.
+    //   repeats   is skipped where the script cannot have any, exactly as
+    //             before.
+    return CELL_ORDER.filter(
+      (col) => col !== "medicine"
+        && (col !== "repeats" || maxRepeatsFor(it) > 0));
   }
 
   /** Enter inside a cell: the next cell, or the next medicine.
