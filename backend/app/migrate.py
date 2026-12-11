@@ -3281,6 +3281,28 @@ def _a_fund_we_asked_under_is_not_a_fund_they_named(
     ADVISORY, as every backfill here is. Left undone, the fix still holds for
     every patient looked up from here on; what remains is a value written
     before the distinction existed.
+
+    AND IT ONLY TOUCHES WHAT NOBODY HAS ASKED ABOUT SINCE.
+
+    This is a HISTORICAL REPAIR and it is scheduled on EVERY BOOT, like
+    every other backfill here - which is harmless for the rest of them and
+    was not for this one. "Matches a fund on their own scheme" was a proxy
+    for "we cannot tell whether anybody asked". We can tell now:
+    `the_fund_before_we_need_it` asks with the funder code ALONE and lets
+    their platform name the fund, and it stamps `funder_fund_seen_at`
+    whether or not an answer came back. A stamped row is a question that
+    was put.
+
+    Without that condition the two fight. A backfill across this register
+    on 11 December asked the funder about five thousand cards and wrote
+    down 1,916 funds; the next deploy cleared roughly 1,200 of them - every
+    one where their answer happened to COINCIDE with the aid row, which is
+    the commonest case - and those patients went back to being routed on a
+    guess. The funder calls were spent for nothing.
+
+    Measured before the condition was added: of the rows this would still
+    clear, NONE were unstamped. The historical set it was written for is
+    already gone, so this costs nothing it was meant to do.
     """
     if "patients" not in existing_tables or "funders" not in existing_tables:
         return 0
@@ -3290,6 +3312,10 @@ def _a_fund_we_asked_under_is_not_a_fund_they_named(
             "                    funder_fund_seen_at = NULL "
             "WHERE funder_fund_code IS NOT NULL "
             "  AND funder_fund_code <> '' "
+            # AND NOBODY HAS ASKED SINCE. See the note below: this runs on
+            # every boot, and without this line it eats the answers the
+            # product has since gone and got.
+            "  AND funder_fund_seen_at IS NULL "
             "  AND EXISTS (SELECT 1 FROM funders f "
             "              WHERE f.medical_aid_id = patients.medical_aid_id "
             "                AND UPPER(f.switch_fund_code) "
