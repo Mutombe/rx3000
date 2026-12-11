@@ -26443,6 +26443,40 @@ textarea.qd-in {
 }
 .wd-fund-row { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s1); }
 
+/* The rail opens on history, and everything else is behind this. One
+   control, full width, reading as a door rather than as a seventh tab. */
+.wl-more { padding: 0 var(--s3) var(--s2); }
+.wl-more-btn {
+  display: flex; align-items: center; justify-content: flex-start;
+  gap: var(--s1);
+  width: 100%; padding: var(--s1) var(--s2);
+  /* A button inherits the centring of whatever it sits in, and this rail
+     centres its headings. Said here so the control reads as a row of the
+     list rather than as a title over it. */
+  text-align: left;
+  background: none; border: 0; border-radius: var(--r-sm);
+  font-size: var(--t-xs); color: var(--ink-soft); cursor: pointer;
+}
+.wl-more-btn:hover { background: var(--surface-2, rgba(0,0,0,.04)); }
+
+/* The history list itself. It scrolls like the other panels; the rows
+   inside it are what differ, so this carries only the room they need to
+   breathe in a column this narrow. */
+.wl-past .wl-row { padding-top: var(--s2); padding-bottom: var(--s2); }
+
+/* What has already gone out. Three facts a row: what, who it concerns,
+   and when - the third being the one somebody scans down. */
+.wl-past-row {
+  display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s2);
+  align-items: baseline;
+}
+.wl-past-what { font-weight: 600; }
+.wl-past-when { font-size: var(--t-xs); color: var(--ink-soft); white-space: nowrap; }
+.wl-past-who {
+  grid-column: 1 / -1;
+  font-size: var(--t-xs); color: var(--ink-soft);
+}
+
 .qd-standing { width: 10rem; max-width: 100%; }
 .qd-standing .sel-trigger { height: var(--control-sm); min-height: var(--control-sm); }
 

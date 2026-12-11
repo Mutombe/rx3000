@@ -73,13 +73,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api";
 import { useToast } from "./Toast";
 import { ArrowClockwise, ArrowsClockwise, CaretLeft, CaretRight,
-         MagnifyingGlass, Phone, ShieldCheck, Trash,
+         DotsThree, MagnifyingGlass, Phone, ShieldCheck, Trash,
          XCircle } from "@phosphor-icons/react";
 import BusyButton from "./BusyButton";
 import InfoHint from "./InfoHint";
 import RepeatValue from "./RepeatValue";
 import { DRAFT_SCRIPT_PLURAL } from "../terms";
-import { Block, Figure } from "./Skeleton";
+import { Block, Figure, GhostRows } from "./Skeleton";
 import { useScheduleCodes } from "../schedules";
 
 interface QueueRow {
@@ -166,8 +166,25 @@ interface Worklist {
 }
 
 export type WorklistPanel =
-  | "queue" | "asked" | "chronics" | "due" | "drafts";
+  | "history" | "queue" | "asked" | "chronics" | "due" | "drafts";
 type Panel = WorklistPanel;
+
+/** One line of what has already gone out, for the history the rail opens on.
+ *
+ *  Deliberately the DISPENSING history and not the prescription table: a
+ *  script that was captured and never handed over answers a different
+ *  question, and the one being asked at the counter is "what has this
+ *  person actually had".
+ */
+type PastLine = {
+  id: number;
+  dispensed_at: string;
+  quantity: number;
+  rx_number: string;
+  patient: string;
+  product: string;
+  prescriber: string;
+};
 
 /** Band colour. Only the top band is loud — if everything is red, nothing is. */
 const BAND_CLASS: Record<number, string> = {
@@ -275,7 +292,17 @@ export default function DispensaryWorklist({
   panel: panelProp,
   onPanelChange,
   reloadOn,
+  forPatient,
 }: {
+  /** WHO THE CONSOLE IS ON, so the rail can show their history instead of
+   *  the shop's.
+   *
+   *      "it should show patient prescription history but if the patient
+   *       is not selected it should show dispensary history"
+   *
+   *  Both are the same question with one filter different, so they are the
+   *  same request with `patient_id` set or not. */
+  forPatient?: { id: number; name: string } | null;
   /** Changes when the page has done something the queue should reflect.
    *  Without it the rail refreshed on a two-minute timer, so dispensing a line
    *  left the count unchanged for up to two minutes — after the one action that
@@ -313,7 +340,25 @@ export default function DispensaryWorklist({
    *  from it. */
   const [drafts, setDrafts] = useState<any[]>([]);
   const [draftsUnknown, setDraftsUnknown] = useState(false);
-  const [ownPanel, setOwnPanel] = useState<Panel>("queue");
+  // HISTORY IS WHAT THE RAIL OPENS ON.
+  //
+  //     "in the shortlist bar in the right in the dispensary consol, it
+  //      should show patient prescription history but if the patient is
+  //      not selected it should show dispensary history. those are the
+  //      only things we should show"
+  //
+  // The queue was the default because the rail was built as a worklist.
+  // But a dispenser standing at the console is nearly always mid-script,
+  // and the question in front of them is "what has this patient had
+  // before" - not "what else is outstanding in the shop". The lists that
+  // answer the second question are all still here, one press away.
+  const [ownPanel, setOwnPanel] = useState<Panel>("history");
+  /** Whether the other lists are showing. Shut by default: they are the
+   *  exception now, and a rail that opens with seven controls on it is
+   *  the thing being complained about. */
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [past, setPast] = useState<PastLine[] | null>(null);
+  const [pastFailed, setPastFailed] = useState("");
   const panel = panelProp ?? ownPanel;
   const setPanel = (next: Panel) => { setOwnPanel(next); onPanelChange?.(next); };
   const [failed, setFailed] = useState("");
@@ -449,6 +494,32 @@ export default function DispensaryWorklist({
 
   // And immediately when the page says something changed.
   useEffect(() => { if (reloadOn) load(); }, [reloadOn, load]);
+
+  // WHAT HAS ALREADY GONE OUT - theirs, or the shop's.
+  //
+  // One request either way: `/api/dispensing/history` takes `patient_id`,
+  // so "this patient's" and "this dispensary's" are the same question with
+  // one filter different. Asked only while the history panel is the one
+  // showing, so the other lists cost nothing.
+  useEffect(() => {
+    if (panel !== "history") return;
+    let dropped = false;
+    setPast(null);
+    setPastFailed("");
+    const params = new URLSearchParams({ page: "1", per_page: "25" });
+    if (forPatient?.id) params.set("patient_id", String(forPatient.id));
+    api.get<{ items: PastLine[] }>(`/api/dispensing/history?${params}`)
+      .then((r) => { if (!dropped) setPast(r.items || []); })
+      .catch((e) => {
+        if (dropped) return;
+        // SAID, NOT SWALLOWED. An empty rail and a rail that could not ask
+        // look identical, and one of them is a patient with no history
+        // while the other is a fault.
+        setPastFailed(errorText(e, "That history could not be read."));
+        setPast([]);
+      });
+    return () => { dropped = true; };
+  }, [panel, forPatient?.id, reloadOn]);
 
   /** Throw an unfinished script away.
    *
@@ -637,6 +708,28 @@ export default function DispensaryWorklist({
           is the filter that reaches its own number. Waiting is the queue,
           Time-critical is band 1 of it, Overdue is the late end of the repeat
           book: three destinations none of the four tabs below can reach. */}
+      {/* THE OTHER LISTS, BEHIND ONE CONTROL.
+          Asked for as "you can put an 3 dot option to show other things
+          like Waiting, time critical, overdue, asked, chronic, due". They
+          are not gone and nothing about them changed - they stopped being
+          the first thing on a rail whose job, most of the time, is to say
+          what this patient has had before. */}
+      <div className="wl-more">
+        <button type="button" className="wl-more-btn"
+                aria-expanded={moreOpen}
+                onClick={() => {
+                  // Shutting it returns to the history, so the control is
+                  // a round trip rather than a door that leaves somebody
+                  // somewhere they did not choose to be.
+                  if (moreOpen) show("history");
+                  setMoreOpen(!moreOpen);
+                }}>
+          <DotsThree size={18} weight="bold" />
+          <span>{moreOpen ? "Just history" : "The other lists"}</span>
+        </button>
+      </div>
+
+      {moreOpen && (
       <div className="wl-stats">
         <button
           className={`wl-stat${panel === "queue" && only !== "critical" ? " is-on" : ""}`}
@@ -664,10 +757,13 @@ export default function DispensaryWorklist({
         </button>
       </div>
 
+      )}
+
       {/* Label and count as separate elements rather than one string.
           The count is the half that changes and the half worth reading, and
           keeping them apart lets the number stay legible when the rail is
           narrow enough to clip the word. */}
+      {moreOpen && (
       <div className="wl-tabs">
         {/* FOUR, NOT FIVE.
             "Queue" was Waiting under a second name: one filter, one set of
@@ -704,6 +800,37 @@ export default function DispensaryWorklist({
           </button>
         ))}
       </div>
+      )}
+
+      {panel === "history" && (
+        <div className="wl-list wl-past">
+          {pastFailed && <p data-said className="wl-empty">{pastFailed}</p>}
+          {past === null && <GhostRows cols={3} rows={6} />}
+          {past !== null && !pastFailed && past.length === 0 && (
+            <p data-said className="wl-empty">
+              {forPatient
+                ? `Nothing has been dispensed to ${forPatient.name} here yet.`
+                : "Nothing has been dispensed here yet today."}
+            </p>
+          )}
+          {(past || []).map((line) => (
+            <div key={line.id} className="wl-row wl-past-row">
+              <span className="wl-past-what">{line.product}</span>
+              <span className="wl-past-who">
+                {/* The patient's name is the half that is redundant when
+                    the rail is already showing one patient, and the only
+                    way to tell the rows apart when it is not. */}
+                {forPatient ? line.prescriber || "no prescriber recorded"
+                            : line.patient}
+              </span>
+              <span className="wl-past-when">
+                {new Date(line.dispensed_at).toLocaleDateString()}
+                {line.quantity ? ` · ${line.quantity}` : ""}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {panel === "drafts" && (
         <div className="wl-list">

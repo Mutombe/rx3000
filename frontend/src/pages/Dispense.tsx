@@ -14149,6 +14149,13 @@ ${d.action}`}
           : undefined}
         panel={worklistPanel}
         onPanelChange={setWorklistPanel}
+        // WHO THE CONSOLE IS ON. The rail opens on what this patient has
+        // had before, and falls back to the shop's own history when the
+        // console is empty - which is the state it is in between scripts.
+        forPatient={patient
+          ? { id: patient.id,
+              name: `${patient.first_name} ${patient.last_name}`.trim() }
+          : null}
         onPickRepeat={(row) => {
           // Load the repeat into the form rather than dispensing it behind the
           // dispenser's back. A repeat still needs a safety check and a
