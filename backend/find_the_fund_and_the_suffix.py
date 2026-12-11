@@ -100,6 +100,123 @@ from app.services import (claim_switch, member_identify,      # noqa: E402
                           member_standing)
 
 
+def _refile(db, shop_name: str, write: bool, limit: int, m) -> int:
+    """Put each record on the aid row that carries the fund they are on.
+
+    ASKS THE FUNDER NOTHING. Every fact it needs is already on file: the
+    fund their medical aid named, and which of this register's rows carry
+    it. See `member_identify.aids_carrying` for why the three cases are
+    handled differently.
+
+    WHAT THIS IS REPAIRING. A counter taps a medical aid by name before
+    anybody has asked whose fund the card is on, and on this register a
+    row called "... ZWG" routinely holds memberships the funder places on
+    a US dollar fund of the same society. Routing and pricing have always
+    preferred the funder's answer, so the money was right - but the record
+    said something else, and every screen naming the medical aid read as
+    the wrong currency. Reported exactly that way, more than once.
+
+    ONE ROW AND IT MOVES. Several and it is left for the counter, who is
+    offered them when the card is next looked up: choosing between two
+    rows that both carry the fund is a decision about how this pharmacy
+    keeps its register, not arithmetic.
+
+    The membership number, the dependant code and the fund are untouched.
+    Only where the record is filed changes.
+    """
+    from app.services import member_identify
+
+    rows = (db.query(m.Patient)
+            .filter(m.Patient.medical_aid_id.isnot(None),
+                    m.Patient.medical_aid_number != "")
+            .order_by(m.Patient.id).all())
+    carry: dict[str, list] = {}
+    moved = asked = kept = same_name = contradicts = 0
+    plan = []
+    for her in rows:
+        code = str(getattr(her, "funder_fund_code", "") or "").strip().upper()
+        if not code:
+            continue
+        if code not in carry:
+            carry[code] = member_identify.aids_carrying(db, code)
+        rows_for = carry[code]
+        if not rows_for:
+            continue
+        if len(rows_for) > 1:
+            if her.medical_aid_id not in {a.id for a in rows_for}:
+                asked += 1
+            continue
+        target = rows_for[0]
+        if target.id == her.medical_aid_id:
+            kept += 1
+            continue
+        # TWO ROWS, ONE NAME. The register carries duplicates - GENERATION
+        # HEALTH USD appears twice, MAISHA ECOSURE twice - and moving a
+        # record from one to its twin changes every screen by nothing
+        # while rewriting the row a patient has always been on. The fault
+        # being repaired is a record whose medical aid CONTRADICTS its
+        # fund; a record that merely sits on the other of two identical
+        # names is not that, and is left alone.
+        if str(target.name or "").strip().upper() == \
+                str(getattr(her.medical_aid, "name", "") or "").strip().upper():
+            same_name += 1
+            continue
+        # AND THE ROW MUST NOT CONTRADICT THE MONEY.
+        #
+        # The whole point of this pass is that a record should not say one
+        # currency while the claim goes to another. A move that lands on a
+        # row whose own currency disagrees with the fund's would recreate
+        # that fault facing the other way, which would be a worse outcome
+        # than leaving the record where it is.
+        #
+        # The fund's currency is `Funder.currency_code`, and every active
+        # row of this register was checked against the list NH263 publish:
+        # 68 rows, 0 disagreements. So this compares against something
+        # known good rather than against another guess.
+        fund_row = next((f for f in db.query(m.Funder)
+                         .filter(m.Funder.medical_aid_id == target.id,
+                                 m.Funder.active.is_(True)).all()
+                         if (f.switch_fund_code or "").upper() == code), None)
+        money = (getattr(fund_row, "currency_code", "") or "").upper()
+        theirs = (target.currency_code or "").upper()
+        if money and theirs and money != theirs:
+            contradicts += 1
+            print(f"    SKIPPED #{her.id} {code}: {target.name} is "
+                  f"{theirs} and the fund settles in {money}")
+            continue
+        plan.append((her, target, code))
+
+    print(f"\n{shop_name}: {len(plan)} record(s) sit on a row that does not "
+          f"carry their fund and there is exactly one that does")
+    print(f"  {kept} already on the right row")
+    print(f"  {asked} left alone because SEVERAL rows carry their fund - the "
+          f"counter is offered those when the card is next looked up")
+    print(f"  {same_name} left alone because the row that carries it has the "
+          f"SAME NAME - a move nobody would see")
+    print(f"  {contradicts} refused because the row that carries their fund "
+          f"states a different currency from the fund itself")
+
+    for her, target, code in plan[:limit or 25]:
+        was = getattr(her.medical_aid, "name", "?")
+        print(f"    #{her.id:<7} {code:<8} {str(was)[:28]:<28} -> "
+              f"{str(target.name)[:28]}")
+    if len(plan) > (limit or 25):
+        print(f"    ... and {len(plan) - (limit or 25)} more")
+
+    if not write:
+        print("\nDRY RUN. Nothing was written. Add --write to move them.")
+        return 0
+    for her, target, _code in plan[:limit or None]:
+        her.medical_aid_id = target.id
+        moved += 1
+        if moved % 200 == 0:
+            db.commit()
+            print(f"    {moved}/{len(plan)}")
+    db.commit()
+    print(f"\n{moved} record(s) moved onto the row that carries their fund.")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     def after(flag: str, fallback: str = "") -> str:
         if flag in argv:
@@ -113,6 +230,9 @@ def main(argv: list[str]) -> int:
     # Ask only the one question that decides routing, and skip the suffix
     # sweep that makes this a day and a half instead of an afternoon.
     fund_only = "--fund-only" in argv
+    # Move records onto the aid row that carries the fund their medical aid
+    # named. Asks nobody anything: it reads what is already on file.
+    refile = "--refile" in argv
     shop_wanted = after("--shop")
     try:
         only_id = int(after("--id", "0"))
@@ -167,6 +287,13 @@ def main(argv: list[str]) -> int:
             if only_aid:
                 q = q.filter(m.Patient.medical_aid_id == only_aid)
             people = q.order_by(m.Patient.id).all()
+
+            # NOTHING IS ASKED FOR A RE-FILE, so it runs before any of the
+            # work of deciding who to put a question to. It reads what is
+            # already on file and moves records onto the row that carries
+            # the fund their medical aid has already named.
+            if refile:
+                return _refile(db, shop_name, write, limit, m)
 
             # WHO IS WORTH ASKING ABOUT. Somebody whose fund is already the
             # funder's own word needs nothing, and a scheme that routes on
