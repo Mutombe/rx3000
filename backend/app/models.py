@@ -1299,6 +1299,42 @@ class Supplier(Base, TenantMixin):
     account_number = Column(String(60), default="")
     payment_terms = Column(String(60), default="")
     notes = Column(Text, default="")
+
+    # ---- WHAT A CREDITORS LEDGER NEEDS AND A BUYER NEVER DID --------------
+    #
+    # Asked for by the accountants on 10 December 2026, setting the creditors
+    # section up for the first time: "we need to register all of our
+    # suppliers into the system, we need to create vendor numbers, put their
+    # Vat and Tin numbers, addresses, contact details and bank details".
+    #
+    # The record was built for BUYING - who to ring, where to send the money.
+    # Everything here is for PAYING and for the return that follows it, and
+    # none of it was anywhere: a VAT invoice from a supplier whose VAT number
+    # the system does not hold cannot be supported in a ZIMRA return, so it
+    # was living in a spreadsheet beside the one this is replacing.
+    #
+    #: THEIR CODE IN THE LEDGER, not ours and not a database id. An
+    #: accountant reconciling to a statement reads this, and the statement is
+    #: printed by the wholesaler.
+    vendor_number = Column(String(40), default="", index=True)
+    #: ZIMRA VAT registration. Without it an input-tax claim has no
+    #: supporting number on the face of the invoice.
+    vat_number = Column(String(40), default="")
+    #: Taxpayer identification number, which ZIMRA now asks for beside the
+    #: VAT number and which is NOT the same number.
+    tin_number = Column(String(40), default="")
+    #: Where they are, for the remittance advice and for a return that has to
+    #: physically go back.
+    address = Column(Text, default="")
+
+    #: WHO THE ACCOUNT BELONGS TO, WHICH IS THE FRAUD CHECK. `account_number`
+    #: above is the number money is sent to; a number alone cannot be checked
+    #: against anything. A payment to "T. Moyo" on an invoice from a
+    #: wholesaler is the thing a clerk is supposed to notice, and they can
+    #: only notice it if the name is recorded.
+    bank_account_name = Column(String(120), default="")
+    bank_name = Column(String(120), default="")
+    bank_branch = Column(String(120), default="")
     # Retired, never deleted: the name is on every order they ever fulfilled.
     active = Column(Boolean, default=True, index=True)
 

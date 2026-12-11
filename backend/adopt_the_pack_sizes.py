@@ -87,6 +87,389 @@ import sys
 DOSE = re.compile(r"\b(\d+(?:[.,]\d+)?)\s?(MG|MCG|G|ML|IU|%)\b", re.I)
 
 
+def untangle_totals(pharmacy_id: int, sheet: str, apply: bool, backup: str,
+                    show: int, models, tenancy, job_session) -> int:
+    """A product's total is what its batches add up to. Never more.
+
+    THE REST OF THE SAME MISTAKE. The first run of this script set
+    `quantity_on_hand` from the sheet for every matched product. Where the
+    product had no batch at all, `--recount-at --only-invented` has since
+    put the stock on the shelf it belongs to. Where the product had SOME
+    batches but fewer units than the sheet claimed, the total was simply
+    left standing above them - 269 products claiming 728,654 units that no
+    shelf anywhere carries.
+
+    `helpers.receive_stock_batch` keeps the two in step by construction:
+    it writes the batch and moves the total by the same number. Only a
+    direct assignment can separate them, and that is what the first run
+    did. This puts them back together.
+
+    ONE DIRECTION ONLY. A total BELOW the sum of its batches is left
+    alone: raising it would be a claim that stock exists, made by a script
+    that has already been wrong about exactly that. Lowering a total to
+    what the shelves actually hold can only ever stop somebody being
+    promised medicine that is not there.
+    """
+    import csv as _csv
+
+    from sqlalchemy import func
+
+    rows = read_sheet(sheet)
+    codes = {str(r.get("STOCKCD") or "").strip().upper() for r in rows
+             if str(r.get("STOCKCD") or "").strip()}
+
+    from app.config import settings as _s
+    where = str(getattr(_s, "DATABASE_URL", "") or "")
+    print("database:", where.split("@")[-1].split("/")[0] or "(local)")
+
+    db = job_session()
+    try:
+        tenancy.set_current_pharmacy(pharmacy_id)
+        anywhere = dict(
+            db.query(models.StockBatch.product_id,
+                     func.sum(models.StockBatch.quantity_remaining))
+            .filter(models.StockBatch.quantity_remaining > 0)
+            .group_by(models.StockBatch.product_id).all())
+
+        work = []
+        for product in db.query(models.Product).all():
+            if str(product.stock_code or "").strip().upper() not in codes:
+                continue
+            total = int(product.quantity_on_hand or 0)
+            real = int(anywhere.get(product.id, 0) or 0)
+            if total > real:
+                work.append((product, total, real))
+
+        print(f"\n  {len(work):>6}  product(s) claim more than their batches "
+              f"hold")
+        print(f"  {sum(t - r for _, t, r in work):>6}  units that no shelf "
+              f"carries")
+        for product, total, real in sorted(
+                work, key=lambda w: -(w[1] - w[2]))[:show]:
+            print(f"    {str(product.stock_code or '')[:12]:<12} "
+                  f"{(product.name or '')[:38]:<38} "
+                  f"{total:>7} -> {real:>7}")
+
+        if not apply:
+            print("\nNOTHING WAS WRITTEN. Add --yes and --backup <file>.")
+            return 0
+        if not (backup or "").strip():
+            print("\n--backup <file> is required with --yes.")
+            return 1
+
+        with open(backup, "w", newline="", encoding="utf-8") as fh:
+            out = _csv.writer(fh)
+            out.writerow(["product_id", "stock_code", "name",
+                          "quantity_on_hand_before", "batches_hold"])
+            for product, total, real in work:
+                out.writerow([product.id, product.stock_code or "",
+                              product.name or "", total, real])
+        print(f"\nundo written to {backup} ({len(work)} row(s))")
+
+        for at in range(0, len(work), 400):
+            for product, _total, real in work[at:at + 400]:
+                product.quantity_on_hand = real
+            db.commit()
+        print(f"{len(work)} total(s) brought down to what the shelves hold")
+        return 0
+    finally:
+        db.close()
+
+
+def recount_at(pharmacy_id: int, branch_like: str, sheet: str, by: str,
+               apply: bool, backup: str, show: int,
+               models, tenancy, job_session,
+               only_invented: bool = False) -> int:
+    """Make one branch's SHELF match the sheet, the way the product does it.
+
+    WHY THIS EXISTS, AND WHAT IT IS REPAIRING.
+
+    The first run of this script set `Product.quantity_on_hand` from the
+    sheet and nothing else. That is the pharmacy-wide total. What a
+    dispensary shows as "N here" is `branches.stock_at`, which sums
+    `StockBatch.quantity_remaining` FOR THE BRANCH somebody is standing in
+    - so hundreds of products carried a confident group figure and read
+    "0 here" on every screen that matters. 416 products ended up claiming
+    738,073 units that no shelf anywhere held.
+
+    `stocktake_router.close` says the rule in one line: "It goes back as a
+    batch, because on-hand is counted from batches." So this does not
+    assign a number anywhere. It works out the difference between the
+    sheet and the branch, and puts it through `receive_stock_batch` and
+    `consume_stock_fefo` - the same two calls that close a stock take.
+    Each one writes the batch AT THE BRANCH, moves the group total in
+    step, and leaves a stock movement with the balance after it.
+
+    THE SHEET IS ONE BRANCH'S. That was the other half of the mistake: a
+    Chinamano count was written into a figure covering three shops. After
+    this the branch holds what it counted, and the group total is the sum
+    of the branches again rather than one of them standing in for all.
+
+    A product the sheet does not mention is NOT touched. The sheet is
+    taken as a count of what it lists, not as a declaration that
+    everything else is gone.
+    """
+    import csv as _csv
+    from datetime import datetime
+
+    from sqlalchemy import func
+
+    from app import helpers
+
+    rows = read_sheet(sheet)
+    want: dict[str, int] = {}
+    for row in rows:
+        code = str(row.get("STOCKCD") or "").strip().upper()
+        if not code:
+            continue
+        units = whole(row.get("STOCKOH"))
+        if units is None:
+            continue
+        want[code] = units
+    print(f"{len(rows)} row(s) in the sheet, {len(want)} usable code(s)")
+
+    from app.config import settings as _s
+    where = str(getattr(_s, "DATABASE_URL", "") or "")
+    print("database:", where.split("@")[-1].split("/")[0] or "(local)")
+
+    db = job_session()
+    try:
+        tenancy.set_current_pharmacy(pharmacy_id)
+        branch = next((b for b in db.query(models.Branch).all()
+                       if branch_like.lower() in (b.name or "").lower()), None)
+        if branch is None:
+            print(f"No branch matches {branch_like!r}.")
+            return 1
+        who = (db.query(models.User)
+               .filter(models.User.username == (by or "").strip()).first()
+               if (by or "").strip() else None)
+        if who is None:
+            print(f"--by must name a real user; {by!r} is not one. The "
+                  f"movements are recorded against them.")
+            return 1
+        print(f"branch: {branch.name} (#{branch.id})   by: {who.username}")
+
+        here = dict(
+            db.query(models.StockBatch.product_id,
+                     func.sum(models.StockBatch.quantity_remaining))
+            .filter(models.StockBatch.branch_id == branch.id,
+                    models.StockBatch.quantity_remaining > 0)
+            .group_by(models.StockBatch.product_id).all())
+
+        # STOCK THAT EXISTS NOWHERE AT ALL, which is the signature of the
+        # first run: a group total with no batch behind it at any branch.
+        # Everything else the sheet disagrees with is the shop's own
+        # trading history disagreeing with a snapshot, and choosing between
+        # those two is a stock take somebody does with the shelf in front
+        # of them.
+        anywhere = dict(
+            db.query(models.StockBatch.product_id,
+                     func.sum(models.StockBatch.quantity_remaining))
+            .filter(models.StockBatch.quantity_remaining > 0)
+            .group_by(models.StockBatch.product_id).all())
+
+        work = []
+        for product in db.query(models.Product).all():
+            code = str(product.stock_code or "").strip().upper()
+            if code not in want:
+                continue
+            target = want[code]
+            if target < 0:
+                continue
+            now = int(here.get(product.id, 0) or 0)
+            if only_invented and (int(anywhere.get(product.id, 0) or 0) > 0
+                                  or int(product.quantity_on_hand or 0) <= 0):
+                continue
+            if target != now:
+                work.append((product, now, target))
+
+        up = [w for w in work if w[2] > w[1]]
+        down = [w for w in work if w[2] < w[1]]
+        print(f"\n  {len(work):>6}  line(s) where this branch disagrees with "
+              f"the sheet")
+        print(f"  {len(up):>6}     to put on the shelf "
+              f"({sum(t - n for _, n, t in up):,} units)")
+        print(f"  {len(down):>6}     to take off it "
+              f"({sum(n - t for _, n, t in down):,} units)")
+
+        for product, now, target in sorted(
+                work, key=lambda w: -abs(w[2] - w[1]))[:show]:
+            print(f"    {str(product.stock_code or '')[:12]:<12} "
+                  f"{(product.name or '')[:38]:<38} "
+                  f"here {now:>7} -> {target:>7}")
+
+        if not apply:
+            print("\nNOTHING WAS WRITTEN. Add --yes to apply, and --backup "
+                  "<file> to keep an undo first.")
+            return 0
+        if not (backup or "").strip():
+            print("\n--backup <file> is required with --yes. This rewrites "
+                  "live shelves.")
+            return 1
+
+        with open(backup, "w", newline="", encoding="utf-8") as fh:
+            out = _csv.writer(fh)
+            out.writerow(["product_id", "stock_code", "name",
+                          "here_before", "group_before", "target"])
+            for product, now, target in work:
+                out.writerow([product.id, product.stock_code or "",
+                              product.name or "", now,
+                              int(product.quantity_on_hand or 0), target])
+        print(f"\nundo written to {backup} ({len(work)} row(s))")
+
+        ref = f"RECOUNT-{datetime.utcnow():%Y%m%d-%H%M}"
+        done = 0
+        for product, now, target in work:
+            delta = target - now
+            if delta > 0:
+                helpers.receive_stock_batch(
+                    db, product, delta, who.id, branch_id=branch.id,
+                    batch_number=f"{ref}-COUNT",
+                    unit_cost=product.cost_price or None, reference=ref)
+            else:
+                helpers.consume_stock_fefo(
+                    db, product, -delta, "stocktake", who.id,
+                    branch_id=branch.id, reference=ref, allow_expired=True)
+            done += 1
+            if done % 250 == 0:
+                db.commit()
+                print(f"    {done}/{len(work)}")
+        db.commit()
+
+        # AND THE GROUP TOTAL IS THE SUM OF THE BRANCHES AGAIN.
+        #
+        # Not an assignment standing in for a count: the helpers above moved
+        # it by each delta, but it started from a figure the first run had
+        # put there by hand. This sets it to what the batches actually add
+        # up to, for the products touched and no others.
+        touched = [w[0].id for w in work]
+        fixed = 0
+        for at in range(0, len(touched), 500):
+            chunk = touched[at:at + 500]
+            sums = dict(
+                db.query(models.StockBatch.product_id,
+                         func.sum(models.StockBatch.quantity_remaining))
+                .filter(models.StockBatch.product_id.in_(chunk),
+                        models.StockBatch.quantity_remaining > 0)
+                .group_by(models.StockBatch.product_id).all())
+            for product in (db.query(models.Product)
+                            .filter(models.Product.id.in_(chunk)).all()):
+                real = int(sums.get(product.id, 0) or 0)
+                if int(product.quantity_on_hand or 0) != real:
+                    product.quantity_on_hand = real
+                    fixed += 1
+            db.commit()
+        print(f"\n{done} shelf line(s) adjusted under {ref}")
+        print(f"{fixed} group total(s) set to the sum of their batches")
+        return 0
+    finally:
+        db.close()
+
+
+def shelf_report(pharmacy_id: int, branch_like: str, sheet: str,
+                 models, tenancy, job_session) -> int:
+    """What a branch can SEE of what this script wrote. Writes nothing.
+
+    WHY IT EXISTS. This script set `Product.quantity_on_hand` and nothing
+    else. That is the GROUP total. The dispensary's "N here" is
+    `branches.stock_at`, which sums `StockBatch.quantity_remaining` for the
+    branch somebody is standing in - so a product can hold a correct group
+    figure and still read "0 here" on every screen a dispenser uses.
+
+    The audit this script already had checked the numbers it had written.
+    It could not have caught this, because the figure it checked was the
+    one being written. This asks the other question.
+    """
+    from sqlalchemy import func
+
+    rows = read_sheet(sheet)
+    # STOCKCD, the sheet's own heading, which is what the rest of this file
+    # reads. `read_sheet` zips the export's headers through unchanged.
+    codes = {str(r.get("STOCKCD") or "").strip().upper() for r in rows
+             if str(r.get("STOCKCD") or "").strip()}
+    print(f"{len(rows)} row(s) in the sheet, {len(codes)} distinct code(s)")
+
+    # WHICH DATABASE, SAID OUT LOUD. A dry run of this script once went to a
+    # retired host and read like a clean answer about the live one.
+    from app.config import settings as _s
+    where = str(getattr(_s, "DATABASE_URL", "") or "")
+    print("database:", where.split("@")[-1].split("/")[0] or "(local)")
+
+    db = job_session()
+    try:
+        tenancy.set_current_pharmacy(pharmacy_id)
+        branches = db.query(models.Branch).all()
+        branch = next((b for b in branches
+                       if branch_like.lower() in (b.name or "").lower()), None)
+        if branch is None:
+            print(f"No branch matches {branch_like!r}. "
+                  f"Have: {', '.join(b.name or '?' for b in branches)}")
+            return 1
+        print(f"branch: {branch.name} (#{branch.id})")
+
+        here = dict(
+            db.query(models.StockBatch.product_id,
+                     func.sum(models.StockBatch.quantity_remaining))
+            .filter(models.StockBatch.branch_id == branch.id,
+                    models.StockBatch.quantity_remaining > 0)
+            .group_by(models.StockBatch.product_id).all())
+        anywhere = dict(
+            db.query(models.StockBatch.product_id,
+                     func.sum(models.StockBatch.quantity_remaining))
+            .filter(models.StockBatch.quantity_remaining > 0)
+            .group_by(models.StockBatch.product_id).all())
+
+        products = [p for p in db.query(models.Product).all()
+                    if str(p.stock_code or "").strip().upper() in codes]
+        print(f"{len(products)} of them matched on stock code\n")
+
+        blind = [p for p in products
+                 if int(p.quantity_on_hand or 0) > 0
+                 and int(here.get(p.id, 0) or 0) == 0]
+        nowhere = [p for p in blind if int(anywhere.get(p.id, 0) or 0) == 0]
+        elsewhere = [p for p in blind if int(anywhere.get(p.id, 0) or 0) > 0]
+        agree = [p for p in products
+                 if int(here.get(p.id, 0) or 0) == int(p.quantity_on_hand or 0)
+                 and int(p.quantity_on_hand or 0) > 0]
+
+        print(f"  {len(blind):>6}  read \"0 here\" despite a group total")
+        print(f"  {len(nowhere):>6}     ... and hold no batch at ANY branch, "
+              f"so the group total is the only record of them")
+        print(f"  {len(elsewhere):>6}     ... but DO hold stock at another "
+              f"branch, so this branch is genuinely out")
+        print(f"  {len(agree):>6}  where this branch's shelf already equals "
+              f"the group total")
+
+        # AND WHETHER THE GROUP TOTAL ITSELF IS STILL TRUE.
+        #
+        # The sheet is ONE BRANCH's stock. This script wrote it into
+        # `quantity_on_hand`, which is the whole pharmacy's. Where other
+        # branches hold the same product, the group total is now one
+        # branch's figure standing in for three.
+        off = [p for p in products
+               if int(p.quantity_on_hand or 0) != int(anywhere.get(p.id, 0) or 0)]
+        over = [p for p in off
+                if int(p.quantity_on_hand or 0) > int(anywhere.get(p.id, 0) or 0)]
+        print(f"\n  {len(off):>6}  group total disagrees with the sum of all "
+              f"batches everywhere")
+        print(f"  {len(over):>6}     ... of which the group total is the "
+              f"HIGHER figure, so stock is claimed that no shelf holds")
+        gap = sum(int(p.quantity_on_hand or 0) - int(anywhere.get(p.id, 0) or 0)
+                  for p in over)
+        print(f"  {gap:>6}  units claimed in total that no batch carries")
+
+        shown = sorted(nowhere, key=lambda p: -int(p.quantity_on_hand or 0))
+        if shown:
+            print("\nthe largest holdings that no shelf anywhere carries:")
+            for p in shown[:20]:
+                print(f"    {str(p.stock_code or '')[:12]:<12} "
+                      f"{(p.name or '')[:40]:<40} "
+                      f"group {int(p.quantity_on_hand or 0):>7}   here 0")
+        return 0
+    finally:
+        db.close()
+
+
 def read_sheet(path: str) -> list[dict]:
     """The export's rows, with the heading row found rather than assumed."""
     from openpyxl import load_workbook
@@ -288,6 +671,27 @@ def main() -> int:
     ap.add_argument("--restore", default="",
                     help="put back the before state from a --backup file. "
                          "Needs --by and --yes, like any other write.")
+    ap.add_argument("--untangle-totals", action="store_true",
+                    help="READ ONLY unless --yes. Set a product's group "
+                         "total back to the sum of its batches, but ONLY "
+                         "where the total is the HIGHER figure - stock "
+                         "claimed that no shelf holds. Never raises one.")
+    ap.add_argument("--only-invented", action="store_true",
+                    help="With --recount-at: touch ONLY the products that "
+                         "carry a group total and hold no batch at any "
+                         "branch. Those are the ones the first run invented; "
+                         "everywhere else the sheet and the shop's own "
+                         "history are two records that disagree, and that is "
+                         "a stock take, not a repair.")
+    ap.add_argument("--recount-at", default="",
+                    help="Name a branch and make ITS SHELF match the sheet, "
+                         "through the same calls closing a stock take uses. "
+                         "Shows the work unless --yes is given.")
+    ap.add_argument("--shelf-report", default="",
+                    help="READ ONLY. Name a branch and say, for every row of "
+                         "the sheet, whether that branch can actually SEE "
+                         "the stock - the dispensary reads batches at a "
+                         "branch, not the product's group total.")
     ap.add_argument("--audit", action="store_true",
                     help="check the catalogue's own consistency and stop. "
                          "Reads nothing from the sheet.")
@@ -302,6 +706,21 @@ def main() -> int:
 
     if args.audit:
         return audit_only(args.pharmacy, models, tenancy, job_session)
+
+    if args.untangle_totals:
+        return untangle_totals(args.pharmacy, args.sheet, args.yes,
+                               args.backup, args.show,
+                               models, tenancy, job_session)
+
+    if args.recount_at.strip():
+        return recount_at(args.pharmacy, args.recount_at.strip(), args.sheet,
+                          args.by, args.yes, args.backup, args.show,
+                          models, tenancy, job_session,
+                          only_invented=args.only_invented)
+
+    if args.shelf_report.strip():
+        return shelf_report(args.pharmacy, args.shelf_report.strip(),
+                            args.sheet, models, tenancy, job_session)
 
     if args.restore.strip():
         return restore_from(args.restore.strip(), args.pharmacy, args.by,

@@ -134,6 +134,17 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     # or retired. Bank details that cannot be corrected, and a struck-off
     # prescriber who stays in the picker forever.
     "suppliers": {
+        # What a creditors ledger needs: their own code, their tax numbers,
+        # where they are, and who the bank account belongs to. See
+        # `models.Supplier` for why a number without a name is not a bank
+        # detail anybody can check.
+        "vendor_number": "VARCHAR(40) DEFAULT ''",
+        "vat_number": "VARCHAR(40) DEFAULT ''",
+        "tin_number": "VARCHAR(40) DEFAULT ''",
+        "address": "TEXT DEFAULT ''",
+        "bank_account_name": "VARCHAR(120) DEFAULT ''",
+        "bank_name": "VARCHAR(120) DEFAULT ''",
+        "bank_branch": "VARCHAR(120) DEFAULT ''",
         "account_number": "VARCHAR(60) DEFAULT ''",
         "payment_terms": "VARCHAR(60) DEFAULT ''",
         "notes": "TEXT DEFAULT ''",

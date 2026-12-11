@@ -1298,8 +1298,16 @@ def update_supplier(supplier_id: int, body: dict = Body(...),
                 detail="A supplier needs a name. It is on every order and "
                        "every invoice they send.")
         supplier.name = name[:160]
+    # EVERY FIELD IS WIDTH-LIMITED HERE, which is why the creditors ones are
+    # added to this tuple rather than taken from the body wholesale: the
+    # column widths are the contract, and a 400-character "VAT number" is a
+    # database error at the end of a long form rather than a trimmed value.
     for field, width in (("contact_person", 120), ("phone", 30), ("email", 120),
                          ("account_number", 60), ("payment_terms", 60),
+                         ("vendor_number", 40), ("vat_number", 40),
+                         ("tin_number", 40), ("address", 400),
+                         ("bank_account_name", 120), ("bank_name", 120),
+                         ("bank_branch", 120),
                          ("notes", 400)):
         if field in body and hasattr(supplier, field):
             setattr(supplier, field, str(body[field] or "").strip()[:width])

@@ -49,6 +49,13 @@ interface Supplier {
   account_number: string;
   payment_terms: string;
   notes: string;
+  vendor_number: string;
+  vat_number: string;
+  tin_number: string;
+  address: string;
+  bank_account_name: string;
+  bank_name: string;
+  bank_branch: string;
   active: boolean;
 }
 
@@ -71,6 +78,11 @@ interface Behaviour {
 const BLANK = {
   name: "", contact_person: "", phone: "", email: "",
   account_number: "", payment_terms: "", notes: "",
+  // What the creditors ledger needs. Asked for by the accountants setting
+  // that section up: "we need to create vendor numbers, put their Vat and
+  // Tin numbers, addresses, contact details and bank details".
+  vendor_number: "", vat_number: "", tin_number: "", address: "",
+  bank_account_name: "", bank_name: "", bank_branch: "",
 };
 
 export default function Suppliers() {
@@ -107,7 +119,11 @@ export default function Suppliers() {
     return list.items.filter((s) => {
       if (!showRetired && s.active === false) return false;
       if (!needle) return true;
-      return [s.name, s.contact_person, s.phone, s.email, s.account_number]
+      // A BOOKKEEPER SEARCHES BY THE NUMBER ON THE STATEMENT, which is the
+      // vendor number far more often than the name - the statement says
+      // "A/C 10042", and the name on it is abbreviated.
+      return [s.name, s.contact_person, s.phone, s.email, s.account_number,
+              s.vendor_number, s.vat_number, s.tin_number]
         .some((v) => (v || "").toLowerCase().includes(needle));
     });
   }, [list.items, q, showRetired]);
@@ -356,11 +372,23 @@ function SupplierForm({ supplier, onClose, onSaved }: {
   onSaved: () => void;
 }) {
   const toast = useToast();
+  // FROM BLANK OUTWARDS, so a field added to the record is a field this
+  // form carries. Listing them by hand is how the editor silently stopped
+  // offering half of a supplier: anything not named here read as empty on
+  // open and was saved back as empty.
   const [form, setForm] = useState(() => supplier
-    ? { name: supplier.name, contact_person: supplier.contact_person,
+    ? { ...BLANK,
+        name: supplier.name, contact_person: supplier.contact_person,
         phone: supplier.phone, email: supplier.email,
         account_number: supplier.account_number,
-        payment_terms: supplier.payment_terms, notes: supplier.notes }
+        payment_terms: supplier.payment_terms, notes: supplier.notes,
+        vendor_number: supplier.vendor_number || "",
+        vat_number: supplier.vat_number || "",
+        tin_number: supplier.tin_number || "",
+        address: supplier.address || "",
+        bank_account_name: supplier.bank_account_name || "",
+        bank_name: supplier.bank_name || "",
+        bank_branch: supplier.bank_branch || "" }
     : { ...BLANK });
 
   const set = (k: keyof typeof form) => (v: string) =>
@@ -429,6 +457,41 @@ function SupplierForm({ supplier, onClose, onSaved }: {
           </div>
         </div>
 
+        {/* THEIR CODE AND THEIR TAX NUMBERS, which is what a creditors
+            ledger is reconciled on. A statement from a wholesaler is headed
+            with the vendor number, not with the name as this register
+            spells it. */}
+        <div className="form-row">
+          <div className="field span-4">
+            <label htmlFor="sup-vendor">Vendor number</label>
+            <input id="sup-vendor" className="mono" value={form.vendor_number}
+                   maxLength={40}
+                   onChange={(e) => set("vendor_number")(e.target.value)}
+                   placeholder="their code for this account" />
+          </div>
+          <div className="field span-4">
+            <label htmlFor="sup-vat">VAT number</label>
+            <input id="sup-vat" className="mono" value={form.vat_number}
+                   maxLength={40}
+                   onChange={(e) => set("vat_number")(e.target.value)} />
+          </div>
+          <div className="field span-4">
+            <label htmlFor="sup-tin">TIN</label>
+            <input id="sup-tin" className="mono" value={form.tin_number}
+                   maxLength={40}
+                   onChange={(e) => set("tin_number")(e.target.value)} />
+          </div>
+        </div>
+
+        <div className="form-row">
+          <div className="field span-12">
+            <label htmlFor="sup-address">Address</label>
+            <input id="sup-address" value={form.address} maxLength={400}
+                   onChange={(e) => set("address")(e.target.value)}
+                   placeholder="where a remittance advice and a return go" />
+          </div>
+        </div>
+
         <div className="form-row">
           <div className="field span-7">
             <label htmlFor="sup-account">Bank account</label>
@@ -446,6 +509,32 @@ function SupplierForm({ supplier, onClose, onSaved }: {
             <input id="sup-terms" value={form.payment_terms} maxLength={60}
                    onChange={(e) => set("payment_terms")(e.target.value)}
                    placeholder="e.g. 30 days" />
+          </div>
+        </div>
+
+        {/* WHOSE ACCOUNT IT IS, WHICH IS THE CHECK. The warning below says a
+            wholesaler changing its bank account is indistinguishable from a
+            fraudster pretending to - but a clerk can only tell them apart
+            against something, and a number on its own matches nothing. A
+            payment to a personal name on a wholesaler's invoice is the thing
+            somebody is supposed to notice. */}
+        <div className="form-row">
+          <div className="field span-5">
+            <label htmlFor="sup-acctname">Account name</label>
+            <input id="sup-acctname" value={form.bank_account_name}
+                   maxLength={120}
+                   onChange={(e) => set("bank_account_name")(e.target.value)}
+                   placeholder="as the bank has it" />
+          </div>
+          <div className="field span-4">
+            <label htmlFor="sup-bank">Bank</label>
+            <input id="sup-bank" value={form.bank_name} maxLength={120}
+                   onChange={(e) => set("bank_name")(e.target.value)} />
+          </div>
+          <div className="field span-3">
+            <label htmlFor="sup-branch">Branch</label>
+            <input id="sup-branch" value={form.bank_branch} maxLength={120}
+                   onChange={(e) => set("bank_branch")(e.target.value)} />
           </div>
         </div>
 

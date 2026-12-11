@@ -285,6 +285,19 @@ class SupplierBase(BaseModel):
     contact_person: str = ""
     phone: str = ""
     email: str = ""
+    # SETTABLE AT CREATION, not only afterwards. A bookkeeper registering a
+    # wholesaler types the vendor number and the tax numbers off the
+    # statement in front of them; making them an edit afterwards is how a
+    # register ends up full of half-made suppliers.
+    vendor_number: str = ""
+    vat_number: str = ""
+    tin_number: str = ""
+    address: str = ""
+    bank_account_name: str = ""
+    bank_name: str = ""
+    bank_branch: str = ""
+    account_number: str = ""
+    payment_terms: str = ""
 
 
 class SupplierOut(ORM, SupplierBase):
@@ -297,8 +310,11 @@ class SupplierOut(ORM, SupplierBase):
     # None of them were in this response, so a pharmacy could record the new
     # account number and then had no way to read it back and check it — which
     # is the entire point of recording it.
-    account_number: str = ""
-    payment_terms: str = ""
+    # The rest of the record is on `SupplierBase` now, settable at creation
+    # and returned here by inheriting it - which is the point: a field a
+    # pharmacy can set and cannot read back is a field nobody can check, and
+    # a VAT number in a write-only box is worth nothing on the day ZIMRA
+    # asks for it.
     notes: str = ""
     active: bool = True
 
