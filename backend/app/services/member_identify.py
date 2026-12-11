@@ -618,7 +618,38 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
         # already stopped at the right person, two lines above; the New
         # Patient form asks for the aid and the number first, so the
         # commonest case was the one with no early exit at all.
-        if roster:
+        # ONLY WHERE IT IS ACTUALLY A FAMILY, WHICH IS THE CORRECTION.
+        #
+        # This read `if roster: break`, on the premise that one reply names
+        # every beneficiary. IT DOES NOT. Read back off the wire for
+        # membership 14305110 on 11 December 2026: asked under 00 their
+        # reply carries a `dependants` list holding ONE person, the
+        # principal; asked under 01 it carries one person, VANESSA
+        # TOKONYAI. The list echoes the beneficiary that answered.
+        #
+        # So breaking on it stopped the sweep dead at the first code that
+        # answered, and every dependant after it went unasked. Reported
+        # within the hour: "ONE MEMEBER APPEARS AFTER THE SEARCH". The
+        # premise was mine and so was the fault.
+        #
+        # A roster of more than one IS a family list - some administrators
+        # do answer a wrong suffix with the whole policy, which is what
+        # `_settle_a_near_miss` has always relied on. That case still stops
+        # early, because there is nothing left to ask. A roster of one is
+        # the member we just asked about, wearing a list, and tells us
+        # nothing about who else is on the card.
+        # ONE REPLY NAMING SEVERAL, NOT SEVERAL REPLIES NAMING ONE EACH.
+        #
+        # `roster` ACCUMULATES: every answer's policy is appended to it. So
+        # `len(roster) > 1` becomes true as soon as a second code answers,
+        # and the sweep stopped at two - which on a family of four is the
+        # same fault as before, one dependant later. Measured: 00 and 01
+        # came back and 02 to 05 were never asked.
+        #
+        # The question is whether THIS reply named more than the
+        # beneficiary it was asked about. That is the only thing that makes
+        # the remaining codes redundant.
+        if len(answer.get("policy") or []) > 1:
             break
 
     # AND EVERYBODY ON IT IS OFFERED, NOT ONLY THE ONE BEING LOOKED FOR.

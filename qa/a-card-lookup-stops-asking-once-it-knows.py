@@ -169,6 +169,36 @@ def checks() -> list[str]:
         f"and every beneficiary on the roster is offered, not just the one "
         f"asked about (got {codes})")
 
+    # ---- 1b. A ROSTER OF ONE IS NOT A FAMILY -------------------------
+    #
+    # THE FAULT THIS GUARD MISSED, and shipped. Their reply carries a
+    # `dependants` list that echoes the beneficiary ASKED ABOUT, not the
+    # policy. Read off the wire for membership 14305110: asked under 00 it
+    # holds one person, the principal; asked under 01 it holds one person,
+    # a dependant. Treating that as "they named the family" stopped the
+    # sweep at the first code that answered, and the counter saw one
+    # member where there are three.
+    #
+    # The scripted funder above returns a roster of THREE on every call,
+    # so it could never have caught this. A guard whose fixture is more
+    # generous than the real service proves only that the fixture agrees.
+    def echoes_the_one_asked(num, code):
+        if code not in ("00", "01", "02"):
+            return {"member": {}, "standing": "", "asked_under": code}
+        who = FAMILY[int(code)]
+        return {"member": who, "standing": "ACTIVE", "asked_under": code,
+                # ONE ENTRY: themselves. This is what NH263 really sends.
+                "policy": [who]}
+
+    got, asked = sweep(db, scheme_id, echoes_the_one_asked)
+    codes = sorted(p["code"] for p in got.get("found") or [])
+    say(codes == ["00", "01", "02"],
+        f"a reply naming only the beneficiary asked about does NOT end the "
+        f"sweep, so the rest of the family is still found (got {codes})")
+    say(len(asked) >= 3,
+        f"and the codes after the first answer are actually put "
+        f"(asked {len(asked)})")
+
     # ---- 2. WITHOUT A ROSTER IT STILL SWEEPS -------------------------
     def no_roster(num, code):
         if code != "02":
@@ -254,6 +284,9 @@ PLANTS = {
                    "        at = str(one.get(\"suffix\") or \"\").strip()\n"
                    "        if True:\n"
                    "            continue"),
+    "oneisafamily": ("backend/app/services/member_identify.py",
+                     '        if len(answer.get("policy") or []) > 1:',
+                     '        if len(answer.get("policy") or []) > 0:'),
     "alwaysfresh": ("backend/app/services/member_identify.py",
                     "            provider, fresh=fresh)",
                     "            provider, fresh=True)"),
