@@ -1,43 +1,52 @@
 # What is new
 
-## The shortlist shows scripts, and pressing one opens it
+## The controlled register is a page per dangerous drug
 
-Each row of the dispensary history is now **a script, not a drug**. Four
-medicines handed over on one script read as one row, headed by **the
-patient's name**, with the medicines beneath it and the script number
-under that.
+The book in a dispensary is headed **Name of Drug**, and every line under
+it is that one substance — what came in, what went out, and the running
+stock on hand. This screen was a single list of every controlled movement
+in date order, across two different schedules at once.
 
-**Pressing a row opens it into the console** — the patient, the
-prescriber and the lines — through the same loader a queued script uses.
-Repeating a script no longer means typing it again.
+Now it opens on **the drugs**, and pressing one opens that drug's page.
 
-The list pages, like every other list on that rail.
+- **Dangerous drugs only.** Schedule 6 is DD, the Dangerous Drugs Act the
+  category is named for. Schedule 5 is PP10, the Tenth Schedule — also a
+  statutory record, and a *different* one. Pregabalin and tramadol were
+  sitting in what a pharmacist calls the DD register. PP10 is still there,
+  one choice away in the schedule picker.
+- **Every addition and every deduction.** A delivery is a line on the page
+  just as a hand-over is, and **a line that brought stock in is tinted and
+  carries a green bar** — the screen's version of the book's two columns.
+- **A drug held and never dispensed still has a page**, showing no
+  entries. Leaving it out would make the register look like the shelf.
 
-## Whose money it was, and the correction that fits
+> **Worth knowing before you open it:** at Chinamano the DD register will
+> read **empty**. Seventeen schedule-6 medicines are stocked and none has
+> ever been dispensed. The entries that used to fill this screen were all
+> schedule 5, and they are under PP10 now.
 
-Every row says whether a medical aid paid for it:
+## The claim form carries the pharmacy's number
 
-- **On a medical aid** — the funder is named, and the **reverse** icon
-  beside it is the same one the Dispensing history page uses.
-- **Cash** — a **Not dispensed** button instead.
+The **PHARMACY No.** box has been on the printed claim form all along, and
+it has been printing **blank** — it read a stationery setting nobody had
+filled in, while the pharmacy's AHFoZ number sat under another name and
+every live claim was filed under it.
 
-They are not two halves of one control. Reversing a claim is a
-conversation with a funder; taking a line back is an entry on a till
-slip, and offering the wrong one is how the wrong thing gets undone.
-Where a script was several handovers, the button names the one it acts
-on.
+It now reads the same number the claim itself uses, so the paper and the
+wire cannot disagree. Both the PDF and the dot-matrix print carry it.
 
-## The ⋯ can be seen
+## Loading looks like loading again
 
-It had no fill and wore the soft ink, so against the rail's own heading
-it read as part of the background in the light theme and vanished
-outright in the dark one. A control nobody can see is a control nobody
-presses, and it is the only way to the other seven lists.
+Several screens were drawing a **grid of lines and boxes** while they
+waited — Staff, the People list, Quotations, Leave, Payroll, the claim
+screens, the Command Centre and the dispensary shortlist among them.
 
-## Fixed while building it
+The cause was one mistake made eleven times: a skeleton that brings its
+own `table` or `tbody` was being placed inside one, which is invalid
+markup, and a browser draws anonymous table boxes around it rather than
+refusing. There was no rows-only skeleton to reach for, so people reached
+for a wrong one. There is now.
 
-The row that opens a script is a button, and every button here is given a
-fixed height — so a row holding three lines of text had its middle line
-crushed to six pixels and the medicines were drawn through the script
-number. The same fault as the notification rows, found by measuring the
-row rather than looking at it.
+Where the content was never a table — figure tiles, lists — those now use
+the right shape, and the tiles draw their **real labels** at once so only
+the figures pulse.
