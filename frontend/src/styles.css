@@ -16060,12 +16060,38 @@ button.fin-ack { cursor: pointer; }
   color: var(--ink-faint); font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
 }
-.fin-manual-ref { align-items: flex-end; gap: var(--s3); }
-.fin-manual-ref .field { flex: 0 0 14rem; }
-.fin-manual-note {
-  margin: 0 0 6px; font-size: var(--t-xs); color: var(--ink-soft);
-  line-height: 1.4;
+/* THE FUNDER'S CLAIM NUMBER, LABEL BESIDE BOX.
+   It had a row to itself holding the field and a sentence explaining why
+   the field mattered, and the sentence took the width - so the only control
+   on the row was the narrowest thing on it. The sentence is gone and the
+   label sits beside its box, which is what the space was wanted for.
+
+   `baseline`, not centre: the label is small text and the input is a 40px
+   control, and centring hangs the word in the middle of the box rather
+   than on the line its value is typed on. */
+/* AND IT HAS TO CLAIM ITS SHARE OF THE ROW.
+   The segment beside it is `flex: 1 1 0` with an 18rem floor, so a sibling
+   with no basis of its own is squeezed to its minimum - measured at 24px of
+   label and 26px of box, which is two slivers rather than a field. The
+   width rule that used to fix the segment keyed on `.fin-aid-reason`, the
+   input this panel no longer has, so it stopped applying the moment the
+   reason field went. This is the same job, keyed on what is actually
+   there. */
+.fin-manual-ref {
+  display: flex; align-items: baseline; gap: var(--s3);
+  /* ACROSS THE WHOLE CARD. `.fin-aid-card` is a three-column grid, so a
+     child with no span takes ONE cell - measured, the label filled it and
+     the box got 32px beside the segment rather than a line of its own. */
+  grid-column: 1 / -1; min-width: 0; margin-top: var(--s2);
 }
+/* NOT a `.field`. Inside `.fin-aid-card` that class is
+   `display: flex !important; flex-direction: column`, which beat this row
+   outright and stacked the label on the box at nought pixels wide. */
+.fin-manual-ref > label {
+  flex: 0 0 auto; white-space: nowrap; margin: 0;
+  font-size: var(--t-sm); color: var(--ink-soft);
+}
+.fin-manual-ref > input { flex: 1 1 auto; min-width: 0; }
 .fin-manual-rate { color: var(--ink-faint); font-weight: 400; }
 /* A figure that is a fact rather than a door. Every other value in this list
    opens a line-by-line panel; these two are already the line-by-line answer,

@@ -1384,7 +1384,7 @@ export default function Dispense() {
    *  required - it is often on another screen and a dispensing must not stop
    *  for it. */
   const [manualRef, setManualRef] = useState("");
-  const [manualReason, setManualReason] = useState("");
+
 
   /** What happens to this script once it leaves the shelf.
    *
@@ -6979,7 +6979,6 @@ export default function Dispense() {
             // server looks the line up by.
             ...(manualClaim ? {
               manual: true,
-              manual_reason: manualReason.trim(),
               funder_reference: manualRef.trim(),
               paid_by_line: Object.fromEntries(
                 items
@@ -11823,40 +11822,30 @@ ${d.action}`}
                                        aria-label="Why the claim is held"
                                        onChange={(e) => setAidHoldReason(e.target.value)} />
                               )}
-                              {aidWhen === "manual" && (
-                                <input id="aid-manual-reason" className="fin-aid-reason"
-                                       value={manualReason} maxLength={200}
-                                       placeholder="Why it was done by hand. Switch down, scheme not routed…"
-                                       aria-label="Why the claim was made by hand"
-                                       onChange={(e) => setManualReason(e.target.value)} />
-                              )}
+                              {/* THE CLAIM NUMBER, ON THE ROW THE NOTE
+                                  USED TO HAVE. It shared that row with a
+                                  sentence explaining why the field was
+                                  worth filling in, and the sentence took
+                                  the width the label and the box wanted -
+                                  so the one control on the row was the
+                                  narrowest thing on it.
+
+                                  The reason this panel also asked for is
+                                  gone with it. A manual claim already
+                                  records who recorded it and when; "why it
+                                  was done by hand" is a sentence nobody
+                                  reads back and one more field between a
+                                  dispenser and a patient. */}
                               </div>
                               {manualClaim && (
-                                <div className="fin-aid-row fin-manual-ref">
-                                  <div className="field">
-                                    <label htmlFor="aid-manual-ref">
-                                      {schemeName || "Funder"} claim no.
-                                    </label>
-                                    <input id="aid-manual-ref" value={manualRef}
-                                           maxLength={40}
-                                           placeholder="Off their screen"
-                                           onChange={(e) => setManualRef(e.target.value)} />
-                                  </div>
-                                  {/* WHY IT IS WORTH TYPING, SAID WHERE IT IS
-                                      TYPED. Their remittance quotes THEIR
-                                      number, not ours, so a manual claim
-                                      without this can never match an advice
-                                      line on its own and lands in the review
-                                      queue by hand every month. It does not
-                                      block: the number is often on another
-                                      screen and a dispensing must not wait. */}
-                                  <p className="fin-manual-note">
-                                    {manualRef.trim()
-                                      ? "This claim will match their remittance "
-                                        + "on its own."
-                                      : "Without their number this claim has to "
-                                        + "be matched to their payment by hand."}
-                                  </p>
+                                <div className="fin-manual-ref">
+                                  <label htmlFor="aid-manual-ref">
+                                    {schemeName || "Funder"} claim no.
+                                  </label>
+                                  <input id="aid-manual-ref" value={manualRef}
+                                         maxLength={40}
+                                         placeholder="Off their screen"
+                                         onChange={(e) => setManualRef(e.target.value)} />
                                 </div>
                               )}
                               {/* What the funder will actually be sent.
@@ -12666,22 +12655,15 @@ ${d.action}`}
                                       )}
                                     </span>
                                   </dd>
-                                  {manualMoney.blank > 0 && (
-                                    <>
-                                      <dt>Not yet recorded</dt>
-                                      <dd>
-                                        <span className="fin-figure is-flat">
-                                          {manualMoney.blank} of {onAidCount}{" "}
-                                          medicine
-                                          {manualMoney.blank === 1 ? "" : "s"}
-                                          <small>
-                                            {" "}· carried by the patient until
-                                            an amount is entered
-                                          </small>
-                                        </span>
-                                      </dd>
-                                    </>
-                                  )}
+                                  {/* "Not yet recorded: 2 of 3 medicines" is
+                                      gone from here. It was a third row in
+                                      the bill saying what the list above it
+                                      already shows - the heading over the
+                                      medicines carries the same count, next
+                                      to the empty boxes themselves, which is
+                                      where somebody filling them in is
+                                      looking. Two places saying one thing is
+                                      one of them being read. */}
                                 </>
                               )}
                               {schemeCarries && !manualClaim && onAidCount > 0 && (
@@ -12887,7 +12869,17 @@ ${d.action}`}
                                 the reason are what decide anything, so they are
                                 what is drawn, and the whole of it is on the
                                 hover, so the ellipsis costs nothing. */}
-                            {split?.will_reach_funder === false && (
+                            {/* AND NOT ON A MANUAL CLAIM, WHERE IT IS SIMPLY
+                                UNTRUE. "This claim will not reach a funder"
+                                is a warning about routing: there is no fund
+                                code, or no adapter, so nothing we send can
+                                get there. On a claim recorded by hand the
+                                funder already HAS it - somebody raised it on
+                                their platform and is typing in what they
+                                paid - so the sentence contradicts the thing
+                                being done, in red, next to the amounts they
+                                allowed. */}
+                            {split?.will_reach_funder === false && !manualClaim && (
                               <p className="fin-note is-warn is-oneline"
                                  title={"This claim will not reach a funder. "
                                    + (split.routing_said
