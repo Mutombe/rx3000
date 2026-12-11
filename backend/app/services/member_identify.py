@@ -546,6 +546,121 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
             matched = at
             break
 
+        # AND STOP THE MOMENT THEY HAVE NAMED THE WHOLE FAMILY.
+        #
+        # `nexus_member` says what a roster is: "lists every beneficiary on
+        # the membership - suffix, name and date of birth". Once one reply
+        # carries that, every remaining code is a question whose answer is
+        # already in hand, and the sweep was asking all six anyway.
+        #
+        # THIS IS THE TIMEOUT. Reported as "why is it only working
+        # sometimes": the sweep is six calls, one after another, under one
+        # twelve-second budget, and at roughly two seconds a call that is
+        # the whole budget. Whether it finished came down to how fast the
+        # funder answered that minute - which is the definition of
+        # intermittent, and nothing to do with the card. The counter saw
+        # "FLIMAS MANUAL are answering slowly, so the search stopped before
+        # it had asked every dependant code."
+        #
+        # It only bit where NO NAME had been typed. With a name the loop
+        # already stopped at the right person, two lines above; the New
+        # Patient form asks for the aid and the number first, so the
+        # commonest case was the one with no early exit at all.
+        if roster:
+            break
+
+    # AND EVERYBODY ON IT IS OFFERED, NOT ONLY THE ONE BEING LOOKED FOR.
+    #
+    # The break above stops the sweep as soon as the funder names the
+    # family, which is only an improvement if the family then reaches the
+    # screen - otherwise it would trade a slow answer for a short one, and
+    # a counter would be offered two dependants where six calls used to
+    # offer four.
+    #
+    # Added under the codes the sweep did ask, and only for suffixes it has
+    # not already seen, so a real reply always wins over a line of a
+    # roster: the reply carries standing and enrolment and a roster entry
+    # carries identity.
+    for one in roster:
+        at = str(one.get("suffix") or "").strip()
+        if not at or at in seen:
+            continue
+        seen.add(at)
+        name = " ".join(str(one.get(k) or "").strip()
+                        for k in ("first_name", "last_name")).strip()
+        if not name:
+            continue
+        theirs = _is_this_person(one, mine["first_name"], mine["last_name"])
+        found.append({
+            "code": at, "number": number, "name": name,
+            # SAID BY THE ROSTER, NOT ASKED ABOUT. A policy line names who
+            # is on the membership; it does not say whether their
+            # subscription is paid or whether they have given a print. An
+            # empty standing reads as "not asked", which is the truth, and
+            # the mark beside them asks it when somebody picks them.
+            "standing": "", "state": "",
+            "enrolment": "UNKNOWN",
+            "is_this_person": theirs is True,
+            "nearly_this_person": theirs == "near",
+            "they_know": _theirs_to_keep(one),
+        })
+        if looking_for_a_name and theirs == "near":
+            nearly.append(at)
+
+    # AND IF NOTHING ANSWERED, THE LAST TWO DIGITS MAY BE THE CODE.
+    #
+    # `split_membership` takes a dependant code off the end of a number, and
+    # it needs a HYPHEN OR SLASH to do it - deliberately, because a space is
+    # formatting and splitting on one would turn the last group of
+    # "123 456 789" into a dependant code.
+    #
+    # Cards are not that tidy. A code written on with no separator at all -
+    # 23129001 and 02 typed as 2312900102 - is never split, so the sweep
+    # asks a number two digits too long six times and the funder correctly
+    # has nobody. The counter is then told "the number itself is what to
+    # re-read from the card", about a card that is perfectly good.
+    #
+    # ONE EXTRA CALL, ON THE FAILURE PATH ONLY, and only where the tail
+    # could be a code at all. Nothing was found, so there is nothing to
+    # lose; and if this finds somebody, the number that found them is the
+    # one carried back, so the record can be corrected to it.
+    if not found and complete and len(number) > 2:
+        tail, stem = number[-2:], number[:-2]
+        could_be = (tail.isdigit() and stem and stem[-1:].isdigit()
+                    and tail in DEFAULT_CODES)
+        if could_be and time.monotonic() - started < gateway.LOOKUP_BUDGET_SECONDS:
+            log.info("sweep: nothing on %s, trying %s under %s",
+                     number, stem, tail)
+            try:
+                answer = ask(stem, tail)
+            except Exception:                                  # noqa: BLE001
+                log.exception("sweep: %s/%s could not be asked", stem, tail)
+                answer = {}
+            person = answer.get("member") or {}
+            name = " ".join(str(person.get(k) or "").strip()
+                            for k in ("first_name", "last_name")).strip()
+            if name or str(answer.get("standing") or "").strip():
+                at = str(answer.get("asked_under") or tail).strip()
+                theirs = _is_this_person(person, mine["first_name"],
+                                         mine["last_name"])
+                # THE SHORTER NUMBER IS CARRIED, not the one that was typed.
+                # It is the one the funder answered on, and every claim
+                # after this is raised against it.
+                number = stem
+                seen.add(at)
+                found.append({
+                    "code": at, "number": stem, "name": name,
+                    "standing": str(answer.get("standing") or ""),
+                    "state": str(answer.get("state") or ""),
+                    "enrolment": str((answer.get("biometric_mode") or {})
+                                     .get("enrolment") or "UNKNOWN"),
+                    "is_this_person": theirs is True,
+                    "nearly_this_person": theirs == "near",
+                    "they_know": _theirs_to_keep(person),
+                })
+                if looking_for_a_name and theirs is True:
+                    matched = at
+
     # THEIR OWN ROSTER SETTLES ANY CODE THE SWEEP NEVER REACHED. Some
     # administrators answer a wrong suffix with the whole policy and no
     # message at all, and one of those replies is worth more than six calls.
