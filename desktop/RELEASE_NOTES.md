@@ -1,5 +1,23 @@
 # What is new
 
+## Recording a manual claim is four things shorter
+
+The panel for a claim already raised on the funder's own platform had grown
+clutter, and all of it is gone:
+
+- The **"why it was done by hand"** field. A manual claim already records who
+  recorded it and when; that sentence was one more box between a dispenser
+  and a patient.
+- The **note beside the claim number**, which took the width the field wanted.
+  The label now sits beside its box across the whole panel.
+- **"This claim will not reach a funder"** — which on a manual claim is simply
+  untrue. That warning is about routing: no fund code, so nothing we send
+  arrives. Here the funder already has the claim and somebody is typing in
+  what they paid, so it contradicted the thing being done. It still appears
+  everywhere else.
+- **"Not yet recorded: 2 of 3 medicines"**, which repeated what the heading
+  over the medicines already says, next to the empty boxes themselves.
+
 ## The bell now asks about stock taking
 
 It already warned about expired stock, short-dated lines and anything below
