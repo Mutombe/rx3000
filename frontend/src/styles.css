@@ -26567,6 +26567,43 @@ textarea.qd-in {
      file, so it silently won and the row came out grey. */
 }
 
+/* ---- the controlled register, a page per drug ------------------------
+   The paper book is headed "Name of Drug" and every line beneath it is
+   that one substance. This is the index to those pages. */
+.reg-drugs {
+  display: grid; gap: var(--s2);
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+}
+.reg-drug {
+  display: grid; gap: 2px; text-align: left;
+  padding: var(--s3); height: auto; min-height: 0;
+  background: var(--surface-sunk); border: 1px solid var(--line);
+  border-radius: var(--r-sm); cursor: pointer; font: inherit;
+  /* AND THE INK. `font: inherit` carries the face and the size and not
+     the colour, so the card took a button's own and "72 on hand" came
+     out near-white on a near-white tile - the one figure on it that says
+     whether there is anything to dispense. */
+  color: var(--ink);
+}
+.reg-drug:hover { border-color: var(--ink-soft); }
+.reg-drug-name { font-weight: 600; }
+.reg-drug-held { font-size: var(--t-sm); color: var(--ink); }
+.reg-drug-said { font-size: var(--t-xs); color: var(--ink-soft); }
+
+/* Which page is open, above its own table. */
+.reg-open {
+  display: flex; align-items: baseline; gap: var(--s3);
+  margin-bottom: var(--s3);
+}
+.reg-open-name { font-weight: 600; font-size: var(--t-lg); }
+
+/* STOCK COMING IN, MARKED. The paper register has two columns - Amount
+   received and Amount supplied - and a line is one or the other. Tinting
+   the received line is the screen's version of that division, so a
+   delivery is not read as a hand-over at a glance. */
+.reg-table tr.reg-in > td { background: var(--ok-soft, rgba(80, 160, 90, .08)); }
+.reg-table tr.reg-in > td:first-child { box-shadow: inset 3px 0 0 var(--ok, #4f9e5c); }
+
 .qd-standing { width: 10rem; max-width: 100%; }
 .qd-standing .sel-trigger { height: var(--control-sm); min-height: var(--control-sm); }
 

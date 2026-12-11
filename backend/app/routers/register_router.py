@@ -7,7 +7,9 @@ from .. import schemas
 from ..auth import get_current_user
 from ..database import get_db
 from ..services import paging
-from ..models import Patient, RegisterEntry
+from sqlalchemy import func
+
+from ..models import Patient, Product, RegisterEntry
 from .periods_router import require_step_up
 
 router = APIRouter(prefix="/api/register", tags=["schedule-register"], dependencies=[Depends(get_current_user)])
@@ -36,6 +38,75 @@ def _entries(db: Session):
                      # distinct patient who carries a medical aid.
                      selectinload(RegisterEntry.patient).selectinload(Patient.medical_aid),
                      selectinload(RegisterEntry.doctor)))
+
+
+#: WHAT A REGISTER IS KEPT FOR, in this country.
+#:
+#: Schedule 6 is DD - dangerous drugs, the Dangerous Drugs Act (Chapter
+#: 15:02) the category is named for, and the bound book with a page per
+#: drug. Schedule 5 is PP10, the Tenth Schedule: also a statutory record,
+#: and a DIFFERENT one. Both were being shown in the same list, which is
+#: how a pregabalin hand-over came to sit in what a pharmacist calls the DD
+#: register.
+#:
+#: Asked for from the dispensary: "the controlled register should only have
+#: DDs, dangerous drugs". So this screen is DD, and schedule 5 stays
+#: reachable by asking for it - losing a legal record because it was not
+#: the one being asked about would be the worse mistake.
+DANGEROUS_DRUGS = 6
+
+
+@router.get("/drugs")
+def drugs_with_a_register(
+    schedule: int = DANGEROUS_DRUGS,
+    db: Session = Depends(get_db),
+    _grant=Depends(require_step_up("register.view")),
+):
+    """The drugs that have a register page, and what each one stands at.
+
+    THE BOOK HAS A PAGE PER DRUG. The paper register is headed "Name of
+    Drug" and every line beneath it is that one substance - received,
+    supplied, and the running stock on hand. A single list of every
+    controlled movement in date order is a different document, and not the
+    one an inspector opens.
+
+    A product is listed whether or not it has moved: an empty page is the
+    honest answer for a drug held and not yet dispensed, and leaving it out
+    would make the register look like the shelf.
+    """
+    rows = (db.query(Product)
+            .filter(Product.schedule == schedule)
+            .order_by(Product.name).all())
+    if not rows:
+        return {"schedule": schedule, "drugs": []}
+
+    ids = [p.id for p in rows]
+    # One query for the counts and one for the last movement, rather than
+    # two per drug: seventeen products is thirty-four round trips on a
+    # hosted database, which is most of a second for a list this short.
+    counted = dict(
+        db.query(RegisterEntry.product_id, func.count(RegisterEntry.id))
+        .filter(RegisterEntry.product_id.in_(ids))
+        .group_by(RegisterEntry.product_id).all())
+    last = dict(
+        db.query(RegisterEntry.product_id, func.max(RegisterEntry.created_at))
+        .filter(RegisterEntry.product_id.in_(ids))
+        .group_by(RegisterEntry.product_id).all())
+    return {
+        "schedule": schedule,
+        "drugs": [{
+            "product_id": p.id,
+            "name": p.name or "",
+            "strength": getattr(p, "strength", "") or "",
+            "stock_code": p.stock_code or "",
+            # THE SHELF, NOT THE BOOK'S LAST LINE. They should agree, and
+            # where they do not that is the thing worth seeing - so both
+            # are sent and the screen can say so.
+            "quantity_on_hand": int(p.quantity_on_hand or 0),
+            "entries": int(counted.get(p.id, 0) or 0),
+            "last_entry": last.get(p.id),
+        } for p in rows],
+    }
 
 
 @router.get("", response_model=list[schemas.RegisterEntryOut])

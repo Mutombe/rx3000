@@ -9,7 +9,7 @@ import Pagination, { Paged } from "../components/Pagination";
 import Select from "../components/Select";
 
 import { EntityLink } from "../components/Filters";
-import { Refreshable, TableSkeleton } from "../components/Skeleton";
+import { ListSkeleton, Refreshable, TableSkeleton } from "../components/Skeleton";
 import Person from "../components/Person";
 import { Printer } from "@phosphor-icons/react";
 import PageHead from "../components/PageHead";
@@ -20,6 +20,17 @@ import { CANCELLED, useStepUp } from "../components/StepUp";
 import DateField from "../components/DateField";
 
 /** One label or script printed a second time. */
+/** One substance's page in the book. */
+type Drug = {
+  product_id: number;
+  name: string;
+  strength: string;
+  stock_code: string;
+  quantity_on_hand: number;
+  entries: number;
+  last_entry: string | null;
+};
+
 export default function Register() {
   /* The code this country writes, not the ordinal the database stores. A
      register printed for an inspector in Harare said "S5" where the law, the
@@ -51,7 +62,23 @@ export default function Register() {
       { header: "Reference", value: (e) => e.reference ?? "" },
     ],
   });
-  const [schedule, setSchedule] = useState("");
+  /** DD, BECAUSE THAT IS WHAT A REGISTER IS.
+   *
+   *  Schedule 6 is DD - dangerous drugs, the Act the category is named
+   *  for, and the bound book with a page per drug. Schedule 5 is PP10,
+   *  the Tenth Schedule: a statutory record too, and a different one.
+   *  Both were listed together, which is how a pregabalin hand-over came
+   *  to sit in what a pharmacist calls the DD register.
+   *
+   *  Asked for: "the controlled register should only have DDs, dangerous
+   *  drugs". PP10 stays one choice away rather than being deleted - it is
+   *  still a legal record, just not this one. */
+  const [schedule, setSchedule] = useState("6");
+  /** Which drug's page is open. The book is a page per substance, headed
+   *  "Name of Drug", and a single list of every controlled movement in
+   *  date order is a different document from the one an inspector reads. */
+  const [drug, setDrug] = useState<Drug | null>(null);
+  const [drugs, setDrugs] = useState<Drug[] | null>(null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [meta, setMeta] = useState<Paged<RegisterEntry> | null>(null);
@@ -64,11 +91,29 @@ export default function Register() {
      would be one per page turn. See `register_router.list_entries`. */
   const { guarded, prompt: stepUpPrompt } = useStepUp();
 
+  /** THE DRUGS THAT HAVE A PAGE. Asked once per schedule, not per drug.
+   *
+   *  A product is listed whether or not it has moved: an empty page is
+   *  the honest answer for a drug held and not yet dispensed, and leaving
+   *  it out would make the register look like the shelf. */
   useEffect(() => {
+    setDrugs(null);
+    setDrug(null);
+    api.get<{ drugs: Drug[] }>(
+        `/api/register/drugs?schedule=${schedule || "6"}`)
+      .then((r) => setDrugs(r.drugs || []))
+      .catch(() => setDrugs([]));
+  }, [schedule]);
+
+  useEffect(() => {
+    if (!drug) return;
     const params = new URLSearchParams();
     if (schedule) params.set("schedule", schedule);
     if (dateFrom) params.set("date_from", dateFrom);
     if (dateTo) params.set("date_to", dateTo);
+    // THE PAGE OF THE BOOK THAT IS OPEN. Nothing is fetched for the list
+    // of drugs itself, which is its own request below.
+    if (drug) params.set("product_id", String(drug.product_id));
     params.set("page", String(page));
     params.set("per_page", String(perPage));
     api
@@ -80,7 +125,7 @@ export default function Register() {
       })
       .catch((e) => toast.error(errorText(e)))
       .finally(() => setLoading(false));
-  }, [schedule, dateFrom, dateTo, page, perPage]);
+  }, [schedule, dateFrom, dateTo, page, perPage, drug]);
 
   // Narrowing the filters must return to the first page, or you land past the
   // end of a set that just got smaller.
@@ -209,6 +254,52 @@ export default function Register() {
                    onChange={(e) => setDateTo(e.target.value)} />
           </span>
         </div>
+        {/* THE LIST OF DRUGS, WHICH IS THE MAIN PAGE OF THE BOOK.
+            Asked for: "there should be a list of the drigs in the main
+            page and when we click the drug we should be able to see the
+            register". A drug with no entries is still listed - the page
+            exists for everything held, and an empty one says so. */}
+        {!drug && (
+          <div className="reg-drugs">
+            {drugs === null && <ListSkeleton rows={6} />}
+            {drugs !== null && drugs.length === 0 && (
+              <p data-said className="muted">
+                Nothing on this register is stocked here, so there is no
+                page to open.
+              </p>
+            )}
+            {(drugs || []).map((d) => (
+              <button key={d.product_id} type="button" className="reg-drug"
+                      onClick={() => { setDrug(d); setPage(1); }}>
+                <span className="reg-drug-name ent-medicine">
+                  {`${d.name} ${d.strength}`.trim()}
+                </span>
+                <span className="reg-drug-held">
+                  {d.quantity_on_hand} on hand
+                </span>
+                <span className="reg-drug-said">
+                  {d.entries === 0
+                    ? "No entries yet"
+                    : `${d.entries} ${d.entries === 1 ? "entry" : "entries"}`}
+                  {d.last_entry ? ` · last ${fmtDate(d.last_entry)}` : ""}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {drug && (
+        <>
+        <div className="reg-open">
+          <button type="button" className="btn ghost small"
+                  onClick={() => { setDrug(null); setPage(1); }}>
+            &larr; All drugs
+          </button>
+          <span className="reg-open-name ent-medicine">
+            {`${drug.name} ${drug.strength}`.trim()}
+          </span>
+          <span className="muted">{drug.quantity_on_hand} on hand</span>
+        </div>
         <Refreshable
           loading={loading}
           hasData={entries.length > 0}
@@ -240,7 +331,16 @@ export default function Register() {
           </thead>
           <tbody>
             {entries.map((e) => (
-              <tr key={e.id}>
+              /* RECEIVED STOCK IS MARKED AND COLOURED.
+                 Asked for: "we should show every deduction and addition
+                 which means whern the stock is recived we should be able
+                 to see it, the recieval line should be marked and
+                 colored". The paper book has two columns, Amount received
+                 and Amount supplied, and a line that is one is never the
+                 other - so the row says which rather than leaving a
+                 reader to work it out from the sign on a number. */
+              <tr key={e.id}
+                  className={e.quantity_delta > 0 ? "reg-in" : ""}>
                 {pick.cell(e)}
                 <td>{fmtDateTime(e.created_at)}</td>
                 <td><EntityLink kind="product" id={e.product?.id}><b>{e.product?.name}</b> {e.product?.strength}</EntityLink></td>
@@ -279,6 +379,8 @@ export default function Register() {
           </div>
         )}
         </Refreshable>
+        </>
+        )}
       </div>
 
     </>
