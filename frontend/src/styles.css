@@ -26414,6 +26414,16 @@ textarea.qd-in {
    used to sit would read as the most important thing in the row - which
    it is not; the dates and the customer are. Wide enough for "Accepted"
    and no wider. */
+/* The card a claim is being made on, said beside the fund it reaches.
+   Quiet on purpose: the heading is the fund, because that is what decides
+   the money and the verdict, and this is the reconciliation for somebody
+   who knows the patient as a First Mutual ZWG member. */
+.fin-on-card {
+  display: block; margin-top: 2px;
+  font-size: var(--t-xs); font-weight: 400;
+  color: var(--ink-soft); text-transform: none; letter-spacing: 0;
+}
+
 .qd-standing { width: 10rem; max-width: 100%; }
 .qd-standing .sel-trigger { height: var(--control-sm); min-height: var(--control-sm); }
 

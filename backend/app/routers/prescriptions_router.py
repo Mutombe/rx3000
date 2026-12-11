@@ -305,13 +305,16 @@ def claim_estimate(patient_id: int | None = Body(default=None),
     # without saving anything — the record is only changed when the script is
     # actually dispensed on that claim.
     if medical_aid_id:
-        from types import SimpleNamespace
-
         from ..models import MedicalAid
+        from ..services import claim_switch
         scheme = db.get(MedicalAid, medical_aid_id)
         if scheme:
-            patient = SimpleNamespace(medical_aid_id=scheme.id, medical_aid=scheme,
-                                      medical_aid_number=(member_number or "").strip())
+            # FROM NO RECORD, BUT WITH EVERY FACT PRESENT. An estimate is
+            # priced by `currency.for_a_patient`, which asks `named_fund`
+            # what the claim would really be sent to.
+            patient = claim_switch.a_member(
+                None, medical_aid_id=scheme.id, medical_aid=scheme,
+                medical_aid_number=(member_number or "").strip())
 
     out = claims_engine.estimate(db, patient, rows)
 
@@ -372,6 +375,25 @@ def claim_estimate(patient_id: int | None = Body(default=None),
         "fund_currency": fund_code,
         "fund_rate": fund_rate,
         "base_currency": currency.base_code(),
+        # AND WHAT THE FUND IS ACTUALLY CALLED.
+        #
+        # The console named the claim after the MEDICAL AID ROW on the
+        # patient - "FIRST MUTUAL HEALTH ZWG" - while the claim is routed by
+        # `funder_fund_code` to whatever fund the funder's platform named for
+        # that membership. On one accepted claim that was FMGUZW, FMH GOLD
+        # USD, and the funder said so themselves in message 401: "do not
+        # submit a paper claim to FMH Gold USD for this claim". The screen
+        # said ZWG, the money was USD, and it was read as the system picking
+        # the wrong funder.
+        #
+        # It is not picking the wrong one. It was NAMING the wrong one. The
+        # patient cannot simply be moved to the matching aid row either,
+        # because two aids on this register hold FMGUZW - see
+        # `a-second-row-can-share-a-fund-code`. So the claim says which fund
+        # it reaches, and the aid row stays the patient's own record of who
+        # they are with.
+        "fund_name": (getattr(going.funder, "name", "") or ""
+                      if going is not None and going.usable else ""),
     }
 
 

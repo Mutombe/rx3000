@@ -7809,6 +7809,13 @@ export default function Dispense() {
     fund_currency?: string;
     fund_rate?: number;
     base_currency?: string;
+    /** What the fund the claim REACHES is called, where it is routable.
+     *
+     *  Not the same as the medical aid row on the patient, and the
+     *  difference is what a pharmacist read as the system picking a funder
+     *  at random: the screen said FIRST MUTUAL HEALTH ZWG while the claim
+     *  went to FMH GOLD USD and was paid in US dollars. */
+    fund_name?: string;
   } | null>(null);
 
   // On the medical aid choice the estimate is made against the card, which may
@@ -7833,6 +7840,22 @@ export default function Dispense() {
   /** Whether the fund settles in a different money from the till. */
   const twoMonies = !!fundMoney.code && !!fundMoney.base
     && fundMoney.code !== fundMoney.base;
+
+  /** The name to bill under: the FUND the claim reaches, not the aid row.
+   *
+   *  A patient's medical aid row is our record of who they are with. The
+   *  claim is routed by `funder_fund_code`, the fund the funder's own
+   *  platform named for that membership, and on this register the two often
+   *  differ - including across a currency. Naming the aid row made a
+   *  correctly routed, fully paid USD claim read as a ZWG one.
+   *
+   *  Falls back to the scheme name, so a cash sale, an unroutable claim and
+   *  a server that predates the field all read exactly as they did. */
+  const fundName = (split?.fund_name || "").trim();
+  const billedName = fundName || schemeName;
+  /** Worth saying out loud only when it is not what the record says. */
+  const fundDiffers = !!fundName && !!schemeName
+    && fundName.toUpperCase() !== schemeName.toUpperCase();
 
   /** WHAT THE FUNDER ALLOWED, LIVE, AS IT IS TYPED.
    *
@@ -11861,8 +11884,21 @@ ${d.action}`}
                                 <div className="fin-panel fin-codes">
                                   <h4>
                                     {manualClaim
-                                      ? `What ${schemeName} paid`
-                                      : `What ${schemeName} will be billed`}
+                                      ? `What ${billedName} paid`
+                                      : `What ${billedName} will be billed`}
+                                    {/* AND WHOSE CARD IT IS, where that is a
+                                        different name. The claim is routed to
+                                        the fund the funder named for this
+                                        membership; the aid row is the
+                                        pharmacy's record of the patient. When
+                                        they differ, showing only one of them
+                                        is what made a paid USD claim read as
+                                        a ZWG one. */}
+                                    {fundDiffers && (
+                                      <span className="fin-on-card">
+                                        on their {schemeName} card
+                                      </span>
+                                    )}
                                     {manualClaim && (() => {
                                       // HOW MANY STILL HAVE NO FIGURE. Not a
                                       // refusal and not nought - see the

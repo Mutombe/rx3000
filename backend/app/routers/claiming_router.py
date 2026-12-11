@@ -367,8 +367,6 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
     funder, and is redacted out of the audit row by `gateway.redact`.
     """
     import time as _time
-    from types import SimpleNamespace
-
     from ..models import Patient
     from ..services import branches, claim_switch, gateway
 
@@ -405,7 +403,11 @@ def verify_print(biometric: schemas.BiometricCapture = Body(...),
             status_code=400,
             detail="No membership number was given, so there is nobody to "
                    "match the print against.")
-    asking = SimpleNamespace(
+    # FROM THE RECORD, so the fund the funder already named comes with it.
+    # Hand-built, this carried no `funder_fund_code` and the print went up
+    # against whatever the aid row links - see `claim_switch.a_member`.
+    asking = claim_switch.a_member(
+        held,
         medical_aid_id=scheme.id, medical_aid=scheme,
         medical_aid_number=member, dependent_code=suffix or "00",
         national_id=((held.id_number or "") if held else ""))
@@ -637,8 +639,6 @@ def who_is_on_this_card(medical_aid_id: int = Body(...),
     be. Where a funder does name the policy, `policy` carries it and the
     screen can offer those instead of a typed code.
     """
-    from types import SimpleNamespace
-
     from ..models import Patient
     from ..services import claim_switch, member_standing
 
@@ -665,8 +665,8 @@ def who_is_on_this_card(medical_aid_id: int = Body(...),
             detail="A membership number and a dependant code are both needed "
                    "to ask who somebody is.")
 
-    asking = SimpleNamespace(
-        pharmacy_id=getattr(held, "pharmacy_id", None),
+    asking = claim_switch.a_member(
+        held,
         medical_aid_id=scheme.id, medical_aid=scheme,
         medical_aid_number=member, dependent_code=suffix,
         # NOT THE PATIENT'S. This is a question about somebody else, and a
@@ -793,8 +793,6 @@ def enrol_prints(prints: list[schemas.BiometricCapture] = Body(...),
     the fact that it asked, under a transaction number.
     """
     import time as _time
-    from types import SimpleNamespace
-
     from ..models import Patient
     from ..services import branches, claim_switch, gateway
 
@@ -830,7 +828,11 @@ def enrol_prints(prints: list[schemas.BiometricCapture] = Body(...),
             status_code=400,
             detail="No membership number was given, so there is nobody for "
                    "the funder to file these prints against.")
-    asking = SimpleNamespace(
+    # FROM THE RECORD. An enrolment filed under the wrong fund is the
+    # verify fault made durable - the print is then held somewhere the
+    # claim will never ask.
+    asking = claim_switch.a_member(
+        held,
         medical_aid_id=scheme.id, medical_aid=scheme,
         medical_aid_number=member, dependent_code=suffix or "00",
         national_id=((held.id_number or "") if held else ""))

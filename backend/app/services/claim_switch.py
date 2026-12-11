@@ -197,6 +197,78 @@ def member_fund(db: Session, patient: Patient, sale: Sale) -> Route | None:
     return Route(funder=row, linked=True)
 
 
+#: EVERY FACT ABOUT A MEMBER THAT ROUTING, PRICING OR AN ENQUIRY READS.
+#:
+#: Derived rather than chosen: these are the names that appear in
+#: `getattr(patient, ...)` across the services and the routers. If a new one
+#: is added there it belongs here too, and `a_member` will then carry it
+#: everywhere without four separate edits.
+MEMBER_FACTS = (
+    "id", "pharmacy_id",
+    "medical_aid_id", "medical_aid", "medical_aid_number", "dependent_code",
+    "first_name", "last_name", "date_of_birth",
+    "national_id", "id_number",
+    "funder_fund_code", "funder_fund_seen_at", "biometric_enrolment",
+)
+
+
+def a_member(patient=None, **said):
+    """A stand-in for a member, carrying every fact routing reads.
+
+    WHY THIS EXISTS, AND WHAT IT REPLACED.
+
+    Four places built one of these by hand, as a `SimpleNamespace` with the
+    fields each author happened to need:
+
+        verify a print      claiming_router    the fingerprint
+        enrol a print       claiming_router    the enrolment
+        who is this         claiming_router    an enquiry about somebody else
+        estimate a claim    prescriptions_router
+
+    `funder_fund_code` - the fund the funder's own platform named for a
+    membership, and the fact `named_fund` routes on - was carried by exactly
+    ONE of the four. The other three omitted it, and omitting it is not
+    neutral: `named_fund` reads it with `getattr(patient, ..., "")`, so an
+    object that never had the field is indistinguishable from a membership
+    the funder has not yet placed. Routing then falls through to the aid's
+    own links, which is a DIFFERENT FUND, and on this register often a
+    different currency.
+
+    Reported as "why is fingerprint scanning a gamble". A print verified for
+    a member whose record says FMGUZW - First Mutual's US dollar fund - went
+    up against whichever fund the ZWG aid row links, and their vault holds a
+    print for the member but not under that fund, so it refuses WITH EVERY
+    SCORE NULL. That is the one branch that prints "try the other index
+    finger, and wipe the sensor". Nothing is wrong with the finger.
+
+    THE FIX IS THAT THE STAND-IN NOW INHERITS. Every fact defaults from the
+    record, so forgetting one is no longer possible; a caller overrides only
+    what this particular question changes. An unknown keyword raises, so a
+    typo fails here instead of quietly routing somewhere else.
+
+    `a_member(held, medical_aid=scheme, medical_aid_id=scheme.id)` asks about
+    the patient on their own card. Blanking a fact is explicit and stays
+    possible - the "who is this" enquiry passes `national_id=""` because it
+    is a question about somebody else.
+    """
+    unknown = set(said) - set(MEMBER_FACTS)
+    if unknown:
+        raise TypeError(
+            f"a_member() got {sorted(unknown)}, which routing never reads. "
+            f"Add it to MEMBER_FACTS if it is a fact about a member.")
+    facts = {k: getattr(patient, k, None) for k in MEMBER_FACTS}
+    facts.update(said)
+    # STRINGS, NOT None. `split_membership` and the funder payloads call
+    # `.strip()` on these, and a stand-in built from no patient at all would
+    # otherwise carry None where the record carries "".
+    for k in ("medical_aid_number", "dependent_code", "first_name",
+              "last_name", "national_id", "id_number", "funder_fund_code",
+              "biometric_enrolment"):
+        if facts.get(k) is None:
+            facts[k] = ""
+    return SimpleNamespace(**facts)
+
+
 def named_fund(db: Session, patient: Patient):
     """The fund the funder's OWN PLATFORM named for this membership, or None.
 
