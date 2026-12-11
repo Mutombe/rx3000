@@ -1,86 +1,57 @@
 # What is new
 
-## A card now says which fund answered — everywhere you search
+## Adding a patient from their card keeps their medical aid
 
-*1.8.179 said this too, and it only worked in one place: the New Patient
-form. The two screens actually used to look a card up — typing a number
-and picking the medical aid, and the dependant box beside the dispensary
-console — were left out. Both say it now.*
+Choosing somebody from the medical aid's answer and pressing **Add it**
+created the record correctly and then saved a blank medical aid over it,
+so the patient came out as a **private patient**.
 
-### What it says
+The form was being opened on the console's selected scheme, which is
+empty exactly when somebody searches a membership number for a patient
+who is not on file yet — the whole purpose of that search. It now opens
+on the medical aid that was actually asked.
 
-A membership on a scheme row named "… ZWG" is often placed by the medical
-aid on a different fund of the same society — frequently a US dollar one.
-The claim has been going to the right fund and being paid in the right
-money for some time. What was wrong was every word on the screen, which
-came off the row somebody picked rather than the fund that answered, so a
-correctly paid US dollar claim read as a ZiG one.
+## When two of your medical aid rows carry the same fund, you choose
 
-The lookup now names the fund. Where it differs from the row, it says so
-in as many words: **"Answered on FMH GOLD USD, not FIRST MUTUAL HEALTH
-ZWG. The claim goes to FMH GOLD USD."**
+A membership is placed by the medical aid on a fund, and this pharmacy's
+register sometimes carries that fund on more than one row — *FMH USD
+MANUAL* and *FMH GOLD USD BIOMETRIC* both hold the same fund, for
+instance.
 
-A fund code this pharmacy's register does not hold is left unnamed rather
-than shown as a code, because that is the case worth noticing.
+Where exactly one row carries it, the patient is filed there without
+being asked. Where several do, the lookup now lists them and the counter
+picks. Filing a card under one of two silently is how a patient ends up
+somewhere nobody expects.
 
-## Adding a patient fills in what the medical aid already told us
+## Which fund answered, on every screen that asks
 
-The funder's reply carries the title, date of birth, identity number,
-telephone number, email and **address** of every beneficiary on a policy.
-The patient form was offered four of those and dropped the rest — the
-address in particular, which arrived in every reply and was typed out by
-hand anyway.
+*1.8.180 added this and it only worked in the New Patient form.* The two
+screens actually used to look a card up — typing a number and picking the
+medical aid, and the dependant box beside the dispensary console — now
+say it too:
 
-Eleven of the form's twelve boxes can now be filled from a lookup. The
-twelfth is allergies, which no medical aid holds, so that is all there is
-left to type.
+**"Answered on FMH GOLD USD, not FIRST MUTUAL HEALTH ZWG. The claim goes
+to FMH GOLD USD."**
 
-## Looking a card up asks once, not six times
+## The member list is the whole list
 
-Searching a membership number put up to six questions to the medical aid,
-one after another, inside a twelve-second budget. At roughly two seconds
-each that IS the budget, which is why it worked sometimes and not others.
+Searching a membership number showed only the principal. The search was
+stopping as soon as any dependant code answered, on the mistaken belief
+that one reply names the whole policy. It does not — it names the person
+asked about. Every code is asked again, so a card with three people on it
+shows three.
 
-Their reply already lists every beneficiary on the policy, so the search
-now stops the moment they do and offers the whole family. A funder that
-answers one dependant code at a time is still asked for each.
+## How the fund and its currency are decided
 
-Asking about the same card twice within a couple of minutes — searching,
-then adding — no longer repeats the whole round. Measured at the counter:
-**471 milliseconds**, against about four seconds. The retry beside the
-standing mark still reaches the medical aid every time.
+Written down because it was being asked for:
 
-A dependant code written onto the end of a number with no dash or slash
-is now tried shortened when nothing answers. Those cards used to be
-reported as unreadable.
+- **The fund** is whatever the medical aid's own platform names for that
+  membership. Never guessed from the row somebody picked, never from a
+  currency.
+- **The currency** is the currency of that fund, checked against the fund
+  list NH263 publish. All 68 funds on this register were compared against
+  their 61 published codes: none disagree.
+- **The medical aid row is filing only.** It decides nothing.
 
-## A fingerprint refused for no reason was usually the wrong fund
-
-A print rejected "without giving a score or a reason", with the advice to
-try the other index finger and wipe the sensor, was almost never about
-the finger. The print was being put to the vault the scheme row
-suggested, rather than the fund the membership is actually on — and a
-vault asked about the wrong fund finds the member, matches nothing, and
-refuses with no score.
-
-Enrolling had the same gap, which made it permanent for anyone enrolled
-through it. Both now ask under the fund the claim itself will reach.
-
-## Enter reaches the price
-
-Holding Enter down to capture a script walked quantity, directions,
-repeats and days, and then jumped back to the medicine search — stepping
-straight over the price. Tab could always reach it; Enter could not,
-because the two orders were written out separately. They are one order
-now, so a column added to the row is in both.
-
-## Suppliers carry what paying them needs
-
-A supplier record held who to ring and where to send money. It now also
-carries a **vendor number**, **VAT and TIN numbers**, an **address**, and
-**whose name the bank account is in** — asked for by the accountants
-setting up the creditors ledger.
-
-The account name is the one that matters most: a wholesaler changing its
-bank account and a fraudster pretending to are the same message, and a
-number on its own can be checked against nothing.
+Every patient with a card is being asked this question once, so that the
+fund is their medical aid's answer rather than our inference.
