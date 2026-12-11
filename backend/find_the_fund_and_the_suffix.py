@@ -382,21 +382,57 @@ def main(argv: list[str]) -> int:
                 # place costs one call an hour rather than one call a
                 # finger, and a second run skips it.
                 done = named = failed = 0
-                for her in waiting[:limit or None]:
+                # IDS, NOT ROWS, BECAUSE THE CONNECTION WILL GO.
+                #
+                # A run over five thousand cards is an hour of funder
+                # calls on one session, and the pooler does not keep a
+                # session open that long: two runs died mid-way with
+                # "getaddrinfo failed" and "the connection is closed",
+                # having asked about seventy each. ORM rows belonging to
+                # a dead session cannot be used after it, so the work
+                # list is ids and each row is fetched on the session that
+                # is alive at the time.
+                todo = [h.id for h in waiting[:limit or None]]
+                for pid in todo:
+                    began = time.monotonic()
+                    her = None
+                    for attempt in (1, 2):
+                        try:
+                            her = db.get(m.Patient, pid)
+                            if her is None:
+                                break
+                            member_standing.the_fund_before_we_need_it(
+                                db, her, claim_switch.provider_at(db))
+                            db.commit()
+                            break
+                        except Exception as could_not:        # noqa: BLE001
+                            # A DROPPED CONNECTION IS NOT A REFUSAL. One
+                            # is worth starting again on a new session;
+                            # anything that fails twice is about this
+                            # patient and is reported as such.
+                            try:
+                                db.rollback()
+                            except Exception:                 # noqa: BLE001
+                                pass
+                            if attempt == 1:
+                                try:
+                                    db.close()
+                                except Exception:             # noqa: BLE001
+                                    pass
+                                db = SessionLocal()
+                                tenancy.set_current_pharmacy(shop_id)
+                                print(f"  ... the connection went; "
+                                      f"opened another and carried on")
+                                continue
+                            failed += 1
+                            print(f"  #{pid:<7} could not ask: "
+                                  f"{str(could_not)[:60]}")
+                            her = None
+                    if her is None:
+                        continue
                     label = (f"  #{her.id:<7} "
                              f"{str(getattr(her.medical_aid, 'name', ''))[:26]:<26} "
                              f"{str(her.medical_aid_number or '')[:14]:<14}")
-                    began = time.monotonic()
-                    try:
-                        member_standing.the_fund_before_we_need_it(
-                            db, her, claim_switch.provider_at(db))
-                        db.commit()
-                    except Exception as could_not:            # noqa: BLE001
-                        failed += 1
-                        print(label + f"  could not ask: "
-                                      f"{str(could_not)[:60]}")
-                        db.rollback()
-                        continue
                     got = str(getattr(her, "funder_fund_code", "") or "").strip()
                     if got:
                         named += 1

@@ -2310,7 +2310,7 @@ def claim_form_calibration(paper: str = "", db: Session = Depends(get_db),
     """
     from fastapi.responses import Response
 
-    from ..services import claim_form, config
+    from ..services import claim_form, claim_switch, config
 
     # THE PAD'S CALIBRATION IS NOT A PDF, FOR THE SAME REASON THE FORM IS NOT.
     #
@@ -2403,10 +2403,25 @@ def claim_form_pdf(rx_id: int, paper: str = "", db: Session = Depends(get_db),
         "dependant_suffix": (patient.dependent_code or "") if patient else "",
         "birth_day": dob_d, "birth_month": dob_m, "birth_year": dob_y,
         "doctor_no": (rx.doctor.practice_number or "") if rx.doctor else "",
-        # The pharmacy's own number with the funder, which is not the same as
-        # its registration number and is asked for by the form. Kept as a
-        # setting because only the pharmacy knows it.
-        "pharmacy_no": config.text(db, "claimform.pharmacy_no", ""),
+        # THE PHARMACY'S NUMBER WITH THE FUNDER, FOUND THE SAME WAY A CLAIM
+        # FINDS IT.
+        #
+        # This read `claimform.pharmacy_no` alone - the stationery setting -
+        # and on this installation that has never been filled in, so the
+        # box printed empty on every form a patient was handed. The number
+        # is held: `company.ahfoz_number` is 270822 and has been since
+        # October, and it is what every live claim is filed under.
+        #
+        # `claim_switch.provider_at` already resolves this, in an order it
+        # argues for at length: a branch's own AHFoZ number beats the
+        # company's, and the company's beats one typed for stationery,
+        # because a group holds one per premises. Asking the same question
+        # a second way is how two numbers come to disagree, so this asks
+        # the same way - and falls back to the stationery setting, which is
+        # what it used to read, for an installation that only has that.
+        "pharmacy_no": (
+            (claim_switch.provider_at(db) or {}).get("ahfoz_number")
+            or config.text(db, "claimform.pharmacy_no", "")),
         "prescription_no": rx.rx_number or str(rx.id),
         "pharmacy_name": (pharmacy.name if pharmacy else ""),
         "doctor_name": (rx.doctor.name or "") if rx.doctor else "",
