@@ -26433,6 +26433,16 @@ textarea.qd-in {
   color: var(--warn-ink, #8a5a12);
 }
 
+/* Two rows of the register carry the fund the medical aid named, so the
+   counter says which. Drawn as a question rather than a warning: nothing
+   is wrong, there are simply two right-looking answers and only the
+   person holding the card can tell them apart. */
+.wd-fund-pick {
+  display: block; margin-top: var(--s2);
+  font-size: var(--t-xs); line-height: 1.4; color: var(--ink-soft);
+}
+.wd-fund-row { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s1); }
+
 .qd-standing { width: 10rem; max-width: 100%; }
 .qd-standing .sel-trigger { height: var(--control-sm); min-height: var(--control-sm); }
 

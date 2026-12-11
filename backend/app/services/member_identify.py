@@ -282,6 +282,42 @@ def _fund_called(db: Session, code: str) -> str:
     return str(getattr(row, "name", "") or "") if row is not None else ""
 
 
+def aids_carrying(db: Session, code: str) -> list:
+    """The medical-aid rows whose own funder row carries this fund code.
+
+    WHY A LIST AND NOT AN ANSWER. A fund can sit on more than one row of
+    this register - `a-second-row-can-share-a-fund-code` - so "which row
+    should this patient be on" has one answer, several, or none, and the
+    three want different handling:
+
+      one      file them there. The funder named the fund; the row that
+               carries it is where that card belongs, and the row somebody
+               tapped is a guess made before anybody asked.
+      several  ask. Choosing between two rows that both carry the fund is
+               a decision about how this pharmacy keeps its register, and
+               a script picking one silently is how a patient ends up
+               somewhere nobody expects.
+      none     leave it. A fund this register does not carry on any row is
+               not a reason to move anybody.
+
+    Ordered by id so the answer is stable between calls.
+    """
+    wanted = str(code or "").strip().upper()
+    if not wanted:
+        return []
+    rows = (db.query(Funder)
+            .filter(func.upper(Funder.switch_fund_code) == wanted,
+                    Funder.active.is_(True))
+            .order_by(Funder.id).all())
+    seen: dict[int, object] = {}
+    for row in rows:
+        aid = db.get(MedicalAid, row.medical_aid_id) if row.medical_aid_id \
+            else None
+        if aid is not None and aid.id not in seen:
+            seen[aid.id] = aid
+    return list(seen.values())
+
+
 def _theirs_to_keep(person: dict) -> dict:
     """The identity fields out of a funder's answer, blanks dropped."""
     out: dict = {}
@@ -790,6 +826,16 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
         # nothing; "FMH GOLD (USD)" tells them the card in their hand is a
         # US dollar one and the row beside it is misleading.
         "fund_name": _fund_called(db, fund_code),
+        # WHERE THIS CARD ACTUALLY BELONGS ON OUR REGISTER.
+        #
+        # The row somebody taps is a guess made before the funder was
+        # asked. Once they name a fund, the rows carrying it are the
+        # candidates - one of them and the patient is filed there, several
+        # and the counter is asked. Sent so the screen can do either
+        # without a second round trip.
+        "fund_aids": [{"id": a.id, "name": a.name or "",
+                       "currency_code": a.currency_code or ""}
+                      for a in aids_carrying(db, fund_code)],
         "found": found,
         "blanks": blanks,
         "policy": roster,

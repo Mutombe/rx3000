@@ -983,6 +983,31 @@ def add_the_person_on_this_card(medical_aid_id: int = Body(...),
                     or f"{scheme.name} did not name anybody on that "
                        f"membership, so there is nobody to add."))
 
+    # WHERE THIS CARD BELONGS, which is not always the row that was tapped.
+    #
+    # Reported as "its still picking a funder with the wrong currency". The
+    # counter taps a row by its name - and on this register a row called
+    # "… ZWG" routinely holds memberships the funder places on a US dollar
+    # fund of the same society. Everything downstream was already right:
+    # `named_fund` routes on the fund, `currency.for_a_patient` prices on
+    # it. The RECORD was filed under the guess, so every screen naming the
+    # medical aid contradicted the money.
+    #
+    # The funder has now named the fund, so the row carrying that fund is
+    # a better answer than the one tapped before anybody asked. Only where
+    # EXACTLY ONE row carries it: two is a decision about how this pharmacy
+    # keeps its register, and the counter is asked rather than overruled.
+    # See `member_identify.aids_carrying`.
+    filed_under = medical_aid_id
+    named = str(said.get("fund_code") or "").strip().upper()
+    if named:
+        candidates = member_identify.aids_carrying(db, named)
+        if len(candidates) == 1 and candidates[0].id != medical_aid_id:
+            filed_under = candidates[0].id
+            log.info("from-a-card: filing under %s (#%s), which carries %s, "
+                     "rather than the row asked (#%s)",
+                     candidates[0].name, filed_under, named, medical_aid_id)
+
     patient = Patient(
         first_name=first, last_name=last,
         id_number=str(mine.get("id_number") or "").strip(),
@@ -995,7 +1020,7 @@ def add_the_person_on_this_card(medical_aid_id: int = Body(...),
         # still asked a counter to type. `_address` flattens their HOME
         # entry to the single line this record keeps.
         address=str(mine.get("address") or "").strip(),
-        medical_aid_id=medical_aid_id,
+        medical_aid_id=filed_under,
         medical_aid_number=number,
         dependent_code=code or "00",
         # THE FUND THEY NAMED, KEPT AT BIRTH. `route_in` prefers this over

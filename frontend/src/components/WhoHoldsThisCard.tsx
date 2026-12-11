@@ -68,6 +68,11 @@ type Answer = {
    *  dollar card, and the claim already goes there - but every word here
    *  came off the row, so it read as the system choosing ZWG. */
   fund_name?: string;
+  /** The rows of this pharmacy's register that carry the fund the medical
+   *  aid named. One and the patient is filed there without asking;
+   *  several and the counter picks, because choosing between two rows
+   *  that both carry the fund is a decision about the register. */
+  fund_aids?: { id: number; name: string; currency_code: string }[];
   found: Who[];
   matched: string;
   said: string;
@@ -248,7 +253,29 @@ export default function WhoHoldsThisCard({
       {answer && (answer.found?.length ?? 0) > 0 && (
         <>
           <span className="card-ask-lead">
+            {/* TWO ROWS CARRY IT, SO THE COUNTER CHOOSES. Filing a card
+                under one of them silently is how a patient ends up
+                somewhere nobody expects. Tapping one asks again under it,
+                which is also how it gets saved. */}
+            {(answer.fund_aids?.length ?? 0) > 1 && (
+              <div className="wd-fund-pick">
+                <span>
+                  {answer.fund_name || "That fund"} is on more than one of
+                  your medical aid rows. Which is this card?
+                </span>
+                <div className="wd-fund-row">
+                  {(answer.fund_aids || []).map((a) => (
+                    <button key={a.id} type="button"
+                            className="btn secondary small"
+                            onClick={() => void ask(a.id, a.name)}>
+                      {a.name}{a.currency_code ? ` (${a.currency_code})` : ""}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {!!answer.fund_name && !!aidLabel
+              && (answer.fund_aids?.length ?? 0) <= 1
               && answer.fund_name.toUpperCase() !== aidLabel.toUpperCase() && (
               <span className="wd-fund">
                 Answered on {answer.fund_name}, not {aidLabel}. The claim
