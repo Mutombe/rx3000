@@ -570,13 +570,27 @@ def read(reply: dict, *, suffix: str = "", expect: dict | None = None) -> dict:
         # answers under ANY suffix therefore names every beneficiary and every
         # code, which turns "iterate the suffixes" into "pick the person".
         #
-        # STILL THE SAME FOUR FIELDS. Not their birth dates, not their
-        # identity numbers, not their telephone numbers, not their addresses
-        # - all of which come back in the same reply and none of which a
-        # counter needs to tell one sibling from another.
-        "policy": [{"suffix": str(d.get("suffix") or "").strip(),
-                    "first_name": str(d.get("firstName") or "").strip(),
-                    "last_name": str(d.get("surname") or "").strip(),
+        # IT WAS FOUR FIELDS, AND THE REASON HAS CHANGED.
+        #
+        # This deliberately kept only suffix, name and status, because none
+        # of the rest helps a counter tell one sibling from another. True
+        # while the only thing done with a roster was PICKING somebody.
+        #
+        # It is now also how a patient gets CREATED - "when i press the 'add
+        # it' button ... the patient adding modal should open together with
+        # all lookup details including phone number if possible". Creating
+        # needs what picking did not: the birth date, the identity number,
+        # the telephone number and the address, all of which are in this
+        # same reply and were being dropped on the floor two lines from
+        # where they were needed.
+        #
+        # `_person` is reused rather than re-listed, so a field added to one
+        # beneficiary's record is a field every sibling gets. `suffix` and
+        # `status` are kept under their own names beside it: the sweep, the
+        # near-miss settling and `_which_of_them` all read those, and
+        # `_person` spells the first one `dependent_code`.
+        "policy": [{**_person(d),
+                    "suffix": str(d.get("suffix") or "").strip(),
                     "status": str(d.get("status") or "").strip()}
                    for d in dependants],
         "beneficiaries_on_policy": len(dependants),
@@ -682,7 +696,37 @@ def _person(person: dict) -> dict:
         "phone": str(person.get("cellPhoneNumber") or "").strip(),
         "email": str(person.get("email") or "").strip(),
         "managed_care": _flag(person.get("managedCare")),
+        # WHERE THEY LIVE, WHICH CAME BACK ALL ALONG AND WAS DROPPED.
+        #
+        # Spec 2.5 gives a dependant an `address` list and 2.7 gives each
+        # entry line1-3, suburb, city, province, country, postalCode and
+        # addressType. Nothing here read it, so a counter retyped an address
+        # the funder had already sent - and the patient form has a single
+        # address box, which is the shape this flattens to.
+        #
+        # HOME FIRST, because that is the one a pharmacy posts to; otherwise
+        # whatever they sent first. Joined with commas and blanks dropped,
+        # so a record with only a city reads as that city rather than as a
+        # row of separators.
+        "address": _address(person.get("address")),
     }
+
+
+def _address(entries) -> str:
+    """Their address list as the one line a patient record keeps.
+
+    Returns "" where they sent none, which is a fact about the funder's
+    record and not a gap to fill in with a dash.
+    """
+    rows = [e for e in (entries or []) if isinstance(e, dict)]
+    if not rows:
+        return ""
+    home = next((e for e in rows
+                 if str(e.get("addressType") or "").strip().upper() == "HOME"),
+                rows[0])
+    parts = [str(home.get(k) or "").strip() for k in
+             ("line1", "line2", "line3", "suburb", "city", "province")]
+    return ", ".join(p for p in parts if p)
 
 
 def _tokens(value) -> list[str]:

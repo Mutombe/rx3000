@@ -989,6 +989,12 @@ def add_the_person_on_this_card(medical_aid_id: int = Body(...),
         date_of_birth=_a_date(mine.get("date_of_birth")),
         phone=str(mine.get("phone") or "").strip(),
         email=str(mine.get("email") or "").strip(),
+        # AND WHERE THEY LIVE. Spec 2.5 gives every beneficiary an address
+        # list and 2.7 its parts; nothing read it until now, so this was the
+        # one box on the patient form that the funder could fill and we
+        # still asked a counter to type. `_address` flattens their HOME
+        # entry to the single line this record keeps.
+        address=str(mine.get("address") or "").strip(),
         medical_aid_id=medical_aid_id,
         medical_aid_number=number,
         dependent_code=code or "00",

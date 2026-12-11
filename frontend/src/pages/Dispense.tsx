@@ -2129,6 +2129,26 @@ export default function Dispense() {
    *  register has 172 near-miss names in it; a camera allowed to add people
    *  unattended is how it would get more. */
   const [shotDraft, setShotDraft] = useState<Partial<PatientDraft> | null>(null);
+  /** The patient the funder's answer is being turned into, once it exists.
+   *
+   *  The record is created in the background the moment a name is tapped -
+   *  that is deliberate and predates this. What is new is that the form is
+   *  OPEN while it happens, so the save at the end of it must update that
+   *  record rather than make a second one. `PatientForm` branches on
+   *  `editing`, so handing it this the moment the server answers turns the
+   *  same open dialog from an Add into a Save, with nothing the counter
+   *  typed disturbed - its reset watches `open` and `initial`, not this. */
+  const [cardMade, setCardMade] = useState<Patient | null>(null);
+  /** Whether that form is on screen, readable from a callback made earlier.
+   *
+   *  `onAdded` runs inside the `.then()` of a request fired BEFORE the form
+   *  was opened, so the `newPatient` it closes over is the value from that
+   *  render - always false, however long the dialog has been up. Reading
+   *  state that has moved since the closure was made is what a ref is for,
+   *  and getting it wrong here would choose the patient out from under
+   *  somebody halfway through typing their allergies. */
+  const newPatientNow = useRef(false);
+  useEffect(() => { newPatientNow.current = newPatient; }, [newPatient]);
   /** The capture whose reading has been put onto this console.
    *
    *  THE OFFER USED TO BE DERIVED FROM WHETHER THE CONSOLE HAD ANYTHING ON
@@ -8755,7 +8775,43 @@ export default function Dispense() {
                       // typed, replaced by their name, so the counter can
                       // see who they chose and get on with the script.
                       onAdding={(name) => setPatientQ(name)}
-                      onAdded={(p) => { choosePatient(p); clearPatients(); }} />
+                      // THE FORM OPENS NOW, ON WHAT THE FUNDER SAID.
+                      //
+                      //     "when the 'add it' button is clicked the patient
+                      //      adding modal should open together with all
+                      //      lookup details including phone number if
+                      //      possible and the user can add other details
+                      //      that wont be in"
+                      //
+                      // Eleven of this form's twelve boxes come back in the
+                      // lookup. The twelfth is allergies, which no medical
+                      // aid holds - so that is exactly what is left to type,
+                      // and it can be typed while the record is being made.
+                      onDraft={(d) => {
+                        setCardMade(null);
+                        setShotDraft({
+                          first_name: d.first_name || "",
+                          last_name: d.last_name || "",
+                          date_of_birth: (d.date_of_birth || "").slice(0, 10),
+                          id_number: d.id_number || "",
+                          phone: d.phone || "",
+                          email: d.email || "",
+                          address: d.address || "",
+                          medical_aid_id: aidScheme,
+                          medical_aid_number: d.number,
+                          dependent_code: d.code || "00",
+                        });
+                        setNewPatient(true);
+                      }}
+                      onAdded={(p) => {
+                        // IT EXISTS NOW. If the counter is still filling the
+                        // form in, the dialog quietly becomes an edit of this
+                        // record; if they have already closed it, this is the
+                        // old behaviour exactly - choose them and move on.
+                        setCardMade(p);
+                        clearPatients();
+                        if (!newPatientNow.current) choosePatient(p);
+                      }} />
                   )}
                 </>
               )}
@@ -13920,8 +13976,23 @@ ${d.action}`}
         /* What the photograph read, where a photograph is what opened this.
            Otherwise whatever was typed into the search box, as before. */
         initial={shotDraft ?? draftFrom(patientQ)}
-        onClose={() => { setNewPatient(false); setShotDraft(null); }}
-        onSaved={(p) => { setPatient(p); clearPatients(); setShotDraft(null); }}
+        /* ADDED IN THE BACKGROUND, FINISHED IN FRONT OF YOU. Null until the
+           funder's answer has been written, so this is an Add; from the
+           moment it is written the same dialog saves onto that record
+           instead of creating a second patient with the same card. */
+        editing={cardMade}
+        title={cardMade ? "New patient" : undefined}
+        onClose={() => {
+          setNewPatient(false); setShotDraft(null);
+          // Closing it is not cancelling the record - that was made the
+          // moment the name was tapped. So the patient still gets chosen,
+          // which is what closing used to do by never having opened.
+          if (cardMade) { choosePatient(cardMade); setCardMade(null); }
+        }}
+        onSaved={(p) => {
+          setPatient(p); clearPatients(); setShotDraft(null);
+          setCardMade(null);
+        }}
       />
 
       {altering && (

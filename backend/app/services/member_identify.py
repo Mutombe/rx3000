@@ -253,8 +253,15 @@ def _is_this_person(theirs: dict, first: str, last: str) -> bool | str | None:
 #: What of a funder's answer about a person is worth keeping: who they are,
 #: never what they are owed. A balance read now is stale by the next claim,
 #: and `member_standing` is where a balance belongs.
+#: EVERY FIELD THE PATIENT FORM ASKS FOR THAT A FUNDER ACTUALLY HOLDS.
+#:
+#: The form has twelve boxes. Their reply carries eleven of them - spec 2.5,
+#: the dependant object - and the twelfth is ALLERGIES, which is a clinical
+#: fact no medical aid keeps. So "how much of the modal can we fill from a
+#: lookup" has a number: all of it except the one nobody could send.
 THEIRS_TO_KEEP = ("first_name", "last_name", "initials", "title", "gender",
                   "date_of_birth", "id_number", "id_type", "phone", "email",
+                  "address",
                   "joined_on", "benefits_from", "is_principal")
 
 
@@ -477,6 +484,13 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
     found: list[dict] = []
     blanks: list[str] = []
     roster: list[dict] = []
+    #: HOW MANY TIMES THE FUNDER WAS ACTUALLY ASKED.
+    #
+    #: The cost of a lookup is this number times their latency, and nothing
+    #: reported it - so "the lookup is slow" could not be told apart from
+    #: "the funder is slow", and a fix that cut the calls could not be shown
+    #: to have worked. Measured at a counter, not inferred from a timer.
+    calls = 0
     fund_code = ""
     matched = ""
     complete = True
@@ -492,6 +506,7 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
             complete = False
             break
         try:
+            calls += 1
             answer = ask(number, code)
         except Exception:                                      # noqa: BLE001
             log.exception("sweep: %s/%s could not be asked", number, code)
@@ -701,6 +716,10 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
         "approximate": approximate,
         "person": person_said,
         "complete": complete,
+        #: What the answer COST: how many times the funder was asked, and
+        #: whether they named the family. One call with a roster is the good
+        #: case; six without one is the case that times out.
+        "calls": calls,
         "said": _in_words(scheme, found, blanks, matched, complete,
                           looking_for_a_name, approximate),
     }

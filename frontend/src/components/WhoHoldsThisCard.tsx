@@ -35,12 +35,27 @@ import { societyOptions, SchemeForPicking } from "../schemeLabel";
 import { useToast } from "./Toast";
 import { Plus } from "@phosphor-icons/react";
 
+/** What the funder already knows about one beneficiary.
+ *
+ *  Their reply carries far more than a name. Spec 2.5 gives every dependant
+ *  a birth date, an identity number, a telephone number, an email and an
+ *  address, and `_theirs_to_keep` passes through the ones the patient form
+ *  asks for. Eleven of its twelve boxes can be filled from a lookup; the
+ *  twelfth is allergies, which no medical aid holds.
+ */
+type TheyKnow = {
+  first_name?: string; last_name?: string; title?: string;
+  date_of_birth?: string; id_number?: string;
+  phone?: string; email?: string; address?: string;
+};
+
 type Who = {
   code: string;
   name: string;
   standing: string;
   enrolment: string;
   is_this_person: boolean;
+  they_know?: TheyKnow;
 };
 
 type Answer = {
@@ -65,7 +80,7 @@ export function couldBeACard(text: string): boolean {
 }
 
 export default function WhoHoldsThisCard({
-  number, aids, alsoHere = 0, onAdded, onAdding,
+  number, aids, alsoHere = 0, onAdded, onAdding, onDraft,
 }: {
   number: string;
   aids: SchemeForPicking[];
@@ -79,6 +94,14 @@ export default function WhoHoldsThisCard({
   /** Their name, the instant somebody taps Add and before the server has
    *  been asked. The screen shows it while the record is being made. */
   onAdding?: (name: string) => void;
+  /** What the funder said about them, the moment they are chosen.
+   *
+   *  Asked for as "when the 'add it' button is clicked the patient adding
+   *  modal should open together with all lookup details including phone
+   *  number if possible and the user can add other details that wont be
+   *  in" - so the form opens on what is known and the counter types only
+   *  what the funder could not say. */
+  onDraft?: (draft: TheyKnow & { code: string; number: string }) => void;
 }) {
   const toast = useToast();
   /** THE LIST, FETCHED HERE IF THE CONSOLE HAS NOT GOT IT YET.
@@ -142,6 +165,12 @@ export default function WhoHoldsThisCard({
     // name - so the screen acts on the decision and reconciles afterwards.
     setAnswer(null);
     onAdding?.(who.name);
+    // AND THE FORM OPENS ON WHAT THEY ALREADY TOLD US, now, not when the
+    // server comes back. The record is still built from the funder's own
+    // reply server-side; this is the same answer, already on this screen,
+    // used so the counter can be filling in allergies while that happens.
+    onDraft?.({ ...(who.they_know || {}), code: who.code,
+                number: number.trim() });
     toast.ok(`Adding ${who.name} from ${aid}…`);
 
     // NOT AWAITED, ON PURPOSE. Nothing after this blocks the counter.

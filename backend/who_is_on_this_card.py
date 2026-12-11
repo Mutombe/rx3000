@@ -167,6 +167,8 @@ def main(argv: list[str]) -> int:
               f"  {said.get('administrator_name') or ''}")
         print(f"fund            {said.get('fund_code') or '(not named)'}")
         print(f"searched fully  {said.get('complete')}")
+        print(f"funder asked     {said.get('calls')} time(s); "
+              f"roster of {len(said.get('policy') or [])}")
         print(f"matched suffix  {said.get('matched') or '(no name match)'}")
         print()
         found = said.get("found") or []
