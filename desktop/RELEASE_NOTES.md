@@ -1,51 +1,58 @@
 # What is new
 
-## Taking a historical supply back
+## The bell now asks about stock taking
 
-Reported: *"when i try to 'non dispense' historical claims in the dispensary
-history, it says 'already dispensed'"*.
+It already warned about expired stock, short-dated lines and anything below
+its reorder level. What it could not say is the question nobody can answer
+from memory: **when was this shop last counted?**
 
-**There is no time window, and there never was.** Nothing in this product
-refuses a bag for being old. What a historical bag runs into is that it was
-**collected** — the medicine left the building — and putting back something
-that left is a *return*, not a cancellation. The register has to show that it
-went out and came back, which is the whole difference between the two.
+Two notices now, and they want different things done:
 
-That distinction is right. What was wrong is that the menu said *"this was
-collected, so it is a return"* and then offered no return. Dispensing history
-now carries **Reverse a supply** beside Not taken: it keeps the dispensing,
-puts the stock back, credits the bill and posts the reversal — which is
-exactly what a historical one needs.
+- **"Chinamano has not been stock taken for 118 days"** — or has never had one
+  closed. Every valuation and every reorder level rests on a figure nobody has
+  checked.
+- **"A stock take has been open for 21 days"** — started and not finished. It
+  holds a frozen expectation against a shelf that has kept moving, so its
+  differences mean less every day it stands.
 
-## A delivery can add the medicine it is booking in
+A shop with a count open is told about that instead of the staleness: it has
+plainly not forgotten about stock taking, and two notices about one thing is
+how a bell stops being read. Both clear themselves the night they stop being
+true, like every other standing warning.
 
-**Receive Stock** used to answer a medicine it had never heard of with *"add
-the product first — a delivery cannot invent one"*. True, and also the end of
-the road with a van at the door: abandon the receipt, go to the stock screen,
-make the line, come back, start again. What really happens then is the carton
-goes on a shelf and somebody books it in later, or nobody does.
+## Read and unread, at a glance
 
-Searching or scanning something unknown now offers **Add it to the
-catalogue**, in the same dialog the dispensary uses — and a scanned carton
-carries its barcode straight in, so nobody reads the same code twice.
+The notifications page said it twice already — a heavier title, a stronger
+edge — and both are *comparisons*: they only mean something beside a row that
+differs. On a page where everything is read, or nothing is, they say nothing
+at all.
 
-Its own stock fields stay empty on purpose: the packs that arrived are booked
-in by the delivery screen a moment later, and counting them twice is how a
-shelf gains a delivery that never happened.
+Each row now carries an envelope: **sealed** where it has not been read,
+**open** where it has.
 
-## Tidier delivery buttons
+## The notifications page is paged
 
-The actions at the foot of **What came off the van** and **Booked in so far**
-had no space between them and did not line up with each other. They sit on a
-proper row now, in the same place in both panels.
+It drew whatever the server sent, which stopped at sixty. A busy month simply
+ran off the end, with nothing saying there was more behind it. It pages
+properly now, 25 at a time, and the filter takes you back to the first page
+rather than leaving you on page four of a shorter list.
 
-## Behind the scenes
+## Long forms remember what you typed
 
-Packs and units were checked right through the pipeline — receiving, the
-dispensary, the till, transfers, adjustments and the shelf's own valuation.
+Asked for on the **new product** and **receive stock** forms: fill some of it
+in, get called away, close the thing — and the typing is still there when you
+come back.
 
-The two counters deliberately count in different units: the **till sells
-packs** at the pack price, the **dispensary dispenses units** at the unit
-price. What matters is that they agree on the money and on the shelf, and
-they do — one pack sold at the till costs exactly what thirty tablets
-dispensed cost, and takes exactly the same thirty off the shelf.
+The dispensary has worked this way for a while and the same rules apply here:
+the draft **dies with the tab**, it is stamped with **who** left it so a
+handover does not hand over a half-typed form, and it goes stale after a
+shift so yesterday's abandoned typing is not waiting in the morning.
+
+**Three things deliberately do not come back.** An opening stock figure is a
+count of a shelf — restored an hour later it is a delivery nobody made. A
+selling price and a cost price are what the shop charges, cheap to retype and
+expensive to get wrong from a draft nobody re-read.
+
+And on a delivery the draft belongs to **one line**: a batch number and an
+expiry are facts about one carton, and a recall is run on a batch. Pick a
+different medicine and you get a clean form, not the last one's.

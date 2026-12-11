@@ -24067,6 +24067,17 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
    half strength: the seriousness of a thing does not change because somebody
    has looked at it, so the level must still be legible - it just stops
    competing with what has not been read. */
+/* The envelope: open where it has been read, sealed where it has not.
+   `flex: 0 0 auto` so it keeps its width while the title takes the rest -
+   without it the icon is a flex item that shrinks, and a 15px envelope
+   squeezed to 11 reads as a smudge. Aligned to the title's own line rather
+   than the row's middle, because on a two-line row the middle is between
+   the title and the body and the mark belongs against the first of them. */
+.note-seen {
+  flex: 0 0 auto; display: inline-flex; align-items: center;
+  height: 1.35em; color: var(--ink-faint);
+}
+.note-unread .note-seen { color: var(--ink); }
 .note-unread .note-title { font-weight: 700; }
 /* 0.7, and the figure is measured rather than chosen by eye. Against the
    surface each bar is laid on:

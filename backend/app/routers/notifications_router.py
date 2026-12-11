@@ -19,15 +19,21 @@ router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
 @router.get("")
-def my_feed(unread_only: bool = False, db: Session = Depends(get_db),
+def my_feed(unread_only: bool = False, page: int = 1, per_page: int = 0,
+            db: Session = Depends(get_db),
             user: User = Depends(acting_user)):
     """What this person has been told.
 
     `acting_user` rather than `get_current_user`: on a shared till the
     session belongs to the shop and the person standing there is whoever
     entered a code. Their notifications are theirs, not the machine's.
+
+    `per_page` of nought means "the newest handful", which is the bell's
+    question and the contract every caller before paging was written to.
+    The page asks for a page.
     """
-    return notifications.feed(db, user, unread_only=unread_only)
+    return notifications.feed(db, user, unread_only=unread_only,
+                              page=page, per_page=per_page)
 
 
 @router.get("/count")

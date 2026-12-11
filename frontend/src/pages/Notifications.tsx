@@ -10,12 +10,15 @@
  * remember - "it was Tuesday" - and a flat list of sixty rows with sixty
  * timestamps makes them read every one.
  */
-import { Bell, CheckCircle, Funnel } from "@phosphor-icons/react";
+import {
+  Bell, CheckCircle, Envelope, EnvelopeOpen, Funnel,
+} from "@phosphor-icons/react";
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { api, errorText } from "../api";
 import { seriousClass } from "../notificationTone";
+import Pagination from "../components/Pagination";
 
 type Note = {
   id: number;
@@ -67,19 +70,51 @@ export default function Notifications() {
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [unread, setUnread] = useState(0);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  /** PAGED, because this page is the archive and an archive grows.
+   *
+   *  It asked for the feed and drew whatever came back - which the server
+   *  capped at 60. So a pharmacy with a busy month had a page that silently
+   *  stopped, with nothing saying there was more behind it and no way to
+   *  reach it. The bell's panel is still unpaged on purpose: it answers "is
+   *  anything waiting", and a pager in a dropdown is a second list to read.
+   */
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
+  const [meta, setMeta] = useState<{
+    total: number; page: number; pages: number; per_page: number;
+    showing_from: number; showing_to: number;
+  } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const got = await api.get<{ notifications: Note[]; unread: number }>(
-        `/api/notifications${unreadOnly ? "?unread_only=true" : ""}`);
+      const ask = new URLSearchParams({
+        page: String(page), per_page: String(perPage),
+      });
+      if (unreadOnly) ask.set("unread_only", "true");
+      const got = await api.get<{
+        notifications: Note[]; unread: number; total?: number;
+        page?: number; pages?: number; per_page?: number;
+        showing_from?: number; showing_to?: number;
+      }>(`/api/notifications?${ask}`);
       setNotes(got.notifications ?? []);
       setUnread(got.unread ?? 0);
+      setMeta(got.total === undefined ? null : {
+        total: got.total, page: got.page ?? 1, pages: got.pages ?? 1,
+        per_page: got.per_page ?? perPage,
+        showing_from: got.showing_from ?? 0,
+        showing_to: got.showing_to ?? 0,
+      });
     } catch {
       setNotes([]);
     }
-  }, [unreadOnly]);
+  }, [unreadOnly, page, perPage]);
 
   useEffect(() => { load(); }, [load]);
+
+  // BACK TO THE FIRST PAGE WHEN THE FILTER MOVES. Page 4 of everything is
+  // not page 4 of the unread, and landing on an empty page reads as "there
+  // is nothing unread" when there are three on page 1.
+  useEffect(() => { setPage(1); }, [unreadOnly]);
 
   async function markAll() {
     try {
@@ -174,8 +209,27 @@ export default function Notifications() {
                   key={n.id}
                   className={`note-row ${seriousClass(n.urgency)}${
                     n.read ? "" : " note-unread"}`}
+                  /* The envelope's fact, said once, where a reader meets
+                     the row rather than before its title. */
+                  aria-label={`${n.read ? "Read" : "Unread"}: ${n.title}`}
                   onClick={() => press(n)}
                 >
+                  {/* READ OR NOT, AS A PICTURE AS WELL AS A WEIGHT.
+                      The row already said it twice - a bolder title and a
+                      full-strength edge - and both are comparisons: they
+                      only mean anything beside a row that differs. On a
+                      page where everything is read, or everything is not,
+                      there is nothing to compare against and the row says
+                      nothing at all. A closed envelope says it on its own.
+
+                      `aria-hidden`, with the state in the row's own label:
+                      a screen reader announcing "envelope" before every
+                      title would make the list unusable to get one fact
+                      that belongs on the row rather than in front of it. */}
+                  <span className="note-seen" aria-hidden="true">
+                    {n.read ? <EnvelopeOpen size={15} />
+                            : <Envelope size={15} weight="fill" />}
+                  </span>
                   <span className="note-main">
                     <span className="note-title">{n.title}</span>
                     {n.body && <span className="note-body">{n.body}</span>}
@@ -186,6 +240,19 @@ export default function Notifications() {
             </div>
           </section>
         ))
+      )}
+
+      {/* THE PAGER, ONLY WHERE THERE IS MORE THAN A PAGE. A pager over
+          eleven notifications is furniture: it says "1 of 1" and offers two
+          buttons that do nothing. `meta` is absent on a server that predates
+          paging, which draws the list exactly as it did before. */}
+      {meta && meta.pages > 1 && (
+        <Pagination
+          meta={meta}
+          noun="notification"
+          onPage={setPage}
+          onPerPage={(size) => { setPerPage(size); setPage(1); }}
+        />
       )}
     </div>
   );

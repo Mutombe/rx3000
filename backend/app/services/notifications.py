@@ -162,7 +162,8 @@ def unread_count(db: Session, user: User) -> int:
                .limit(MOST + 1).count())
 
 
-def feed(db: Session, user: User, *, unread_only: bool = False) -> dict:
+def feed(db: Session, user: User, *, unread_only: bool = False,
+         page: int = 1, per_page: int = 0) -> dict:
     """What this person has been told, newest first.
 
     Ordered by `updated_at` rather than `created_at`, so a standing fact
@@ -173,12 +174,33 @@ def feed(db: Session, user: User, *, unread_only: bool = False) -> dict:
                 db.query(NotificationSeen.notification_id)
                 .filter(NotificationSeen.user_id == user.id).all()}
 
-    q = db.query(Notification).filter(_addressed_to(db, user))
+    q = (db.query(Notification).filter(_addressed_to(db, user))
+         .order_by(Notification.updated_at.desc()))
+
+    # PAGED, AND ONLY WHERE THE CALLER ASKED. The bell's panel wants the
+    # newest handful and nothing else; the page wants to walk the lot. A
+    # `per_page` of nought keeps the old contract exactly - the first PAGE
+    # rows, no envelope of counts - so the panel and every existing caller
+    # are untouched.
     if unread_only and seen_ids:
         q = q.filter(Notification.id.notin_(seen_ids))
-    rows = q.order_by(Notification.updated_at.desc()).limit(PAGE).all()
+
+    envelope: dict = {}
+    if per_page:
+        from . import paging as _paging
+
+        slice_ = _paging.page(q, page=page, per_page=per_page)
+        rows = slice_.items
+        # WITHOUT `items`. The envelope carries the rows as ORM objects
+        # under that name and this reply already carries them, serialised,
+        # under `notifications`. Both would be the same page twice, one of
+        # them unreadable.
+        envelope = {k: v for k, v in slice_.envelope().items() if k != "items"}
+    else:
+        rows = q.limit(PAGE).all()
 
     return {
+        **envelope,
         "notifications": [{
             "id": r.id,
             "kind": r.kind,

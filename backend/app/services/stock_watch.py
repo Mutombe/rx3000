@@ -360,6 +360,119 @@ WORTH_TELLING = {
 }
 
 
+#: How long a shelf may go uncounted before the bell says so.
+#:
+#: Not a rule anybody has to obey and not enforced anywhere: a pharmacy
+#: counts when a pharmacy can count. It is the point at which "when did we
+#: last count this shop" stops being answerable from memory, which is the
+#: only thing a reminder is for.
+COUNT_EVERY_DAYS = 90
+
+#: And how long a count may stay open before being abandoned in all but name.
+#: A stock take left open holds a frozen expectation against a moving shelf,
+#: so the longer it stands the less its variances mean.
+COUNT_OPEN_DAYS = 14
+
+
+def _tell_the_branches_about_counting(db: Session, *, today: date) -> set[str]:
+    """Two facts about stock taking, per branch, and the keys they stand on.
+
+    ASKED FOR as "'have you done stock take yet?', 'its been a while since
+    you did stock take'". Both of those are one question - when did this
+    shelf last get counted - and it is a question nobody can answer from
+    memory past about a month, which is exactly why it goes unanswered.
+
+    TWO FACTS, BECAUSE THEY NEED DIFFERENT THINGS DONE
+
+      never counted / long ago   start one. The shop does not know what it
+                                 holds, and every valuation and every
+                                 reorder rests on a figure nobody has
+                                 checked.
+      one left open              finish it. An open count holds a frozen
+                                 expectation against a shelf that has kept
+                                 moving, so its variances decay into noise
+                                 and the count quietly stops being evidence
+                                 of anything.
+
+    STANDING FACTS, like everything else here: one row per branch per kind,
+    rewritten rather than added to, and cleared by `only_these_stand` the
+    night they stop being true. Returns its keys so the caller can hand them
+    to that sweep with the rest.
+    """
+    from . import notifications
+    from ..models import Branch, StockTake
+
+    keys: set[str] = set()
+    branches = (db.query(Branch)
+                .filter(Branch.active.is_(True)).all())
+    for branch in branches:
+        # A COUNT LEFT OPEN IS THE LOUDER OF THE TWO, and it is reported
+        # instead of the staleness rather than as well: a shop with a count
+        # open has plainly not forgotten about stock taking, and telling
+        # them both would be two notices about one thing.
+        open_one = (db.query(StockTake)
+                    .filter(StockTake.branch_id == branch.id,
+                            StockTake.status == "open")
+                    .order_by(StockTake.created_at).first())
+        if open_one is not None:
+            started = (open_one.created_at.date()
+                       if open_one.created_at else today)
+            days = (today - started).days
+            if days >= COUNT_OPEN_DAYS:
+                key = f"stock.count_open:{branch.id}"
+                keys.add(key)
+                notifications.tell(
+                    db, kind="stock.count_open", branch_id=branch.id,
+                    title=(f"{branch.name}: a stock take has been open for "
+                           f"{days} days"),
+                    body=(f"{open_one.reference} was started on "
+                          f"{started:%d %b} and has not been closed. What it "
+                          f"expected to find is frozen at that date while "
+                          f"the shelf has kept moving, so its differences "
+                          f"mean less every day it stands."),
+                    entity_type="stock_take", entity_id=open_one.id,
+                    urgency="needs_attention", dedupe_key=key)
+            continue
+
+        last = (db.query(StockTake)
+                .filter(StockTake.branch_id == branch.id,
+                        StockTake.status == "closed",
+                        StockTake.closed_at.isnot(None))
+                .order_by(StockTake.closed_at.desc()).first())
+        # NEVER COUNTED AND LONG AGO ARE THE SAME PROBLEM AND NOT THE SAME
+        # SENTENCE. "It has been 0 days" is what a null reads as if the two
+        # are folded together, and a shop that has never counted is the one
+        # that most needs telling.
+        if last is None:
+            key = f"stock.count_due:{branch.id}"
+            keys.add(key)
+            notifications.tell(
+                db, kind="stock.count_due", branch_id=branch.id,
+                title=f"{branch.name} has never had a stock take closed",
+                body=("Nothing here has been counted against what the "
+                      "system thinks it holds, so every valuation and every "
+                      "reorder level rests on a figure nobody has checked."),
+                entity_type="stock_take", urgency="needs_attention",
+                dedupe_key=key)
+            continue
+
+        days = (today - last.closed_at.date()).days
+        if days >= COUNT_EVERY_DAYS:
+            key = f"stock.count_due:{branch.id}"
+            keys.add(key)
+            notifications.tell(
+                db, kind="stock.count_due", branch_id=branch.id,
+                title=(f"{branch.name} has not been stock taken for "
+                       f"{days} days"),
+                body=(f"The last one closed on {last.closed_at:%d %b %Y} "
+                      f"({last.reference}). A cycle count of one aisle is "
+                      f"worth more than a whole-shop count nobody has time "
+                      f"to finish."),
+                entity_type="stock_take", entity_id=last.id,
+                urgency="ordinary", dedupe_key=key)
+    return keys
+
+
 def _tell_the_branches(db: Session, *, today: date) -> None:
     """Turn what is STANDING into one notification per branch per kind.
 
@@ -401,6 +514,12 @@ def _tell_the_branches(db: Session, *, today: date) -> None:
                       "screen shows which, and what each is worth."),
                 entity_type="stock_alert", urgency=urgency,
                 dedupe_key=key)
+
+        # AND WHETHER ANYBODY HAS COUNTED THE SHELF LATELY, which is the
+        # same kind of standing fact and so shares this sweep's clearing.
+        # Inside the try with everything else: a reminder that survives a
+        # failed sweep is better than one cleared by it.
+        standing_keys |= _tell_the_branches_about_counting(db, today=today)
 
         # AND WHAT IS NO LONGER TRUE STOPS BEING TOLD.
         #

@@ -40,6 +40,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useJitAdd } from "../hooks/useJitAdd";
+import { readFormDraft, useFormDraft } from "../hooks/useFormDraft";
+import { useSession } from "../session";
 import NewMedicine, { type MedicineDraft } from "../components/NewMedicine";
 import {
   Barcode,
@@ -183,7 +185,33 @@ export default function ReceiveStock() {
    *  Per LOT, not per delivery: one crushed carton in a pallet of nine is the
    *  ordinary shape of this, and a flag on the whole receipt would either
    *  quarantine the eight that are fine or lose the one that is not. */
+  const session = useSession();
   const [damaged, setDamaged] = useState(false);
+
+  /** The line being booked in, kept across a walk away.
+   *
+   *  KEYED ON THE RECEIPT AND THE PRODUCT, which is the whole safety of it.
+   *  A batch number and an expiry are facts about ONE carton. Restored onto
+   *  a different medicine they are not merely stale, they are a lie about
+   *  which box is on the shelf - and a batch is what a recall is run on. So
+   *  the draft is named for the line it belongs to and a different line
+   *  simply has no draft.
+   *
+   *  THE PACK COUNT IS KEPT HERE, where opening stock on a new product is
+   *  not, and the difference is real rather than convenient: both are
+   *  counts, but this one is a count of a carton that is still standing
+   *  there, against this receipt, in this session. It is the same number
+   *  they were part way through typing. An opening-stock figure restored an
+   *  hour later is a count of a shelf that has been trading since.
+   */
+  const lineDraft = useFormDraft({
+    name: `receive_line_${receiptId ?? 0}_${picked?.id ?? 0}`,
+    userId: session.me?.id ?? null,
+    form: { packs, packCost, markup, packPrice, batch, expiry, damaged },
+    empty: { packs: "", packCost: "", markup: "", packPrice: "",
+             batch: "", expiry: "", damaged: false },
+    active: !!receiptId && !!picked,
+  });
   const [adding, setAdding] = useState(false);
   const scanBox = useRef<HTMLInputElement>(null);
 
@@ -348,6 +376,28 @@ export default function ReceiveStock() {
     setBatch("");
     setExpiry("");
     setSchedule("");
+    // AND WHAT WAS BEING TYPED FOR THIS LINE LAST TIME, OVER THE TOP.
+    //
+    // After the catalogue's defaults, not instead of them: a draft holds
+    // only what somebody actually typed, so a field they never reached
+    // keeps the sensible starting figure rather than being blanked. Read
+    // through `readFormDraft` rather than the hook's `restore`, because the
+    // hook is bound to the line that is open and this is the moment a
+    // different one becomes open.
+    const kept = readFormDraft<{
+      packs: string; packCost: string; markup: string; packPrice: string;
+      batch: string; expiry: string; damaged: boolean;
+    }>(`receive_line_${receiptId ?? 0}_${row.id}`, session.me?.id ?? null);
+    if (kept) {
+      if (kept.packs !== undefined) setPacks(kept.packs);
+      if (kept.packCost !== undefined) setPackCost(kept.packCost);
+      if (kept.markup !== undefined) setMarkup(kept.markup);
+      if (kept.packPrice !== undefined) setPackPrice(kept.packPrice);
+      if (kept.batch !== undefined) setBatch(kept.batch);
+      if (kept.expiry !== undefined) setExpiry(kept.expiry);
+      if (kept.damaged !== undefined) setDamaged(kept.damaged);
+      toast.ok("Picked up where you left off on this line.");
+    }
     // BACK TO GOOD FOR THE NEXT CARTON. A condition left standing from the
     // last lot would quarantine the rest of the pallet silently, which is
     // the one way this control could do real harm.
@@ -462,6 +512,10 @@ export default function ReceiveStock() {
       }]);
       setStanding(got.standing);
       (got.says ?? []).forEach((s) => toast.warn(s));
+      // SPENT THE MOMENT IT IS BOOKED IN. The line is on the receipt now;
+      // a draft that outlived it would put this carton's batch number into
+      // the next one's form.
+      lineDraft.clear();
       setPicked(null);
       setPacks(""); setPackCost(""); setMarkup(""); setPackPrice("");
       setBatch(""); setExpiry(""); setSchedule(""); setDamaged(false);

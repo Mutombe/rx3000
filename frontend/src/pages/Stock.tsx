@@ -4,6 +4,7 @@ import { useScheduleCodes } from "../schedules";
 import ModalClose from "../components/ModalClose";
 import { useToast } from "../components/Toast";
 import { useSession } from "../session";
+import { useFormDraft } from "../hooks/useFormDraft";
 import { useAsk, useConfirm } from "../components/Confirm";
 import { api, fmtDate, fmtDateTime, money, errorText  } from "../api";
 import StockUpload from "../components/StockUpload";
@@ -1011,8 +1012,39 @@ export default function Stock() {
     ],
   });
 
+  /** What was being typed last time, kept for the walk away.
+   *
+   *  THE THREE FIELDS THAT NEVER COME BACK, and none of them is an
+   *  oversight:
+   *
+   *    quantity_on_hand  an OPENING STOCK figure is a statement about what
+   *                      is physically on a shelf right now. Restoring one
+   *                      typed an hour ago would put a count in somebody's
+   *                      mouth that nobody has made today - the same
+   *                      reasoning `scriptDraft` uses to refuse compliance
+   *                      ticks, and the consequence here is a phantom
+   *                      delivery.
+   *    unit_price        a price is what the shop charges. It is cheap to
+   *    cost_price        retype and expensive to get wrong from a draft
+   *                      nobody re-read, and the margin is worked out from
+   *                      both.
+   */
+  const draft = useFormDraft({
+    name: "stock_product",
+    userId: session.me?.id ?? null,
+    form,
+    empty: EMPTY,
+    skip: ["quantity_on_hand", "unit_price", "cost_price"],
+    // Only while the form is open and only for a NEW product. An edit is
+    // already full of a product's own values, and keeping those would mean
+    // one line's details waiting in the next line's form.
+    active: showForm && !editing,
+  });
+
   function openNew() {
-    setEditing(null); setForm({ ...EMPTY });
+    setEditing(null);
+    const kept = draft.restore();
+    setForm({ ...EMPTY, ...(kept ?? {}) });
     setFromScan(null);
     setShowForm(true);
   }
@@ -1116,6 +1148,11 @@ export default function Stock() {
         toast.ok(`${body.name} saved.`);
       } else {
         const made = await api.post<Product>("/api/products", body);
+        // AND THE DRAFT IS SPENT. It exists so typing survives a walk away;
+        // once the product is in the catalogue there is nothing left to
+        // come back to, and a draft that outlives its own save puts the
+        // last product's details into the next one's form.
+        draft.clear();
         // STRAIGHT ON TO THE QUANTITY, WHERE THIS STARTED WITH A PACK.
         //
         // Somebody scanned a box on the stock screen. Teaching the catalogue
