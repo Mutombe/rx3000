@@ -108,7 +108,18 @@ export default function WhoHoldsThisCard({
    *  number if possible and the user can add other details that wont be
    *  in" - so the form opens on what is known and the counter types only
    *  what the funder could not say. */
-  onDraft?: (draft: TheyKnow & { code: string; number: string }) => void;
+  onDraft?: (draft: TheyKnow & {
+    code: string; number: string;
+    /** THE AID THAT WAS TAPPED, carried rather than left to the caller.
+     *
+     *  The console has its own idea of which scheme is selected, and when
+     *  somebody searches a number for a patient who does not exist yet it
+     *  is empty. The draft was built with that one, so the form opened
+     *  with no medical aid and saving wrote the blank over the record this
+     *  component had just created correctly - and the patient came out as
+     *  a private one. The aid is chosen HERE, so it is sent from here. */
+    aid_id: number;
+  }) => void;
 }) {
   const toast = useToast();
   /** THE LIST, FETCHED HERE IF THE CONSOLE HAS NOT GOT IT YET.
@@ -181,7 +192,7 @@ export default function WhoHoldsThisCard({
     // reply server-side; this is the same answer, already on this screen,
     // used so the counter can be filling in allergies while that happens.
     onDraft?.({ ...(who.they_know || {}), code: who.code,
-                number: number.trim() });
+                number: number.trim(), aid_id: aidId });
     toast.ok(`Adding ${who.name} from ${aid}…`);
 
     // NOT AWAITED, ON PURPOSE. Nothing after this blocks the counter.

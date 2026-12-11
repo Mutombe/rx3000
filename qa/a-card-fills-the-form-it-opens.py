@@ -137,6 +137,25 @@ def checks() -> list[str]:
     say("onDraft" in chooser,
         "and it offers them the moment somebody is chosen")
 
+    # ---- 4b. THE MEDICAL AID COMES FROM THE AID THAT WAS ASKED ------
+    #
+    # Reported: "WHEN I ADD IT DOESNT SAVE THE MEDICAL AID NAME SO IT
+    # DEFAULTS TO PRIVATE PATIENT". The draft took the medical aid from
+    # the CONSOLE's selected scheme, which is empty whenever somebody
+    # searches a membership number for a patient who is not on file - the
+    # whole point of that search. So the form opened with no medical aid,
+    # and saving it wrote that blank over a record the background add had
+    # just created with the right one.
+    #
+    # The aid is chosen inside the chooser. It is sent from there.
+    chooser = (ROOT / CHOOSER).read_text(encoding="utf-8")
+    say("aid_id" in chooser,
+        "the chooser sends the medical aid it actually asked")
+    console = (ROOT / CONSOLE).read_text(encoding="utf-8")
+    say("d.aid_id" in console,
+        "and the form is opened on that aid, not on whatever the console "
+        "happened to have selected")
+
     # ---- 5. AND THE FORM BECOMES AN EDIT, NOT A SECOND PATIENT -------
     #
     # The record is created in the background the moment a name is tapped.
@@ -166,6 +185,9 @@ PLANTS = {
                   '"phone", "email",',
                   '                  "date_of_birth", "id_number", "id_type", '
                   '"email",'),
+    "privatepatient": ("frontend/src/pages/Dispense.tsx",
+                       "medical_aid_id: d.aid_id || aidScheme,",
+                       "medical_aid_id: aidScheme,"),
     "secondpatient": ("frontend/src/pages/Dispense.tsx",
                       "        editing={cardMade}",
                       "        editing={null}"),

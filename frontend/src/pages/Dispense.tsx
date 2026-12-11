@@ -8816,7 +8816,14 @@ export default function Dispense() {
                           phone: d.phone || "",
                           email: d.email || "",
                           address: d.address || "",
-                          medical_aid_id: aidScheme,
+                          // THE AID THAT WAS ASKED, not the console's.
+                          // Searching a number for somebody who is not on
+                          // file yet leaves the console's scheme empty, so
+                          // this opened the form with no medical aid and
+                          // the save wrote that blank over a record that
+                          // had been created with the right one. The
+                          // patient then read as a private one.
+                          medical_aid_id: d.aid_id || aidScheme,
                           medical_aid_number: d.number,
                           dependent_code: d.code || "00",
                         });
