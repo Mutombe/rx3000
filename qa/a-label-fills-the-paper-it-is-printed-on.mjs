@@ -41,7 +41,7 @@ const PROBE = join(FE, "__label_probe.mts");
 
 const SCRIPT = `
 const { labelPlan, labelPlacement, labelBarcode, typedPlacement, quotePages,
-        DEFAULT_STICKER } = await import("./src/labelPdf") as any;
+        labelHeightMm, DEFAULT_STICKER } = await import("./src/labelPdf") as any;
 const { charsAcross } = await import("./src/shellPrinter") as any;
 const light: any = {
   rx_number: "RX261200184", product_name: "DORZOLAMIDE/TIMOLOL 2% EYE DROPS 5ML",
@@ -59,6 +59,13 @@ const heavy: any = { ...light,
              "Complete the course.", "Store below 25C."],
 };
 const pt = (rows: any[]) => rows.map((r) => r.size);
+// The directions are the one part set in the typewriter face, and they
+// live on dosage_instructions - a label without them never shows it.
+// (No backticks in here: this whole probe is a template literal, and one
+// closes it early. The error reads as a syntax error in the generated
+// file, which is nowhere near where the backtick was typed.)
+const withSig: any = { ...light,
+  dosage_instructions: "Instil one drop into the affected eye twice daily." };
 const short = typedPlacement(["SPECIAL ORDER", "Collect Friday"], DEFAULT_STICKER);
 const long = typedPlacement(
   ["STOCK NOTE", ...Array.from({ length: 13 }, (_, i) => "line " + (i + 1))],
@@ -78,6 +85,18 @@ console.log(JSON.stringify({
   typedLongRows: long.length,
   quoteMaxPt: Math.max(...pt(quote[0].text)),
   quotePages: quote.length,
+  // DOES IT ACTUALLY FILL THE PAPER, or merely fit on it? The first
+  // ceiling tried here was 1.5 and left 17.5mm of a 49mm sticker blank -
+  // "not utilizing space at the bottom and shrinking text that even a
+  // grandmother with glasses would struggle to read".
+  lightSpareMm: DEFAULT_STICKER.tall - labelHeightMm(light, DEFAULT_STICKER),
+  heavySpareMm: DEFAULT_STICKER.tall - labelHeightMm(heavy, DEFAULT_STICKER),
+  lightMinPt: Math.min(...pt(labelPlacement(light, DEFAULT_STICKER))),
+  fonts: {
+    dispensing: [...new Set(labelPlacement(withSig, DEFAULT_STICKER).map((r: any) => r.font))].sort(),
+    typed: [...new Set(short.map((r: any) => r.font))].sort(),
+    quote: [...new Set(quote[0].text.map((r: any) => r.font))].sort(),
+  },
   // The ESC/POS half: a roll sticker has no type size, it has columns.
   cols56: charsAcross(56),
   cols38: charsAcross(38),
@@ -148,6 +167,32 @@ function checks() {
       `a narrower roll gets fewer (38mm -> ${m.cols38})`);
   say(m.cols80 > m.cols56,
       `and a wider one more (80mm -> ${m.cols80})`);
+
+  // ---- IT FILLS THE PAPER, NOT MERELY FITS ON IT ------------------
+  say(m.lightSpareMm < 1.0,
+      `an ordinary script uses the whole sticker `
+      + `(${m.lightSpareMm.toFixed(1)}mm spare of ${m.sticker.tall}; the `
+      + `first ceiling left 17.5)`);
+  say(m.heavySpareMm < 1.0,
+      `and so does a crowded one (${m.heavySpareMm.toFixed(1)}mm spare)`);
+  say(m.lightMinPt >= 8,
+      `nothing on it is set smaller than 8pt `
+      + `(smallest ${m.lightMinPt.toFixed(1)}pt; at the old scale it was 4.4)`);
+
+  // ---- ONE SET OF FACES ACROSS EVERY LABEL ------------------------
+  //
+  // "the font that is in the dispensary label should be used across all
+  // lables". They draw from one set - bold, plain and the typewriter face
+  // for directions and columns - rather than each picking its own.
+  // Plain JS in here: this file is a .mjs the guard runner executes
+  // directly, and a TypeScript cast is a syntax error in it. Only the
+  // probe above is TypeScript, because tsx runs that one.
+  const known = ["bold", "mono", "plain"];
+  for (const [name, used] of Object.entries(m.fonts)) {
+    say(used.every((f) => known.includes(f)),
+        `the ${name} label uses the shared faces and no others `
+        + `(${used.join(", ")})`);
+  }
 
   return wrong;
 }

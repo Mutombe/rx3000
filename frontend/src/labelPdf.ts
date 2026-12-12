@@ -425,11 +425,17 @@ const FLOOR = 0.78;
  *  and stopped. On a bigger roll that left the words at their smallest
  *  legible size with a third of the paper blank, which is the whole of
  *  "make sure our text is very visible". A ceiling because a label is
- *  still a label: past about half as big again the directions start to
- *  wrap into a column too narrow to read, and a four-line sig set in 15pt
- *  is harder to follow than the same sig in 10.
+ *  still a label - but the first ceiling chosen here, 1.5, was timid: it
+ *  left 17.5mm of a 49mm sticker blank on an ordinary script, which is
+ *  the "not utilizing space at the bottom" this was meant to fix.
+ *
+ *  THE SEARCH IS SELF-LIMITING, which is why the ceiling can be generous.
+ *  Growing the type widens every line, a line that no longer fits wraps,
+ *  and a wrap costs height - so `fitScale` stops at the size where the
+ *  label genuinely fills the paper rather than at a number guessed here.
+ *  The ceiling only has to be past where any real label lands.
  */
-const CEILING = 1.5;
+const CEILING = 2.4;
 
 function fitScale(l: Label, sticker: Sticker, dress: Dressing = "ruled"): number {
   // IT GROWS AS WELL AS SHRINKS. If the label already fits, find how much
