@@ -26634,27 +26634,45 @@ textarea.qd-in {
   display: grid; gap: var(--s2);
   grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
 }
-.reg-forms { margin-left: auto; flex-wrap: wrap; }
+/* THE CHIPS SIT IN A RAIL, NOT ABOVE A TABLE. `.view-strip` carries
+   `margin-bottom: var(--s3)` because that is what it needs when it stands
+   on its own over a grid. Inside the filter rail that margin became the
+   rail's bottom padding - 2px of border space at the top against 14 at the
+   bottom - so the border read as drawn round the controls crookedly. The
+   rail's own padding is equal on all four sides and must stay the only
+   thing deciding it. */
+.reg-forms { margin-left: auto; margin-bottom: 0; flex-wrap: wrap; }
+/* ONE LEFT EDGE. Every piece of text in the card - the name and both
+   figures - starts at the same place, and the controls are grouped away
+   from them on the right. Before this the tick sat in a column of its own
+   and pushed the name and the labels in by its width, so the reading
+   matter began somewhere the card's own padding did not explain and no
+   two cards in a row agreed on where that was. */
 .reg-drug {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center; column-gap: var(--s2); row-gap: 3px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; column-gap: var(--s2); row-gap: 4px;
   padding: var(--s3); background: var(--surface-sunk);
   border: 1px solid var(--line); border-radius: var(--r-sm);
 }
+/* The tick and the download, together, on the name's row. */
+.reg-drug-controls {
+  grid-column: 2; grid-row: 1;
+  display: flex; align-items: center; gap: var(--s1);
+}
 .reg-drug:hover { border-color: var(--ink-soft); }
 .reg-drug.picked { border-color: var(--accent); background: var(--surface); }
-.reg-drug-tick { grid-column: 1; grid-row: 1; display: grid; place-items: center; }
+.reg-drug-tick { display: grid; place-items: center; }
 .reg-drug-tick input { width: 16px; height: 16px; cursor: pointer; }
 .reg-drug-open {
-  grid-column: 2; grid-row: 1; min-width: 0; text-align: left;
+  grid-column: 1; grid-row: 1; min-width: 0; text-align: left;
   padding: 0; height: auto; min-height: 0; background: none; border: 0;
   cursor: pointer; font: inherit;
 }
-.reg-drug-get { grid-column: 3; grid-row: 1; display: grid; place-items: center; }
+.reg-drug-get { display: grid; place-items: center; }
 /* The two figures, in the name's column so they share its left edge. */
 .reg-drug-fact {
-  grid-column: 2; display: flex; align-items: baseline; gap: var(--s2);
+  grid-column: 1 / -1; display: flex; align-items: baseline; gap: var(--s2);
   min-width: 0; font-size: var(--t-xs);
 }
 .reg-drug-key {

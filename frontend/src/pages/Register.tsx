@@ -439,6 +439,7 @@ export default function Register() {
                     download beside it. Both sit on the name's row so the
                     card reads as one line of controls over two lines of
                     figures, rather than three things at three heights. */}
+                <span className="reg-drug-controls">
                 <label className="reg-drug-tick"
                        title={`Include ${d.name} in a combined register`}>
                   <input type="checkbox"
@@ -458,6 +459,7 @@ export default function Register() {
                     title={`Download the register for ${d.name}`}
                     params={{ schedule: schedule || "6",
                               product_id: String(d.product_id) }} />
+                </span>
                 </span>
               </div>
             ))}
