@@ -1,40 +1,60 @@
 # What is new
 
-## Labels are set to read, and placed on the paper
+## The funder you chose is written down, and stays chosen
 
-Three stickers off the roll, photographed at the counter, showed the same
-thing each time: the words crammed into the top-left corner, a divider
-near the bottom, and a third of the sticker blank underneath.
+The dispensary kept asking which fund a member was on, screen after
+screen, for members whose fund had already been answered. The same
+complaint came back after each fix, and this is why.
 
-**The paper was wrong first.** The software was drawing to 58 × 42mm. The
-roll on the counter is **56 × 49** — both too wide and 7mm too short, so
-every label was laid out for paper nobody had.
+When a claim asks the funder who this member is, the answer arrives
+carrying the fund code. That answer was being written to a **working copy
+of the patient** rather than to the patient. The write succeeded, the save
+saved a record holding no changes, and the function reported which fund
+had been established. Nothing was kept. The next claim asked again.
 
-**And every label only ever shrank.** Each one started at a size somebody
-had chosen and walked *down* until it fitted: the dispensing label stopped
-the moment it fitted, a free-typed note began at 9pt, a quote was capped
-at 8pt however big the sticker, and the delivery and quote stickers that
-go out as plain text were fixed at 32 characters whatever roll was loaded.
+Measured on the live register: 706 members had their fund on file, 3,019
+had been asked, and **2,308 carded members had never been asked at all**.
+Those now answer themselves at the counter, one claim at a time, with no
+list to run and nothing to type.
 
-So now:
+**It also billed the wrong society.** With no fund on the record, routing
+fell back to the medical aid row the counter had tapped. One membership
+answering on both a ZWG scheme and a USD one was being claimed in ZWG
+while the funder held that member's fingerprint under the USD fund — so
+every finger offered was refused, with no reason given. The fund the
+funder names now decides, every time.
 
-- **The type rises to a normal reading size and stops** — about 8 to 12
-  point on this roll. Not bigger: a two-line script set at 15pt is legible
-  across the shop and is not a dispensing label.
-- **What is left over is shared between the sections**, so the label is
-  filled by *position* rather than by inflating the words. Lines inside a
-  section stay exactly as tight as they were set, which is what keeps
-  directions readable.
-- **A short label is centred** rather than stacked under the top edge.
-- **The text-only stickers follow the roll** — 36 characters across on a
-  56mm roll, not 32.
+## The currency beside a medical aid is no longer clipped
 
-## The barcode is off the dispensing label
+The ZiG or USD chip in the dispensary's medical aid field was sitting in
+the box that shortens a long scheme name with an ellipsis, and that box
+trims anything taller than one line — including the bottom edge of the
+chip. The name still shortens; the chip now sits beside it, whole.
 
-Asked for directly. It freed about 5mm on a sticker whose directions were
-already being shrunk to fit.
+## Importing a list of patients reads the dates again
 
-> The note it replaced recorded that **MCAZ expect a dispensed script to
-> carry a barcode**. The **Script barcode** sticker is still its own
-> document under Printing, which is how this worked before the bars were
-> put on the dispensing label. Worth a decision rather than a surprise.
+Bringing a patient list in from another system had stopped working
+outright — not one row of it, the whole file.
+
+Two different date readers in the same module had been given the same
+name. The second silently replaced the first, and the import asked the
+one that was left for something it does not answer.
+
+Now there is one reader, and the preview says what it refused and why
+before anything is written:
+
+- **03/04/1990 is refused**, because it is April in one country and March
+  in another, and a date of birth six months out is worse than a blank
+  one: a blank gets asked about and a wrong one gets trusted.
+- **25/12/1985 is read**, because twenty-five cannot be a month.
+- **A two-figure year is refused.** '65 is 1965 to a person and 2065 to a
+  computer.
+
+Each refusal names the row and the cell, so the file can be corrected
+before the import rather than the dates discovered missing afterwards.
+
+> **What this takes away.** A date arriving from a funder in an either-way
+> order used to be read as day-then-month without saying so. It is now
+> left blank with the reason given. Their own answers are ISO dates, so
+> this changes nothing in practice — but where it ever does fire, a blank
+> that gets asked about beats a birthday six months out.

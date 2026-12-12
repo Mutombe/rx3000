@@ -1011,7 +1011,20 @@ def add_the_person_on_this_card(medical_aid_id: int = Body(...),
     patient = Patient(
         first_name=first, last_name=last,
         id_number=str(mine.get("id_number") or "").strip(),
-        date_of_birth=_a_date(mine.get("date_of_birth")),
+        # THE DATE READER IS THE ONE ABOVE, AND THERE IS ONLY ONE.
+        #
+        # This line used to call a second function of the same name,
+        # defined at the foot of this module. Python rebinds a repeated
+        # top-level def in silence, so the short one won and the long one
+        # above ceased to exist - which broke the patient import preview,
+        # whose caller unpacks the sentence this one returns.
+        #
+        # The funder answers an ISO date (member_standing reads the same
+        # field with date.fromisoformat), so the reader above takes it
+        # unchanged. It refuses an ambiguous day/month order rather than
+        # guessing at a date of birth, and [0] is the date because there is
+        # nobody standing here to read the refusal to.
+        date_of_birth=_a_date(mine.get("date_of_birth"))[0],
         phone=str(mine.get("phone") or "").strip(),
         email=str(mine.get("email") or "").strip(),
         # AND WHERE THEY LIVE. Spec 2.5 gives every beneficiary an address
@@ -1036,16 +1049,3 @@ def add_the_person_on_this_card(medical_aid_id: int = Body(...),
     log.info("from-a-card: added patient %s on %s from the funder's answer",
              patient.id, scheme.name)
     return patient
-
-
-def _a_date(value):
-    """Their date of birth, however they wrote it, or nothing."""
-    text = str(value or "").strip()[:10]
-    if not text:
-        return None
-    for shape in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
-        try:
-            return datetime.strptime(text, shape).date()
-        except ValueError:
-            continue
-    return None
