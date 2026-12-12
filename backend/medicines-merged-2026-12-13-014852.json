@@ -1,0 +1,9964 @@
+{
+ "when": "2026-12-13-014852",
+ "by": "strict",
+ "groups": [
+  {
+   "kept_id": 160,
+   "kept_code": "CG0320",
+   "name": "########",
+   "removed_codes": [
+    "CA0365",
+    "11994",
+    "10496",
+    "12770",
+    "81421049"
+   ],
+   "removed_ids": [
+    161,
+    162,
+    164,
+    166,
+    167
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 131,
+   "kept_code": "UPEX2590",
+   "name": "DOVE COTTON BUDS PKT 100S",
+   "removed_codes": [
+    "UPEX2593"
+   ],
+   "removed_ids": [
+    4991
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1821,
+   "kept_code": "51950758",
+   "name": "BENZOYL PEROXIDE SPOT FADING SERUM",
+   "removed_codes": [
+    "KORM153"
+   ],
+   "removed_ids": [
+    6419
+   ],
+   "stock_added": 4
+  },
+  {
+   "kept_id": 16766,
+   "kept_code": "48510449",
+   "name": "OLIVE OIL",
+   "removed_codes": [
+    "(none)"
+   ],
+   "removed_ids": [
+    17118
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1824,
+   "kept_code": "1344",
+   "name": "BENZYL PENICILLIN 5MEGA INJ",
+   "removed_codes": [
+    "874"
+   ],
+   "removed_ids": [
+    1827
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17774,
+   "kept_code": "87762212",
+   "name": "PANTOPRAZOLE 40MG INJ, VIAL",
+   "removed_codes": [
+    "PANT1N203"
+   ],
+   "removed_ids": [
+    16769
+   ],
+   "stock_added": 4
+  },
+  {
+   "kept_id": 16773,
+   "kept_code": "32984966",
+   "name": "READING GLASSES",
+   "removed_codes": [
+    "123361"
+   ],
+   "removed_ids": [
+    13137
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16777,
+   "kept_code": "99444409",
+   "name": "SUPERSIP DRINK",
+   "removed_codes": [
+    "93431336"
+   ],
+   "removed_ids": [
+    18819
+   ],
+   "stock_added": 36
+  },
+  {
+   "kept_id": 16779,
+   "kept_code": "73859135",
+   "name": "TISSUES",
+   "removed_codes": [
+    "54085033"
+   ],
+   "removed_ids": [
+    18557
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10076,
+   "kept_code": "SKY0",
+   "name": "OTRIVIN 0.05% NASAL DROPS 10ML",
+   "removed_codes": [
+    "1581",
+    "1538"
+   ],
+   "removed_ids": [
+    10077,
+    10078
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10079,
+   "kept_code": "7261",
+   "name": "OTRIVIN 0.1% NASAL DROPS 10ML",
+   "removed_codes": [
+    "1540"
+   ],
+   "removed_ids": [
+    10080
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10720,
+   "kept_code": "2855",
+   "name": "PYRIMON EYE DROPS 5ML",
+   "removed_codes": [
+    "PCD2062"
+   ],
+   "removed_ids": [
+    15494
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1514,
+   "kept_code": "1127",
+   "name": "BABY AQUEOUS CRM 500ML LF",
+   "removed_codes": [
+    "6648"
+   ],
+   "removed_ids": [
+    1515
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4031,
+   "kept_code": "GFC0085",
+   "name": "COLOUR ME BODY SPRAY 150ML",
+   "removed_codes": [
+    "10313"
+   ],
+   "removed_ids": [
+    4032
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17733,
+   "kept_code": "OS15",
+   "name": "OLD SPICE DEO SPRAY: BEAR GLOVE",
+   "removed_codes": [
+    "15161"
+   ],
+   "removed_ids": [
+    9934
+   ],
+   "stock_added": 5
+  },
+  {
+   "kept_id": 17734,
+   "kept_code": "OS16",
+   "name": "OLD SPICEDEO SPRAY: NIGHTPANTHER",
+   "removed_codes": [
+    "5546QED"
+   ],
+   "removed_ids": [
+    9938
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 9212,
+   "kept_code": "2248",
+   "name": "METRONIDAZOLE 1000S",
+   "removed_codes": [
+    "1743"
+   ],
+   "removed_ids": [
+    9213
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 915,
+   "kept_code": "7167",
+   "name": "ATENOLOL 100MG 100S",
+   "removed_codes": [
+    "1341",
+    "1559",
+    "6962"
+   ],
+   "removed_ids": [
+    916,
+    917,
+    918
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16805,
+   "kept_code": "KIDR200",
+   "name": "JORDAN KIDS TOOTHBRUSH",
+   "removed_codes": [
+    "64740281"
+   ],
+   "removed_ids": [
+    17771
+   ],
+   "stock_added": 29
+  },
+  {
+   "kept_id": 16807,
+   "kept_code": "JORD500",
+   "name": "JORDAN KIDS TOOTHPASTE 50ML",
+   "removed_codes": [
+    "64238694"
+   ],
+   "removed_ids": [
+    18812
+   ],
+   "stock_added": 12
+  },
+  {
+   "kept_id": 2907,
+   "kept_code": "MED0315",
+   "name": "CANDERAL TABS 300S",
+   "removed_codes": [
+    "UPEX1900"
+   ],
+   "removed_ids": [
+    2908
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9750,
+   "kept_code": "6839",
+   "name": "NIFEDIPINE 10MG 100S",
+   "removed_codes": [
+    "1465",
+    "1390"
+   ],
+   "removed_ids": [
+    9751,
+    9752
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2982,
+   "kept_code": "1481",
+   "name": "CAPTOPRIL 25MG 100S",
+   "removed_codes": [
+    "1346",
+    "960",
+    "876"
+   ],
+   "removed_ids": [
+    2984,
+    2985,
+    2986
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3000,
+   "kept_code": "6853",
+   "name": "CARBAMAZEPINE 200MG 100S",
+   "removed_codes": [
+    "877"
+   ],
+   "removed_ids": [
+    3002
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3633,
+   "kept_code": "1131",
+   "name": "CIPROFLOXACIN 500MG 100S",
+   "removed_codes": [
+    "1175",
+    "2905",
+    "5456",
+    "1027",
+    "844",
+    "LME004"
+   ],
+   "removed_ids": [
+    3634,
+    3635,
+    3636,
+    3637,
+    3638,
+    6576
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2919,
+   "kept_code": "AVAK0024",
+   "name": "CANDID CREAM 20G",
+   "removed_codes": [
+    "1163"
+   ],
+   "removed_ids": [
+    2918
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3338,
+   "kept_code": "1388",
+   "name": "CEFTRIAXONE INJ.1G (UTRIXONE)",
+   "removed_codes": [
+    "1062"
+   ],
+   "removed_ids": [
+    3332
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1010,
+   "kept_code": "AVEFBW",
+   "name": "AVEFORA FACE & BODY WASH 125ML",
+   "removed_codes": [
+    "HYGDE"
+   ],
+   "removed_ids": [
+    6375
+   ],
+   "stock_added": 4
+  },
+  {
+   "kept_id": 6452,
+   "kept_code": "JHWSL;KW",
+   "name": "BONE GRAFT [G-BONE]",
+   "removed_codes": [
+    "88613014"
+   ],
+   "removed_ids": [
+    18193
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13437,
+   "kept_code": "MUEL1156",
+   "name": "FLUID GIVING SET ADULT",
+   "removed_codes": [
+    "1904"
+   ],
+   "removed_ids": [
+    6946
+   ],
+   "stock_added": 10
+  },
+  {
+   "kept_id": 8305,
+   "kept_code": "7173",
+   "name": "KETOCONAZOLE 200MG TABS 30S",
+   "removed_codes": [
+    "1192"
+   ],
+   "removed_ids": [
+    15280
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15948,
+   "kept_code": "1320",
+   "name": "NOVOFINE NEEDLES 30G 8MM",
+   "removed_codes": [
+    "909090909"
+   ],
+   "removed_ids": [
+    9870
+   ],
+   "stock_added": 178
+  },
+  {
+   "kept_id": 18410,
+   "kept_code": "85569073",
+   "name": "ORAL AIRWAY SIZE 3-ORANGE",
+   "removed_codes": [
+    "14855",
+    "AIR001"
+   ],
+   "removed_ids": [
+    9999,
+    18745
+   ],
+   "stock_added": 6
+  },
+  {
+   "kept_id": 6785,
+   "kept_code": "42516195",
+   "name": "EYEBROW RAZORS",
+   "removed_codes": [
+    "(none)",
+    "92888920"
+   ],
+   "removed_ids": [
+    18855,
+    6786
+   ],
+   "stock_added": 19
+  },
+  {
+   "kept_id": 12408,
+   "kept_code": "87878575",
+   "name": "TRACHEOSTOMY TUBE SIZE4",
+   "removed_codes": [
+    "57682835"
+   ],
+   "removed_ids": [
+    18566
+   ],
+   "stock_added": 3
+  },
+  {
+   "kept_id": 8635,
+   "kept_code": "ASD00",
+   "name": "LIPICE COCOA BUTTER 1S",
+   "removed_codes": [
+    "ASD0025"
+   ],
+   "removed_ids": [
+    8636
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8824,
+   "kept_code": "970",
+   "name": "LOPERAMIDE 2MG 100S",
+   "removed_codes": [
+    "4933"
+   ],
+   "removed_ids": [
+    8826
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13477,
+   "kept_code": "6696",
+   "name": "GENTIAN VIOLET 100ML",
+   "removed_codes": [
+    "6695"
+   ],
+   "removed_ids": [
+    13476
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 754,
+   "kept_code": "12979",
+   "name": "APPLE CIDER VINEGER",
+   "removed_codes": [
+    "AERTRFHBJE"
+   ],
+   "removed_ids": [
+    6348
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2805,
+   "kept_code": "6672",
+   "name": "CALAMINE LOTION 100ML",
+   "removed_codes": [
+    "PLU0033"
+   ],
+   "removed_ids": [
+    2804
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 842,
+   "kept_code": "10585",
+   "name": "ARMSLING MEDIUM",
+   "removed_codes": [
+    "11510"
+   ],
+   "removed_ids": [
+    843
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6670,
+   "kept_code": "HKGFLILHG",
+   "name": "DANDY 10S",
+   "removed_codes": [
+    "35930934"
+   ],
+   "removed_ids": [
+    4438
+   ],
+   "stock_added": 56
+  },
+  {
+   "kept_id": 868,
+   "kept_code": "DAT0019",
+   "name": "ASALEN TABS 20S",
+   "removed_codes": [
+    "ASAL"
+   ],
+   "removed_ids": [
+    16020
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9672,
+   "kept_code": "919",
+   "name": "NEVIRAPINE 200MG 60S",
+   "removed_codes": [
+    "5162",
+    "854",
+    "1345"
+   ],
+   "removed_ids": [
+    9673,
+    9674,
+    9675
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4286,
+   "kept_code": "POR0300",
+   "name": "COTTON WOOL LILLY 250G",
+   "removed_codes": [
+    "65117348"
+   ],
+   "removed_ids": [
+    6646
+   ],
+   "stock_added": 7
+  },
+  {
+   "kept_id": 6784,
+   "kept_code": "EYE24",
+   "name": "EYE SHADOW PALLETTE",
+   "removed_codes": [
+    "2730"
+   ],
+   "removed_ids": [
+    5873
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7502,
+   "kept_code": "AVAK0151",
+   "name": "GLOVES - SURGICAL 8 (PAIR)",
+   "removed_codes": [
+    "1043"
+   ],
+   "removed_ids": [
+    15200
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1485,
+   "kept_code": "10302",
+   "name": "B/OPAL STICK NUTMEG",
+   "removed_codes": [
+    "10679"
+   ],
+   "removed_ids": [
+    1486
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8187,
+   "kept_code": "531EWQW",
+   "name": "JADE SOAP",
+   "removed_codes": [
+    "15388",
+    "54907397"
+   ],
+   "removed_ids": [
+    18707,
+    18708
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1449,
+   "kept_code": "BCR5096",
+   "name": "B/OPAL S/C ANTI ACNE LOTION",
+   "removed_codes": [
+    "BCR5196"
+   ],
+   "removed_ids": [
+    1450
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5485,
+   "kept_code": "13962",
+   "name": "ENOXAPARIN (LOMOH) 40MG",
+   "removed_codes": [
+    "49256964",
+    "82483814"
+   ],
+   "removed_ids": [
+    6759,
+    6760
+   ],
+   "stock_added": 3
+  },
+  {
+   "kept_id": 7932,
+   "kept_code": "6901",
+   "name": "HYDROCORTISONE INJ 100MG",
+   "removed_codes": [
+    "6091"
+   ],
+   "removed_ids": [
+    7933
+   ],
+   "stock_added": 8
+  },
+  {
+   "kept_id": 9298,
+   "kept_code": "B9GH",
+   "name": "MINI FAN",
+   "removed_codes": [
+    "1515"
+   ],
+   "removed_ids": [
+    18673
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18385,
+   "kept_code": "71821615",
+   "name": "MINT IMPERIALS",
+   "removed_codes": [
+    "PIJK54",
+    "14835"
+   ],
+   "removed_ids": [
+    9301,
+    18762
+   ],
+   "stock_added": 10
+  },
+  {
+   "kept_id": 17737,
+   "kept_code": "OS19",
+   "name": "OLD SPICE STICK: NIGHTPANTHER",
+   "removed_codes": [
+    "155565"
+   ],
+   "removed_ids": [
+    9946
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 17102,
+   "kept_code": "",
+   "name": "OREO BISCUITS",
+   "removed_codes": [
+    "12664"
+   ],
+   "removed_ids": [
+    13131
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6558,
+   "kept_code": "31542495",
+   "name": "CHEETOS PUFFS",
+   "removed_codes": [
+    "(none)",
+    "69872546"
+   ],
+   "removed_ids": [
+    17097,
+    3489
+   ],
+   "stock_added": 5
+  },
+  {
+   "kept_id": 6409,
+   "kept_code": "123456788",
+   "name": "BELLE MAISON GERANIUM 2PC PINK SET",
+   "removed_codes": [
+    "BE23"
+   ],
+   "removed_ids": [
+    1771
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15780,
+   "kept_code": "PCD0565",
+   "name": "PROMETHAZINE INJ 25MG/ML 10S",
+   "removed_codes": [
+    "1060"
+   ],
+   "removed_ids": [
+    10653
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11216,
+   "kept_code": "3537",
+   "name": "S TO S R/ON MORNING FR (WOMEN) 45ML",
+   "removed_codes": [
+    "3526"
+   ],
+   "removed_ids": [
+    11224
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11214,
+   "kept_code": "3534",
+   "name": "S TO S R/ON DAWN FR (WOMEN) 45ML",
+   "removed_codes": [
+    "3523"
+   ],
+   "removed_ids": [
+    11223
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2216,
+   "kept_code": "10163",
+   "name": "BRITNEY SPEARS FANTASY EDP 100ML",
+   "removed_codes": [
+    "10162"
+   ],
+   "removed_ids": [
+    2224
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3432,
+   "kept_code": "13393132",
+   "name": "CERAVE RESURFACING RETINOL SERUM",
+   "removed_codes": [
+    "DFB+9BF",
+    "CER002"
+   ],
+   "removed_ids": [
+    15306,
+    3431
+   ],
+   "stock_added": 10
+  },
+  {
+   "kept_id": 1588,
+   "kept_code": "MUELL3000",
+   "name": "BABY TENDER BABY WIPES 80S",
+   "removed_codes": [
+    "221545"
+   ],
+   "removed_ids": [
+    6391
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1624,
+   "kept_code": "122271",
+   "name": "BAKERS SHORTBREAD BISCUITS",
+   "removed_codes": [
+    "14864"
+   ],
+   "removed_ids": [
+    6262
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12088,
+   "kept_code": "39190715",
+   "name": "SWITCH ENERGY DRINK",
+   "removed_codes": [
+    "38365071"
+   ],
+   "removed_ids": [
+    18783
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1690,
+   "kept_code": "GFC1290",
+   "name": "BATH GLOVES",
+   "removed_codes": [
+    "020225",
+    "73854129"
+   ],
+   "removed_ids": [
+    1691,
+    18181
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18705,
+   "kept_code": "FIG1043",
+   "name": "STERILE WATER B.BRAUN 1000ML",
+   "removed_codes": [
+    "STWH452"
+   ],
+   "removed_ids": [
+    11892
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1848,
+   "kept_code": "3482",
+   "name": "BEROCCA EFF TABS 10S ORANGE",
+   "removed_codes": [
+    "PMC0850"
+   ],
+   "removed_ids": [
+    1847
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12163,
+   "kept_code": "3464",
+   "name": "TAMPOONS-TAMPAX COMPAK SUPER + 16S",
+   "removed_codes": [
+    "3465"
+   ],
+   "removed_ids": [
+    12164
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2594,
+   "kept_code": "BUR567",
+   "name": "BURBERRY HERO GREEN BOX 2PCS",
+   "removed_codes": [
+    "1234567880"
+   ],
+   "removed_ids": [
+    6479
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12748,
+   "kept_code": "1557",
+   "name": "VOLTAREN SUPPS 50MG 10S",
+   "removed_codes": [
+    "SKY0310",
+    "1524"
+   ],
+   "removed_ids": [
+    15659,
+    12749
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12823,
+   "kept_code": "PCD0530",
+   "name": "WATER FOR INJ 30ML 4S",
+   "removed_codes": [
+    "62301"
+   ],
+   "removed_ids": [
+    12824
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11629,
+   "kept_code": "12173907",
+   "name": "SKITTLES 38G",
+   "removed_codes": [
+    "12927"
+   ],
+   "removed_ids": [
+    13146
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2172,
+   "kept_code": "CG0014",
+   "name": "BP MACHINE WRIST",
+   "removed_codes": [
+    "REFW553"
+   ],
+   "removed_ids": [
+    6465
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7664,
+   "kept_code": "123456778",
+   "name": "GUESS SEDUCTIVE 100ML",
+   "removed_codes": [
+    "GS00198"
+   ],
+   "removed_ids": [
+    18642
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2007,
+   "kept_code": "13654",
+   "name": "BLOOD CULTURE PAEDS",
+   "removed_codes": [
+    "96213776"
+   ],
+   "removed_ids": [
+    18192
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1996,
+   "kept_code": "BEZZ121",
+   "name": "BLEOMYCIN INJECTION 15UNITS",
+   "removed_codes": [
+    "57918195"
+   ],
+   "removed_ids": [
+    6447
+   ],
+   "stock_added": 4
+  },
+  {
+   "kept_id": 2881,
+   "kept_code": "6290",
+   "name": "CAMEO S/SHEER MISCHIEF LRG",
+   "removed_codes": [
+    "63001"
+   ],
+   "removed_ids": [
+    2882
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16503,
+   "kept_code": "11631",
+   "name": "JOINTCARE TABS 60S",
+   "removed_codes": [
+    "12617"
+   ],
+   "removed_ids": [
+    140
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 145,
+   "kept_code": "R6YY7YU8",
+   "name": "NAIL SET",
+   "removed_codes": [
+    "441.3"
+   ],
+   "removed_ids": [
+    9539
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4702,
+   "kept_code": "DAT0145",
+   "name": "DEXTROSE 5% 1000ML",
+   "removed_codes": [
+    "6382",
+    "6495"
+   ],
+   "removed_ids": [
+    4703,
+    4704
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3071,
+   "kept_code": "10550",
+   "name": "CARD CODE AD ECE0700",
+   "removed_codes": [
+    "104550"
+   ],
+   "removed_ids": [
+    3072
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2071,
+   "kept_code": "BONE0001",
+   "name": "BONE WAX",
+   "removed_codes": [
+    "BW",
+    "2552555"
+   ],
+   "removed_ids": [
+    2072,
+    6453
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3150,
+   "kept_code": "11089",
+   "name": "CARDS CODE (C50) SINGLES",
+   "removed_codes": [
+    "INS002"
+   ],
+   "removed_ids": [
+    3162
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3188,
+   "kept_code": "ELE0005",
+   "name": "CAREX 3S DOTTED",
+   "removed_codes": [
+    "ELE0010"
+   ],
+   "removed_ids": [
+    3189
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 178,
+   "kept_code": "15241",
+   "name": "2 HEADED GRASS BALL PLANT POT",
+   "removed_codes": [
+    "YTU8"
+   ],
+   "removed_ids": [
+    6289
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2943,
+   "kept_code": "GRAS09021",
+   "name": "CANNULA 16G (GREY)",
+   "removed_codes": [
+    "(none)"
+   ],
+   "removed_ids": [
+    17121
+   ],
+   "stock_added": 19
+  },
+  {
+   "kept_id": 3249,
+   "kept_code": "10405",
+   "name": "CC EYE SHADOW 5 SILVER",
+   "removed_codes": [
+    "GFC1815"
+   ],
+   "removed_ids": [
+    3257
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3273,
+   "kept_code": "GFC1746",
+   "name": "CC LIPSTICKS ASSORTED",
+   "removed_codes": [
+    "GFC18450"
+   ],
+   "removed_ids": [
+    3274
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3375,
+   "kept_code": "SHADNCELL",
+   "name": "CELLTONE SNAIL GEL",
+   "removed_codes": [
+    "10314"
+   ],
+   "removed_ids": [
+    3376
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6538,
+   "kept_code": "56RTYHJ",
+   "name": "CERAVE EYE REPAIR CREAM",
+   "removed_codes": [
+    "CER038"
+   ],
+   "removed_ids": [
+    3419
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17150,
+   "kept_code": "",
+   "name": "FANTA",
+   "removed_codes": [
+    "(none)",
+    "(none)"
+   ],
+   "removed_ids": [
+    17123,
+    17149
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2188,
+   "kept_code": "14913",
+   "name": "BREAD CRUMBS",
+   "removed_codes": [
+    "55715212"
+   ],
+   "removed_ids": [
+    18196
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6510,
+   "kept_code": "12345678991",
+   "name": "CARDS (C375) SINGLES",
+   "removed_codes": [
+    "DEC001"
+   ],
+   "removed_ids": [
+    3147
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2263,
+   "kept_code": "6266",
+   "name": "BSHIRE KNEEHIS TIA MARIA OSFA",
+   "removed_codes": [
+    "6264"
+   ],
+   "removed_ids": [
+    2265
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18095,
+   "kept_code": "41990160",
+   "name": "BITES CHEDDAR 150G",
+   "removed_codes": [
+    "(none)"
+   ],
+   "removed_ids": [
+    17126
+   ],
+   "stock_added": 7
+  },
+  {
+   "kept_id": 6574,
+   "kept_code": "26283751",
+   "name": "CICA BALM B5 SPF50+",
+   "removed_codes": [
+    "60542074"
+   ],
+   "removed_ids": [
+    3598
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2269,
+   "kept_code": "6245",
+   "name": "BSHIRE PHOSE GREY HAZE LRG",
+   "removed_codes": [
+    "6242"
+   ],
+   "removed_ids": [
+    2286
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3502,
+   "kept_code": "13598",
+   "name": "CHEST DRAIN BOTTLES (ADULTS)",
+   "removed_codes": [
+    "13592"
+   ],
+   "removed_ids": [
+    3503
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3643,
+   "kept_code": "VAR0845",
+   "name": "CIPYNE CAPS 30S",
+   "removed_codes": [
+    "10825"
+   ],
+   "removed_ids": [
+    3644
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3884,
+   "kept_code": "COA567",
+   "name": "COACH BLUE 3PC SET",
+   "removed_codes": [
+    "35656"
+   ],
+   "removed_ids": [
+    6610
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3710,
+   "kept_code": "13879",
+   "name": "CLEAR BLUE CHEAP",
+   "removed_codes": [
+    "25210920"
+   ],
+   "removed_ids": [
+    18215
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3729,
+   "kept_code": "MEDB0022",
+   "name": "CLEMENS ADULT PAMPERS M 14S",
+   "removed_codes": [
+    "4794"
+   ],
+   "removed_ids": [
+    3730
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3933,
+   "kept_code": "350",
+   "name": "COFRET BVL XM06 OMNIA EDP40+BL75+POUCH",
+   "removed_codes": [
+    "349"
+   ],
+   "removed_ids": [
+    3934
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4002,
+   "kept_code": "CBKIDS",
+   "name": "COLGATE TOOTHPASTE (BATMAN)",
+   "removed_codes": [
+    "65435889"
+   ],
+   "removed_ids": [
+    18235
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6305,
+   "kept_code": "YUJ568",
+   "name": "ADULT COIL CATHETER 62CM KIT",
+   "removed_codes": [
+    "CA22252X"
+   ],
+   "removed_ids": [
+    408
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4147,
+   "kept_code": "7222",
+   "name": "CONTOUR TS METER",
+   "removed_codes": [
+    "6968"
+   ],
+   "removed_ids": [
+    4148
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4105,
+   "kept_code": "CSS001",
+   "name": "COMB SMALL",
+   "removed_codes": [
+    "6"
+   ],
+   "removed_ids": [
+    4106
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4494,
+   "kept_code": "78598070",
+   "name": "DAWN",
+   "removed_codes": [
+    "13830268"
+   ],
+   "removed_ids": [
+    4495
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4204,
+   "kept_code": "BBO",
+   "name": "COSMO BABY OIL",
+   "removed_codes": [
+    "11357829"
+   ],
+   "removed_ids": [
+    6640
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4262,
+   "kept_code": "MEDB2011",
+   "name": "COTTON BUDS 100S",
+   "removed_codes": [
+    "GRA056014",
+    "GRA0560145"
+   ],
+   "removed_ids": [
+    4261,
+    6645
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 449,
+   "kept_code": "15307",
+   "name": "ALARM CLOCK 3D STEREO",
+   "removed_codes": [
+    "TGD9"
+   ],
+   "removed_ids": [
+    6317
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18241,
+   "kept_code": "90198424",
+   "name": "COURSE SALT 1KG",
+   "removed_codes": [
+    "CS2659"
+   ],
+   "removed_ids": [
+    4293
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 19020,
+   "kept_code": "58391456",
+   "name": "CHILDREN`S TOY",
+   "removed_codes": [
+    "6588-2"
+   ],
+   "removed_ids": [
+    19041
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6681,
+   "kept_code": "12377194",
+   "name": "DELIVERY CHARGE",
+   "removed_codes": [
+    "2777",
+    "12875"
+   ],
+   "removed_ids": [
+    13236,
+    4525
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13204,
+   "kept_code": "PCD0393",
+   "name": "ORS SATCHETS",
+   "removed_codes": [
+    "(none)"
+   ],
+   "removed_ids": [
+    17145
+   ],
+   "stock_added": 193
+  },
+  {
+   "kept_id": 485,
+   "kept_code": "14344",
+   "name": "ALL SORTS LIQOURICE TWIST",
+   "removed_codes": [
+    "36130390"
+   ],
+   "removed_ids": [
+    18136
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4601,
+   "kept_code": "10655",
+   "name": "DERMAPLAST W/RESISTANT 40S",
+   "removed_codes": [
+    "10657",
+    "MEDB0080"
+   ],
+   "removed_ids": [
+    4602,
+    4603
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4625,
+   "kept_code": "5033",
+   "name": "DETTOL 5L",
+   "removed_codes": [
+    "6106"
+   ],
+   "removed_ids": [
+    4626
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 456,
+   "kept_code": "2363",
+   "name": "ALBENDAZOLE 400MG 1S",
+   "removed_codes": [
+    "1323"
+   ],
+   "removed_ids": [
+    459
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 962,
+   "kept_code": "GSK1041A",
+   "name": "AUGMENTIN BD S 200/28.5MG 70ML",
+   "removed_codes": [
+    "GSK1041"
+   ],
+   "removed_ids": [
+    961
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3331,
+   "kept_code": "1257",
+   "name": "CEFTRIAXONE INJ 1G",
+   "removed_codes": [
+    "1560",
+    "1169"
+   ],
+   "removed_ids": [
+    3333,
+    3337
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3335,
+   "kept_code": "1256",
+   "name": "CEFTRIAXONE INJ 250MG",
+   "removed_codes": [
+    "1168"
+   ],
+   "removed_ids": [
+    3340
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3434,
+   "kept_code": "14526",
+   "name": "CERAVE SA SMOOTHING CLEANSER 236ML",
+   "removed_codes": [
+    "532TY7"
+   ],
+   "removed_ids": [
+    6544
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3618,
+   "kept_code": "1459",
+   "name": "CIPROFLOXACIN 250MG 100S",
+   "removed_codes": [
+    "883",
+    "3608",
+    "6573",
+    "1612",
+    "1352",
+    "1309",
+    "838"
+   ],
+   "removed_ids": [
+    3619,
+    3620,
+    3621,
+    3623,
+    3624,
+    3625,
+    3626
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4934,
+   "kept_code": "DOR8849",
+   "name": "DORI EXEC MENS WALLET",
+   "removed_codes": [
+    "2362"
+   ],
+   "removed_ids": [
+    4935
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5415,
+   "kept_code": "NE1220",
+   "name": "ENERGIZER COIN CELL (1220)",
+   "removed_codes": [
+    "10879"
+   ],
+   "removed_ids": [
+    5420
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5416,
+   "kept_code": "NE1620",
+   "name": "ENERGIZER COIN CELL (1620)",
+   "removed_codes": [
+    "ENERGI",
+    "10881"
+   ],
+   "removed_ids": [
+    5422,
+    5423
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5418,
+   "kept_code": "NE2025",
+   "name": "ENERGIZER COIN CELL (2025)",
+   "removed_codes": [
+    "10882"
+   ],
+   "removed_ids": [
+    5424
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5419,
+   "kept_code": "NE1616",
+   "name": "ENERGIZER COIN CELL (2032)",
+   "removed_codes": [
+    "ENERGIZER"
+   ],
+   "removed_ids": [
+    5425
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5430,
+   "kept_code": "11299",
+   "name": "ENERGIZER POWER AA 1S",
+   "removed_codes": [
+    "9206322121671"
+   ],
+   "removed_ids": [
+    5431
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3857,
+   "kept_code": "1707",
+   "name": "CLOXACILLIN 250MG 1000S",
+   "removed_codes": [
+    "886",
+    "1262"
+   ],
+   "removed_ids": [
+    3861,
+    3858
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5034,
+   "kept_code": "1367",
+   "name": "DOXYCYCLINE 100MG 1000S",
+   "removed_codes": [
+    "1265",
+    "1178"
+   ],
+   "removed_ids": [
+    5033,
+    5035
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6104,
+   "kept_code": "1310",
+   "name": "FERROUS SULPHATE 200MG 1000S",
+   "removed_codes": [
+    "821"
+   ],
+   "removed_ids": [
+    6105
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5586,
+   "kept_code": "ERBCN005",
+   "name": "ERYTHROPOIETIN 4000IU",
+   "removed_codes": [
+    "ERBCN0054"
+   ],
+   "removed_ids": [
+    6768
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5792,
+   "kept_code": "12058",
+   "name": "EXCLAMATION GIFT SET",
+   "removed_codes": [
+    "11027"
+   ],
+   "removed_ids": [
+    5793
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18368,
+   "kept_code": "23282234",
+   "name": "LIP THERAPY",
+   "removed_codes": [
+    "14711"
+   ],
+   "removed_ids": [
+    17182
+   ],
+   "stock_added": 37
+  },
+  {
+   "kept_id": 7709,
+   "kept_code": "3573",
+   "name": "HALLS ICE BLUE 18S",
+   "removed_codes": [
+    "2108"
+   ],
+   "removed_ids": [
+    7710
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18423,
+   "kept_code": "13545612",
+   "name": "PFUKO MAHEU",
+   "removed_codes": [
+    "14706"
+   ],
+   "removed_ids": [
+    17180
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18276,
+   "kept_code": "75258934",
+   "name": "ENDOMETRIAL SAMPLING KIT",
+   "removed_codes": [
+    "13635"
+   ],
+   "removed_ids": [
+    5393
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5445,
+   "kept_code": "1080",
+   "name": "ENGERIX B VACC ADULT",
+   "removed_codes": [
+    "7245"
+   ],
+   "removed_ids": [
+    5446
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8590,
+   "kept_code": "LINX",
+   "name": "LINX CGM SENSOR",
+   "removed_codes": [
+    "44546659"
+   ],
+   "removed_ids": [
+    18687
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18305,
+   "kept_code": "23289557",
+   "name": "FLUOROURACIL 500MG/10ML INJ",
+   "removed_codes": [
+    "14472"
+   ],
+   "removed_ids": [
+    17194
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13626,
+   "kept_code": "6535",
+   "name": "LIQUID PARAFFIN 100ML",
+   "removed_codes": [
+    "6842",
+    "4753"
+   ],
+   "removed_ids": [
+    8724,
+    14618
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14806,
+   "kept_code": "VAR0705",
+   "name": "LIQUID PARAFFIN 100ML",
+   "removed_codes": [
+    "6894"
+   ],
+   "removed_ids": [
+    8726
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14554,
+   "kept_code": "1669",
+   "name": "METRONIDAZOLE INJ 5MG/ML 100ML",
+   "removed_codes": [
+    "1281"
+   ],
+   "removed_ids": [
+    9217
+   ],
+   "stock_added": 455
+  },
+  {
+   "kept_id": 18340,
+   "kept_code": "49976558",
+   "name": "HINGED KNEE BRACE",
+   "removed_codes": [
+    "14781",
+    "14732"
+   ],
+   "removed_ids": [
+    7812,
+    17206
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17213,
+   "kept_code": "14728",
+   "name": "HINGED KNEE SUPPORT XXXL",
+   "removed_codes": [
+    "10796320"
+   ],
+   "removed_ids": [
+    18344
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9844,
+   "kept_code": "6534",
+   "name": "NORFLOXACIN 400MG 100S",
+   "removed_codes": [
+    "1375"
+   ],
+   "removed_ids": [
+    9845
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9848,
+   "kept_code": "7163",
+   "name": "NORMAL SALINE 0.9% 1000ML",
+   "removed_codes": [
+    "DAT0415"
+   ],
+   "removed_ids": [
+    9850
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9852,
+   "kept_code": "4713",
+   "name": "NORMAL SALINE 1000ML",
+   "removed_codes": [
+    "6385"
+   ],
+   "removed_ids": [
+    9853
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6197,
+   "kept_code": "FAS6623",
+   "name": "FF LIFT & DEFINE MASCARA BLACK",
+   "removed_codes": [
+    "FAS6523"
+   ],
+   "removed_ids": [
+    6198
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10411,
+   "kept_code": "6917",
+   "name": "PHENERGAN 10MG 500S",
+   "removed_codes": [
+    "1628"
+   ],
+   "removed_ids": [
+    10417
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14626,
+   "kept_code": "13288",
+   "name": "PIROXICAM 20MG 100S",
+   "removed_codes": [
+    "794"
+   ],
+   "removed_ids": [
+    10482
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17242,
+   "kept_code": "63957365",
+   "name": "TARBARD MOSQUITO REPELLENT",
+   "removed_codes": [
+    "72549365"
+   ],
+   "removed_ids": [
+    18544
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17246,
+   "kept_code": "PBW001",
+   "name": "PREMIER BABY WIPES",
+   "removed_codes": [
+    "50857642"
+   ],
+   "removed_ids": [
+    18436
+   ],
+   "stock_added": 14
+  },
+  {
+   "kept_id": 12977,
+   "kept_code": "56523",
+   "name": "YARDLEY ENGLISH BLAZER 3PC",
+   "removed_codes": [
+    "UY764"
+   ],
+   "removed_ids": [
+    17255
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18445,
+   "kept_code": "CHIRO",
+   "name": "RABIES VACCINE (CHIRORAB)",
+   "removed_codes": [
+    "35689184"
+   ],
+   "removed_ids": [
+    17299
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18552,
+   "kept_code": "83550680",
+   "name": "TERGADERM IV ADV 5*5.7CM",
+   "removed_codes": [
+    "22899814"
+   ],
+   "removed_ids": [
+    17306
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18550,
+   "kept_code": "21230429",
+   "name": "TERGADERM + PAD 6*10CM",
+   "removed_codes": [
+    "38924868"
+   ],
+   "removed_ids": [
+    17307
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18551,
+   "kept_code": "38793198",
+   "name": "TERGADERM + PAD 9*10CM",
+   "removed_codes": [
+    "TERG745",
+    "10087722"
+   ],
+   "removed_ids": [
+    12252,
+    17308
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12898,
+   "kept_code": "WDNP32",
+   "name": "WOODEN NAMEPLATE",
+   "removed_codes": [
+    "15265"
+   ],
+   "removed_ids": [
+    17338
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3423,
+   "kept_code": "51993430",
+   "name": "CERAVE HYDRATING HYALURONIC ACID SERUM",
+   "removed_codes": [
+    "61086532"
+   ],
+   "removed_ids": [
+    3424
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17416,
+   "kept_code": "WIPES003",
+   "name": "VINDEX WIPES 90S",
+   "removed_codes": [
+    "54263072"
+   ],
+   "removed_ids": [
+    18587
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8567,
+   "kept_code": "6585LK",
+   "name": "LIL LETS SUPER TAMPONS 10S",
+   "removed_codes": [
+    "LIL003"
+   ],
+   "removed_ids": [
+    17423
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18497,
+   "kept_code": "99541579",
+   "name": "STITCH CUTTER",
+   "removed_codes": [
+    "BLD09"
+   ],
+   "removed_ids": [
+    11914
+   ],
+   "stock_added": 53
+  },
+  {
+   "kept_id": 14519,
+   "kept_code": "SKY0250",
+   "name": "STAMARIL S\\DOSE (YELLOW FEVER)",
+   "removed_codes": [
+    "1636"
+   ],
+   "removed_ids": [
+    11817
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18289,
+   "kept_code": "56540224",
+   "name": "ETORICOXIB 60MG (COXINORIN)",
+   "removed_codes": [
+    "14817"
+   ],
+   "removed_ids": [
+    5655
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5796,
+   "kept_code": "EXF003",
+   "name": "EXFOLIATING FACE AND BODY SCRUB",
+   "removed_codes": [
+    "6YTU90"
+   ],
+   "removed_ids": [
+    15313
+   ],
+   "stock_added": 4
+  },
+  {
+   "kept_id": 6151,
+   "kept_code": "FASA483",
+   "name": "FF CREAM TO POWDER (TAWNY)",
+   "removed_codes": [
+    "FASA484"
+   ],
+   "removed_ids": [
+    6152
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6153,
+   "kept_code": "FASA485",
+   "name": "FF CREAM TO POWDER (TENDER)",
+   "removed_codes": [
+    "FASA487"
+   ],
+   "removed_ids": [
+    6154
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6179,
+   "kept_code": "FAS4810",
+   "name": "FF FFFS - ESPRESSO",
+   "removed_codes": [
+    "2562"
+   ],
+   "removed_ids": [
+    6180
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6188,
+   "kept_code": "2501",
+   "name": "FF FFFS - T",
+   "removed_codes": [
+    "FAS4710",
+    "2489"
+   ],
+   "removed_ids": [
+    6189,
+    6190
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3176,
+   "kept_code": "14350",
+   "name": "CARDS SMALL",
+   "removed_codes": [
+    "3T5JN"
+   ],
+   "removed_ids": [
+    6514
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3177,
+   "kept_code": "BU6732",
+   "name": "CARDS SMALL BULK",
+   "removed_codes": [
+    "087776546698"
+   ],
+   "removed_ids": [
+    6515
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18791,
+   "kept_code": "OS22",
+   "name": "OLD SPICE DEO SPRAY: CAPTAIN",
+   "removed_codes": [
+    "545665",
+    "OSD001"
+   ],
+   "removed_ids": [
+    9937,
+    17457
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15340,
+   "kept_code": "UIDF575",
+   "name": "KROKO FOOT SPRAY 100ML",
+   "removed_codes": [
+    "KRO003"
+   ],
+   "removed_ids": [
+    17475
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6736,
+   "kept_code": "716815254",
+   "name": "EFFERFLU C",
+   "removed_codes": [
+    "716815247"
+   ],
+   "removed_ids": [
+    5213
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3499,
+   "kept_code": "14539",
+   "name": "CHESS MAGNET",
+   "removed_codes": [
+    "CH1746289"
+   ],
+   "removed_ids": [
+    6565
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8566,
+   "kept_code": "95347IUIUY",
+   "name": "LIL LETS REGULAR TAMPONS 10S",
+   "removed_codes": [
+    "LIL002"
+   ],
+   "removed_ids": [
+    17474
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3775,
+   "kept_code": "14653",
+   "name": "CLICKS ESSENTIAL FACIAL WIPES",
+   "removed_codes": [
+    "ESS346"
+   ],
+   "removed_ids": [
+    6586
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3796,
+   "kept_code": "CTB009",
+   "name": "CLICKS TEETHING BISCUITS APPLE AND BANANA",
+   "removed_codes": [
+    "14945"
+   ],
+   "removed_ids": [
+    6591
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3797,
+   "kept_code": "CTB008",
+   "name": "CLICKS TEETHING BISCUITS BUTTERNUT AND PEAR",
+   "removed_codes": [
+    "14946"
+   ],
+   "removed_ids": [
+    6592
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3808,
+   "kept_code": "CC001",
+   "name": "CLINIQUE 3 STEP SET",
+   "removed_codes": [
+    "UJJKJKF"
+   ],
+   "removed_ids": [
+    6594
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3885,
+   "kept_code": "CCEDTG001",
+   "name": "COACH NEWYORK GREEN EDT 100ML",
+   "removed_codes": [
+    "63596292"
+   ],
+   "removed_ids": [
+    6611
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4005,
+   "kept_code": "ACPP009",
+   "name": "COLGATE TOTAL ACTIVE PREVENT (ADVA WHITE)",
+   "removed_codes": [
+    "COLTO"
+   ],
+   "removed_ids": [
+    6624
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4006,
+   "kept_code": "APPCW009",
+   "name": "COLGATE TOTAL ACTIVE PREVENT (CLEAN WHITE)",
+   "removed_codes": [
+    "COLTOT"
+   ],
+   "removed_ids": [
+    6625
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4009,
+   "kept_code": "TPCOL145",
+   "name": "COLGATE TWIN PACK",
+   "removed_codes": [
+    "45686"
+   ],
+   "removed_ids": [
+    6626
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4145,
+   "kept_code": "90OIKU",
+   "name": "CONTINOUS GLUCOSE TRANSMITTER",
+   "removed_codes": [
+    "14890"
+   ],
+   "removed_ids": [
+    6633
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18422,
+   "kept_code": "PETRI001",
+   "name": "PETRI DISHES",
+   "removed_codes": [
+    "27929091"
+   ],
+   "removed_ids": [
+    17507
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6668,
+   "kept_code": "44621",
+   "name": "D GERM HAND DISINFECTANT B-BRAUN",
+   "removed_codes": [
+    "HTR567889",
+    "DM0501308P"
+   ],
+   "removed_ids": [
+    6669,
+    4422
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7232,
+   "kept_code": "13949155",
+   "name": "GASCIVID ADVANCED LIQUID 150ML",
+   "removed_codes": [
+    "89417"
+   ],
+   "removed_ids": [
+    17524
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7233,
+   "kept_code": "96685680",
+   "name": "GASCIVID LIQUID 150ML",
+   "removed_codes": [
+    "89416"
+   ],
+   "removed_ids": [
+    17525
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4963,
+   "kept_code": "15233",
+   "name": "DOUBLE LAYER BENTO BOX",
+   "removed_codes": [
+    "NNLOK"
+   ],
+   "removed_ids": [
+    6711
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9547,
+   "kept_code": "51251355",
+   "name": "NAN SPECIAL PRO STAGE 1 (HA)",
+   "removed_codes": [
+    "NANS1",
+    "NANS2"
+   ],
+   "removed_ids": [
+    17558,
+    18742
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17563,
+   "kept_code": "14792",
+   "name": "GREEN BAR",
+   "removed_codes": [
+    "82655036"
+   ],
+   "removed_ids": [
+    18331
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11944,
+   "kept_code": "STREP246",
+   "name": "STREPSILS ORIGINAL 24`S",
+   "removed_codes": [
+    "STREP002"
+   ],
+   "removed_ids": [
+    17564
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6750,
+   "kept_code": "14806",
+   "name": "EMMENCE 70%",
+   "removed_codes": [
+    "46351973"
+   ],
+   "removed_ids": [
+    18272
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17579,
+   "kept_code": "HHBT",
+   "name": "HOT HAIR COMB IRON/CURLER",
+   "removed_codes": [
+    "HBT"
+   ],
+   "removed_ids": [
+    7834
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 14830,
+   "kept_code": "NIVSUN270",
+   "name": "NIVEA SUN KIDS SPRAY 270ML",
+   "removed_codes": [
+    "14846"
+   ],
+   "removed_ids": [
+    17598
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6932,
+   "kept_code": "7088980",
+   "name": "FLEECE BLANKET",
+   "removed_codes": [
+    "14047"
+   ],
+   "removed_ids": [
+    6931
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7036,
+   "kept_code": "1200COMP",
+   "name": "FRESUBIN 1200 COMPLETE 1L",
+   "removed_codes": [
+    "93855948",
+    "14689"
+   ],
+   "removed_ids": [
+    18313,
+    18628
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7045,
+   "kept_code": "FRUIT123",
+   "name": "FRUITREE",
+   "removed_codes": [
+    "2563"
+   ],
+   "removed_ids": [
+    18624
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7076,
+   "kept_code": "5343",
+   "name": "FUNKY READERS +1.50",
+   "removed_codes": [
+    "5339",
+    "5342",
+    "5348"
+   ],
+   "removed_ids": [
+    7077,
+    7095,
+    7096
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7078,
+   "kept_code": "5340",
+   "name": "FUNKY READERS +2.00",
+   "removed_codes": [
+    "5344",
+    "5346",
+    "5349"
+   ],
+   "removed_ids": [
+    7079,
+    7097,
+    7098
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7080,
+   "kept_code": "5341",
+   "name": "FUNKY READERS +2.50",
+   "removed_codes": [
+    "5350",
+    "5345",
+    "5347"
+   ],
+   "removed_ids": [
+    7099,
+    7100,
+    7101
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7110,
+   "kept_code": "FRT56",
+   "name": "FUR REMOVER",
+   "removed_codes": [
+    "15262"
+   ],
+   "removed_ids": [
+    18679
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16761,
+   "kept_code": "545434P",
+   "name": "LISTERINE TOTAL CARE M/WASH 500ML",
+   "removed_codes": [
+    "76055430"
+   ],
+   "removed_ids": [
+    18816
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17906,
+   "kept_code": "15982",
+   "name": "THE ORDINARY MULTI PEPTIDE+HA 30ML",
+   "removed_codes": [
+    "00854ORD"
+   ],
+   "removed_ids": [
+    18870
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18444,
+   "kept_code": "78746690",
+   "name": "QUAD WALKING STICKS",
+   "removed_codes": [
+    "9600"
+   ],
+   "removed_ids": [
+    17615
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7238,
+   "kept_code": "4902",
+   "name": "GAUZE ROLL 90CM X 90M",
+   "removed_codes": [
+    "2916",
+    "2788"
+   ],
+   "removed_ids": [
+    7239,
+    7240
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18900,
+   "kept_code": "17367517",
+   "name": "SPORTS CAR",
+   "removed_codes": [
+    "61485133"
+   ],
+   "removed_ids": [
+    19028
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15327,
+   "kept_code": "125481",
+   "name": "GIFT BAG MEDIUM",
+   "removed_codes": [
+    "54685454"
+   ],
+   "removed_ids": [
+    7278
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7328,
+   "kept_code": "2697",
+   "name": "GIPSY BLACK XL",
+   "removed_codes": [
+    "GFC0158"
+   ],
+   "removed_ids": [
+    7329
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18912,
+   "kept_code": "202601519",
+   "name": "PREGNANCY TEST MIDSTREAM HCG",
+   "removed_codes": [
+    "20260519"
+   ],
+   "removed_ids": [
+    18913
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18945,
+   "kept_code": "33993405",
+   "name": "LA ROUCHE POSAY LIPIKAR ANTI DRYNESS",
+   "removed_codes": [
+    "77973697"
+   ],
+   "removed_ids": [
+    19066
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18970,
+   "kept_code": "41858392",
+   "name": "FLOWER BIRD PIGGY BANKS",
+   "removed_codes": [
+    "93444546"
+   ],
+   "removed_ids": [
+    19111
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7462,
+   "kept_code": "HJ0085",
+   "name": "GLEN-T PIMPLE & COMPLEXION SOAP",
+   "removed_codes": [
+    "HJ0150"
+   ],
+   "removed_ids": [
+    7463
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7499,
+   "kept_code": "843",
+   "name": "GLOVES - SURGICAL 7",
+   "removed_codes": [
+    "1962"
+   ],
+   "removed_ids": [
+    7500
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7553,
+   "kept_code": "636336325666",
+   "name": "GORGEOUS 3PC SET",
+   "removed_codes": [
+    "234RE"
+   ],
+   "removed_ids": [
+    18665
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13241,
+   "kept_code": "GOU11",
+   "name": "GOUT PACK",
+   "removed_codes": [
+    "14765"
+   ],
+   "removed_ids": [
+    7557
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 19078,
+   "kept_code": "80938078",
+   "name": "BATH BRUSH (PLASTIC HANDLE)",
+   "removed_codes": [
+    "89971697"
+   ],
+   "removed_ids": [
+    19099
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7666,
+   "kept_code": "123456779",
+   "name": "GUESS SEDUCTIVE NOIR MIST",
+   "removed_codes": [
+    "7859"
+   ],
+   "removed_ids": [
+    18650
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18641,
+   "kept_code": "GS0119",
+   "name": "GUESS SEDUCTIVE EDP 75ML",
+   "removed_codes": [
+    "123456773"
+   ],
+   "removed_ids": [
+    7665
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18753,
+   "kept_code": "14663",
+   "name": "HAIR ROLLERS SMALL FOLDABLE",
+   "removed_codes": [
+    "ROL890"
+   ],
+   "removed_ids": [
+    7693
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7706,
+   "kept_code": "3572",
+   "name": "HALLS CHERRY 18S",
+   "removed_codes": [
+    "2109"
+   ],
+   "removed_ids": [
+    7707
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7739,
+   "kept_code": "IH0VG",
+   "name": "HANDHELD FAN",
+   "removed_codes": [
+    "15316"
+   ],
+   "removed_ids": [
+    18674
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18335,
+   "kept_code": "42646084",
+   "name": "HEEL PROTECTOR",
+   "removed_codes": [
+    "13628"
+   ],
+   "removed_ids": [
+    7777
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7800,
+   "kept_code": "1234567885",
+   "name": "HERMES PARIS 3PCS",
+   "removed_codes": [
+    "TYU678"
+   ],
+   "removed_ids": [
+    18661
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18337,
+   "kept_code": "54772032",
+   "name": "HERNIA MESH 15CM X 15CM",
+   "removed_codes": [
+    "631463468"
+   ],
+   "removed_ids": [
+    7803
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7804,
+   "kept_code": "TYRU534",
+   "name": "HERNIA MESH 30CM X30CM",
+   "removed_codes": [
+    "69058783"
+   ],
+   "removed_ids": [
+    18339
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13551,
+   "kept_code": "11426",
+   "name": "HERNIA MESH 7.5CM X15CM",
+   "removed_codes": [
+    "53435434"
+   ],
+   "removed_ids": [
+    7806
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18341,
+   "kept_code": "41060163",
+   "name": "HINGED KNEE SUPPORT L",
+   "removed_codes": [
+    "HKL"
+   ],
+   "removed_ids": [
+    7814
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7815,
+   "kept_code": "HKM",
+   "name": "HINGED KNEE SUPPORT M",
+   "removed_codes": [
+    "57792252"
+   ],
+   "removed_ids": [
+    18342
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7828,
+   "kept_code": "1234567884",
+   "name": "HOME SPA AROMATHERAPY 3PCS",
+   "removed_codes": [
+    "WW345"
+   ],
+   "removed_ids": [
+    18660
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7882,
+   "kept_code": "8774445RRR",
+   "name": "HUGGIES BABY WIPES",
+   "removed_codes": [
+    "11914"
+   ],
+   "removed_ids": [
+    15480
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7893,
+   "kept_code": "12966",
+   "name": "HUGGIES EXTRACARE SIZE 1",
+   "removed_codes": [
+    "97439248"
+   ],
+   "removed_ids": [
+    7894
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 19156,
+   "kept_code": "MEN5",
+   "name": "MENINGOCOCCAL VACCINE MENFIVE",
+   "removed_codes": [
+    "MENIN5"
+   ],
+   "removed_ids": [
+    19157
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 19160,
+   "kept_code": "PDS",
+   "name": "POTTED PLANT (ROUND BALL SACCULENT)",
+   "removed_codes": [
+    "PE93"
+   ],
+   "removed_ids": [
+    19161
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7991,
+   "kept_code": "15375",
+   "name": "INCONTINENCE PADS EXTRA",
+   "removed_codes": [
+    "29723268"
+   ],
+   "removed_ids": [
+    18352
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18353,
+   "kept_code": "63844078",
+   "name": "INCONTINENCE PADS NORMAL",
+   "removed_codes": [
+    "15374"
+   ],
+   "removed_ids": [
+    7992
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 175,
+   "kept_code": "MED0405",
+   "name": "2 DROP SWEETNER 100ML",
+   "removed_codes": [
+    "LEM04"
+   ],
+   "removed_ids": [
+    176
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 174,
+   "kept_code": "MED0410",
+   "name": "2 DROP SWEETNER 30ML",
+   "removed_codes": [
+    "4455"
+   ],
+   "removed_ids": [
+    177
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 319,
+   "kept_code": "1664",
+   "name": "ACTIFED COLD SYRUP 100ML",
+   "removed_codes": [
+    "VAIT0125",
+    "6089"
+   ],
+   "removed_ids": [
+    320,
+    321
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8109,
+   "kept_code": "0007",
+   "name": "INUKA ALWAYS WITH YOU PERFUME",
+   "removed_codes": [
+    "IN0007"
+   ],
+   "removed_ids": [
+    18693
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8110,
+   "kept_code": "0011",
+   "name": "INUKA EXCLUSIVE RANGE PERFUME",
+   "removed_codes": [
+    "IN0011"
+   ],
+   "removed_ids": [
+    18695
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8111,
+   "kept_code": "001",
+   "name": "INUKA GIFT SET HAMPERS",
+   "removed_codes": [
+    "MD001"
+   ],
+   "removed_ids": [
+    18692
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8115,
+   "kept_code": "0009",
+   "name": "INUKA LUXURY RANGE ROLL ON",
+   "removed_codes": [
+    "IN0009"
+   ],
+   "removed_ids": [
+    18694
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8117,
+   "kept_code": "0013",
+   "name": "INUKA MHLOHLO HAIR FOOD",
+   "removed_codes": [
+    "IN0013"
+   ],
+   "removed_ids": [
+    18696
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8118,
+   "kept_code": "0014",
+   "name": "INUKA MHLOHLO HAIR GROW",
+   "removed_codes": [
+    "IN0014"
+   ],
+   "removed_ids": [
+    18697
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8123,
+   "kept_code": "0017",
+   "name": "INUKA VOLUMINISING MASCARA",
+   "removed_codes": [
+    "IN0017"
+   ],
+   "removed_ids": [
+    18698
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 724,
+   "kept_code": "CLIC00005221",
+   "name": "ANUSOL OINTMENT 25G",
+   "removed_codes": [
+    "PMC0020",
+    "ANU"
+   ],
+   "removed_ids": [
+    723,
+    16308
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8180,
+   "kept_code": "8655241",
+   "name": "J&J BABY SOAP ULTRA GENTLE",
+   "removed_codes": [
+    "SUP008"
+   ],
+   "removed_ids": [
+    18755
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18165,
+   "kept_code": "77684523",
+   "name": "AVACORT100/6 120 INHALER",
+   "removed_codes": [
+    "79975853"
+   ],
+   "removed_ids": [
+    988
+   ],
+   "stock_added": 15
+  },
+  {
+   "kept_id": 8227,
+   "kept_code": "17646660",
+   "name": "JIMMY CHOO BLACK GIFT SET MAN",
+   "removed_codes": [
+    "JCBG443"
+   ],
+   "removed_ids": [
+    18773
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8232,
+   "kept_code": "123456775",
+   "name": "JO MALONE LONDON 2PCS GOLD BOWTIE BOX",
+   "removed_codes": [
+    "JM002"
+   ],
+   "removed_ids": [
+    18647
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8233,
+   "kept_code": "123456776",
+   "name": "JO MALONE LONDON 2PCS SET BLACK BOWTIE",
+   "removed_codes": [
+    "JM001"
+   ],
+   "removed_ids": [
+    18646
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8356,
+   "kept_code": "25461164",
+   "name": "KNEE SPRINT RANGER",
+   "removed_codes": [
+    "RA5467"
+   ],
+   "removed_ids": [
+    8355
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8385,
+   "kept_code": "12756",
+   "name": "KOTEX PADS 10S",
+   "removed_codes": [
+    "12755"
+   ],
+   "removed_ids": [
+    16326
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1145,
+   "kept_code": "10615",
+   "name": "AZATHIOPRINE 50MG TABS 100S",
+   "removed_codes": [
+    "AZA001"
+   ],
+   "removed_ids": [
+    1146
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8388,
+   "kept_code": "5645ERW",
+   "name": "KOTEX PANTY LINERS 40S",
+   "removed_codes": [
+    "86816118"
+   ],
+   "removed_ids": [
+    18718
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8424,
+   "kept_code": "GFC1641",
+   "name": "LACE GIFT SET",
+   "removed_codes": [
+    "11031"
+   ],
+   "removed_ids": [
+    8425
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18482,
+   "kept_code": "STAPLER001",
+   "name": "SKIN STAPLER 6*4MM",
+   "removed_codes": [
+    "9018900001"
+   ],
+   "removed_ids": [
+    17728
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8489,
+   "kept_code": "LAV01",
+   "name": "LAVAL PUCKER UP LIPGLOSS",
+   "removed_codes": [
+    "GFC1030"
+   ],
+   "removed_ids": [
+    8490
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8501,
+   "kept_code": "5310",
+   "name": "LE SPECS SUNGLASS",
+   "removed_codes": [
+    "5311",
+    "5312",
+    "5313",
+    "5314"
+   ],
+   "removed_ids": [
+    8502,
+    8503,
+    8504,
+    8505
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17732,
+   "kept_code": "OS14",
+   "name": "OLD SPICE DEO SPRAY: WOLFTHORN",
+   "removed_codes": [
+    "56456"
+   ],
+   "removed_ids": [
+    9936
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17735,
+   "kept_code": "OS17",
+   "name": "OLD SPICE DEO SPRAY: EPIC LEGENDS",
+   "removed_codes": [
+    "515645"
+   ],
+   "removed_ids": [
+    9935
+   ],
+   "stock_added": 5
+  },
+  {
+   "kept_id": 1631,
+   "kept_code": "ASD4055",
+   "name": "BALANCE HAND CREAM SPF15 100ML",
+   "removed_codes": [
+    "ASD0430"
+   ],
+   "removed_ids": [
+    1632
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17738,
+   "kept_code": "OS20",
+   "name": "OLD SPICE STICK: EPIC LEGENDS",
+   "removed_codes": [
+    "44534"
+   ],
+   "removed_ids": [
+    9945
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17740,
+   "kept_code": "OS24",
+   "name": "OLD SPICE STICK: ORIGINAL",
+   "removed_codes": [
+    "565456"
+   ],
+   "removed_ids": [
+    9947
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17741,
+   "kept_code": "OS25",
+   "name": "OLD SPICE STICK: WOLFTHORN",
+   "removed_codes": [
+    "0S25"
+   ],
+   "removed_ids": [
+    9943
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9948,
+   "kept_code": "864",
+   "name": "OLD SPICE STICK WHITEWATER",
+   "removed_codes": [
+    "OS26"
+   ],
+   "removed_ids": [
+    17742
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 8596,
+   "kept_code": "LI0987",
+   "name": "LIP BALM MAN OF NOBLE",
+   "removed_codes": [
+    "14656"
+   ],
+   "removed_ids": [
+    18748
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8603,
+   "kept_code": "54268",
+   "name": "LIP GLOSS NOBLE NUDE",
+   "removed_codes": [
+    "14609"
+   ],
+   "removed_ids": [
+    18736
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1806,
+   "kept_code": "75068494",
+   "name": "BENYLIN WET COUGH MENTHOL SYRUP",
+   "removed_codes": [
+    "30567173"
+   ],
+   "removed_ids": [
+    6411
+   ],
+   "stock_added": 9
+  },
+  {
+   "kept_id": 6423,
+   "kept_code": "54536",
+   "name": "BETADINE SOLUTION 100ML",
+   "removed_codes": [
+    "DAT0060"
+   ],
+   "removed_ids": [
+    1871
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2102,
+   "kept_code": "BOR001",
+   "name": "BORACIC ACID POWDER 100G",
+   "removed_codes": [
+    "EAST0611"
+   ],
+   "removed_ids": [
+    2101
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8814,
+   "kept_code": "LOLYP",
+   "name": "LOLLYPOP",
+   "removed_codes": [
+    "55251772",
+    "14476"
+   ],
+   "removed_ids": [
+    18370,
+    18623
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2103,
+   "kept_code": "BORA50G",
+   "name": "BORACIC ACID POWDER 50G",
+   "removed_codes": [
+    "10281"
+   ],
+   "removed_ids": [
+    2104
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8821,
+   "kept_code": "123456785",
+   "name": "LONGMARKET SOAP MARKET PAMPER BOX SET",
+   "removed_codes": [
+    "LONG7654"
+   ],
+   "removed_ids": [
+    18667
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2809,
+   "kept_code": "6673",
+   "name": "CALAMINE LOTION 200ML",
+   "removed_codes": [
+    "PLU0034"
+   ],
+   "removed_ids": [
+    2808
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2810,
+   "kept_code": "4953",
+   "name": "CALAMINE LOTION 750ML",
+   "removed_codes": [
+    "6674"
+   ],
+   "removed_ids": [
+    2811
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18515,
+   "kept_code": "97883015",
+   "name": "SUTURE - 4/0 MONOCRYLROUND BODY",
+   "removed_codes": [
+    "85780881"
+   ],
+   "removed_ids": [
+    17762
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17773,
+   "kept_code": "55080075",
+   "name": "URINE STRIPS",
+   "removed_codes": [
+    "53353241"
+   ],
+   "removed_ids": [
+    18576
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2838,
+   "kept_code": "VAITV0126",
+   "name": "CALPOL PAED SUSP 100ML",
+   "removed_codes": [
+    "GHI"
+   ],
+   "removed_ids": [
+    6497
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2913,
+   "kept_code": "1414",
+   "name": "CANDID B CREAM 15G",
+   "removed_codes": [
+    "6752"
+   ],
+   "removed_ids": [
+    2914
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2904,
+   "kept_code": "JUM0058",
+   "name": "CANDERAL TABS 100S",
+   "removed_codes": [
+    "MED0565",
+    "3781"
+   ],
+   "removed_ids": [
+    2905,
+    2906
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8925,
+   "kept_code": "LUM11",
+   "name": "LUMBER DRAIN",
+   "removed_codes": [
+    "666666666"
+   ],
+   "removed_ids": [
+    8926
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8930,
+   "kept_code": "8574LK",
+   "name": "LUNCH BOX SISTENA SOLID LID",
+   "removed_codes": [
+    "DDLD00124"
+   ],
+   "removed_ids": [
+    18727
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8933,
+   "kept_code": "0235",
+   "name": "LUNCH BOXES CLEAR BLUE",
+   "removed_codes": [
+    "14596"
+   ],
+   "removed_ids": [
+    18712
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8934,
+   "kept_code": "425638",
+   "name": "LUNCH BOXES CLEAR PINK",
+   "removed_codes": [
+    "14597"
+   ],
+   "removed_ids": [
+    18713
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18750,
+   "kept_code": "14660",
+   "name": "MAKEUP BAG 3 PIECE",
+   "removed_codes": [
+    "IU890"
+   ],
+   "removed_ids": [
+    8993
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3397,
+   "kept_code": "MAC0745",
+   "name": "CEPACOL COUGH LINCTUS 100ML",
+   "removed_codes": [
+    "5794"
+   ],
+   "removed_ids": [
+    3398
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3460,
+   "kept_code": "MAC0665",
+   "name": "CETIRIZINE 10MG TABS 200S",
+   "removed_codes": [
+    "15006"
+   ],
+   "removed_ids": [
+    6550
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18780,
+   "kept_code": "89583328",
+   "name": "MALLET SPLINT",
+   "removed_codes": [
+    "8943564"
+   ],
+   "removed_ids": [
+    9026
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9043,
+   "kept_code": "13754",
+   "name": "MANICURE SET",
+   "removed_codes": [
+    "MANI001"
+   ],
+   "removed_ids": [
+    14909
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9052,
+   "kept_code": "MA123RIE",
+   "name": "MARIE",
+   "removed_codes": [
+    "256411"
+   ],
+   "removed_ids": [
+    18625
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3534,
+   "kept_code": "1308",
+   "name": "CHLORAMPHENICOL INJ 1G",
+   "removed_codes": [
+    "6533"
+   ],
+   "removed_ids": [
+    3535
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9086,
+   "kept_code": "254685",
+   "name": "MATERNITY PADS CARE PLUS",
+   "removed_codes": [
+    "14719"
+   ],
+   "removed_ids": [
+    18632
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3605,
+   "kept_code": "4917",
+   "name": "CIMETIDINE 400MG 100S TABS",
+   "removed_codes": [
+    "1350"
+   ],
+   "removed_ids": [
+    3606
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9116,
+   "kept_code": "VAITV0173",
+   "name": "MED LEMON 8S MENTHOL",
+   "removed_codes": [
+    "10480"
+   ],
+   "removed_ids": [
+    13658
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3611,
+   "kept_code": "PCD0130",
+   "name": "CIPLOX EYE & EAR DROPS 5ML",
+   "removed_codes": [
+    "1351"
+   ],
+   "removed_ids": [
+    3612
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3690,
+   "kept_code": "INN0500",
+   "name": "CLEAN & CLEAR VANISHING CREAM 50ML",
+   "removed_codes": [
+    "INN0532"
+   ],
+   "removed_ids": [
+    3704
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16740,
+   "kept_code": "2056555",
+   "name": "CALCIUM CHLORIDE INJ 100MG/ML 10ML",
+   "removed_codes": [
+    "18863263"
+   ],
+   "removed_ids": [
+    17812
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18663,
+   "kept_code": "89HUI",
+   "name": "MICHAEL KORS POUR HOMME 4PC WHITE",
+   "removed_codes": [
+    "1234567888"
+   ],
+   "removed_ids": [
+    9224
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9255,
+   "kept_code": "64FDC",
+   "name": "MILK BOTTLE",
+   "removed_codes": [
+    "15344"
+   ],
+   "removed_ids": [
+    18684
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16757,
+   "kept_code": "LISTM250",
+   "name": "LISTERINE COOLMINT MILD 250ML",
+   "removed_codes": [
+    "48515255"
+   ],
+   "removed_ids": [
+    17821
+   ],
+   "stock_added": 3
+  },
+  {
+   "kept_id": 3845,
+   "kept_code": "VAR0275",
+   "name": "CLOTRIMAZOLE TOPICAL CREAM 15G",
+   "removed_codes": [
+    "11427"
+   ],
+   "removed_ids": [
+    3846
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9316,
+   "kept_code": "123851",
+   "name": "MISC",
+   "removed_codes": [
+    "123456789"
+   ],
+   "removed_ids": [
+    9315
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16739,
+   "kept_code": "BRSTPMP",
+   "name": "BREAST PUMP MANUAL -HIGH IQ BABY",
+   "removed_codes": [
+    "37671528"
+   ],
+   "removed_ids": [
+    17834
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9340,
+   "kept_code": "140189",
+   "name": "MITCHUM WOMEN SHOWER FRESH SPRAY",
+   "removed_codes": [
+    "14018"
+   ],
+   "removed_ids": [
+    9339
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16737,
+   "kept_code": "BBE01",
+   "name": "BABY BOTTLE 260ML (EPPLE)",
+   "removed_codes": [
+    "15991668",
+    "79363075"
+   ],
+   "removed_ids": [
+    17833,
+    18173
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4323,
+   "kept_code": "11875",
+   "name": "CRECHE GUARD SYRUP 200ML",
+   "removed_codes": [
+    "11876"
+   ],
+   "removed_ids": [
+    4324
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9477,
+   "kept_code": "5493",
+   "name": "NAIL ENAMELS GOLD",
+   "removed_codes": [
+    "5494"
+   ],
+   "removed_ids": [
+    9478
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13880,
+   "kept_code": "10638",
+   "name": "PS MINI CHOCOLATES",
+   "removed_codes": [
+    "77034546"
+   ],
+   "removed_ids": [
+    17861
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18737,
+   "kept_code": "14610",
+   "name": "NAIL FILE",
+   "removed_codes": [
+    "59629726",
+    "NA34567"
+   ],
+   "removed_ids": [
+    9501,
+    9500
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18749,
+   "kept_code": "14657",
+   "name": "NAIL GLUE BRUSH ON",
+   "removed_codes": [
+    "9807"
+   ],
+   "removed_ids": [
+    9504
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18391,
+   "kept_code": "45141955",
+   "name": "NASO GASTRIC TUBE 14/125CM",
+   "removed_codes": [
+    "HAKGDJKLSDLK"
+   ],
+   "removed_ids": [
+    9575
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4817,
+   "kept_code": "7174",
+   "name": "DIGOXIN 0.25MG TABS 500S",
+   "removed_codes": [
+    "ASP0004"
+   ],
+   "removed_ids": [
+    4818
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5144,
+   "kept_code": "E452",
+   "name": "E45 CREAM 500G",
+   "removed_codes": [
+    "59321964"
+   ],
+   "removed_ids": [
+    6732
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5145,
+   "kept_code": "10632",
+   "name": "E45 CREAM 50G",
+   "removed_codes": [
+    "0743265765"
+   ],
+   "removed_ids": [
+    6733
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5372,
+   "kept_code": "6871",
+   "name": "EMULSIFYING OINT 500G",
+   "removed_codes": [
+    "GED0177"
+   ],
+   "removed_ids": [
+    5373
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5467,
+   "kept_code": "120551",
+   "name": "ENHANCIN 625MG TABS 10S",
+   "removed_codes": [
+    "7241"
+   ],
+   "removed_ids": [
+    5466
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5490,
+   "kept_code": "1873",
+   "name": "ENRICH BODY LOTION 400ML",
+   "removed_codes": [
+    "ASD0315"
+   ],
+   "removed_ids": [
+    5491
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5492,
+   "kept_code": "ASD0320",
+   "name": "ENRICH HAND CREAM SPF 15 100ML",
+   "removed_codes": [
+    "1874"
+   ],
+   "removed_ids": [
+    5493
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5524,
+   "kept_code": "PULS05",
+   "name": "EPI MAX FOOT CREAM 125G",
+   "removed_codes": [
+    "10290"
+   ],
+   "removed_ids": [
+    5525
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5526,
+   "kept_code": "PULS06",
+   "name": "EPI MAX HAND CREAM 75G",
+   "removed_codes": [
+    "10292"
+   ],
+   "removed_ids": [
+    5527
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5568,
+   "kept_code": "BLOE0200",
+   "name": "EQUAL SWEETENER TABS 100S",
+   "removed_codes": [
+    "16543934"
+   ],
+   "removed_ids": [
+    18281
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5584,
+   "kept_code": "11401",
+   "name": "ERYTHROPOIETIN 10000IU INJ 5ML",
+   "removed_codes": [
+    "097788666554566"
+   ],
+   "removed_ids": [
+    6767
+   ],
+   "stock_added": 12
+  },
+  {
+   "kept_id": 18189,
+   "kept_code": "87378785",
+   "name": "BLOCPAIN 30S",
+   "removed_codes": [
+    "15463",
+    "76615230"
+   ],
+   "removed_ids": [
+    1999,
+    6449
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 15379,
+   "kept_code": "NYACHB789",
+   "name": "NYACHIDE BODY BUTTER",
+   "removed_codes": [
+    "NYACHIB789"
+   ],
+   "removed_ids": [
+    9885
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6019,
+   "kept_code": "FEM001",
+   "name": "FEMAGENE INTIMATE GEL 50ML",
+   "removed_codes": [
+    "10856"
+   ],
+   "removed_ids": [
+    6020
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18738,
+   "kept_code": "14627",
+   "name": "OSH GIFT BAG PINK",
+   "removed_codes": [
+    "14268"
+   ],
+   "removed_ids": [
+    10044
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10045,
+   "kept_code": "146",
+   "name": "OSH GIFT BAG PURPLE",
+   "removed_codes": [
+    "12345678993",
+    "12345678994"
+   ],
+   "removed_ids": [
+    10046,
+    10047
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10048,
+   "kept_code": "123456784",
+   "name": "OSH GLAM DAZE 3PC SET",
+   "removed_codes": [
+    "MN789"
+   ],
+   "removed_ids": [
+    18655
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10051,
+   "kept_code": "123456787",
+   "name": "OSH INTO MIDNIGHT 2PC BLACK SET",
+   "removed_codes": [
+    "R456"
+   ],
+   "removed_ids": [
+    18656
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10053,
+   "kept_code": "1234567887",
+   "name": "OSH INTO MIDNIGHT 3PCS SET",
+   "removed_codes": [
+    "87UI"
+   ],
+   "removed_ids": [
+    18662
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10056,
+   "kept_code": "123456783",
+   "name": "OSH LOVE BLOOMS 3PCS SET",
+   "removed_codes": [
+    "JKI890"
+   ],
+   "removed_ids": [
+    18654
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10057,
+   "kept_code": "123456782",
+   "name": "OSH MOONLIGHT DREAMS 3PCS",
+   "removed_codes": [
+    "899YU"
+   ],
+   "removed_ids": [
+    18653
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10064,
+   "kept_code": "U8766",
+   "name": "OSH ROLL ON",
+   "removed_codes": [
+    "15437"
+   ],
+   "removed_ids": [
+    18722
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10102,
+   "kept_code": "56124495",
+   "name": "OXY CLEANSING SOAP BAR CHARCOAL",
+   "removed_codes": [
+    "12748",
+    "12748N"
+   ],
+   "removed_ids": [
+    10100,
+    10101
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18743,
+   "kept_code": "14793",
+   "name": "OXYGEN REGULATOR",
+   "removed_codes": [
+    "23HIOUR"
+   ],
+   "removed_ids": [
+    10110
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3776,
+   "kept_code": "CHN0012",
+   "name": "CLICKS HAND CREAM WITH VITAMIN E",
+   "removed_codes": [
+    "VIT3456"
+   ],
+   "removed_ids": [
+    6587
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6649,
+   "kept_code": "UYO9IOP",
+   "name": "COUGH DROPS",
+   "removed_codes": [
+    "12933"
+   ],
+   "removed_ids": [
+    4292
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 6735,
+   "kept_code": "85119564",
+   "name": "E45 MOISTURISING LOTION 500ML",
+   "removed_codes": [
+    "0953678787"
+   ],
+   "removed_ids": [
+    6734
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10160,
+   "kept_code": "120541",
+   "name": "PAIN - EEZE 120S",
+   "removed_codes": [
+    "13146"
+   ],
+   "removed_ids": [
+    10161
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18320,
+   "kept_code": "90064483",
+   "name": "G-PATCH SMALL",
+   "removed_codes": [
+    "GPS",
+    "14091"
+   ],
+   "removed_ids": [
+    7115,
+    7118
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7187,
+   "kept_code": "ASD0065",
+   "name": "GALLIA OIL CONTROL NIGHT CREAM 50ML",
+   "removed_codes": [
+    "19856"
+   ],
+   "removed_ids": [
+    7188
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10314,
+   "kept_code": "02276",
+   "name": "PASCAL CHOC TIME",
+   "removed_codes": [
+    "10845"
+   ],
+   "removed_ids": [
+    15249
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7263,
+   "kept_code": "1658",
+   "name": "GENTAMYCIN INJ 80MG/2ML 10S",
+   "removed_codes": [
+    "1267"
+   ],
+   "removed_ids": [
+    7264
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10326,
+   "kept_code": "CRYST0710",
+   "name": "PASCALL NUT LOG BAR",
+   "removed_codes": [
+    "CRYST0679"
+   ],
+   "removed_ids": [
+    13833
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18420,
+   "kept_code": "76470215",
+   "name": "PERMANENT HEMODIALYSIS 12FR",
+   "removed_codes": [
+    "KIGGKM,LKL"
+   ],
+   "removed_ids": [
+    10379
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10380,
+   "kept_code": "54679",
+   "name": "PERMANENT HEMODIALYSIS 15FR",
+   "removed_codes": [
+    "53930902"
+   ],
+   "removed_ids": [
+    18421
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7476,
+   "kept_code": "BEZZ125",
+   "name": "GLICLAZIDE 80MG TABS 28S",
+   "removed_codes": [
+    "8041261"
+   ],
+   "removed_ids": [
+    7477
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10447,
+   "kept_code": "PG569",
+   "name": "PIGGY BANK",
+   "removed_codes": [
+    "15277"
+   ],
+   "removed_ids": [
+    18669
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13843,
+   "kept_code": "CG0331",
+   "name": "PLASTER OF PARIS 75MM",
+   "removed_codes": [
+    "CG0154",
+    "1977"
+   ],
+   "removed_ids": [
+    10493,
+    15960
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15686,
+   "kept_code": "PMC0045",
+   "name": "HYOSCINE 20MG/ML INJ 10S",
+   "removed_codes": [
+    "68546"
+   ],
+   "removed_ids": [
+    7942
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7949,
+   "kept_code": "6433",
+   "name": "HYPOTENS 250MG 500S TABS",
+   "removed_codes": [
+    "1512"
+   ],
+   "removed_ids": [
+    7950
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13367,
+   "kept_code": "VAR0445",
+   "name": "INDOMETHACIN 25MG 1000S CAPS",
+   "removed_codes": [
+    "6502",
+    "1273"
+   ],
+   "removed_ids": [
+    7999,
+    8000
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7976,
+   "kept_code": "SAV0830",
+   "name": "IMOVANE TABS 7.5MG 30S",
+   "removed_codes": [
+    "07245"
+   ],
+   "removed_ids": [
+    15550
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8082,
+   "kept_code": "1315",
+   "name": "INSULIN ACTRAPHANE 10ML VIAL",
+   "removed_codes": [
+    "1270"
+   ],
+   "removed_ids": [
+    8083
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10777,
+   "kept_code": "5217",
+   "name": "R/BUD1010+1.50",
+   "removed_codes": [
+    "5218"
+   ],
+   "removed_ids": [
+    10778
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10848,
+   "kept_code": "5331",
+   "name": "R/GLASSES 7017+1.50",
+   "removed_codes": [
+    "5318"
+   ],
+   "removed_ids": [
+    10849
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8882,
+   "kept_code": "40652318",
+   "name": "LRP EFFACLAR MAT CREAM",
+   "removed_codes": [
+    "54455923"
+   ],
+   "removed_ids": [
+    18832
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8883,
+   "kept_code": "71734617",
+   "name": "LRP FOAMING GEL400ML",
+   "removed_codes": [
+    "67215749"
+   ],
+   "removed_ids": [
+    18041
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8952,
+   "kept_code": "SAV2079",
+   "name": "MAALOX TABS 10S",
+   "removed_codes": [
+    "6972"
+   ],
+   "removed_ids": [
+    14811
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9330,
+   "kept_code": "22699832",
+   "name": "MITCHUM GEL STICK",
+   "removed_codes": [
+    "45643020"
+   ],
+   "removed_ids": [
+    9329
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16472,
+   "kept_code": "PLU0230",
+   "name": "MMT SUSPENSION 200ML",
+   "removed_codes": [
+    "MMT200"
+   ],
+   "removed_ids": [
+    9346
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18631,
+   "kept_code": "14705",
+   "name": "READING GLASSES CASE",
+   "removed_codes": [
+    "0L889II"
+   ],
+   "removed_ids": [
+    10992
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10997,
+   "kept_code": "5178",
+   "name": "READING GLASSES R1004 (+2.50)",
+   "removed_codes": [
+    "5173"
+   ],
+   "removed_ids": [
+    10998
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9762,
+   "kept_code": "BEZ002",
+   "name": "NITROGLYCERINE 0.2% OINTMENT 10G",
+   "removed_codes": [
+    "BEZZ1A2"
+   ],
+   "removed_ids": [
+    9763
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9796,
+   "kept_code": "98632855",
+   "name": "NIVEA MEN COOL KICK SH/GEL 3IN1 500ML",
+   "removed_codes": [
+    "11194"
+   ],
+   "removed_ids": [
+    13739
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9814,
+   "kept_code": "47134822",
+   "name": "NIVEA Q10 SMALL LOTION",
+   "removed_codes": [
+    "56957679"
+   ],
+   "removed_ids": [
+    9813
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9820,
+   "kept_code": "94425887",
+   "name": "NIVEA SHOWER GEL BOOST 500ML",
+   "removed_codes": [
+    "12798"
+   ],
+   "removed_ids": [
+    16351
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16044,
+   "kept_code": "12044",
+   "name": "NIVEA SHOWER GEL ENERGY 500ML",
+   "removed_codes": [
+    "20897590"
+   ],
+   "removed_ids": [
+    9821
+   ],
+   "stock_added": 4
+  },
+  {
+   "kept_id": 18772,
+   "kept_code": "71140752",
+   "name": "OMCACOD 1000 CAPS",
+   "removed_codes": [
+    "654QSQ"
+   ],
+   "removed_ids": [
+    9961
+   ],
+   "stock_added": 3
+  },
+  {
+   "kept_id": 10094,
+   "kept_code": "14171",
+   "name": "OXY 10 LOTION 40G",
+   "removed_codes": [
+    "20472291"
+   ],
+   "removed_ids": [
+    10095
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10084,
+   "kept_code": "7036",
+   "name": "OTRIVIN PAED.DROPS 10ML",
+   "removed_codes": [
+    "SKY0317"
+   ],
+   "removed_ids": [
+    13808
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11163,
+   "kept_code": "GFC1235(4)",
+   "name": "ROYAL 4 STEPS NAIL BUFFER",
+   "removed_codes": [
+    "10370"
+   ],
+   "removed_ids": [
+    11164
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11185,
+   "kept_code": "3960",
+   "name": "RUBY EMERY BOARD WITH NAIL BUFFER",
+   "removed_codes": [
+    "3959"
+   ],
+   "removed_ids": [
+    11186
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10332,
+   "kept_code": "14925",
+   "name": "PEACEFUL SLEEP FAMILY CARE LOTION",
+   "removed_codes": [
+    "14851"
+   ],
+   "removed_ids": [
+    18763
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10363,
+   "kept_code": "6543",
+   "name": "PENICILLIN TABS 250MG 1000S",
+   "removed_codes": [
+    "1397"
+   ],
+   "removed_ids": [
+    10364
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10307,
+   "kept_code": "5159",
+   "name": "PARLODEL 2.5MG TABS 30S",
+   "removed_codes": [
+    "SAV0007"
+   ],
+   "removed_ids": [
+    13097
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10595,
+   "kept_code": "GYTG",
+   "name": "PREMARIN 0.625MG TABS 28S",
+   "removed_codes": [
+    "WYE0130"
+   ],
+   "removed_ids": [
+    10594
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10670,
+   "kept_code": "555664",
+   "name": "PROTEFIX CREAM",
+   "removed_codes": [
+    "15439"
+   ],
+   "removed_ids": [
+    18724
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10726,
+   "kept_code": "8039786",
+   "name": "QUETIAPINE 100MG TABS 100S",
+   "removed_codes": [
+    "10858"
+   ],
+   "removed_ids": [
+    15900
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2768,
+   "kept_code": "DAT0080",
+   "name": "CAFEMOL ADULT 2S",
+   "removed_codes": [
+    "13024"
+   ],
+   "removed_ids": [
+    2769
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15406,
+   "kept_code": "AVAK0097",
+   "name": "RELCER GEL 180ML",
+   "removed_codes": [
+    "13732",
+    "6774"
+   ],
+   "removed_ids": [
+    11026,
+    11027
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15467,
+   "kept_code": "PULS035",
+   "name": "RELESTAT EYE DROPS 5ML",
+   "removed_codes": [
+    "EPINASTINE"
+   ],
+   "removed_ids": [
+    11028
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11498,
+   "kept_code": "6029",
+   "name": "SHIELD R/ON UNIT LADY SURE",
+   "removed_codes": [
+    "5990"
+   ],
+   "removed_ids": [
+    11499
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11509,
+   "kept_code": "541241",
+   "name": "SHOE COVER",
+   "removed_codes": [
+    "15420"
+   ],
+   "removed_ids": [
+    18721
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11515,
+   "kept_code": "NEA",
+   "name": "SHOULDER IMMOBILIZER ADULT",
+   "removed_codes": [
+    "I546545",
+    "13389392"
+   ],
+   "removed_ids": [
+    11516,
+    18465
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11327,
+   "kept_code": "UPEX010",
+   "name": "SANEX SHOWER GEL PRO HYDRATE 750ML",
+   "removed_codes": [
+    "256384"
+   ],
+   "removed_ids": [
+    11328
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15505,
+   "kept_code": "PCD0560",
+   "name": "SCABOMA CREAM 25G",
+   "removed_codes": [
+    "6830"
+   ],
+   "removed_ids": [
+    11345
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11520,
+   "kept_code": "SHOWER01",
+   "name": "SHOWER CAP",
+   "removed_codes": [
+    "CD010"
+   ],
+   "removed_ids": [
+    15902
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11555,
+   "kept_code": "SIG125",
+   "name": "SIG CONCEALERS FUDGE",
+   "removed_codes": [
+    "10380"
+   ],
+   "removed_ids": [
+    14024
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11597,
+   "kept_code": "1234567883",
+   "name": "SIMPLY FLORAL ROSE PAMPER SET",
+   "removed_codes": [
+    "RO765"
+   ],
+   "removed_ids": [
+    18659
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15471,
+   "kept_code": "PCD0590",
+   "name": "SUPIROCIN OINT 15G",
+   "removed_codes": [
+    "835",
+    "1211"
+   ],
+   "removed_ids": [
+    12002,
+    12003
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11618,
+   "kept_code": "8888888",
+   "name": "SKIN REPUBLIC VITAMIN C AND COLLIGEN",
+   "removed_codes": [
+    "14588"
+   ],
+   "removed_ids": [
+    18711
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11620,
+   "kept_code": "14965",
+   "name": "SKIN STAPLER WITH 35 PINS",
+   "removed_codes": [
+    "STAP001"
+   ],
+   "removed_ids": [
+    18764
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11641,
+   "kept_code": "11047",
+   "name": "SLEEK NEW SKIN REVIVE FOUNDATION EARTH",
+   "removed_codes": [
+    "ASD0530"
+   ],
+   "removed_ids": [
+    16248
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11654,
+   "kept_code": "SMLPP78",
+   "name": "SMALL LEAF PLANT POT",
+   "removed_codes": [
+    "15278"
+   ],
+   "removed_ids": [
+    18670
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11720,
+   "kept_code": "SOF0040",
+   "name": "SOFTEX 4S 1PLY PINK",
+   "removed_codes": [
+    "5747"
+   ],
+   "removed_ids": [
+    11723
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11770,
+   "kept_code": "ORA34",
+   "name": "SORBET MANICURE ORANGE",
+   "removed_codes": [
+    "14649"
+   ],
+   "removed_ids": [
+    18740
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11771,
+   "kept_code": "PI0987",
+   "name": "SORBET MANICURE PINK",
+   "removed_codes": [
+    "14648"
+   ],
+   "removed_ids": [
+    18739
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18488,
+   "kept_code": "69623263",
+   "name": "SPACER DEVICE",
+   "removed_codes": [
+    "CIPLA70026",
+    "FC00178"
+   ],
+   "removed_ids": [
+    11777,
+    11778
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11802,
+   "kept_code": "38277057",
+   "name": "SPRITE DELTA",
+   "removed_codes": [
+    "15364"
+   ],
+   "removed_ids": [
+    18686
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11805,
+   "kept_code": "ADTY98",
+   "name": "SQUARE MEDICINE BOX FOURTEEN GRID",
+   "removed_codes": [
+    "15235"
+   ],
+   "removed_ids": [
+    18677
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12674,
+   "kept_code": "15477089",
+   "name": "VICKS INHALER",
+   "removed_codes": [
+    "6036",
+    "4EY5698"
+   ],
+   "removed_ids": [
+    13154,
+    12673
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15916,
+   "kept_code": "PFIZ0310",
+   "name": "VIAGRA 50MG TABS 4S",
+   "removed_codes": [
+    "7201"
+   ],
+   "removed_ids": [
+    12669
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15917,
+   "kept_code": "PFIZ0320",
+   "name": "VIAGRA 100MG TABS 4S",
+   "removed_codes": [
+    "7202"
+   ],
+   "removed_ids": [
+    12670
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12697,
+   "kept_code": "TP-VIT100MG",
+   "name": "VITAFORCE VIT E 1000 HERB CREAM 100ML",
+   "removed_codes": [
+    "11537"
+   ],
+   "removed_ids": [
+    15104
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12742,
+   "kept_code": "SAV0009",
+   "name": "VOLTAREN INJ 75MG X 3ML 5S",
+   "removed_codes": [
+    "7225"
+   ],
+   "removed_ids": [
+    12743
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14454,
+   "kept_code": "6891",
+   "name": "WINTERGREEN OINT 50G",
+   "removed_codes": [
+    "4781",
+    "VAR2700"
+   ],
+   "removed_ids": [
+    12891,
+    12893
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12892,
+   "kept_code": "6892",
+   "name": "WINTERGREEN OINT 100G",
+   "removed_codes": [
+    "PLU0370"
+   ],
+   "removed_ids": [
+    14455
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12943,
+   "kept_code": "1577",
+   "name": "XPLODE POWDER 200G",
+   "removed_codes": [
+    "EXP009"
+   ],
+   "removed_ids": [
+    12944
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11903,
+   "kept_code": "6789",
+   "name": "STICKON NAILS PEPER CRANE",
+   "removed_codes": [
+    "14654"
+   ],
+   "removed_ids": [
+    18747
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11925,
+   "kept_code": "233222333",
+   "name": "STORMIE O THE POWER OF A PRAYING HUSBAND BIG",
+   "removed_codes": [
+    "14935"
+   ],
+   "removed_ids": [
+    18770
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11926,
+   "kept_code": "43333EEEEE",
+   "name": "STORMIE O THE POWER OF A PRAYING HUSBAND SMALL",
+   "removed_codes": [
+    "17936"
+   ],
+   "removed_ids": [
+    18771
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11927,
+   "kept_code": "000000777777",
+   "name": "STORMIE O THE POWER OF PRAYER TO ENRICH YOUR MARRIAGE",
+   "removed_codes": [
+    "14934"
+   ],
+   "removed_ids": [
+    18769
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11941,
+   "kept_code": "ABG07871",
+   "name": "STREPSILS ORANGE 2S",
+   "removed_codes": [
+    "83089662"
+   ],
+   "removed_ids": [
+    11940
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13221,
+   "kept_code": "13633",
+   "name": "STRESS BALL",
+   "removed_codes": [
+    "JENT001"
+   ],
+   "removed_ids": [
+    11946
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13066,
+   "kept_code": "6639",
+   "name": "ZESTRIL 20MG 28S TABS",
+   "removed_codes": [
+    "ICI1800"
+   ],
+   "removed_ids": [
+    13067
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12007,
+   "kept_code": "92259029",
+   "name": "SURGICAL BLADE SIZE 18",
+   "removed_codes": [
+    "88040991"
+   ],
+   "removed_ids": [
+    12008
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18502,
+   "kept_code": "11364880",
+   "name": "SURGICAL BLADES SIZE 11",
+   "removed_codes": [
+    "SURG11"
+   ],
+   "removed_ids": [
+    12017
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18503,
+   "kept_code": "67714664",
+   "name": "SURGICAL GLOVES",
+   "removed_codes": [
+    "564HJKBN"
+   ],
+   "removed_ids": [
+    12018
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18522,
+   "kept_code": "27663589",
+   "name": "SUTURE 5/0 NYLON REVERSE CUTTING",
+   "removed_codes": [
+    "54656LK"
+   ],
+   "removed_ids": [
+    12055
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18517,
+   "kept_code": "71592035",
+   "name": "SUTURE - NYLON 1/0 REVERSE CUTTING",
+   "removed_codes": [
+    "SUTNY1"
+   ],
+   "removed_ids": [
+    12057
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18518,
+   "kept_code": "22233121",
+   "name": "SUTURE - SILK 2/0 REVERSE CUTTING",
+   "removed_codes": [
+    "SUT2"
+   ],
+   "removed_ids": [
+    12058
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12060,
+   "kept_code": "13725",
+   "name": "SUTURE VICRYL 1/0 REVERSE CUTTING",
+   "removed_codes": [
+    "13719"
+   ],
+   "removed_ids": [
+    12061
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13072,
+   "kept_code": "1775",
+   "name": "ZIDOVUDINE 300MG TABS 60S",
+   "removed_codes": [
+    "11492"
+   ],
+   "removed_ids": [
+    15684
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18536,
+   "kept_code": "30963343",
+   "name": "SUTURES - VICRYL 4/0 REVERSE CUTTING",
+   "removed_codes": [
+    "SUT4RC"
+   ],
+   "removed_ids": [
+    12080
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18703,
+   "kept_code": "14605",
+   "name": "SWEET BEAUTY MAKEUP SET",
+   "removed_codes": [
+    "021345"
+   ],
+   "removed_ids": [
+    12084
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12086,
+   "kept_code": "SWR78",
+   "name": "SWIM RING",
+   "removed_codes": [
+    "15273"
+   ],
+   "removed_ids": [
+    18682
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2842,
+   "kept_code": "5796",
+   "name": "CALSUBA TABS 50 S",
+   "removed_codes": [
+    "PMC0710"
+   ],
+   "removed_ids": [
+    2843
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13217,
+   "kept_code": "831",
+   "name": "RELCER GEL 100ML",
+   "removed_codes": [
+    "13733"
+   ],
+   "removed_ids": [
+    11025
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12149,
+   "kept_code": "3565",
+   "name": "TAMPONS-OB 10S MINI",
+   "removed_codes": [
+    "1371"
+   ],
+   "removed_ids": [
+    12150
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12151,
+   "kept_code": "3566",
+   "name": "TAMPONS-OB 10S REG",
+   "removed_codes": [
+    "7194"
+   ],
+   "removed_ids": [
+    12152
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12153,
+   "kept_code": "3567",
+   "name": "TAMPONS-OB 10S SUPER",
+   "removed_codes": [
+    "7195"
+   ],
+   "removed_ids": [
+    12154
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 911,
+   "kept_code": "2913",
+   "name": "ATENOLOL 50MG 100S",
+   "removed_codes": [
+    "1458",
+    "6751",
+    "1252"
+   ],
+   "removed_ids": [
+    910,
+    912,
+    921
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18553,
+   "kept_code": "82634968",
+   "name": "TERGADERM IV ADV 6.5*7CM",
+   "removed_codes": [
+    "564JHGW",
+    "19858214"
+   ],
+   "removed_ids": [
+    12253,
+    18676
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15832,
+   "kept_code": "SKY0278",
+   "name": "TETAVAX SINGLE DOSE",
+   "removed_codes": [
+    "1645"
+   ],
+   "removed_ids": [
+    12263
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12272,
+   "kept_code": "123456771",
+   "name": "THE BODY SHOP SHEA ULTIMATE GIFT SET BROWN",
+   "removed_codes": [
+    "123456772"
+   ],
+   "removed_ids": [
+    12273
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14239,
+   "kept_code": "CG0335",
+   "name": "THERMOMETER ORAL CLINICAL",
+   "removed_codes": [
+    "4887"
+   ],
+   "removed_ids": [
+    12287
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15495,
+   "kept_code": "SKY0247",
+   "name": "SEREGRA 50MG TABS 4S",
+   "removed_codes": [
+    "SERE"
+   ],
+   "removed_ids": [
+    13391
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12373,
+   "kept_code": "3878",
+   "name": "TOWEL - MEDIUM",
+   "removed_codes": [
+    "9536",
+    "T001"
+   ],
+   "removed_ids": [
+    12380,
+    18560
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7669,
+   "kept_code": "11576",
+   "name": "GUM HYDRAL GEL 50ML",
+   "removed_codes": [
+    "11577"
+   ],
+   "removed_ids": [
+    13532
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12401,
+   "kept_code": "68954",
+   "name": "TRACHEOSTOMY TUBE SIZE 6",
+   "removed_codes": [
+    "59713497"
+   ],
+   "removed_ids": [
+    18561
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18562,
+   "kept_code": "41728886",
+   "name": "TRACHEOSTOMY TUBE SIZE 6.5",
+   "removed_codes": [
+    "54687523",
+    "TRACH65"
+   ],
+   "removed_ids": [
+    12402,
+    12403
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18563,
+   "kept_code": "49172197",
+   "name": "TRACHEOSTOMY TUBE SIZE 7",
+   "removed_codes": [
+    "XFHKL;"
+   ],
+   "removed_ids": [
+    12404
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18564,
+   "kept_code": "82914610",
+   "name": "TRACHEOSTOMY TUBE SIZE 7.5",
+   "removed_codes": [
+    "78T54RTR"
+   ],
+   "removed_ids": [
+    12405
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18565,
+   "kept_code": "11079014",
+   "name": "TRACHEOSTOMY TUBE SIZE 8",
+   "removed_codes": [
+    "EERTDHJKLJ",
+    "53435"
+   ],
+   "removed_ids": [
+    12406,
+    12407
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18567,
+   "kept_code": "44515565",
+   "name": "TRACHEOSTOMY TUBE SIZE5",
+   "removed_codes": [
+    "89985959"
+   ],
+   "removed_ids": [
+    12409
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12454,
+   "kept_code": "34456778",
+   "name": "TROCAR CATHETER 24FG",
+   "removed_codes": [
+    "14475"
+   ],
+   "removed_ids": [
+    18633
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13554,
+   "kept_code": "905",
+   "name": "HISTALIX-D C/ SYRUP 100ML",
+   "removed_codes": [
+    "CA0440"
+   ],
+   "removed_ids": [
+    16029
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12488,
+   "kept_code": "1670",
+   "name": "TWIST - UP - LIP PENCILS MIDNIGHT",
+   "removed_codes": [
+    "5592"
+   ],
+   "removed_ids": [
+    12489
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12545,
+   "kept_code": "USN678",
+   "name": "USN HCI CREATINE TABS 100S",
+   "removed_codes": [
+    "USNHCI09"
+   ],
+   "removed_ids": [
+    18756
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18575,
+   "kept_code": "16865574",
+   "name": "URINALYSIS STRIPS",
+   "removed_codes": [
+    "9889889111"
+   ],
+   "removed_ids": [
+    12522
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12546,
+   "kept_code": "HYPE1KG",
+   "name": "USN HYPERBOLIC MASS CHOCOLATE 1KG",
+   "removed_codes": [
+    "INT114"
+   ],
+   "removed_ids": [
+    14324
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12657,
+   "kept_code": "1234567881",
+   "name": "VERSACE DYLAN BLUE 3PC",
+   "removed_codes": [
+    "VER456"
+   ],
+   "removed_ids": [
+    18657
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12658,
+   "kept_code": "9845163",
+   "name": "VERSACE DYLAN TURQUISE BLUE SET",
+   "removed_codes": [
+    "VD001"
+   ],
+   "removed_ids": [
+    18649
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14494,
+   "kept_code": "GRISO250",
+   "name": "GRISEOFULVIN 250MG TABS 100S",
+   "removed_codes": [
+    "PLU0185"
+   ],
+   "removed_ids": [
+    7592
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12751,
+   "kept_code": "13612",
+   "name": "VP SHUNT HIGH PRESSURE SH201",
+   "removed_codes": [
+    "13687"
+   ],
+   "removed_ids": [
+    12752
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12774,
+   "kept_code": "4665",
+   "name": "VS-M/T HAIR SKIN + NAILS 30S",
+   "removed_codes": [
+    "4680"
+   ],
+   "removed_ids": [
+    12775
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12859,
+   "kept_code": "GFC1642",
+   "name": "WHITE SATIN GIFT SET",
+   "removed_codes": [
+    "11039"
+   ],
+   "removed_ids": [
+    14452
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12894,
+   "kept_code": "35110950",
+   "name": "WIPES SMALL TINY",
+   "removed_codes": [
+    "15559"
+   ],
+   "removed_ids": [
+    18777
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12900,
+   "kept_code": "WDPQ40",
+   "name": "WOODEN PLAQUE",
+   "removed_codes": [
+    "15266"
+   ],
+   "removed_ids": [
+    18680
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12911,
+   "kept_code": "UGIH9652CJ",
+   "name": "WOOLWORTHS CARROT JUICE",
+   "removed_codes": [
+    "WW34"
+   ],
+   "removed_ids": [
+    18691
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14836,
+   "kept_code": "13645",
+   "name": "NYACHIDE ALOE VERA GEL 200ML",
+   "removed_codes": [
+    "NYACHI"
+   ],
+   "removed_ids": [
+    15378
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14846,
+   "kept_code": "1206",
+   "name": "OXY 5 LOTION",
+   "removed_codes": [
+    "63894385"
+   ],
+   "removed_ids": [
+    10098
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8173,
+   "kept_code": "INN0086",
+   "name": "J&J BABY POWDER 100G",
+   "removed_codes": [
+    "INN0006"
+   ],
+   "removed_ids": [
+    15214
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10513,
+   "kept_code": "634YUI4R",
+   "name": "POCKET TISSUES",
+   "removed_codes": [
+    "12971"
+   ],
+   "removed_ids": [
+    13135
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16440,
+   "kept_code": "FLINT020",
+   "name": "SUDO CREAM 125G",
+   "removed_codes": [
+    "HGAE5456"
+   ],
+   "removed_ids": [
+    15424
+   ],
+   "stock_added": 12
+  },
+  {
+   "kept_id": 16441,
+   "kept_code": "SUD002",
+   "name": "SUDOCREAM 250G",
+   "removed_codes": [
+    "GWSDTG6523"
+   ],
+   "removed_ids": [
+    15425
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 13239,
+   "kept_code": "0002",
+   "name": "GAUZE SWABS 10CMX 10CM 100S",
+   "removed_codes": [
+    "39858202"
+   ],
+   "removed_ids": [
+    7246
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8288,
+   "kept_code": "10008772",
+   "name": "K TAPE",
+   "removed_codes": [
+    "13813",
+    "55478998"
+   ],
+   "removed_ids": [
+    13247,
+    18357
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13322,
+   "kept_code": "13737",
+   "name": "SYPHILLIS TEST KIT",
+   "removed_codes": [
+    "55588796"
+   ],
+   "removed_ids": [
+    18729
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9191,
+   "kept_code": "PCD2150",
+   "name": "METFORMIN 500MG TABS 500S",
+   "removed_codes": [
+    "PCD21"
+   ],
+   "removed_ids": [
+    15515
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10412,
+   "kept_code": "6931",
+   "name": "PHENERGAN 10MG TABS 100S",
+   "removed_codes": [
+    "PMC1510"
+   ],
+   "removed_ids": [
+    15528
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15569,
+   "kept_code": "803",
+   "name": "NIFELAT R 20MG TABS 100S",
+   "removed_codes": [
+    "AVAK0018"
+   ],
+   "removed_ids": [
+    15570
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13461,
+   "kept_code": "11571",
+   "name": "FRESUBIN ENERGY FIBRE DRINK STRAWBERRY",
+   "removed_codes": [
+    "10695"
+   ],
+   "removed_ids": [
+    16025
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9970,
+   "kept_code": "MYL006",
+   "name": "OMEPRAZOLE 40MG CAPS 14S (MYLAN)",
+   "removed_codes": [
+    "10598"
+   ],
+   "removed_ids": [
+    15620
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15635,
+   "kept_code": "1054",
+   "name": "LISINOPRIL 5MG TABS 100S",
+   "removed_codes": [
+    "PCD0290"
+   ],
+   "removed_ids": [
+    15636
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13770,
+   "kept_code": "11692",
+   "name": "OB TAMPONS DIGITAL NORMAL 8S",
+   "removed_codes": [
+    "INN0428"
+   ],
+   "removed_ids": [
+    15245
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13832,
+   "kept_code": "2121",
+   "name": "PASCALL MINT CRISP BAR",
+   "removed_codes": [
+    "CRYST0700"
+   ],
+   "removed_ids": [
+    15252
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18435,
+   "kept_code": "34947461",
+   "name": "PREGNANCY TEST MIDSTREAM CASSETTE",
+   "removed_codes": [
+    "PT10637"
+   ],
+   "removed_ids": [
+    13871
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16091,
+   "kept_code": "12441814",
+   "name": "PYNSTOP TABLETS 50S",
+   "removed_codes": [
+    "DAT0475"
+   ],
+   "removed_ids": [
+    13887
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16521,
+   "kept_code": "PCD0035",
+   "name": "VITAMAKS SYRUP 200ML",
+   "removed_codes": [
+    "SKA006"
+   ],
+   "removed_ids": [
+    16013
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13947,
+   "kept_code": "11370",
+   "name": "REV COLORSTAY POWDER (HAZELNUT)",
+   "removed_codes": [
+    "10923"
+   ],
+   "removed_ids": [
+    13948
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16370,
+   "kept_code": "121941",
+   "name": "SODIUM CHLORIDE NASAL DROPS",
+   "removed_codes": [
+    "HM13570"
+   ],
+   "removed_ids": [
+    18609
+   ],
+   "stock_added": 25
+  },
+  {
+   "kept_id": 14060,
+   "kept_code": "4034273851980",
+   "name": "SIG LIPG LOSS WITH STICK ASSORTED",
+   "removed_codes": [
+    "10689"
+   ],
+   "removed_ids": [
+    14061
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14089,
+   "kept_code": "SIG118",
+   "name": "SIG XTRA COVER FOUNDATION ESPRESSO",
+   "removed_codes": [
+    "10372"
+   ],
+   "removed_ids": [
+    14090
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14095,
+   "kept_code": "SIG123",
+   "name": "SIG XTRA COVER STICK ESPRESSO",
+   "removed_codes": [
+    "10374"
+   ],
+   "removed_ids": [
+    14096
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16485,
+   "kept_code": "6718",
+   "name": "SULPHUR OINT 100G",
+   "removed_codes": [
+    "6594"
+   ],
+   "removed_ids": [
+    16486
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16764,
+   "kept_code": "MFXR",
+   "name": "METFORMIN 1000MG TABS (DIAMET XR)",
+   "removed_codes": [
+    "94826964"
+   ],
+   "removed_ids": [
+    18811
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17458,
+   "kept_code": "NVP00087",
+   "name": "IVEA PERFECT & RADIANT EVENTONE DAY CREAM SP30",
+   "removed_codes": [
+    "NVP00012"
+   ],
+   "removed_ids": [
+    18710
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18302,
+   "kept_code": "80763434",
+   "name": "FLUCOR DAY PE CAPS 8S",
+   "removed_codes": [
+    "14592"
+   ],
+   "removed_ids": [
+    17470
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 699,
+   "kept_code": "GRA0135",
+   "name": "ANKLE SUPPORT (MEDIUM)",
+   "removed_codes": [
+    "ANK01"
+   ],
+   "removed_ids": [
+    700
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 737,
+   "kept_code": "90189000",
+   "name": "ANYTIME CT5 YUWELL - CGM",
+   "removed_codes": [
+    "CT55232"
+   ],
+   "removed_ids": [
+    6342
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18322,
+   "kept_code": "130691",
+   "name": "GAUZE ROLL 90CM*50M 4PLY 1S",
+   "removed_codes": [
+    "VAR0745"
+   ],
+   "removed_ids": [
+    14527
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18836,
+   "kept_code": "",
+   "name": "APPLETISER",
+   "removed_codes": [
+    "15471"
+   ],
+   "removed_ids": [
+    756
+   ],
+   "stock_added": 13
+  },
+  {
+   "kept_id": 18147,
+   "kept_code": "73792044",
+   "name": "AMUCO 200EFF TABS 20S",
+   "removed_codes": [
+    "14293"
+   ],
+   "removed_ids": [
+    678
+   ],
+   "stock_added": 880
+  },
+  {
+   "kept_id": 948,
+   "kept_code": "AVAK0130",
+   "name": "ATRIPLA TABS 30S",
+   "removed_codes": [
+    "012340"
+   ],
+   "removed_ids": [
+    949
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 965,
+   "kept_code": "15442",
+   "name": "AUNT JACKIE CURL LALA",
+   "removed_codes": [
+    "HTY567"
+   ],
+   "removed_ids": [
+    6367
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6369,
+   "kept_code": "UY67654",
+   "name": "AUNT JACKIE IN CONTROL SMALL",
+   "removed_codes": [
+    "15444"
+   ],
+   "removed_ids": [
+    967
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18167,
+   "kept_code": "26256899",
+   "name": "AVASALF 500/50MCG",
+   "removed_codes": [
+    "14702"
+   ],
+   "removed_ids": [
+    1002
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3947,
+   "kept_code": "95885340",
+   "name": "COFSYL DRY SYRUP 200ML",
+   "removed_codes": [
+    "34779525"
+   ],
+   "removed_ids": [
+    18229
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18230,
+   "kept_code": "95142354",
+   "name": "COFSYL ORIGINAL SYRUP 100ML",
+   "removed_codes": [
+    "76649236"
+   ],
+   "removed_ids": [
+    3948
+   ],
+   "stock_added": 11
+  },
+  {
+   "kept_id": 10163,
+   "kept_code": "OIEPE",
+   "name": "PAIN PATCH SMALL 5`S",
+   "removed_codes": [
+    "12615"
+   ],
+   "removed_ids": [
+    14576
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18231,
+   "kept_code": "72188399",
+   "name": "COFSYL ORIGINAL SYRUP 200ML",
+   "removed_codes": [
+    "92697349"
+   ],
+   "removed_ids": [
+    3949
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1559,
+   "kept_code": "14603",
+   "name": "BABY PINSET ANIMALS",
+   "removed_codes": [
+    "BA3456"
+   ],
+   "removed_ids": [
+    6387
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1681,
+   "kept_code": "BAR001",
+   "name": "BAR MILK CHOCOLATE",
+   "removed_codes": [
+    "14809"
+   ],
+   "removed_ids": [
+    6394
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1697,
+   "kept_code": "14612",
+   "name": "BATH SPONGE LONG",
+   "removed_codes": [
+    "SPO0987"
+   ],
+   "removed_ids": [
+    6402
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14604,
+   "kept_code": "2022",
+   "name": "SURGICAL BLADES 20",
+   "removed_codes": [
+    "CG0190"
+   ],
+   "removed_ids": [
+    15261
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1738,
+   "kept_code": "BDC00124",
+   "name": "BEACON DESSERT CHOCOLATES",
+   "removed_codes": [
+    "BEACHOC"
+   ],
+   "removed_ids": [
+    6407
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1819,
+   "kept_code": "39443280",
+   "name": "BENZOYL PEROXIDE 5% NIGHT CREAM 30G",
+   "removed_codes": [
+    "BEN018"
+   ],
+   "removed_ids": [
+    1818
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17406,
+   "kept_code": "14464",
+   "name": "LIVOLIN FORTE CAPS 30S",
+   "removed_codes": [
+    "80111313"
+   ],
+   "removed_ids": [
+    18369
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1915,
+   "kept_code": "SHDPL000124",
+   "name": "BIC SHAVING STICKS PURE LADY",
+   "removed_codes": [
+    "BICL8"
+   ],
+   "removed_ids": [
+    6433
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1965,
+   "kept_code": "15271",
+   "name": "BIRTHDAY CANDLE SET",
+   "removed_codes": [
+    "BC676"
+   ],
+   "removed_ids": [
+    6439
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18621,
+   "kept_code": "36092175",
+   "name": "BLOOD CULTURE ADULTS",
+   "removed_codes": [
+    "13655"
+   ],
+   "removed_ids": [
+    2006
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2041,
+   "kept_code": "14608",
+   "name": "BODY MASSAGE OIL",
+   "removed_codes": [
+    "42568"
+   ],
+   "removed_ids": [
+    6451
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2135,
+   "kept_code": "BS002",
+   "name": "BOSS SCENT 3PCS GOLD SET",
+   "removed_codes": [
+    "58463"
+   ],
+   "removed_ids": [
+    6459
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2187,
+   "kept_code": "14191283",
+   "name": "BRATZ BELTS 1S",
+   "removed_codes": [
+    "68948329"
+   ],
+   "removed_ids": [
+    6466
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18558,
+   "kept_code": "39649187",
+   "name": "TOFF PLUS CAPS 20S",
+   "removed_codes": [
+    "33618848"
+   ],
+   "removed_ids": [
+    18795
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18568,
+   "kept_code": "12349314",
+   "name": "TRAMACETAMOL TABS 60S",
+   "removed_codes": [
+    "RUSA"
+   ],
+   "removed_ids": [
+    12412
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7207,
+   "kept_code": "89032825",
+   "name": "GARNIER PIMPLE PATCH",
+   "removed_codes": [
+    "GPP01"
+   ],
+   "removed_ids": [
+    18733
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9448,
+   "kept_code": "80991883",
+   "name": "NAIL BITE SOLUTION",
+   "removed_codes": [
+    "NBS0124"
+   ],
+   "removed_ids": [
+    18790
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8880,
+   "kept_code": "87848915",
+   "name": "LRP EFF P/P GEL",
+   "removed_codes": [
+    "90360348"
+   ],
+   "removed_ids": [
+    18830
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6527,
+   "kept_code": "FDU78",
+   "name": "CAT BOWL",
+   "removed_codes": [
+    "15254"
+   ],
+   "removed_ids": [
+    3238
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15305,
+   "kept_code": "3YHUIJKR",
+   "name": "CERAVE RENEWING RETINOL SERUM",
+   "removed_codes": [
+    "CER003"
+   ],
+   "removed_ids": [
+    3429
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6555,
+   "kept_code": "DCYDC",
+   "name": "CHARACTER PUZZLE DRAWING BOARD",
+   "removed_codes": [
+    "15301"
+   ],
+   "removed_ids": [
+    3479
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6557,
+   "kept_code": "47929769",
+   "name": "CHEETOS CHIPS",
+   "removed_codes": [
+    "CCC4545"
+   ],
+   "removed_ids": [
+    3488
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15308,
+   "kept_code": "CER1547",
+   "name": "CERAVE SKIN RENEWING NIGHT CREAM",
+   "removed_codes": [
+    "14528"
+   ],
+   "removed_ids": [
+    3435
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6539,
+   "kept_code": "63523901",
+   "name": "CERAVE FOAMING CLEANSER 236ML",
+   "removed_codes": [
+    "CFV00087"
+   ],
+   "removed_ids": [
+    3420
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3490,
+   "kept_code": "26292553",
+   "name": "CHEETOS RINGS",
+   "removed_codes": [
+    "13475957"
+   ],
+   "removed_ids": [
+    6559
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 470,
+   "kept_code": "AS001",
+   "name": "ALCOHOL SWABS",
+   "removed_codes": [
+    "76451549",
+    "68093870"
+   ],
+   "removed_ids": [
+    6319,
+    6320
+   ],
+   "stock_added": 48
+  },
+  {
+   "kept_id": 7784,
+   "kept_code": "26561928",
+   "name": "HEPATITIS B (HEXAMIL) HEXASIL SII",
+   "removed_codes": [
+    "2204Z024"
+   ],
+   "removed_ids": [
+    17521
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3650,
+   "kept_code": "15387",
+   "name": "CITRO ORANGE 1L",
+   "removed_codes": [
+    "845456D"
+   ],
+   "removed_ids": [
+    6579
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6612,
+   "kept_code": "80557496",
+   "name": "COACH OPEN ROAD EDT SPRAY 60ML",
+   "removed_codes": [
+    "CCEDT12"
+   ],
+   "removed_ids": [
+    3886
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3945,
+   "kept_code": "COFDM2001",
+   "name": "COFSYL DM 200ML",
+   "removed_codes": [
+    "89923414"
+   ],
+   "removed_ids": [
+    18227
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3974,
+   "kept_code": "PPC0121",
+   "name": "COLGATE TOTAL PLAQUE PRORELEASE",
+   "removed_codes": [
+    "HUYCLEA"
+   ],
+   "removed_ids": [
+    15310
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6634,
+   "kept_code": "11664220",
+   "name": "CORAL FLEECE THROWS FLANNEL",
+   "removed_codes": [
+    "CFTF"
+   ],
+   "removed_ids": [
+    4160
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6635,
+   "kept_code": "26675289",
+   "name": "CORAL FLEECE THROWS ORDINARY",
+   "removed_codes": [
+    "CFFR00142"
+   ],
+   "removed_ids": [
+    4161
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4400,
+   "kept_code": "14638",
+   "name": "CUTICURA OIL AND FACEWASH GEL",
+   "removed_codes": [
+    "CPR012"
+   ],
+   "removed_ids": [
+    15312
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6395,
+   "kept_code": "75648730",
+   "name": "BAR ONE CHOCOLATES",
+   "removed_codes": [
+    "BARONE123"
+   ],
+   "removed_ids": [
+    1682
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6661,
+   "kept_code": "73531627",
+   "name": "CUTICURA CHARCOAL SOAP BAR 100G",
+   "removed_codes": [
+    "CFSP00124"
+   ],
+   "removed_ids": [
+    4398
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4526,
+   "kept_code": "12930",
+   "name": "DELIVERY FEE",
+   "removed_codes": [
+    "14380"
+   ],
+   "removed_ids": [
+    4527
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6428,
+   "kept_code": "24412464",
+   "name": "BEURER THERMOMETER",
+   "removed_codes": [
+    "75158462"
+   ],
+   "removed_ids": [
+    6429
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6717,
+   "kept_code": "CO87",
+   "name": "DR TEALS COCONUT OIL 260ML",
+   "removed_codes": [
+    "DT000123"
+   ],
+   "removed_ids": [
+    5047
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5078,
+   "kept_code": "D0004",
+   "name": "DROPPER BOTTLES 10ML",
+   "removed_codes": [
+    "44926973"
+   ],
+   "removed_ids": [
+    18265
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2239,
+   "kept_code": "BLR0012",
+   "name": "BRUSH LOG MAKER",
+   "removed_codes": [
+    "ELROO12"
+   ],
+   "removed_ids": [
+    6471
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15122,
+   "kept_code": "TMP00100",
+   "name": "FIRST AID BOX (LARGE)",
+   "removed_codes": [
+    "CAT1000"
+   ],
+   "removed_ids": [
+    15125
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6740,
+   "kept_code": "16263299",
+   "name": "EMINENCE 70% CHOCOLATE",
+   "removed_codes": [
+    "HS18000256"
+   ],
+   "removed_ids": [
+    5344
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6741,
+   "kept_code": "EMI000000",
+   "name": "EMINENCE 70% DARK CHOCOLATE",
+   "removed_codes": [
+    "55803179"
+   ],
+   "removed_ids": [
+    5345
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6745,
+   "kept_code": "32369",
+   "name": "EMINENCE CHOCOLATE MINT",
+   "removed_codes": [
+    "ECCM777888654"
+   ],
+   "removed_ids": [
+    5350
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18277,
+   "kept_code": "678945",
+   "name": "ENDOTRACHEAL TUBE7.5MM UNCUFFED",
+   "removed_codes": [
+    "ENDO001"
+   ],
+   "removed_ids": [
+    5395
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2099,
+   "kept_code": "45345292",
+   "name": "BOOM WASHING POWDER 2KG",
+   "removed_codes": [
+    "30551"
+   ],
+   "removed_ids": [
+    16397
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15170,
+   "kept_code": "DEC2078",
+   "name": "TEDDY BEAR (SMALL)",
+   "removed_codes": [
+    "11087"
+   ],
+   "removed_ids": [
+    15171
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 373,
+   "kept_code": "51823188",
+   "name": "ADCO-DOL TABS 40S",
+   "removed_codes": [
+    "DAT0003S"
+   ],
+   "removed_ids": [
+    363
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16387,
+   "kept_code": "CG0315",
+   "name": "ZINC OXIDE PLASTER 25MM",
+   "removed_codes": [
+    "GRA61322"
+   ],
+   "removed_ids": [
+    13086
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 791,
+   "kept_code": "15433",
+   "name": "AQUAFRESH EXTREME CLEAN",
+   "removed_codes": [
+    "LU8902"
+   ],
+   "removed_ids": [
+    6351
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18166,
+   "kept_code": "48585697",
+   "name": "AVASALF 100/50MCG",
+   "removed_codes": [
+    "14701"
+   ],
+   "removed_ids": [
+    1000
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 6368,
+   "kept_code": "HYT67",
+   "name": "AUNT JACKIE IN CONTROL BIG",
+   "removed_codes": [
+    "15445"
+   ],
+   "removed_ids": [
+    966
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 1707,
+   "kept_code": "12744",
+   "name": "BATTERIES AAA",
+   "removed_codes": [
+    "AAA"
+   ],
+   "removed_ids": [
+    1708
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1837,
+   "kept_code": "BKS011245",
+   "name": "BERKSHIRE POLICE GREY XXLARGE",
+   "removed_codes": [
+    "50950185"
+   ],
+   "removed_ids": [
+    18183
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 18184,
+   "kept_code": "67086363",
+   "name": "BERKSHIRE TIA MARIA XLARGE",
+   "removed_codes": [
+    "BKS0001245"
+   ],
+   "removed_ids": [
+    1843
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 1844,
+   "kept_code": "BKS160626",
+   "name": "BERKSHIRE TIA MARIA XXLARGE",
+   "removed_codes": [
+    "39352867",
+    "74790030"
+   ],
+   "removed_ids": [
+    18185,
+    6421
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 1834,
+   "kept_code": "BKS000145",
+   "name": "BERKSHIRE POLICE GREY LARGE",
+   "removed_codes": [
+    "54789338"
+   ],
+   "removed_ids": [
+    18182
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 2731,
+   "kept_code": "122361",
+   "name": "CADBURY CHOCOLATES ASSORTED",
+   "removed_codes": [
+    "36438638"
+   ],
+   "removed_ids": [
+    6488
+   ],
+   "stock_added": 10
+  },
+  {
+   "kept_id": 14471,
+   "kept_code": "4892",
+   "name": "ZINC OXIDE PLASTER 100MM",
+   "removed_codes": [
+    "CG0330"
+   ],
+   "removed_ids": [
+    14472
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15355,
+   "kept_code": "13436",
+   "name": "LINDOR LINDTT MILK CHOCOLATE",
+   "removed_codes": [
+    "13437"
+   ],
+   "removed_ids": [
+    15356
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13744,
+   "kept_code": "NIV006",
+   "name": "NIVEA Q10 FIRMING-DRY SKIN",
+   "removed_codes": [
+    "NIV127"
+   ],
+   "removed_ids": [
+    15372
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5351,
+   "kept_code": "DB0045",
+   "name": "EMINENCE DARK BAR 80% CHOCOLATE",
+   "removed_codes": [
+    "94262378"
+   ],
+   "removed_ids": [
+    6746
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3242,
+   "kept_code": "CAU001",
+   "name": "CAUSTIC PENCIL",
+   "removed_codes": [
+    "5838",
+    "13742"
+   ],
+   "removed_ids": [
+    3241,
+    3243
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18135,
+   "kept_code": "76412502",
+   "name": "AIR RING",
+   "removed_codes": [
+    "1349766"
+   ],
+   "removed_ids": [
+    444
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 16736,
+   "kept_code": "BBE",
+   "name": "BABY BOTTLE 125ML (EPPLE)",
+   "removed_codes": [
+    "36372741",
+    "12144794"
+   ],
+   "removed_ids": [
+    18172,
+    18817
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16738,
+   "kept_code": "BBE02",
+   "name": "BABY BOTTLE 330ML (EPPLE)",
+   "removed_codes": [
+    "50131921",
+    "87266648"
+   ],
+   "removed_ids": [
+    18174,
+    18818
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 18177,
+   "kept_code": "92208779",
+   "name": "BABY PACIFIER",
+   "removed_codes": [
+    "9090909090"
+   ],
+   "removed_ids": [
+    6386
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18178,
+   "kept_code": "58249754",
+   "name": "BABY TEETHER",
+   "removed_codes": [
+    "14939",
+    "98989898989"
+   ],
+   "removed_ids": [
+    1586,
+    6390
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 3983,
+   "kept_code": "CK345",
+   "name": "COLGATE KIDS TOOTHPASTE",
+   "removed_codes": [
+    "18987240"
+   ],
+   "removed_ids": [
+    18232
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18254,
+   "kept_code": "84189159",
+   "name": "DERMAX BABY & JUNIOR CREAM 400G",
+   "removed_codes": [
+    "51773724"
+   ],
+   "removed_ids": [
+    17862
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 18293,
+   "kept_code": "15250164",
+   "name": "EXTERNAL VENTRICULAR DRAIN",
+   "removed_codes": [
+    "14255"
+   ],
+   "removed_ids": [
+    5818
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18317,
+   "kept_code": "72630821",
+   "name": "FRESUBIN HP ENERGY 500ML",
+   "removed_codes": [
+    "14690"
+   ],
+   "removed_ids": [
+    18629
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16403,
+   "kept_code": "12345",
+   "name": "HEARING AIDS",
+   "removed_codes": [
+    "AUD13572",
+    "14441"
+   ],
+   "removed_ids": [
+    18334,
+    18626
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7818,
+   "kept_code": "HKXXL",
+   "name": "HINGED KNEE SUPPORT XXL",
+   "removed_codes": [
+    "19814766"
+   ],
+   "removed_ids": [
+    18343
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7895,
+   "kept_code": "12967",
+   "name": "HUGGIES EXTRACARE SIZE 2",
+   "removed_codes": [
+    "13593155",
+    "67671774"
+   ],
+   "removed_ids": [
+    7896,
+    18345
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18347,
+   "kept_code": "24881734",
+   "name": "HYDROCOLLOID DRESSING 15CM X 15CM",
+   "removed_codes": [
+    "JEM006"
+   ],
+   "removed_ids": [
+    13569
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18351,
+   "kept_code": "IN3456",
+   "name": "INCENTIVE SPIROMETER",
+   "removed_codes": [
+    "FHFTHG",
+    "11262646"
+   ],
+   "removed_ids": [
+    7989,
+    18797
+   ],
+   "stock_added": 4
+  },
+  {
+   "kept_id": 9310,
+   "kept_code": "MIRC",
+   "name": "MIRENA",
+   "removed_codes": [
+    "MIR",
+    "35639314"
+   ],
+   "removed_ids": [
+    9309,
+    18386
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 18392,
+   "kept_code": "68275318",
+   "name": "NASOGASTRIC TUBE 6FG",
+   "removed_codes": [
+    "2024135"
+   ],
+   "removed_ids": [
+    9577
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18417,
+   "kept_code": "15362041",
+   "name": "PCD CHESTY COUGH",
+   "removed_codes": [
+    "FDC024"
+   ],
+   "removed_ids": [
+    15735
+   ],
+   "stock_added": 10
+  },
+  {
+   "kept_id": 16088,
+   "kept_code": "14005",
+   "name": "PREDO ADULT DIAPERS MEDIUM 30`S",
+   "removed_codes": [
+    "81654898"
+   ],
+   "removed_ids": [
+    18431
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18442,
+   "kept_code": "MISC13555",
+   "name": "PUS SWAB (WITH LIQUID)",
+   "removed_codes": [
+    "AMIES"
+   ],
+   "removed_ids": [
+    10707
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 18447,
+   "kept_code": "REP800",
+   "name": "REPLACE DIABETIC STRAWBERRY 800G",
+   "removed_codes": [
+    "RDS8001"
+   ],
+   "removed_ids": [
+    18719
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11547,
+   "kept_code": "14685",
+   "name": "SHUMBA MAHEU",
+   "removed_codes": [
+    "89134331"
+   ],
+   "removed_ids": [
+    18466
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18487,
+   "kept_code": "SS1",
+   "name": "SONA SOAP",
+   "removed_codes": [
+    "S01"
+   ],
+   "removed_ids": [
+    15422
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11917,
+   "kept_code": "14117",
+   "name": "STOP COCK 3-WAY",
+   "removed_codes": [
+    "13188070"
+   ],
+   "removed_ids": [
+    18498
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18501,
+   "kept_code": "30499339",
+   "name": "SURERECT",
+   "removed_codes": [
+    "13299"
+   ],
+   "removed_ids": [
+    16519
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18504,
+   "kept_code": "SURG002",
+   "name": "SURGICAL GLOVES SIZE 8 50S",
+   "removed_codes": [
+    "FSFYHI",
+    "SG002"
+   ],
+   "removed_ids": [
+    12023,
+    18638
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18506,
+   "kept_code": "14849532",
+   "name": "SURGICEL 5.1CM X7.6CM (SURGI-ORC)",
+   "removed_codes": [
+    "73793880"
+   ],
+   "removed_ids": [
+    18608
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18781,
+   "kept_code": "28760927",
+   "name": "SURPRISE KINDER JOY",
+   "removed_codes": [
+    "17685145",
+    "45618016"
+   ],
+   "removed_ids": [
+    18509,
+    12036
+   ],
+   "stock_added": 6
+  },
+  {
+   "kept_id": 18598,
+   "kept_code": "93429186",
+   "name": "WALKING STICK 4 LEGS",
+   "removed_codes": [
+    "13070"
+   ],
+   "removed_ids": [
+    14436
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5349,
+   "kept_code": "BWC000125",
+   "name": "EMINENCE CHOC BAR WHITE",
+   "removed_codes": [
+    "DUIOA87"
+   ],
+   "removed_ids": [
+    6743
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16734,
+   "kept_code": "46453",
+   "name": "AQUAFRESH KIDS LITTLE TEETH 3-5 YEARS",
+   "removed_codes": [
+    "81694016"
+   ],
+   "removed_ids": [
+    17852
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 11658,
+   "kept_code": "56Y7",
+   "name": "SMOKERS TOOTHPASTE",
+   "removed_codes": [
+    "SMO001"
+   ],
+   "removed_ids": [
+    18634
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6961,
+   "kept_code": "GGEHBEKLK",
+   "name": "FOLEY CATHERTER SIZE 6",
+   "removed_codes": [
+    "14744"
+   ],
+   "removed_ids": [
+    18635
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15752,
+   "kept_code": "78945M",
+   "name": "SUPER COREGA DENTURE CLEANER",
+   "removed_codes": [
+    "COREGA01"
+   ],
+   "removed_ids": [
+    18636
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9944,
+   "kept_code": "OL0987",
+   "name": "OLD SPICE STICK CAPTAIN 48HR",
+   "removed_codes": [
+    "OSSC09"
+   ],
+   "removed_ids": [
+    18637
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8979,
+   "kept_code": "54674557",
+   "name": "MAGIC STUDIO MAKE UP GOLD BOX",
+   "removed_codes": [
+    "MS01"
+   ],
+   "removed_ids": [
+    18643
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15333,
+   "kept_code": "1234566",
+   "name": "HIMALAYA MINT FRESH TOOTH PASTE",
+   "removed_codes": [
+    "HH002"
+   ],
+   "removed_ids": [
+    18645
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11768,
+   "kept_code": "123456774",
+   "name": "SORBET FOOTSIE TREAT KIWI DELIGHT",
+   "removed_codes": [
+    "SB0098"
+   ],
+   "removed_ids": [
+    18648
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12608,
+   "kept_code": "123456781",
+   "name": "VASELINE CERA GLOW BODY OIL",
+   "removed_codes": [
+    "UI890"
+   ],
+   "removed_ids": [
+    18651
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10054,
+   "kept_code": "1234567882",
+   "name": "OSH INTO MIDNIGHT DELUXE 6PC",
+   "removed_codes": [
+    "PO0980"
+   ],
+   "removed_ids": [
+    18658
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8841,
+   "kept_code": "12345668",
+   "name": "LOREAL PARIS ANTI WRINKLE DAY CREAM",
+   "removed_codes": [
+    "LP02"
+   ],
+   "removed_ids": [
+    18644
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18664,
+   "kept_code": "OPI90",
+   "name": "POETIC EMBRACE 2PC SET",
+   "removed_codes": [
+    "JLKFKF"
+   ],
+   "removed_ids": [
+    10514
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10859,
+   "kept_code": "563635233",
+   "name": "RABANNE LADY 3PC",
+   "removed_codes": [
+    "1254"
+   ],
+   "removed_ids": [
+    18666
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10564,
+   "kept_code": "123456786",
+   "name": "PRE NAN SPECIAL FORMULA",
+   "removed_codes": [
+    "20548"
+   ],
+   "removed_ids": [
+    18668
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7111,
+   "kept_code": "YLKMHBYG",
+   "name": "FURRY SPRING GRASS",
+   "removed_codes": [
+    "15283"
+   ],
+   "removed_ids": [
+    18671
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7193,
+   "kept_code": "868F",
+   "name": "GARLIC PRESS",
+   "removed_codes": [
+    "15309"
+   ],
+   "removed_ids": [
+    18672
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12908,
+   "kept_code": "14309",
+   "name": "WOOLWORTH DRINKS",
+   "removed_codes": [
+    "WOO9876"
+   ],
+   "removed_ids": [
+    18675
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11016,
+   "kept_code": "643VHCX",
+   "name": "REFLECTIVE VEST",
+   "removed_codes": [
+    "15256"
+   ],
+   "removed_ids": [
+    18678
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12990,
+   "kept_code": "YGT67",
+   "name": "YOGA MAT",
+   "removed_codes": [
+    "15269"
+   ],
+   "removed_ids": [
+    18681
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9226,
+   "kept_code": "63717665",
+   "name": "MICKEY MOUSE DOLL",
+   "removed_codes": [
+    "15335"
+   ],
+   "removed_ids": [
+    18683
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12175,
+   "kept_code": "524755",
+   "name": "TAYLORS BRACE",
+   "removed_codes": [
+    "14382"
+   ],
+   "removed_ids": [
+    18689
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15338,
+   "kept_code": "KR54678",
+   "name": "KROKO CORN PROTECT PLASTER",
+   "removed_codes": [
+    "14541"
+   ],
+   "removed_ids": [
+    18702
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18704,
+   "kept_code": "146006",
+   "name": "HUDA LOVE MAKEUP SET",
+   "removed_codes": [
+    "012536"
+   ],
+   "removed_ids": [
+    7880
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9883,
+   "kept_code": "COMPN653",
+   "name": "NUTRICOMP DRINK RENAL 200ML",
+   "removed_codes": [
+    "3571160"
+   ],
+   "removed_ids": [
+    18706
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18717,
+   "kept_code": "83979525",
+   "name": "KOTEX MAXI PADS ALL NIGHTER 16S",
+   "removed_codes": [
+    "5645QAD"
+   ],
+   "removed_ids": [
+    8383
+   ],
+   "stock_added": 13
+  },
+  {
+   "kept_id": 18723,
+   "kept_code": "15438",
+   "name": "OSH ROLL ON BIG",
+   "removed_codes": [
+    "OOGH654"
+   ],
+   "removed_ids": [
+    10065
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11329,
+   "kept_code": "EX3425",
+   "name": "SANEX SKIN THERAPY",
+   "removed_codes": [
+    "15447"
+   ],
+   "removed_ids": [
+    18725
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8929,
+   "kept_code": "5454545",
+   "name": "LUNCH BOX SISTEMA 1.25L",
+   "removed_codes": [
+    "SISLM044"
+   ],
+   "removed_ids": [
+    18726
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7902,
+   "kept_code": "45657424",
+   "name": "HUGO BOSS MAN RED BOX",
+   "removed_codes": [
+    "HB001"
+   ],
+   "removed_ids": [
+    18731
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10556,
+   "kept_code": "JHGD52454",
+   "name": "POWERADE DRINKS",
+   "removed_codes": [
+    "15470"
+   ],
+   "removed_ids": [
+    18732
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18751,
+   "kept_code": "14661",
+   "name": "MAKEUP BAG 1 PIECE",
+   "removed_codes": [
+    "MK8907"
+   ],
+   "removed_ids": [
+    8992
+   ],
+   "stock_added": 4
+  },
+  {
+   "kept_id": 7692,
+   "kept_code": "56984",
+   "name": "HAIR ROLLERS MEDIUM FOLDABLE",
+   "removed_codes": [
+    "14662"
+   ],
+   "removed_ids": [
+    18752
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9795,
+   "kept_code": "81545",
+   "name": "NIVEA MEN COOL KICK DEO 200ML",
+   "removed_codes": [
+    "CKD001"
+   ],
+   "removed_ids": [
+    18787
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9130,
+   "kept_code": "14966",
+   "name": "MEDIPORE H TAPE 5CMX9.1M",
+   "removed_codes": [
+    "MED0001"
+   ],
+   "removed_ids": [
+    18765
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18767,
+   "kept_code": "14928",
+   "name": "LISTERINE SMART RINSE STRAWBERRY",
+   "removed_codes": [
+    "09999OOLL"
+   ],
+   "removed_ids": [
+    8745
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18776,
+   "kept_code": "15558",
+   "name": "WRIST AND FOREARM BRACE",
+   "removed_codes": [
+    "25528871"
+   ],
+   "removed_ids": [
+    12926
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18778,
+   "kept_code": "96356817",
+   "name": "FROG SPLINT S/M/L",
+   "removed_codes": [
+    "1235459"
+   ],
+   "removed_ids": [
+    7042
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18779,
+   "kept_code": "90276123",
+   "name": "FINGER SPLINT S/M/L",
+   "removed_codes": [
+    "68434"
+   ],
+   "removed_ids": [
+    6896
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9167,
+   "kept_code": "47536044",
+   "name": "MENTOS SATCHETS",
+   "removed_codes": [
+    "43277383"
+   ],
+   "removed_ids": [
+    18782
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18785,
+   "kept_code": "PNG0097",
+   "name": "PIGEON NIPPLE GUARD",
+   "removed_codes": [
+    "KJH563534"
+   ],
+   "removed_ids": [
+    10446
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18786,
+   "kept_code": "LNC66547",
+   "name": "LANSINOH NIPPLE GUARD",
+   "removed_codes": [
+    "1556353"
+   ],
+   "removed_ids": [
+    8480
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9828,
+   "kept_code": "54562DEW",
+   "name": "NIVEA SUN PUMP KIDS & BABIES SUNSCREEN",
+   "removed_codes": [
+    "NSO000987"
+   ],
+   "removed_ids": [
+    18788
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12044,
+   "kept_code": "564565",
+   "name": "SUTURE 10/0 NYLON REVERSE CUTTING",
+   "removed_codes": [
+    "84440313"
+   ],
+   "removed_ids": [
+    18793
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18823,
+   "kept_code": "26179323",
+   "name": "GARNIER 3 IN 1 CLEANSER 150ML",
+   "removed_codes": [
+    "80374863"
+   ],
+   "removed_ids": [
+    7199
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16425,
+   "kept_code": "121881",
+   "name": "PULSE OXIMETER",
+   "removed_codes": [
+    "54251121"
+   ],
+   "removed_ids": [
+    18796
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 8260,
+   "kept_code": "73789812",
+   "name": "JUPITERS",
+   "removed_codes": [
+    "79625846"
+   ],
+   "removed_ids": [
+    18800
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9006,
+   "kept_code": "28555247",
+   "name": "MALE EXTERNAL CATHETERS 40MM",
+   "removed_codes": [
+    "25134192"
+   ],
+   "removed_ids": [
+    18802
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16418,
+   "kept_code": "LM72",
+   "name": "LIL MASTERS WIPES",
+   "removed_codes": [
+    "49427767"
+   ],
+   "removed_ids": [
+    18803
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8887,
+   "kept_code": "27422546",
+   "name": "LRP MICELLAR WATER",
+   "removed_codes": [
+    "84443658"
+   ],
+   "removed_ids": [
+    18806
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16741,
+   "kept_code": "94875824",
+   "name": "CAN 330ML DELTA",
+   "removed_codes": [
+    "41119460"
+   ],
+   "removed_ids": [
+    18807
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9127,
+   "kept_code": "15849",
+   "name": "MEDICUBE VITAMIN WATER",
+   "removed_codes": [
+    "15859"
+   ],
+   "removed_ids": [
+    18808
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18810,
+   "kept_code": "77990580",
+   "name": "ORACHLOR MOUTHWASH",
+   "removed_codes": [
+    "18887986"
+   ],
+   "removed_ids": [
+    9998
+   ],
+   "stock_added": 30
+  },
+  {
+   "kept_id": 16758,
+   "kept_code": "2005789",
+   "name": "LISTERINE TOTAL CARE GUM PROTECT 250ML",
+   "removed_codes": [
+    "46781198",
+    "81678857"
+   ],
+   "removed_ids": [
+    18813,
+    18814
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16760,
+   "kept_code": "2005142",
+   "name": "LISTERINE TOTAL CARE M/WASH 250ML",
+   "removed_codes": [
+    "38814885"
+   ],
+   "removed_ids": [
+    18815
+   ],
+   "stock_added": 3
+  },
+  {
+   "kept_id": 16745,
+   "kept_code": "2548000",
+   "name": "COLGATE KIDS BLUEY 2-5 YEARS",
+   "removed_codes": [
+    "39021241"
+   ],
+   "removed_ids": [
+    18820
+   ],
+   "stock_added": 5
+  },
+  {
+   "kept_id": 7201,
+   "kept_code": "92223019",
+   "name": "GARNIER E&M SERUM 30",
+   "removed_codes": [
+    "28782386"
+   ],
+   "removed_ids": [
+    18821
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18822,
+   "kept_code": "69993626",
+   "name": "GARNIER PA CHARCOAL",
+   "removed_codes": [
+    "57198319"
+   ],
+   "removed_ids": [
+    7206
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 12241,
+   "kept_code": "TEN2354D",
+   "name": "TENOLAM D HETERO 30S",
+   "removed_codes": [
+    "45359430"
+   ],
+   "removed_ids": [
+    18794
+   ],
+   "stock_added": 300
+  },
+  {
+   "kept_id": 18824,
+   "kept_code": "11343443",
+   "name": "HIMALAYA COLGATE",
+   "removed_codes": [
+    "88367950"
+   ],
+   "removed_ids": [
+    7811
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18825,
+   "kept_code": "94378227",
+   "name": "OXY FACE WASH",
+   "removed_codes": [
+    "22188624"
+   ],
+   "removed_ids": [
+    10105
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11124,
+   "kept_code": "99349072",
+   "name": "ROOIBOS PURIFYING FACEWASH",
+   "removed_codes": [
+    "12188761"
+   ],
+   "removed_ids": [
+    18826
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 18827,
+   "kept_code": "43767443",
+   "name": "ROOIBOS PURIFYING TONER",
+   "removed_codes": [
+    "87323520"
+   ],
+   "removed_ids": [
+    11125
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8879,
+   "kept_code": "32958324",
+   "name": "LRP CICAPLAST BALM",
+   "removed_codes": [
+    "96125652"
+   ],
+   "removed_ids": [
+    18829
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8881,
+   "kept_code": "24485721",
+   "name": "LRP EFFACLAR FOAMGEL",
+   "removed_codes": [
+    "86982837"
+   ],
+   "removed_ids": [
+    18831
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8886,
+   "kept_code": "18251337",
+   "name": "LRP LIPIKAR SYNDET",
+   "removed_codes": [
+    "17934747"
+   ],
+   "removed_ids": [
+    18834
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 17801,
+   "kept_code": "20821195",
+   "name": "NUTRI RUSH VITAMIN C 1000MF EFF 20S",
+   "removed_codes": [
+    "56694218"
+   ],
+   "removed_ids": [
+    9882
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 5812,
+   "kept_code": "68166866",
+   "name": "EXPERT MAG/GLYCINATE",
+   "removed_codes": [
+    "43573851"
+   ],
+   "removed_ids": [
+    6783
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1613,
+   "kept_code": "R009",
+   "name": "BACLOFEN 10MG TABS 30S",
+   "removed_codes": [
+    "HPL0001"
+   ],
+   "removed_ids": [
+    1614
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14245,
+   "kept_code": "MUEL0265",
+   "name": "TRIANGULAR BANDAGE 1S",
+   "removed_codes": [
+    "6795"
+   ],
+   "removed_ids": [
+    12438
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11325,
+   "kept_code": "5957",
+   "name": "SANEX ROLL ON",
+   "removed_codes": [
+    "13833"
+   ],
+   "removed_ids": [
+    15412
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15676,
+   "kept_code": "GSK42555",
+   "name": "SERETIDE 50/500 ACCUHALER",
+   "removed_codes": [
+    "GLM050"
+   ],
+   "removed_ids": [
+    15677
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15791,
+   "kept_code": "11088",
+   "name": "GIFT BAGS MEDIUM (USD$)",
+   "removed_codes": [
+    "12350"
+   ],
+   "removed_ids": [
+    15792
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16156,
+   "kept_code": "ASD0495",
+   "name": "SLEEK NEW SKIN REVIVE FOUNDATION HONYCOMBE",
+   "removed_codes": [
+    "11010"
+   ],
+   "removed_ids": [
+    16250
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16252,
+   "kept_code": "11012",
+   "name": "SLEEK NEW SKIN REVIVE FOUNDATION NUTMEG",
+   "removed_codes": [
+    "ASD0525"
+   ],
+   "removed_ids": [
+    16253
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4509,
+   "kept_code": "12702",
+   "name": "DEEP FREEZE SPRAY 150ML",
+   "removed_codes": [
+    "864269"
+   ],
+   "removed_ids": [
+    4510
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8374,
+   "kept_code": "61953194",
+   "name": "KOJIC ACID SOAP",
+   "removed_codes": [
+    "15823"
+   ],
+   "removed_ids": [
+    8375
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9337,
+   "kept_code": "141924",
+   "name": "MITCHUM ROLL ON",
+   "removed_codes": [
+    "14192"
+   ],
+   "removed_ids": [
+    9336
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16423,
+   "kept_code": "12932",
+   "name": "PREDO WIPES 120S",
+   "removed_codes": [
+    "RTEWIOO"
+   ],
+   "removed_ids": [
+    10577
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15822,
+   "kept_code": "PCD2215",
+   "name": "REPLACE DIABETIC 400G",
+   "removed_codes": [
+    "684365",
+    "60556952"
+   ],
+   "removed_ids": [
+    11035,
+    11036
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14438,
+   "kept_code": "12300",
+   "name": "WATER",
+   "removed_codes": [
+    "711142",
+    "73436922"
+   ],
+   "removed_ids": [
+    13156,
+    12820
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6345,
+   "kept_code": "14777",
+   "name": "APIXABAN 5MG INNOKLOD",
+   "removed_codes": [
+    "93126647"
+   ],
+   "removed_ids": [
+    6346
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5669,
+   "kept_code": "6692",
+   "name": "EUCALYPTUS OIL 50ML",
+   "removed_codes": [
+    "12322",
+    "GED0255",
+    "10594",
+    "PLAZ0010"
+   ],
+   "removed_ids": [
+    134,
+    5668,
+    5676,
+    5677
+   ],
+   "stock_added": 9
+  },
+  {
+   "kept_id": 132,
+   "kept_code": "DU10545",
+   "name": "DUREX PLAY TINGLE LUBE 50ML",
+   "removed_codes": [
+    "DUR002"
+   ],
+   "removed_ids": [
+    5119
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 147,
+   "kept_code": "12660",
+   "name": "NOODLES 73G",
+   "removed_codes": [
+    "126701"
+   ],
+   "removed_ids": [
+    15377
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14889,
+   "kept_code": "4456",
+   "name": "VITAMIN E TISSUE OIL 100ML",
+   "removed_codes": [
+    "1225",
+    "MED0465"
+   ],
+   "removed_ids": [
+    15173,
+    157
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 159,
+   "kept_code": "BRAN0128",
+   "name": "YARDLEY YOU`RE THE FIRE (SUMMER NIGHTS) WOMEN PBS 90ML",
+   "removed_codes": [
+    "BRAN0129"
+   ],
+   "removed_ids": [
+    12984
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 463,
+   "kept_code": "5447",
+   "name": "ALBENDAZOLE SUSP 20ML",
+   "removed_codes": [
+    "1477"
+   ],
+   "removed_ids": [
+    462
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 498,
+   "kept_code": "10883",
+   "name": "ALLERMEP (MEPYRAM",
+   "removed_codes": [
+    "15627229"
+   ],
+   "removed_ids": [
+    6323
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 6324,
+   "kept_code": "AMO005",
+   "name": "ALMOND MILK VANILLA 1L",
+   "removed_codes": [
+    "12763"
+   ],
+   "removed_ids": [
+    507
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 763,
+   "kept_code": "LES60310",
+   "name": "AQUA CORRECT CLEAN 300ML",
+   "removed_codes": [
+    "LES0072"
+   ],
+   "removed_ids": [
+    770
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1797,
+   "kept_code": "JUM7011",
+   "name": "BENWOODS BUMP CONTROL 75ML",
+   "removed_codes": [
+    "JUM0025"
+   ],
+   "removed_ids": [
+    1798
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1866,
+   "kept_code": "10830",
+   "name": "BETADINE MOUTHWASH 200ML",
+   "removed_codes": [
+    "DAT0035"
+   ],
+   "removed_ids": [
+    1865
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1810,
+   "kept_code": "364366",
+   "name": "BENZAC AC 5 GEL 40G",
+   "removed_codes": [
+    "2354809"
+   ],
+   "removed_ids": [
+    6413
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 1927,
+   "kept_code": "12709",
+   "name": "BILTONG 20G",
+   "removed_codes": [
+    "7876655555"
+   ],
+   "removed_ids": [
+    6438
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2433,
+   "kept_code": "604",
+   "name": "BUP FDT FLUID 25ML NO03",
+   "removed_codes": [
+    "BPFL03"
+   ],
+   "removed_ids": [
+    2434
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2692,
+   "kept_code": "BP96251",
+   "name": "BVL OMNIA GREEN JADE EDT 65ML",
+   "removed_codes": [
+    "547"
+   ],
+   "removed_ids": [
+    2694
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2724,
+   "kept_code": "11287",
+   "name": "CADBURY BUBBLY 40G",
+   "removed_codes": [
+    "12831"
+   ],
+   "removed_ids": [
+    2725
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2897,
+   "kept_code": "6677",
+   "name": "CAMPHORATED OIL 100ML",
+   "removed_codes": [
+    "MAC0080"
+   ],
+   "removed_ids": [
+    2898
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2901,
+   "kept_code": "UPEX1500",
+   "name": "CANDERAL SPOON FOR SPOON 75G",
+   "removed_codes": [
+    "5828"
+   ],
+   "removed_ids": [
+    2902
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2930,
+   "kept_code": "1416",
+   "name": "CANDID MOUTH PAINT 20ML",
+   "removed_codes": [
+    "PCD0570"
+   ],
+   "removed_ids": [
+    2931
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2950,
+   "kept_code": "1934",
+   "name": "CANNULA I.V 20G",
+   "removed_codes": [
+    "2874"
+   ],
+   "removed_ids": [
+    2953
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2951,
+   "kept_code": "1935",
+   "name": "CANNULA I.V 22G",
+   "removed_codes": [
+    "2872"
+   ],
+   "removed_ids": [
+    2954
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2933,
+   "kept_code": "AVAK0032",
+   "name": "CANDID V GEL 30G",
+   "removed_codes": [
+    "4786"
+   ],
+   "removed_ids": [
+    2934
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 2990,
+   "kept_code": "13006",
+   "name": "CAPTOPRIL 3.125MG/5ML 80ML",
+   "removed_codes": [
+    "13371"
+   ],
+   "removed_ids": [
+    2991
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3229,
+   "kept_code": "MAC0090",
+   "name": "CASTOR OIL 50ML",
+   "removed_codes": [
+    "986"
+   ],
+   "removed_ids": [
+    3237
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3235,
+   "kept_code": "79010881",
+   "name": "CASTOR OIL 100ML",
+   "removed_codes": [
+    "7114",
+    "6784",
+    "VAR0710",
+    "4723",
+    "6536"
+   ],
+   "removed_ids": [
+    3232,
+    3233,
+    3230,
+    3231,
+    3234
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 3447,
+   "kept_code": "5791",
+   "name": "CERUMOL EAR DROPS 10ML",
+   "removed_codes": [
+    "12705"
+   ],
+   "removed_ids": [
+    3448
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3458,
+   "kept_code": "5164",
+   "name": "CETIRIZINE 10MG 50S",
+   "removed_codes": [
+    "2365"
+   ],
+   "removed_ids": [
+    3457
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3497,
+   "kept_code": "12922",
+   "name": "CHERRY PLUM 500ML",
+   "removed_codes": [
+    "JYHF,JF",
+    "64758139"
+   ],
+   "removed_ids": [
+    6268,
+    6563
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3900,
+   "kept_code": "4733",
+   "name": "COCONUT OIL 100ML",
+   "removed_codes": [
+    "1473"
+   ],
+   "removed_ids": [
+    3899
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3904,
+   "kept_code": "MED0455",
+   "name": "COD LIVER OIL 100ML",
+   "removed_codes": [
+    "4736"
+   ],
+   "removed_ids": [
+    3905
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4038,
+   "kept_code": "GFC0045",
+   "name": "COLOUR ME FEMME GOLD 50ML",
+   "removed_codes": [
+    "GFC0098"
+   ],
+   "removed_ids": [
+    4039
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4088,
+   "kept_code": "GFC0030",
+   "name": "COLOUR ME SILVER SPORT 90ML",
+   "removed_codes": [
+    "GFC1653"
+   ],
+   "removed_ids": [
+    4089
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4436,
+   "kept_code": "1702",
+   "name": "DALACIN T SLN 1% 30ML",
+   "removed_codes": [
+    "PFIZ0025"
+   ],
+   "removed_ids": [
+    4437
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4518,
+   "kept_code": "PMC00740",
+   "name": "DEEP HEAT RUB 100G",
+   "removed_codes": [
+    "1033239"
+   ],
+   "removed_ids": [
+    4519
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4622,
+   "kept_code": "6103",
+   "name": "DETTOL 125ML",
+   "removed_codes": [
+    "REC0500"
+   ],
+   "removed_ids": [
+    4619
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4620,
+   "kept_code": "REC0700",
+   "name": "DETTOL 500ML",
+   "removed_codes": [
+    "6105"
+   ],
+   "removed_ids": [
+    4624
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4627,
+   "kept_code": "5032",
+   "name": "DETTOL 750ML",
+   "removed_codes": [
+    "REC0720"
+   ],
+   "removed_ids": [
+    4628
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4803,
+   "kept_code": "ASD1310",
+   "name": "DIESEL FUEL FOR LIFE LADIES 75ML EDT",
+   "removed_codes": [
+    "10188"
+   ],
+   "removed_ids": [
+    4804
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4872,
+   "kept_code": "90071",
+   "name": "DL-500ML R & N ORIG",
+   "removed_codes": [
+    "JUM1026"
+   ],
+   "removed_ids": [
+    4875
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4892,
+   "kept_code": "11886",
+   "name": "DLICIOUS SWEET TREATS 120G",
+   "removed_codes": [
+    "11885"
+   ],
+   "removed_ids": [
+    4893
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 4903,
+   "kept_code": "NN4032B",
+   "name": "DOCETAXEL 120MG/3ML INJ",
+   "removed_codes": [
+    "SAV002"
+   ],
+   "removed_ids": [
+    4902
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5516,
+   "kept_code": "PULS04",
+   "name": "EPI MAX BATH AND SHOWER OIL 250ML",
+   "removed_codes": [
+    "10289"
+   ],
+   "removed_ids": [
+    5517
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5522,
+   "kept_code": "PULS03",
+   "name": "EPI MAX CRM 400G ALL PURPOSE MOISTURISER",
+   "removed_codes": [
+    "10288"
+   ],
+   "removed_ids": [
+    5523
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5561,
+   "kept_code": "EAST0091",
+   "name": "EPSOM SALTS 100G",
+   "removed_codes": [
+    "6537"
+   ],
+   "removed_ids": [
+    5560
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5670,
+   "kept_code": "6693",
+   "name": "EUCALYPTUS OIL 100ML",
+   "removed_codes": [
+    "GED0260"
+   ],
+   "removed_ids": [
+    5671
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 5998,
+   "kept_code": "BRAN1021",
+   "name": "FEEDING BOTTLE 250ML",
+   "removed_codes": [
+    "FEED B"
+   ],
+   "removed_ids": [
+    6793
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6069,
+   "kept_code": "BP51",
+   "name": "FERRA INCANTO SHINE EDT 100ML",
+   "removed_codes": [
+    "BP51252"
+   ],
+   "removed_ids": [
+    6070
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6072,
+   "kept_code": "324",
+   "name": "FERRA INCANTO SHINE EDT 50ML",
+   "removed_codes": [
+    "BP51212"
+   ],
+   "removed_ids": [
+    6073
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6965,
+   "kept_code": "2800",
+   "name": "FOLEY CATHETER 2-WAY 16G",
+   "removed_codes": [
+    "2861"
+   ],
+   "removed_ids": [
+    13445
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13448,
+   "kept_code": "GRA506036",
+   "name": "FOLEY CATHETER 2 WAY 24G",
+   "removed_codes": [
+    "2863"
+   ],
+   "removed_ids": [
+    6967
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 6969,
+   "kept_code": "1951",
+   "name": "FOLEY CATHETER 20G",
+   "removed_codes": [
+    "CG0080"
+   ],
+   "removed_ids": [
+    6970
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7015,
+   "kept_code": "13144",
+   "name": "FREBINI ORIGINAL 500ML",
+   "removed_codes": [
+    "13145"
+   ],
+   "removed_ids": [
+    7016
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7197,
+   "kept_code": "VAITV0675",
+   "name": "GARNIER ROLL ON EVEN WOMEN 50ML",
+   "removed_codes": [
+    "10650"
+   ],
+   "removed_ids": [
+    7215
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7210,
+   "kept_code": "6176",
+   "name": "GARNIER PURE DAILY DEEP PORE WASH 150ML",
+   "removed_codes": [
+    "VAITV0555"
+   ],
+   "removed_ids": [
+    7211
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15326,
+   "kept_code": "125491",
+   "name": "GIFT BAG LARGE",
+   "removed_codes": [
+    "54864685"
+   ],
+   "removed_ids": [
+    7274
+   ],
+   "stock_added": 8
+  },
+  {
+   "kept_id": 7526,
+   "kept_code": "2602",
+   "name": "GLYCERINE & ITCH 750ML",
+   "removed_codes": [
+    "7218"
+   ],
+   "removed_ids": [
+    7528
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14794,
+   "kept_code": "4747",
+   "name": "GLYCERINE 100ML",
+   "removed_codes": [
+    "4444"
+   ],
+   "removed_ids": [
+    7534
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 7541,
+   "kept_code": "13610",
+   "name": "GO FRESH",
+   "removed_codes": [
+    "13609"
+   ],
+   "removed_ids": [
+    7542
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8041,
+   "kept_code": "10032",
+   "name": "INNOXA SKIN LIFT & FIRM MOIST CREME 50ML",
+   "removed_codes": [
+    "1857"
+   ],
+   "removed_ids": [
+    8046
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8075,
+   "kept_code": "GFC0026",
+   "name": "INSIGNIA RUSH EDT 100ML",
+   "removed_codes": [
+    "2615"
+   ],
+   "removed_ids": [
+    8076
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8147,
+   "kept_code": "UPEX9225",
+   "name": "J & J PURE TISSUE OIL 60ML",
+   "removed_codes": [
+    "6043",
+    "JUM10072"
+   ],
+   "removed_ids": [
+    8148,
+    8184
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8235,
+   "kept_code": "GFC1065",
+   "name": "JOE BOY EDT 55ML",
+   "removed_codes": [
+    "2717"
+   ],
+   "removed_ids": [
+    8237
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8306,
+   "kept_code": "1377",
+   "name": "KETOCONAZOLE CRM 15G",
+   "removed_codes": [
+    "KET15"
+   ],
+   "removed_ids": [
+    8307
+   ],
+   "stock_added": 3
+  },
+  {
+   "kept_id": 8292,
+   "kept_code": "976",
+   "name": "KANAMYCIN INJ 1G",
+   "removed_codes": [
+    "836",
+    "1376",
+    "6434"
+   ],
+   "removed_ids": [
+    8293,
+    8294,
+    8295
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15228,
+   "kept_code": "12089881",
+   "name": "LACTOGEN 2 400G",
+   "removed_codes": [
+    "1312",
+    "0099099099090",
+    "12089969"
+   ],
+   "removed_ids": [
+    8447,
+    16033,
+    16417
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8519,
+   "kept_code": "5421",
+   "name": "LEJARDIN EDT 30ML",
+   "removed_codes": [
+    "SERE0120"
+   ],
+   "removed_ids": [
+    8520
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8741,
+   "kept_code": "INN0670",
+   "name": "LISTERINE MOUTHWASH 250ML",
+   "removed_codes": [
+    "INN048"
+   ],
+   "removed_ids": [
+    8742
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 8774,
+   "kept_code": "7070",
+   "name": "LO ELVIVE- COLOUR PROTECT SHAMPOO 250ML",
+   "removed_codes": [
+    "7072"
+   ],
+   "removed_ids": [
+    8775
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15640,
+   "kept_code": "HET0007",
+   "name": "LOSARTAN 50MG TABS 30S (VALOSAR)",
+   "removed_codes": [
+    "HET00071"
+   ],
+   "removed_ids": [
+    8869
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9172,
+   "kept_code": "4759",
+   "name": "MERCUROCHROME 50ML",
+   "removed_codes": [
+    "6590"
+   ],
+   "removed_ids": [
+    14812
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14813,
+   "kept_code": "VAR0715",
+   "name": "METHYLATED SPIRIT 100ML",
+   "removed_codes": [
+    "7115",
+    "4762",
+    "1494",
+    "1471"
+   ],
+   "removed_ids": [
+    9198,
+    9197,
+    9199,
+    13680
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15816,
+   "kept_code": "12032675",
+   "name": "NAN 2 400G",
+   "removed_codes": [
+    "JEBHEC"
+   ],
+   "removed_ids": [
+    9548
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9712,
+   "kept_code": "4618",
+   "name": "NEWTONS F-BATH WILD FLOWER 300ML",
+   "removed_codes": [
+    "4622"
+   ],
+   "removed_ids": [
+    9716
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9753,
+   "kept_code": "974",
+   "name": "NIFEDIPINE 20MG 100S",
+   "removed_codes": [
+    "1466"
+   ],
+   "removed_ids": [
+    9754
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9824,
+   "kept_code": "81440251",
+   "name": "NIVEA SUN 205ML",
+   "removed_codes": [
+    "13192924"
+   ],
+   "removed_ids": [
+    9825
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15671,
+   "kept_code": "11312",
+   "name": "NORMAL SALINE 0.9% 1000ML",
+   "removed_codes": [
+    "1326"
+   ],
+   "removed_ids": [
+    9851
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9972,
+   "kept_code": "542",
+   "name": "OMNIA AMETHYSTE EDT 40ML",
+   "removed_codes": [
+    "BP95211"
+   ],
+   "removed_ids": [
+    9973
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 9976,
+   "kept_code": "532",
+   "name": "OMNIA CRYSTALINE 40ML",
+   "removed_codes": [
+    "BP92212"
+   ],
+   "removed_ids": [
+    9977
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10186,
+   "kept_code": "ANGE6620",
+   "name": "PALMER`S HAIR FOOD FORMULA 150G",
+   "removed_codes": [
+    "11972"
+   ],
+   "removed_ids": [
+    13813
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10264,
+   "kept_code": "UPEX9215",
+   "name": "PANTENE CONDITIONER FULL & THICK 200ML",
+   "removed_codes": [
+    "6041"
+   ],
+   "removed_ids": [
+    10269
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10313,
+   "kept_code": "PASC1234",
+   "name": "PASCAL CHOC BAR",
+   "removed_codes": [
+    "789786987",
+    "12698"
+   ],
+   "removed_ids": [
+    10312,
+    10311
+   ],
+   "stock_added": -1
+  },
+  {
+   "kept_id": 10492,
+   "kept_code": "NAT0013",
+   "name": "PLASTER OF PARIS 150MM X2.7M",
+   "removed_codes": [
+    "2787"
+   ],
+   "removed_ids": [
+    13278
+   ],
+   "stock_added": 28
+  },
+  {
+   "kept_id": 10695,
+   "kept_code": "PURAKI",
+   "name": "PURA KIDS PEACH 200ML",
+   "removed_codes": [
+    "PURAKIPI"
+   ],
+   "removed_ids": [
+    10698
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10862,
+   "kept_code": "6048",
+   "name": "RADOX BODY WASH 250ML",
+   "removed_codes": [
+    "12689"
+   ],
+   "removed_ids": [
+    10863
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10893,
+   "kept_code": "UPEX9290",
+   "name": "RADOX HERBAL FOAM BATH TENSION RELEASE 500ML",
+   "removed_codes": [
+    "6054"
+   ],
+   "removed_ids": [
+    10894
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 10951,
+   "kept_code": "5427",
+   "name": "RAPPORT BLACK BODY SPRAY 150ML",
+   "removed_codes": [
+    "SERE0160"
+   ],
+   "removed_ids": [
+    10952
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11085,
+   "kept_code": "842",
+   "name": "RINGERS LACTATE 1000ML",
+   "removed_codes": [
+    "6386",
+    "6518",
+    "2822"
+   ],
+   "removed_ids": [
+    11086,
+    11087,
+    11089
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15296,
+   "kept_code": "DAT0480",
+   "name": "RINGERS LACTATE 1000ML",
+   "removed_codes": [
+    "1328"
+   ],
+   "removed_ids": [
+    11088
+   ],
+   "stock_added": 12
+  },
+  {
+   "kept_id": 11129,
+   "kept_code": "ROOFRUCO",
+   "name": "ROOTS AND FRUITS COLD PRESSED DRINK (SIR FRUIT) 200ML",
+   "removed_codes": [
+    "ROOFRU"
+   ],
+   "removed_ids": [
+    11128
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11180,
+   "kept_code": "4502",
+   "name": "RP- 250ML OIL MOIST SPRAY",
+   "removed_codes": [
+    "4646"
+   ],
+   "removed_ids": [
+    11181
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11401,
+   "kept_code": "PRO0271",
+   "name": "SEDUCE TONI DEO SPRAY 120ML",
+   "removed_codes": [
+    "PRO0270"
+   ],
+   "removed_ids": [
+    11402
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11508,
+   "kept_code": "12008",
+   "name": "SHIRMACK AGELESS SHAMPOO 355ML",
+   "removed_codes": [
+    "12009"
+   ],
+   "removed_ids": [
+    15506
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11602,
+   "kept_code": "978",
+   "name": "SIMVASTATIN 10MG 30S",
+   "removed_codes": [
+    "1660"
+   ],
+   "removed_ids": [
+    11603
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11613,
+   "kept_code": "KJHPI",
+   "name": "SKEETOX HERBAL REPELLANT 100ML",
+   "removed_codes": [
+    "4451"
+   ],
+   "removed_ids": [
+    14101
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13316,
+   "kept_code": "979",
+   "name": "SIMVASTATIN 20MG 30S",
+   "removed_codes": [
+    "6966"
+   ],
+   "removed_ids": [
+    11604
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 16369,
+   "kept_code": "11948",
+   "name": "SODIUM BICARBONATE 8.5%, 50ML",
+   "removed_codes": [
+    "12614763"
+   ],
+   "removed_ids": [
+    11706
+   ],
+   "stock_added": 17
+  },
+  {
+   "kept_id": 11793,
+   "kept_code": "GFC1610",
+   "name": "SPIRIT OF HEAVEN 50ML",
+   "removed_codes": [
+    "11237"
+   ],
+   "removed_ids": [
+    14189
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 11882,
+   "kept_code": "5452",
+   "name": "STEMETIL 5MG TABS 25S",
+   "removed_codes": [
+    "SKY0022"
+   ],
+   "removed_ids": [
+    15581
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14203,
+   "kept_code": "CRYST0360",
+   "name": "STIMOROL INFINITY MINT 12S",
+   "removed_codes": [
+    "546465"
+   ],
+   "removed_ids": [
+    11907
+   ],
+   "stock_added": 17
+  },
+  {
+   "kept_id": 11980,
+   "kept_code": "GFC0665",
+   "name": "SUMMER FLOWERS 50ML",
+   "removed_codes": [
+    "11236"
+   ],
+   "removed_ids": [
+    14213
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14883,
+   "kept_code": "1011",
+   "name": "SURGICAL SPIRIT 100ML",
+   "removed_codes": [
+    "4766"
+   ],
+   "removed_ids": [
+    12025
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15266,
+   "kept_code": "11816",
+   "name": "SYRINGE 60ML",
+   "removed_codes": [
+    "99876556765TTT"
+   ],
+   "removed_ids": [
+    12112
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12178,
+   "kept_code": "SCF13902",
+   "name": "TEA TREE OIL 50ML",
+   "removed_codes": [
+    "10404"
+   ],
+   "removed_ids": [
+    14233
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15537,
+   "kept_code": "10280",
+   "name": "TELFAST 180MG TABS 30`S",
+   "removed_codes": [
+    "PMC1630"
+   ],
+   "removed_ids": [
+    12213
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12326,
+   "kept_code": "2689",
+   "name": "TISSOT EDT 40ML",
+   "removed_codes": [
+    "GFC0150"
+   ],
+   "removed_ids": [
+    12327
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14253,
+   "kept_code": "CG0725",
+   "name": "URINE BAG 2L",
+   "removed_codes": [
+    "2819",
+    "2886"
+   ],
+   "removed_ids": [
+    12524,
+    13226
+   ],
+   "stock_added": 1
+  },
+  {
+   "kept_id": 14391,
+   "kept_code": "VAITV0131",
+   "name": "VALOID 50MG TABS 20S",
+   "removed_codes": [
+    "84941155"
+   ],
+   "removed_ids": [
+    12578
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12675,
+   "kept_code": "95875975",
+   "name": "VICKS VAPORUB",
+   "removed_codes": [
+    "78411224"
+   ],
+   "removed_ids": [
+    12676
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14432,
+   "kept_code": "SKY0303",
+   "name": "VOLTAREN EMULGEL 20G",
+   "removed_codes": [
+    "12706",
+    "6927"
+   ],
+   "removed_ids": [
+    12741,
+    12740
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15841,
+   "kept_code": "10339",
+   "name": "WHITE SOFT PARAFFIN 500G",
+   "removed_codes": [
+    "W001",
+    "WHITE500"
+   ],
+   "removed_ids": [
+    12862,
+    12863
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 12991,
+   "kept_code": "DAN0310",
+   "name": "YOGUETA ASSORTED 1S",
+   "removed_codes": [
+    "10465491"
+   ],
+   "removed_ids": [
+    12992
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13125,
+   "kept_code": "12094526",
+   "name": "NAN 1 400G",
+   "removed_codes": [
+    "NAN1"
+   ],
+   "removed_ids": [
+    16040
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13164,
+   "kept_code": "GAV001",
+   "name": "GAVISCON LIQUID PEPPERMINT 150ML",
+   "removed_codes": [
+    "7657948085632"
+   ],
+   "removed_ids": [
+    16099
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13199,
+   "kept_code": "6451",
+   "name": "MR STRONG C/ MIXT. 100ML",
+   "removed_codes": [
+    "CA0665"
+   ],
+   "removed_ids": [
+    15729
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15358,
+   "kept_code": "LIS001",
+   "name": "LISTERINE M/WASH FRESHBURST 250ML",
+   "removed_codes": [
+    "INN0575"
+   ],
+   "removed_ids": [
+    13632
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13633,
+   "kept_code": "JJ023",
+   "name": "LISTERINE M/WASH TARTAR CONTROL 250ML",
+   "removed_codes": [
+    "INN0505"
+   ],
+   "removed_ids": [
+    13634
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13893,
+   "kept_code": "6341",
+   "name": "RENU MULTIPLUS 120ML",
+   "removed_codes": [
+    "987TRY",
+    "11344"
+   ],
+   "removed_ids": [
+    15746,
+    13894
+   ],
+   "stock_added": 2
+  },
+  {
+   "kept_id": 14042,
+   "kept_code": "12212",
+   "name": "SIG GREEN TEA MOISTURISER 100ML TUBE",
+   "removed_codes": [
+    "10645"
+   ],
+   "removed_ids": [
+    14043
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14890,
+   "kept_code": "UPEX0224",
+   "name": "WOODWARDS GRIPE WATER 150ML",
+   "removed_codes": [
+    "6995"
+   ],
+   "removed_ids": [
+    16019
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 14913,
+   "kept_code": "10618",
+   "name": "NARCISO RODRIGUEZ FOR HER 100ML",
+   "removed_codes": [
+    "11805"
+   ],
+   "removed_ids": [
+    14914
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15177,
+   "kept_code": "INNJ011",
+   "name": "J&J BABY OIL 300ML",
+   "removed_codes": [
+    "CLIC00014",
+    "INN0077"
+   ],
+   "removed_ids": [
+    16405,
+    16407
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15204,
+   "kept_code": "538736",
+   "name": "INFACARE 1 900G",
+   "removed_codes": [
+    "PMC1586"
+   ],
+   "removed_ids": [
+    15715
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15229,
+   "kept_code": "7325717611695",
+   "name": "LACTOGEN 3 400G",
+   "removed_codes": [
+    "673334555567"
+   ],
+   "removed_ids": [
+    16034
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 15805,
+   "kept_code": "12089968",
+   "name": "LACTOGEN 1 400G",
+   "removed_codes": [
+    "12999"
+   ],
+   "removed_ids": [
+    16416
+   ],
+   "stock_added": 0
+  }
+ ]
+}

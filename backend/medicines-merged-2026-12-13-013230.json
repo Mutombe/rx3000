@@ -1,0 +1,42 @@
+{
+ "when": "2026-12-13-013230",
+ "by": "strict",
+ "groups": [
+  {
+   "kept_id": 371,
+   "kept_code": "DAT0002",
+   "name": "ADCO-DOL TABS 100S",
+   "removed_codes": [
+    "DAT0003"
+   ],
+   "removed_ids": [
+    372
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 3880,
+   "kept_code": "1708",
+   "name": "CO-CODAMOL TABS 30S",
+   "removed_codes": [
+    "10392"
+   ],
+   "removed_ids": [
+    3881
+   ],
+   "stock_added": 0
+  },
+  {
+   "kept_id": 13420,
+   "kept_code": "1000",
+   "name": "MORPHINE SULPH.INJ. 15MG/ML 10S",
+   "removed_codes": [
+    "4710"
+   ],
+   "removed_ids": [
+    9376
+   ],
+   "stock_added": 0
+  }
+ ]
+}

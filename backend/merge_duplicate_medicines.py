@@ -79,15 +79,26 @@ from app.database import SessionLocal                           # noqa: E402
 from app import models as m                                     # noqa: E402
 from app.tenancy import unscoped                                # noqa: E402
 
-#: Repointed wholesale: a row here names a product and nothing about it
-#: has to stay unique.
-MOVE = ("sale_items", "prescription_items", "stock_movements", "stock_batches",
-        "register_entries", "price_changes", "price_overrides", "owed_items",
-        "goods_receipt_lines", "purchase_order_items", "layby_items",
-        "otc_sales", "branch_transfers", "bin_moves", "quotation_items",
-        "deal_items", "sample_receipts", "mixture_ingredients",
-        "authorisations", "rfq_lines", "supplier_return_lines",
-        "product_directions")
+#: ASKED OF THE MODEL, NEVER LISTED BY HAND.
+#:
+#: The first version carried a written list of the tables that point at a
+#: product. It missed SIX - price_rules, scan_events, stock_take_lines,
+#: supplier_invoice_items, supplier_products, transfer_discrepancies - and
+#: the whole run died on the first delete that hit one, after an hour of
+#: work, because a product cannot be removed while anything still names
+#: it. A list somebody maintains is a list that goes stale the next time a
+#: table is added; the model already knows, so it is asked.
+def every_column_pointing_at_products() -> list[tuple[str, str]]:
+    found = []
+    for cls in m.Base.registry._class_registry.values():
+        table = getattr(cls, "__table__", None)
+        if table is None:
+            continue
+        for col in table.columns:
+            for fk in col.foreign_keys:
+                if fk.column.table.name == "products":
+                    found.append((table.name, col.name))
+    return sorted(set(found))
 #: NOT in MOVE: repacks names a product twice, as from_ and to_, and has no
 #: `product_id` at all. Counting it there raised, and ON POSTGRES A FAILED
 #: STATEMENT ABORTS THE WHOLE TRANSACTION - so every table counted after it
@@ -147,7 +158,8 @@ with unscoped():
     used = collections.Counter()
     if ids:
         inlist = ",".join(str(i) for i in ids)
-        for table in MOVE + tuple(t for t, _ in ONE_EACH):
+        counted = {t for t, _ in every_column_pointing_at_products()} - set(DROP)
+        for table in sorted(counted):
             try:
                 for pid, n in db.execute(text(
                         f"SELECT product_id, COUNT(*) FROM {table} "
@@ -231,67 +243,87 @@ if not args.write:
 
 stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
 done = {"when": stamp, "by": args.by, "groups": []}
+
+# ONE STATEMENT PER COLUMN, NOT ONE PER PRODUCT PER COLUMN.
+#
+# The first run issued an UPDATE for every loser against every table -
+# about 23,000 statements, each its own round trip to Frankfurt at ~400ms.
+# It ran for over an hour and then died. The work is a single mapping from
+# a loser to its keeper, so it is sent as one: a VALUES list joined in the
+# statement, 40-odd statements for the whole catalogue.
+fold = {p.id: keep.id for keep, rest in plan for p in rest}
+pairs = ", ".join(f"({a},{b})" for a, b in fold.items())
 with unscoped():
+    columns = every_column_pointing_at_products()
+    unique_in = {t for t, _ in ONE_EACH}
+    for table, column in columns:
+        if table in DROP:
+            db.execute(text(
+                f"DELETE FROM {table} WHERE {column} IN "
+                f"({','.join(str(i) for i in fold)})"))
+            continue
+        if table in unique_in:
+            continue                      # handled below, pair by pair
+        db.execute(text(
+            f"UPDATE {table} SET {column} = m.keep "
+            f"FROM (VALUES {pairs}) AS m(loser, keep) "
+            f"WHERE {table}.{column} = m.loser"))
+
+    # THE UNIQUE ONES, IN TWO PASSES, AND THE SECOND IS THE ONE I MISSED.
+    #
+    # One product may hold one code per scheme. The keeper's own code wins,
+    # so a loser's clashing row is dropped - that was the first pass and it
+    # is not enough. A group can fold SEVERAL losers into one keeper, and
+    # where two of them each carry a code for a funder the keeper has none
+    # for, neither clashes with the keeper and both move: two rows, one
+    # scheme, one product. uq_scheme_product_code refused the lot and the
+    # whole run rolled back after seven minutes.
+    #
+    # So the second pass settles the losers against EACH OTHER: among the
+    # rows heading for one keeper, the lowest id keeps the scheme and the
+    # rest go.
+    for table, unique in ONE_EACH:
+        db.execute(text(
+            f"DELETE FROM {table} AS a USING (VALUES {pairs}) AS m(loser, keep) "
+            f"WHERE a.product_id = m.loser AND EXISTS ("
+            f"  SELECT 1 FROM {table} b WHERE b.product_id = m.keep "
+            f"  AND b.{unique} = a.{unique})"))
+        db.execute(text(
+            f"DELETE FROM {table} AS a "
+            f"USING (VALUES {pairs}) AS m(loser, keep) "
+            f"WHERE a.product_id = m.loser AND EXISTS ("
+            f"  SELECT 1 FROM {table} b "
+            f"  JOIN (VALUES {pairs}) AS n(loser2, keep2) "
+            f"    ON b.product_id = n.loser2 "
+            f"  WHERE n.keep2 = m.keep AND b.{unique} = a.{unique} "
+            f"    AND b.id < a.id)"))
+        db.execute(text(
+            f"UPDATE {table} SET product_id = m.keep "
+            f"FROM (VALUES {pairs}) AS m(loser, keep) "
+            f"WHERE {table}.product_id = m.loser"))
+
     for keep, rest in plan:
-        note = {"kept_id": keep.id, "kept_code": keep.stock_code or "",
-                "name": keep.name, "removed_codes": [],
-                "removed_ids": [], "stock_added": 0}
-        for p in rest:
-            for table, unique in ONE_EACH:
-                try:
-                    held = {r[0] for r in db.execute(text(
-                        f"SELECT {unique} FROM {table} WHERE product_id = :k"),
-                        {"k": keep.id}).all()}
-                    for (v,) in db.execute(text(
-                            f"SELECT {unique} FROM {table} "
-                            f"WHERE product_id = :o"), {"o": p.id}).all():
-                        if v in held:
-                            db.execute(text(
-                                f"DELETE FROM {table} WHERE product_id = :o "
-                                f"AND {unique} = :v"), {"o": p.id, "v": v})
-                        else:
-                            db.execute(text(
-                                f"UPDATE {table} SET product_id = :k "
-                                f"WHERE product_id = :o AND {unique} = :v"),
-                                {"k": keep.id, "o": p.id, "v": v})
-                            held.add(v)
-                except Exception:
-                    pass
-            for table in MOVE:
-                try:
-                    db.execute(text(f"UPDATE {table} SET product_id = :k "
-                                    f"WHERE product_id = :o"),
-                               {"k": keep.id, "o": p.id})
-                except Exception:
-                    pass
-            try:
-                db.execute(text("UPDATE repacks SET from_product_id = :k "
-                                "WHERE from_product_id = :o"),
-                           {"k": keep.id, "o": p.id})
-                db.execute(text("UPDATE repacks SET to_product_id = :k "
-                                "WHERE to_product_id = :o"),
-                           {"k": keep.id, "o": p.id})
-            except Exception:
-                pass
-            for table in DROP:
-                try:
-                    db.execute(text(f"DELETE FROM {table} WHERE product_id = :o"),
-                               {"o": p.id})
-                except Exception:
-                    pass
-            note["removed_codes"].append(p.stock_code or "(none)")
-            note["removed_ids"].append(p.id)
-            note["stock_added"] += int(p.quantity_on_hand or 0)
-            db.delete(p)
-        db.flush()
-        # COUNTED FROM THE BATCHES IT NOW HOLDS, never added up from the
-        # figures that were carried in: two rows can disagree with their own
-        # batches, and the shelf is what the batches say.
-        left = (db.query(m.StockBatch)
-                .filter(m.StockBatch.product_id == keep.id).all())
-        if left:
-            keep.quantity_on_hand = sum((b.quantity_remaining or 0) for b in left)
-        done["groups"].append(note)
+        done["groups"].append({
+            "kept_id": keep.id, "kept_code": keep.stock_code or "",
+            "name": keep.name,
+            "removed_codes": [p.stock_code or "(none)" for p in rest],
+            "removed_ids": [p.id for p in rest],
+            "stock_added": sum(int(p.quantity_on_hand or 0) for p in rest)})
+    db.execute(text(
+        f"DELETE FROM products WHERE id IN "
+        f"({','.join(str(i) for i in fold)})"))
+    db.flush()
+    # COUNTED FROM THE BATCHES EACH KEEPER NOW HOLDS, never added up from
+    # the figures carried in: two rows can disagree with their own batches,
+    # and the shelf is what the batches say.
+    keepers = [k.id for k, _ in plan]
+    held = dict(db.execute(text(
+        "SELECT product_id, COALESCE(SUM(quantity_remaining), 0) "
+        "FROM stock_batches WHERE product_id IN "
+        f"({','.join(str(i) for i in keepers)}) GROUP BY product_id")).all())
+    for keep, _ in plan:
+        if keep.id in held:
+            keep.quantity_on_hand = int(held[keep.id])
     db.commit()
 
 out = pathlib.Path(__file__).with_name(f"medicines-merged-{stamp}.json")
