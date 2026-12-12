@@ -379,7 +379,18 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
             prose, and the same reason: a standing explanation goes behind the
             icon, where this product keeps every other one. */}
         <h2>
-          {spec ? spec.name : "Authorisation required"}
+          {/* THE NAME AND THE ICON ON ONE LINE. "Open the
+              controlled-substances register" is 38 characters and the
+              dialog is 26rem, so the heading wrapped and left the icon
+              sitting alone on a second line, which reads as a stray
+              control rather than a note about the heading above it. The
+              name keeps its own title so that where it does have to
+              shorten, what is being authorised is still readable - that
+              is the one thing on this dialog nobody may be left guessing
+              at. */}
+          <span className="su-what" title={spec ? spec.name : undefined}>
+            {spec ? spec.name : "Authorisation required"}
+          </span>
           {spec && (
             <InfoHint label="What authorising this does">
               This one action, and it is recorded against your name - not the

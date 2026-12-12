@@ -29,6 +29,8 @@ type Drug = {
   quantity_on_hand: number;
   entries: number;
   last_entry: string | null;
+  dosage_form: string;
+  route: string;
 };
 
 export default function Register() {
@@ -89,6 +91,14 @@ export default function Register() {
   const [drugs, setDrugs] = useState<Drug[] | null>(null);
   /** Why the drug list is empty, when it is empty for a reason. */
   const [whyEmpty, setWhyEmpty] = useState("");
+  /** THE FORMS BEING SHOWN. Empty means all of them, which is the state
+   *  somebody opens the register in - a filter that starts switched on is
+   *  a filter nobody knows is there. */
+  const [forms, setForms] = useState<string[]>([]);
+  /** The drugs ticked for a combined export. Counted, not a boolean per
+   *  card, because the bar has to say how many before it offers to make
+   *  a document out of them. */
+  const [picked, setPicked] = useState<number[]>([]);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [meta, setMeta] = useState<Paged<RegisterEntry> | null>(null);
@@ -162,6 +172,37 @@ export default function Register() {
   // Narrowing the filters must return to the first page, or you land past the
   // end of a set that just got smaller.
   useEffect(() => setPage(1), [schedule, dateFrom, dateTo]);
+
+  /** The forms held on this register, commonest first, with their counts.
+   *
+   *  Built from what is actually here rather than from a fixed list: a
+   *  register that holds no inhalers must not offer to filter by inhaler,
+   *  and one that holds something this product has never heard of must
+   *  still offer it. */
+  const shelves = (() => {
+    const n = new Map<string, number>();
+    for (const d of drugs || []) {
+      const f = (d.dosage_form || "").trim();
+      n.set(f, (n.get(f) || 0) + 1);
+    }
+    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  })();
+
+  /** The cards actually on screen, after the form filter. */
+  const shown = (drugs || []).filter(
+    (d) => forms.length === 0 || forms.includes((d.dosage_form || "").trim()));
+
+  /** Ticked AND still visible. Narrowing the forms must not leave a
+   *  selection behind that the person can no longer see or untick - an
+   *  export of drugs nobody can point at is the worst of both. */
+  const chosen = shown.filter((d) => picked.includes(d.product_id));
+
+  // A form filter that hides a ticked card drops the tick with it.
+  useEffect(() => {
+    setPicked((was) => was.filter(
+      (id) => shown.some((d) => d.product_id === id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forms, drugs]);
 
 
   /** The register as a document, because an inspector may ask for it on paper.
@@ -292,6 +333,7 @@ export default function Register() {
             register". A drug with no entries is still listed - the page
             exists for everything held, and an empty one says so. */}
         {!drug && (
+          <div className="reg-browse">
           <div className="reg-drugs">
             {drugs === null && <ListSkeleton rows={6} />}
             {/* "Nothing is stocked here" is a CLAIM, and it must only be
@@ -309,23 +351,123 @@ export default function Register() {
                 page to open.
               </p>
             )}
-            {(drugs || []).map((d) => (
-              <button key={d.product_id} type="button" className="reg-drug"
-                      onClick={() => { setDrug(d); setPage(1); }}>
-                <span className="reg-drug-name ent-medicine">
-                  {`${d.name} ${d.strength}`.trim()}
+            {/* A CARD IS NOT A BUTTON ANY MORE, because it holds one.
+                A download control inside a <button> is invalid markup and
+                the browser's own recovery for it is to pull the inner
+                button out, which is how a card can end up unclickable in
+                one engine and fine in another. The card is a container;
+                the part you press to open the page is a button inside it,
+                and so is the download. */}
+            {drugs !== null && drugs.length > 0 && shown.length === 0 && (
+              <p data-said className="muted">
+                No drug on this register has that form. The counts beside
+                each form say what is here.
+              </p>
+            )}
+            {shown.map((d) => (
+              <div key={d.product_id}
+                   className={`reg-drug${picked.includes(d.product_id) ? " picked" : ""}`}>
+                <button type="button" className="reg-drug-open"
+                        onClick={() => { setDrug(d); setPage(1); }}>
+                  {/* The full name stays reachable on hover and to a
+                      screen reader: a register page you cannot identify
+                      is not one you should be opening. */}
+                  <span className="reg-drug-name ent-medicine"
+                        title={`${d.name} ${d.strength}`.trim()}>
+                    {`${d.name} ${d.strength}`.trim()}
+                  </span>
+                  <span className="reg-drug-held">
+                    {d.quantity_on_hand} on hand
+                  </span>
+                  <span className="reg-drug-said">
+                    {d.entries === 0
+                      ? "No entries yet"
+                      : `${d.entries} ${d.entries === 1 ? "entry" : "entries"}`}
+                    {d.last_entry ? ` · last ${fmtDate(d.last_entry)}` : ""}
+                  </span>
+                </button>
+                {/* THIS DRUG'S TRAIL, not the whole book. The export
+                    carries the product and the schedule the screen is
+                    showing, so the file is that drug's page of the
+                    register - which is what the paper book is: one page
+                    per substance. */}
+                {/* TICKED FOR A COMBINED DOCUMENT. A label, not a bare
+                    checkbox: the whole card name is what identifies it,
+                    and a 14px box with nothing to say is the one control
+                    on a dense grid that gets missed. */}
+                <label className="reg-drug-tick"
+                       title={`Include ${d.name} in a combined register`}>
+                  <input type="checkbox"
+                         checked={picked.includes(d.product_id)}
+                         onChange={(e) => setPicked((was) => e.target.checked
+                           ? [...was, d.product_id]
+                           : was.filter((id) => id !== d.product_id))} />
+                  <span className="sr-only">
+                    Include {d.name} in a combined register
+                  </span>
+                </label>
+                <span className="reg-drug-get">
+                  <ExportButton
+                    dataset="register"
+                    label=""
+                    className="btn ghost small icon-only"
+                    title={`Download the register for ${d.name}`}
+                    params={{ schedule: schedule || "6",
+                              product_id: String(d.product_id) }} />
                 </span>
-                <span className="reg-drug-held">
-                  {d.quantity_on_hand} on hand
-                </span>
-                <span className="reg-drug-said">
-                  {d.entries === 0
-                    ? "No entries yet"
-                    : `${d.entries} ${d.entries === 1 ? "entry" : "entries"}`}
-                  {d.last_entry ? ` · last ${fmtDate(d.last_entry)}` : ""}
-                </span>
-              </button>
+              </div>
             ))}
+          </div>
+
+          {/* WHAT HAS BEEN TICKED, AND WHAT CAN BE MADE OF IT. The bar
+              exists only while something is ticked: a permanent toolbar
+              offering to export nothing is a control that has to be read
+              and dismissed on every visit. */}
+          {chosen.length > 0 && (
+            <div className="reg-chosen" role="status">
+              <span className="reg-chosen-n">
+                {chosen.length} drug{chosen.length === 1 ? "" : "s"} ticked
+              </span>
+              <ExportButton
+                dataset="register"
+                label={`Export ${chosen.length === 1 ? "this register"
+                                                     : "these registers"}`}
+                className="btn secondary small"
+                title={"One file, each drug's page in turn and each page "
+                       + "in date order"}
+                params={{ schedule: schedule || "6",
+                          product_ids: chosen.map((d) => d.product_id).join(",") }} />
+              <button type="button" className="btn ghost small"
+                      onClick={() => setPicked([])}>Clear</button>
+            </div>
+          )}
+
+          {/* THE FORMS, DOWN THE SIDE. A controlled cupboard is counted a
+              shelf at a time and the shelves are forms: ampoules are
+              stored, signed for and counted apart from tablets, so "show
+              me the injections" is the question somebody actually has.
+              Each chip carries its own count, because a filter that
+              empties the list tells you nothing about why. */}
+          {shelves.length > 1 && (
+            <aside className="reg-shelves" aria-label="Narrow by form">
+              <p className="reg-shelves-head">Form</p>
+              {shelves.map(([form, n]) => (
+                <button key={form} type="button"
+                        className={`reg-shelf${forms.includes(form) ? " on" : ""}`}
+                        aria-pressed={forms.includes(form)}
+                        onClick={() => setForms((was) => was.includes(form)
+                          ? was.filter((f) => f !== form)
+                          : [...was, form])}>
+                  <span className="reg-shelf-name">{form || "not recorded"}</span>
+                  <span className="reg-shelf-n">{n}</span>
+                </button>
+              ))}
+              {forms.length > 0 && (
+                <button type="button" className="btn ghost small"
+                        onClick={() => setForms([])}>Show every form</button>
+              )}
+            </aside>
+          )}
           </div>
         )}
 

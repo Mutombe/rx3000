@@ -105,6 +105,16 @@ def drugs_with_a_register(
             "quantity_on_hand": int(p.quantity_on_hand or 0),
             "entries": int(counted.get(p.id, 0) or 0),
             "last_entry": last.get(p.id),
+            # WHAT IT IS, so the list can be narrowed by it. A DD register
+            # holds morphine tablets beside pethidine ampoules beside a
+            # codeine syrup, and "show me the injections" is the question
+            # somebody counting a controlled cupboard actually asks -
+            # ampoules are counted, signed for and stored apart from
+            # tablets. Sent per drug rather than worked out from the name
+            # on the screen, because the name is not where this is
+            # recorded and a second reading of it would drift.
+            "dosage_form": (p.dosage_form or "").strip().lower(),
+            "route": (getattr(p, "route", "") or "").strip().lower(),
         } for p in rows],
     }
 

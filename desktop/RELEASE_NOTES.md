@@ -1,30 +1,39 @@
 # What is new
 
-## The controlled register opens its own code dialog
+## The controlled register, rebuilt around the book it replaces
 
-Reported from the counter, word for word: *"This register could not be
-opened: 'Open the controlled-substances register' needs a password before
-it can be done. Re-enter your password to confirm."* — with no dialog, and
-no way to answer it.
+**The export was calling itself a till drawer.** The file produced from the
+controlled register was titled *"Cash register entries — every movement
+through the drawer"*. Its contents were right all along; its cover was
+describing a different document, which on a record an inspector may be
+handed is not a small thing. It is now **Controlled substances register**.
+The licences export, which had taken *its* title, is now **Licences and
+compliance documents**.
 
-Two faults in that one line.
+**And the export carries what the screen was narrowed to.** Pressing Export
+on one drug's page used to produce every scheduled movement the pharmacy
+has ever made. It now gives that drug's page — or, for several ticked
+drugs, one file with **each drug's page in turn, each in date order**. A
+register's balance column only makes sense read downwards, so that is how
+it comes out.
 
-**The dialog never opened.** The register is behind a code, and this
-product has one mechanism for that: it catches the server saying "this
-needs more authority", raises the code dialog, and retries once it is
-answered. The drug list did not use it — so the demand came back as a
-sentence on the page instead of a dialog with somewhere to type. The
-export button on the *same screen* had been doing it correctly all along.
+## Pick the drugs you want, by what they are
 
-**And it asked for a password.** The dialog leads with your **code**, and
-keeps the password only as a way in for anyone who has not set one — a
-password typed at a counter is a password read over a shoulder. The
-message said password anyway, which read as a demand to retype a login in
-the middle of a dispensing. It now says code.
+- **Filter by form** down the right of the cards — injection, tablet,
+  capsule, syrup — each with its own count. A controlled cupboard is
+  counted a shelf at a time, and ampoules are stored, signed for and
+  counted apart from tablets.
+- **Tick several drugs** and export them as one document.
+- **Each card has its own download**, for that one substance.
 
-So: open the Dangerous Drugs register and the code dialog appears by
-itself. Closing it is treated as an answer, not an error.
+The cards themselves no longer stretch to fit the longest name: every line
+is held to one line, with the full name on hover.
 
-> Codes are single-use and short-lived by design, so the code is asked for
-> once when the register is opened — not again on each drug whose page you
-> turn to.
+## Smaller things
+
+- The code dialog fits its action on **one line with its icon**. "Open the
+  controlled-substances register" is a sentence, and at the old width it
+  wrapped and left the icon stranded underneath.
+- 159 medicines recorded their form as INJECTION where the rest said
+  *injection*, so the new filter would have offered both as if they were
+  different answers.

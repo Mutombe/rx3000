@@ -58,6 +58,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--pharmacy", type=int, default=5)
 parser.add_argument("--write", action="store_true")
 parser.add_argument("--undo", default="")
+parser.add_argument("--one-case", action="store_true",
+                    help="write every form and route in lower case")
 parser.add_argument("--set", action="append", default=[],
                     metavar="CODE=FORM[:ROUTE]",
                     help="one product, decided by a person and recorded with "
@@ -186,6 +188,49 @@ COMPOUND = {"EYE DROPS": ("drops", "ophthalmic"),
             "NASAL SPRAY": ("spray", "nasal")}
 #: One spelling per form.
 ONE_SPELLING = {"TABLETS": "tablet", "CAPSULES": "capsule", "DROP": "drops"}
+
+if args.one_case:
+    # ONE SPELLING, AND CASE IS A SPELLING. 159 products carried
+    # INJECTION where the rest carried "injection", so the register's
+    # form filter offered INJECTION beside tablet and capsule as though
+    # they were different kinds of answer - and a chip list sorted by
+    # name put one of them nowhere near the others.
+    #
+    # Scoped to one pharmacy and run through this script rather than as a
+    # bare UPDATE: the same change typed straight at the database had no
+    # pharmacy in its WHERE and would have rewritten every tenant.
+    db = SessionLocal()
+    with unscoped():
+        rows = (db.query(m.Product)
+                .filter(m.Product.pharmacy_id == args.pharmacy).all())
+        odd = [p for p in rows
+               if ((p.dosage_form or "") != (p.dosage_form or "").lower()
+                   or (getattr(p, "route", "") or "")
+                   != (getattr(p, "route", "") or "").lower())]
+        counts = collections.Counter(p.dosage_form for p in odd if p.dosage_form)
+        print(f"\n{'would settle' if not args.write else 'settling'} the case "
+              f"of {len(odd):,} product(s)")
+        for k, v in counts.most_common(8):
+            print(f"    {k:<14} -> {k.lower():<14} {v:>5,}")
+        if not args.write:
+            print("\nDRY RUN. Nothing written. Add --write to do it.")
+            db.close()
+            raise SystemExit(0)
+        stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+        done = {"when": stamp, "changed": []}
+        for p in odd:
+            done["changed"].append({"id": p.id, "was": p.dosage_form or "",
+                                    "now": (p.dosage_form or "").lower()})
+            p.dosage_form = (p.dosage_form or "").lower()
+            if getattr(p, "route", None):
+                p.route = (p.route or "").lower()
+        db.commit()
+    out = pathlib.Path(__file__).with_name(f"form-case-{stamp}.json")
+    out.write_text(json.dumps(done), encoding="utf-8")
+    print(f"\nsettled {len(done['changed']):,}; undo with")
+    print(f"  python -E one_dosage_form_each.py --undo \"{out}\"")
+    db.close()
+    raise SystemExit(0)
 
 if args.set:
     # THE ONES A SCRIPT MUST NOT DECIDE.

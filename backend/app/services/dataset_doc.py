@@ -213,16 +213,25 @@ CATALOGUE: dict[str, tuple[str, str]] = {
         "Every sale this till has settled, in the days the register was "
         "showing, with how the money came in and what each sale came to. "
         "What a shift is reconciled from and what an accountant is sent."),
+    # THESE TWO WERE DESCRIBING EACH OTHER'S DATA. `register` builds
+    # RegisterEntry rows - scheduled medicine received and dispensed - and
+    # was titled "Cash register entries", so the file somebody exported
+    # from the controlled register, and may hand to an inspector, called
+    # itself a till drawer. `compliance` builds ComplianceDocument rows,
+    # which are licences and certificates, and was titled "Controlled
+    # register". Neither export was wrong in its CONTENT; both said the
+    # wrong thing about themselves on the cover.
     "register": (
-        "Cash register entries",
-        "Every movement through the drawer in order. Read when a shift did "
-        "not balance and the difference has to be found rather than argued "
-        "about."),
-    "compliance": (
-        "Controlled register",
-        "Scheduled medicine received and dispensed, kept as the law requires "
-        "it to be kept. Produced for an inspection and for the pharmacy's own "
+        "Controlled substances register",
+        "Scheduled medicine received and dispensed, with the running "
+        "balance an inspector reads, kept as the law requires it to be "
+        "kept. Produced for an inspection and for the pharmacy's own "
         "quarterly check."),
+    "compliance": (
+        "Licences and compliance documents",
+        "The certificates and permits the pharmacy holds, who issued each "
+        "one, when it expires and what renewing it costs. Read before an "
+        "inspection rather than during one."),
     "samples": (
         "Samples and write-offs",
         "Stock that left without being sold, and why. Small amounts that add "

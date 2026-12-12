@@ -1299,6 +1299,11 @@ def export(
     # count's own sheet rather than a second answer to the same question.
     category: str = "", bin: str = "", schedule: str = "",
     stale_days: int = 0, take_id: int = 0,
+    #: One drug's page of the controlled register, rather than the book.
+    product_id: int = 0,
+    #: Several pages at once, comma separated. A controlled cupboard is
+    #: counted a shelf at a time, not a substance at a time.
+    product_ids: str = "",
     # Blind by default, and that is the right default. A counter who can see
     # 40 printed beside the box writes 40.
     blind: bool = True,
@@ -1612,7 +1617,27 @@ def export(
     elif dataset == "register":
         # The controlled register. An inspector reads the running balance, so
         # the sheet carries it rather than leaving it to be added up.
+        #
+        # AND IT CARRIES WHAT THE SCREEN WAS NARROWED TO. This exported all
+        # 20,000 rows of both registers however the page was filtered, so
+        # pressing Export on one drug's page in the Dangerous Drugs book
+        # produced every scheduled movement the pharmacy has ever made -
+        # which is not that drug's register, and is not the document that
+        # was asked for.
+        #
+        # The schedule comes from the PRODUCT, not from the copy stored on
+        # the line, for the same reason the screen does: a drug
+        # reclassified into the DD book brings its history with it.
         from ..models import RegisterEntry
+        entries = db.query(RegisterEntry)
+        if schedule:
+            entries = (entries.join(Product, Product.id == RegisterEntry.product_id)
+                       .filter(Product.schedule == int(schedule)))
+        if product_id:
+            entries = entries.filter(RegisterEntry.product_id == product_id)
+        wanted = [int(x) for x in product_ids.split(",") if x.strip().isdigit()]
+        if wanted:
+            entries = entries.filter(RegisterEntry.product_id.in_(wanted))
         rows = [{"when": e.created_at, "schedule": e.schedule,
                  "medicine": e.product.name if e.product else "",
                  "movement": e.entry_type, "quantity": e.quantity_delta,
@@ -1622,9 +1647,22 @@ def export(
                  "prescriber": e.doctor.name if e.doctor else "",
                  "pharmacist": e.user.full_name if e.user else "",
                  "reference": e.reference}
-                for e in db.query(RegisterEntry)
-                           .order_by(RegisterEntry.created_at.desc())
-                           .limit(20000).all()]
+                # A BOOK IS READ FORWARDS, AND ONE DRUG AT A TIME.
+                #
+                # Newest-first is right for a screen somebody is scanning
+                # and wrong for this: the register's own balance column
+                # only makes sense read downwards, each line following the
+                # one that produced its running total. Several drugs in
+                # one file are grouped by medicine first, so the export is
+                # their pages in sequence rather than every substance
+                # interleaved by date - which is the paper book, and the
+                # only arrangement anybody can check an opening balance
+                # against.
+                for e in entries.join(Product,
+                                      Product.id == RegisterEntry.product_id)
+                                .order_by(Product.name.asc(),
+                                          RegisterEntry.created_at.asc())
+                                .limit(20000).all()]
     elif dataset == "samples":
         from ..models import SampleReceipt
         rows = [{"reference": s.reference,
