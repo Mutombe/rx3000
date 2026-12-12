@@ -117,6 +117,11 @@ export const lockGate = {
    under a timestamped URL. A test that locks that copy watches nothing happen
    and concludes the lock is broken. This hands out the instance the app is
    actually using. */
-if (import.meta.env.DEV) {
+// `import.meta.env` IS VITE'S, AND NOT EVERY CALLER IS VITE. Reading
+// `.DEV` off it crashes outright in a plain node import - which is how a
+// measurement script that only wanted `labelPdf` brought the whole module
+// graph down with "Cannot read properties of undefined". The guard for
+// the label sizes could not run at all until this was optional.
+if (import.meta.env?.DEV) {
   (window as unknown as { __lockGate?: typeof lockGate }).__lockGate = lockGate;
 }

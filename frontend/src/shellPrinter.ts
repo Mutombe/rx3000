@@ -236,9 +236,34 @@ export function choosePrinter(name: string, width = 32) {
   writeStored(WIDTH, String(width));
 }
 
+/** How many characters fit across a roll of this width in millimetres.
+ *
+ *  THE SAME PRINCIPLE AS THE DRAWN LABELS, IN THE UNIT A THERMAL ROLL
+ *  SPEAKS. `labelPdf` measures millimetres and sets the largest type that
+ *  fits the paper; an ESC/POS sticker has no type size to choose - it has
+ *  a column count.
+ *
+ *  A Font A character is 12 dots wide and these printers are 203dpi, eight
+ *  dots to the millimetre, so a character is 1.5mm. One column is held
+ *  back for the margin the head cannot reach.
+ *
+ *  Floors and ceilings for the same reason the drawn labels have them: a
+ *  sticker with eight columns is not a sticker, and one with ninety is a
+ *  receipt roll somebody has set up as a label.
+ */
+export function charsAcross(wideMm: number): number {
+  return Math.max(24, Math.min(64, Math.floor(wideMm / 1.5) - 1));
+}
+
 export function printerWidth(): number {
   const stored = Number(readStored(WIDTH));
-  return Number.isFinite(stored) && stored > 0 ? stored : 32;
+  if (Number.isFinite(stored) && stored > 0) return stored;
+  // FROM THE PAPER, NOT FROM A CONSTANT. This fell back to a flat 32
+  // whatever roll was loaded, so a pharmacy that set its sticker to 56mm
+  // and never opened the other setting printed every delivery and quote
+  // label five characters narrow, with the margin on one side. Two
+  // settings that have to agree, and only one of them was being asked.
+  return charsAcross(sticker().wide);
 }
 
 /** The characters a line may actually use, once the margins have their share.

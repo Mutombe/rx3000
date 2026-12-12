@@ -134,7 +134,11 @@ export interface Sticker {
   tall: number;
 }
 
-export const DEFAULT_STICKER: Sticker = { wide: 58, tall: 42 };
+// THE ROLL THAT IS ACTUALLY ON THE MACHINE. Measured at the counter:
+// 56 x 49. The old default of 58 x 42 was both too wide and 7mm too
+// short, so every label was laid out for paper nobody had - which is
+// most of "the text does not fit".
+export const DEFAULT_STICKER: Sticker = { wide: 56, tall: 49 };
 
 /** The three fonts a label needs, and nothing more.
  *
@@ -368,15 +372,22 @@ function layout(l: Label, sticker: Sticker, scale = 1, dress: Dressing = "ruled"
   }
   if (where) put(where, "plain", 5.0, 0.2);
 
-  // The script's own number, as bars, along the bottom. MCAZ expects a
-  // dispensed script to carry one, and until now it went out as a second
-  // sticker that had to be stuck on beside the first.
+  // NO BARS ON THIS STICKER ANY MORE.
   //
-  // The bars do not shrink with the rest. A barcode below a certain module
-  // width simply does not read, and a scaled-down one that cannot be scanned
-  // is worse than none: it looks like it works.
-  const bars = !!(l.rx_number && code128Width(l.rx_number) > 0);
-  if (bars) y += (BAR_GAP_MM + BAR_MM) * PT;
+  // Asked for from the dispensary: "Lets remove the barcode and the label
+  // and make sure our text is very visible". The bars and the gap above
+  // them took 4.9mm off a sticker that the directions were already being
+  // shrunk to fit, and every tenth of that was coming out of the one part
+  // of the label a patient actually reads.
+  //
+  // SAID PLAINLY, BECAUSE IT IS A REAL COST: the note that was here
+  // recorded that MCAZ expect a dispensed script to carry a barcode. The
+  // Script barcode sticker is still a document this product prints - see
+  // `DOC_KINDS` - so a pack that needs the number carries it on a second
+  // sticker, which is how it worked before the bars were put on this one.
+  // The decision is the pharmacy's; the consequence is written here so it
+  // is not rediscovered during an inspection.
+  const bars = false;
 
   return { blocks, usedMm: y / PT + (ey + py) * 2, bars, rules };
 }
@@ -408,8 +419,32 @@ function layout(l: Label, sticker: Sticker, scale = 1, dress: Dressing = "ruled"
  */
 const FLOOR = 0.78;
 
+/** How far the text may be enlarged to fill a sticker it does not fill.
+ *
+ *  `fitScale` only ever shrank - it returned 1 the moment the label fitted
+ *  and stopped. On a bigger roll that left the words at their smallest
+ *  legible size with a third of the paper blank, which is the whole of
+ *  "make sure our text is very visible". A ceiling because a label is
+ *  still a label: past about half as big again the directions start to
+ *  wrap into a column too narrow to read, and a four-line sig set in 15pt
+ *  is harder to follow than the same sig in 10.
+ */
+const CEILING = 1.5;
+
 function fitScale(l: Label, sticker: Sticker, dress: Dressing = "ruled"): number {
-  if (layout(l, sticker, 1, dress).usedMm <= sticker.tall) return 1;
+  // IT GROWS AS WELL AS SHRINKS. If the label already fits, find how much
+  // bigger it can be set before it stops fitting, rather than stopping at
+  // the size it happened to be written in.
+  if (layout(l, sticker, 1, dress).usedMm <= sticker.tall) {
+    let small = 1, big = CEILING;
+    if (layout(l, sticker, big, dress).usedMm <= sticker.tall) return big;
+    for (let i = 0; i < 12; i++) {
+      const mid = (small + big) / 2;
+      if (layout(l, sticker, mid, dress).usedMm <= sticker.tall) small = mid;
+      else big = mid;
+    }
+    return small;
+  }
   let low = FLOOR, high = 1;
   for (let i = 0; i < 12; i++) {
     const mid = (low + high) / 2;
@@ -462,6 +497,17 @@ export interface Bars {
 }
 
 export function labelBarcode(l: Label, sticker: Sticker = DEFAULT_STICKER): Bars | null {
+  // NONE ON THIS STICKER. `layout` stopped reserving room for the bars;
+  // this draws them, and the two are separate functions - so leaving this
+  // one alone would have printed a barcode over the words that moved up
+  // into the space it used to hold. Measured before this line was added:
+  // the plan said no bars and this still answered with some.
+  //
+  // The Script barcode sticker is unaffected: it is its own document and
+  // builds its own bars. See `DOC_KINDS`.
+  return null;
+
+  // eslint-disable-next-line no-unreachable
   const text = String(l.rx_number ?? "").trim();
   if (!text) return null;
   const modules = code128Width(text);
@@ -575,7 +621,17 @@ export function typedPlacement(lines: string[],
   // again on a 38x25 roll. Walking down in half points finds the largest size
   // at which what was typed actually fits the paper in front of it.
   const FLOOR = 4.5;
-  let size = 9;
+  // IT STARTS BIG AND COMES DOWN, rather than starting at a middling size
+  // and only ever shrinking. Beginning at 9 meant a three-word note was
+  // set at 9pt on a 56x49 sticker with two thirds of the paper blank -
+  // "the free type should be beautiful as well". The walk down is the
+  // same walk; only where it begins has changed, so sixteen lines still
+  // land exactly where they did.
+  //
+  // 16 rather than higher: past that a single word fills the sticker and
+  // starts to look like a mistake rather than a label.
+  const CEIL = 16;
+  let size = CEIL;
   // DOWN THE PAPER AND ACROSS IT. A blank row costs height and no width, and
   // the first line is set bold, which is wider than the rest at the same
   // point size - so each row is measured in the face it will actually print
@@ -838,7 +894,12 @@ export function quotePages(q: Quote, sticker: Sticker = DEFAULT_STICKER):
   // trade. Starts from a size derived from THIS roll rather than a constant,
   // so a 38x25 roll is not laid out as though it were 58x42.
   const items = q.lines ?? [];
-  const start = Math.min(8, Math.max(QUOTE_FLOOR_PT, sticker.tall * 0.19));
+  // THE SAME CORRECTION AS THE OTHER TWO. This was capped at 8pt however
+  // big the paper was, so a two-line quote on a 49mm sticker was set at
+  // the size chosen for a 42mm one and the rest of the label was air. The
+  // cap rises with the paper and the walk down is unchanged, so a long
+  // quote still finds the same size it always did.
+  const start = Math.min(13, Math.max(QUOTE_FLOOR_PT, sticker.tall * 0.19));
 
   // THE BIGGEST TYPE THAT STILL FITS ON THE FEWEST LABELS.
   //

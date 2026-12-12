@@ -24,7 +24,12 @@ function resolveBase(): string {
   if (typeof fromShell === "string" && fromShell.trim()) {
     return fromShell.trim().replace(/\/$/, "");
   }
-  return (import.meta.env.VITE_API_BASE ?? "").replace(/\/$/, "");
+  // OPTIONAL CHAINING BECAUSE NOT EVERY CALLER IS VITE. `import.meta.env`
+  // is undefined under a plain node import, and reading a key off it
+  // throws before this module has done anything - which took down a
+  // measurement script that only wanted the label layout. The value is
+  // the same under Vite; this only stops the crash outside it.
+  return (import.meta.env?.VITE_API_BASE ?? "").replace(/\/$/, "");
 }
 
 /** True when running inside the desktop shell rather than a browser tab. */
