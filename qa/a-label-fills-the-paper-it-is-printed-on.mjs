@@ -43,6 +43,7 @@ const SCRIPT = `
 const { labelPlan, labelPlacement, labelBarcode, typedPlacement, quotePages,
         labelHeightMm, DEFAULT_STICKER } = await import("./src/labelPdf") as any;
 const { charsAcross } = await import("./src/shellPrinter") as any;
+const { widthOf } = await import("./src/labelPdf") as any;
 const light: any = {
   rx_number: "RX261200184", product_name: "DORZOLAMIDE/TIMOLOL 2% EYE DROPS 5ML",
   directions: "Instil one drop into the affected eye twice daily.",
@@ -64,6 +65,12 @@ const pt = (rows: any[]) => rows.map((r) => r.size);
 // (No backticks in here: this whole probe is a template literal, and one
 // closes it early. The error reads as a syntax error in the generated
 // file, which is nowhere near where the backtick was typed.)
+// The label in the photograph: a medicine, a direction, a warning, and
+// nothing else - no patient, no shop block, so no section has anything
+// under it.
+const bare: any = { product_name: "CHLORPHENIRAMINE 4MG X 20 TABLETS",
+  dosage_instructions: "TAKE 1 TABLET THREE TIMES A DAY",
+  warnings: ["MAY CAUSE DROWSINESS"] };
 const withSig: any = { ...light,
   dosage_instructions: "Instil one drop into the affected eye twice daily." };
 const short = typedPlacement(["SPECIAL ORDER", "Collect Friday"], DEFAULT_STICKER);
@@ -84,13 +91,28 @@ console.log(JSON.stringify({
   typedLongPt: Math.max(...pt(long)),
   typedLongRows: long.length,
   quoteMaxPt: Math.max(...pt(quote[0].text)),
+  // AND WHETHER IT FILLS THE STICKER, which is a different question from
+  // how big its type is. Reported from the counter with a photograph:
+  // "the info is crumbled in the top left corner" - laid out for a 58x42
+  // sheet on 56x49 paper, at a size capped at 8pt.
+  quoteDeepMm: Math.max(...quote[0].text.map((r: any) => r.y)) / (72 / 25.4),
+  quoteWideMm: Math.max(...quote[0].text.map(
+    (r: any) => r.x + widthOf(r.text, r.font, r.size))) / (72 / 25.4),
   quotePages: quote.length,
   // DOES IT ACTUALLY FILL THE PAPER, or merely fit on it? The first
   // ceiling tried here was 1.5 and left 17.5mm of a 49mm sticker blank -
   // "not utilizing space at the bottom and shrinking text that even a
   // grandmother with glasses would struggle to read".
-  lightSpareMm: DEFAULT_STICKER.tall - labelHeightMm(light, DEFAULT_STICKER),
-  heavySpareMm: DEFAULT_STICKER.tall - labelHeightMm(heavy, DEFAULT_STICKER),
+  // WHERE THE TEXT ACTUALLY LANDS, not how tall the layout was before it
+  // was positioned. The two parted company the moment the slack started
+  // being shared out: labelHeightMm still says 33mm for a label whose
+  // words run from 16mm to 34mm.
+  balance: Object.fromEntries(["light", "heavy", "bare"].map((k) => {
+    const l = { light, heavy, bare }[k];
+    const ys = labelPlacement(l, DEFAULT_STICKER).map((r: any) => r.y / (72 / 25.4));
+    return [k, { above: Math.min(...ys),
+                 below: DEFAULT_STICKER.tall - Math.max(...ys) }];
+  })),
   lightMinPt: Math.min(...pt(labelPlacement(light, DEFAULT_STICKER))),
   fonts: {
     dispensing: [...new Set(labelPlacement(withSig, DEFAULT_STICKER).map((r: any) => r.font))].sort(),
@@ -154,6 +176,13 @@ function checks() {
       `the quote label is no longer capped at 8pt on a taller sticker `
       + `(${m.quoteMaxPt.toFixed(1)}pt)`);
   say(m.quotePages >= 1, "and it still pages");
+  say(m.sticker.tall - m.quoteDeepMm < 4,
+      `the quote reaches the bottom of the sticker rather than sitting in `
+      + `the corner (${(m.sticker.tall - m.quoteDeepMm).toFixed(1)}mm spare `
+      + `below)`);
+  say(m.sticker.wide - m.quoteWideMm < 5,
+      `and across it (${(m.sticker.wide - m.quoteWideMm).toFixed(1)}mm spare `
+      + `to the right)`);
 
   // ---- AND THE ROLL LABELS, WHICH COUNT COLUMNS NOT MILLIMETRES ----
   //
@@ -169,12 +198,17 @@ function checks() {
       `and a wider one more (80mm -> ${m.cols80})`);
 
   // ---- IT FILLS THE PAPER, NOT MERELY FITS ON IT ------------------
-  say(m.lightSpareMm < 1.0,
-      `an ordinary script uses the whole sticker `
-      + `(${m.lightSpareMm.toFixed(1)}mm spare of ${m.sticker.tall}; the `
-      + `first ceiling left 17.5)`);
-  say(m.heavySpareMm < 1.0,
-      `and so does a crowded one (${m.heavySpareMm.toFixed(1)}mm spare)`);
+  // NOT JAMMED AT THE TOP. This is the whole complaint, in a photograph
+  // of three stickers: "the info is crumbled in the top left corner".
+  // A label either fills its paper or sits balanced on it - what it must
+  // never do is stack everything under the top edge and leave a third of
+  // the sticker blank underneath.
+  for (const [name, b] of Object.entries(m.balance)) {
+    const jammed = b.below > b.above + 8;
+    say(!jammed,
+        `the ${name} label is not stacked against the top edge `
+        + `(${b.above.toFixed(1)}mm above, ${b.below.toFixed(1)}mm below)`);
+  }
   say(m.lightMinPt >= 8,
       `nothing on it is set smaller than 8pt `
       + `(smallest ${m.lightMinPt.toFixed(1)}pt; at the old scale it was 4.4)`);

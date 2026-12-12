@@ -429,13 +429,65 @@ const FLOOR = 0.78;
  *  left 17.5mm of a 49mm sticker blank on an ordinary script, which is
  *  the "not utilizing space at the bottom" this was meant to fix.
  *
- *  THE SEARCH IS SELF-LIMITING, which is why the ceiling can be generous.
- *  Growing the type widens every line, a line that no longer fits wraps,
- *  and a wrap costs height - so `fitScale` stops at the size where the
- *  label genuinely fills the paper rather than at a number guessed here.
- *  The ceiling only has to be past where any real label lands.
+ *  2.4 FILLED THE PAPER AND WAS THE WRONG WAY TO DO IT. Set that large,
+ *  a two-line script came out at 15pt - legible from across the shop and
+ *  nothing like a dispensing label. Asked for plainly: "perfectly visible
+ *  and NORMALLY SIZED but also perfectly positioned".
+ *
+ *  Those are two jobs and only one of them is the type size. The size
+ *  rises to a sane reading size and stops; what is left over is handled
+ *  by `spread` below, which pushes the sections apart so the label is
+ *  filled by POSITION rather than by inflating the words.
  */
-const CEILING = 2.4;
+const CEILING = 1.6;
+
+/** Slack shared out between the sections, so a short label sits on the
+ *  whole sticker instead of bunching into the top corner.
+ *
+ *  A label is three sections - what the patient reads, the audit trail,
+ *  whose pharmacy dispensed it - divided by rules. With the type at a
+ *  normal size a short script leaves millimetres over, and every one of
+ *  them fell at the bottom: the words crowded into the top left and a
+ *  third of the paper sat blank under them. Reported with a photograph of
+ *  the roll, three stickers in a row, all the same shape.
+ *
+ *  The gaps take the slack, not the leading: lines inside a section stay
+ *  exactly as tight as they were set, which is what keeps a sig readable.
+ *  So the shop block ends up at the foot of the sticker, where it is on
+ *  the one label nobody complained about.
+ */
+/** The rules that have something BELOW them, which are the only ones a
+ *  share of the slack can push anything apart at.
+ *
+ *  A label with a medicine, a direction and a warning and nothing else
+ *  still draws a divider - the section below it is simply empty. Counting
+ *  that as a gap sent the whole slack into it: the rule slid to the foot
+ *  of the sticker and the words did not move at all, which is precisely
+ *  the label in the photograph. Measured: text ending at 24.1mm on a 49mm
+ *  sticker with the slack "distributed".
+ */
+function movingGaps(blocks: Block[], rules: number[]): number[] {
+  return rules.filter((r) => blocks.some((b) => b.at >= r));
+}
+
+function spread(usedMm: number, sticker: Sticker, gaps: number):
+    { per: number; top: number } {
+  const slack = sticker.tall - usedMm;
+  // A hair of slack is not worth moving anything for, and a label that
+  // did not fit has none to give.
+  if (slack <= 0.6) return { per: 0, top: 0 };
+  // NO RULES MEANS NO GAPS TO SHARE IT BETWEEN, and that is the label
+  // that was photographed: a medicine, a direction, a warning and
+  // nothing else, so no section divider is drawn and there is nowhere to
+  // push anything apart. Spreading by zero left it exactly where it was -
+  // 24mm of text at the top of a 49mm sticker.
+  //
+  // Centred, then. A short label hanging in the middle of its paper is
+  // what a human would do with it, and it is the only arrangement that
+  // does not read as a misprint.
+  if (gaps < 1) return { per: 0, top: (slack * PT) / 2 };
+  return { per: (slack * PT) / gaps, top: 0 };
+}
 
 function fitScale(l: Label, sticker: Sticker, dress: Dressing = "ruled"): number {
   // IT GROWS AS WELL AS SHRINKS. If the label already fits, find how much
@@ -546,13 +598,25 @@ export function labelPlacement(l: Label, sticker: Sticker = DEFAULT_STICKER): Pl
   const { ex, ey, px, py } = insets(dress);
   const left = (ex + px) * PT;
   const out: Placed[] = [];
-  for (const block of layout(l, sticker, scale, dress).blocks) {
+  const { blocks, rules, usedMm } = layout(l, sticker, scale, dress);
+  // THE SLACK GOES INTO THE GAPS BETWEEN SECTIONS, not under them. A
+  // block is pushed down by one share for every rule above it, so the
+  // sections separate and the shop block lands at the foot of the
+  // sticker. `labelFurniture` moves the rules by the same arithmetic -
+  // see the note there; a rule drawn where the text is not is worse than
+  // either of them being in the wrong place.
+  const moving = movingGaps(blocks, rules);
+  const { per, top } = spread(usedMm, sticker, moving.length);
+  const shift = (at: number) =>
+    top + per * moving.filter((r) => r <= at).length;
+  for (const block of blocks) {
     block.lines.forEach((text, i) => {
       const x = block.align === "right"
         ? W - left - widthOf(text, block.font, block.size)
         : left;
       out.push({ text, x,
-                 y: (ey + py) * PT + block.at + (i + 1) * block.size * LEAD,
+                 y: (ey + py) * PT + block.at + shift(block.at)
+                    + (i + 1) * block.size * LEAD,
                  font: block.font, size: block.size });
     });
   }
@@ -1093,9 +1157,24 @@ export function labelFurniture(l: Label, sticker: Sticker = DEFAULT_STICKER): Ba
   // The section rules, inset from the border so they read as dividers inside a
   // box rather than as the box being in three pieces.
   const inset = px * PT;
-  const { rules } = layout(l, sticker, scale, dress);
+  // THE SAME ARITHMETIC AS `labelPlacement`, and it has to be: the text
+  // is pushed down by one share of the slack for every rule above it, so
+  // a rule that did not move with it would be drawn through a line of
+  // the address.
+  const { blocks, rules, usedMm } = layout(l, sticker, scale, dress);
+  const moving = movingGaps(blocks, rules);
+  const { per, top } = spread(usedMm, sticker, moving.length);
   for (const at of rules) {
-    const y = (ey + py) * PT + at;
+    // A rule carries one share for every MOVING gap at or above it - the
+    // same count `labelPlacement` gives the text beneath it, so the two
+    // cannot part company. A rule with nothing under it does not earn a
+    // share, which is what stopped it sliding to the foot of an
+    // otherwise untouched label.
+    const n = moving.filter((r) => r <= at).length;
+    // `n` shares of the slack: a rule has every rule above it, itself
+    // included, pushing it down - which is what puts the section below
+    // it against the foot of the sticker.
+    const y = (ey + py) * PT + at + top + per * n;
     if (y <= y0 + t || y >= y0 + h - t) continue;
     out.push({ x: x0 + inset, y, w: w - inset * 2, h: t });
   }
