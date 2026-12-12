@@ -1,0 +1,54 @@
+{
+ "when": "2026-12-12-211345",
+ "act": "Dangerous Drugs Act [Chapter 15:02], Schedule Part I",
+ "changed": [
+  {
+   "id": 11094,
+   "stock_code": "5167",
+   "name": "RITALIN 10MG TABS 30S",
+   "was": 5,
+   "now": 6,
+   "substance": "methylphenidate"
+  },
+  {
+   "id": 4128,
+   "stock_code": "SAV011",
+   "name": "CONCERTA 18MG TABS 30S",
+   "was": 5,
+   "now": 6,
+   "substance": "methylphenidate"
+  },
+  {
+   "id": 12580,
+   "stock_code": "1446",
+   "name": "VALORON DROPS 100MG/ML",
+   "was": 0,
+   "now": 6,
+   "substance": "tilidine"
+  },
+  {
+   "id": 11092,
+   "stock_code": "60083546",
+   "name": "RITALIN 10MG (METHYLPHENIDATE) TABLETS",
+   "was": 5,
+   "now": 6,
+   "substance": "methylphenidate"
+  },
+  {
+   "id": 11093,
+   "stock_code": "1630",
+   "name": "RITALIN 10MG 3X10 TABS",
+   "was": 5,
+   "now": 6,
+   "substance": "methylphenidate"
+  },
+  {
+   "id": 13426,
+   "stock_code": "7226",
+   "name": "RITALIN 10MG TABS 30S",
+   "was": 5,
+   "now": 6,
+   "substance": "methylphenidate"
+  }
+ ]
+}
