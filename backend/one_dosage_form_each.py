@@ -58,6 +58,12 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--pharmacy", type=int, default=5)
 parser.add_argument("--write", action="store_true")
 parser.add_argument("--undo", default="")
+parser.add_argument("--set", action="append", default=[],
+                    metavar="CODE=FORM[:ROUTE]",
+                    help="one product, decided by a person and recorded with "
+                         "the reason; repeatable")
+parser.add_argument("--because", default="",
+                    help="the evidence for a --set, kept with it")
 parser.add_argument("--finish-routes", action="store_true",
                     help="split a compound form, normalise a plural, and "
                          "read a route stated as a phrase in the name")
@@ -151,6 +157,49 @@ COMPOUND = {"EYE DROPS": ("drops", "ophthalmic"),
             "NASAL SPRAY": ("spray", "nasal")}
 #: One spelling per form.
 ONE_SPELLING = {"TABLETS": "tablet", "CAPSULES": "capsule", "DROP": "drops"}
+
+if args.set:
+    # THE ONES A SCRIPT MUST NOT DECIDE.
+    #
+    # Everything else here reads the product's own name. These are the
+    # products whose name could not answer - it said two forms, or it
+    # contradicted what was filed - and for those the evidence is somewhere
+    # a parser cannot reach. So a person decides, and the reason is stored
+    # beside the change rather than living in somebody's memory.
+    db = SessionLocal()
+    with unscoped():
+        stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+        done = {"when": stamp, "why": args.because, "changed": []}
+        for item in args.set:
+            code, _, rest = item.partition("=")
+            form, _, route = rest.partition(":")
+            hits = [p for p in db.query(m.Product)
+                    .filter(m.Product.pharmacy_id == args.pharmacy,
+                            m.Product.stock_code == code.strip()).all()]
+            if len(hits) != 1:
+                print(f"  {code}: {len(hits)} product(s) carry that code - "
+                      f"not touched")
+                continue
+            p = hits[0]
+            print(f"  {code:<12} {str(p.dosage_form or '(blank)'):<12} -> "
+                  f"{form:<9} route {route or '(implied)':<12} {p.name[:38]}")
+            if args.write:
+                done["changed"].append({"id": p.id, "was": p.dosage_form or "",
+                                        "now": form,
+                                        "was_route": p.route or "",
+                                        "route": route})
+                p.dosage_form = form
+                p.route = route
+        if args.write:
+            db.commit()
+            out = pathlib.Path(__file__).with_name(f"decided-{stamp}.json")
+            out.write_text(json.dumps(done, indent=1), encoding="utf-8")
+            print(f"\nset {len(done['changed'])}; because: {args.because}")
+            print(f"record {out}")
+        else:
+            print("\nDRY RUN. Nothing written. Add --write to do it.")
+    db.close()
+    raise SystemExit(0)
 
 if args.finish_routes:
     db = SessionLocal()

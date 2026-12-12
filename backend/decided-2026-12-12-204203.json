@@ -1,0 +1,27 @@
+{
+ "when": "2026-12-12-204203",
+ "why": "their export names NAT0065 'BETAMETHASONE CREAM (BET)' and DAT0024 'ADCO-BETAMETHASONE CRM 15G'; every other loperamide line in it that states a form says TABS - 133331 'LOPERAMIDE (LOCKIT) TABS 10S', GRA614 'LOPERAMIDE 2MG 100S TABS', 1386 'LOPERAMIDE TABS 2MG 10s' - and not one says caps",
+ "changed": [
+  {
+   "id": 1883,
+   "was": "cream",
+   "now": "cream",
+   "was_route": "",
+   "route": ""
+  },
+  {
+   "id": 367,
+   "was": "cream",
+   "now": "cream",
+   "was_route": "",
+   "route": ""
+  },
+  {
+   "id": 13192,
+   "was": "",
+   "now": "tablet",
+   "was_route": "oral",
+   "route": ""
+  }
+ ]
+}
