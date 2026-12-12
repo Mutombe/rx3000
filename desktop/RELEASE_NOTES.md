@@ -50,8 +50,9 @@ before anything is written:
 - **A two-figure year is refused.** '65 is 1965 to a person and 2065 to a
   computer.
 
-Each refusal names the row and the cell, so the file can be corrected
-before the import rather than the dates discovered missing afterwards.
+Each refusal names the row and quotes what was written in it, so the
+file can be corrected before the import rather than the dates
+discovered missing afterwards.
 
 > **What this takes away.** A date arriving from a funder in an either-way
 > order used to be read as day-then-month without saying so. It is now
