@@ -105,7 +105,7 @@ def checks() -> list[str]:
         "the routers really do hand this a stand-in, not the record "
         "(a SimpleNamespace, which takes any attribute silently)")
 
-    wrote = member_standing._remember(db, asking, "FMGUZW")
+    wrote = member_standing._write_down_the_fund(db, asking, "FMGUZW")
     say(wrote is True, "and the write reports that it landed")
 
     db.expire_all()
@@ -135,7 +135,7 @@ def checks() -> list[str]:
     # A STAND-IN WITH NO RECORD BEHIND IT MUST NOT CLAIM TO HAVE WRITTEN.
     orphan = SimpleNamespace(id=None, funder_fund_code="",
                              funder_fund_seen_at=None)
-    say(member_standing._remember(db, orphan, "FMGUZW") is False,
+    say(member_standing._write_down_the_fund(db, orphan, "FMGUZW") is False,
         "an object with no record behind it is reported as NOT written "
         "down, instead of succeeding in silence")
 

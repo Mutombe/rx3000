@@ -45,8 +45,16 @@ BY_ANOTHER_NAME = {
     "yaml": "pyyaml",
     "dotenv": "python-dotenv",
     "multipart": "python-multipart",
-    "PIL": "pillow",
+    # Pillow is not declared on its own and does not need to be: it
+    # arrives with reportlab, which cannot draw a raster image without it.
+    # `brand.py` says so at the import and returns the logo untrimmed if it
+    # is ever missing, so a cosmetic fault cannot become a failed document.
+    "PIL": "reportlab",
     "dateutil": "python-dateutil",
+    # requirements.txt declares python-docx, which installs a module called
+    # `docx`. Without this line the guard reports a dependency that is
+    # sitting in the file it just read.
+    "docx": "python-docx",
     "google": "google-auth",
     "apscheduler": "apscheduler",
     "psycopg2": "psycopg",
@@ -230,12 +238,18 @@ def plant() -> int:
     the reason it was invisible: the laptop has `requests`, so everything
     local stays green.
     """
+    # FOUND BY REGEX, NOT BY ITS VERSION. This used to look for the literal
+    # "requests>=2.32". The pin was later tightened to requests==2.34.2 and
+    # the plant stopped being able to find the line it takes out - so the
+    # plant failed on a correct guard, which is the same cost as a guard
+    # failing on correct code. The name is the stable part of the line.
     src = REQUIREMENTS.read_text(encoding="utf-8")
-    if "requests>=" not in src:
+    line = re.search(r"(?m)^requests\s*[=<>!~].*$", src)
+    if not line:
         print("FAIL  could not plant: requirements.txt does not declare "
               "`requests`, which means this guard should already be failing")
         return 1
-    broken = src.replace("requests>=2.32", "# taken out by the plant", 1)
+    broken = src.replace(line.group(0), "# taken out by the plant", 1)
     REQUIREMENTS.write_text(broken, encoding="utf-8")
     try:
         import subprocess
