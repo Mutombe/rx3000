@@ -1,44 +1,31 @@
 # What is new
 
-## A medicine's strength is said once, and so is its form
+## A drug's register page shows that drug's history
 
-The strength and the dosage form are their own columns, but most names in
-this catalogue already contain both. They were printed beside the name
-anyway, so the dispensary read:
+Reported from the counter: **nothing showing in the controlled register's
+Dangerous Drugs.**
 
-- `AMOXICILLIN 250MG/5ML SUSP 100ML **250MG**`
-- `BUDESONIDE INHALER 200MCG **200MCG inhaler**`
+Every register line stores a copy of the schedule as it stood when the
+line was written, and the register was filtering on that copy. So the
+moment a substance is reclassified, its past goes missing: Ritalin and the
+codeine combinations moved into the Dangerous Drugs book this week, and
+their earlier movements went on claiming the schedule they used to have —
+sitting in the register they had left, while the drug's own page read
+empty.
 
-Measured on the live catalogue: **7,110 products repeated their strength**
-that way and **2,093 repeated their form**. That is the line a dispenser
-checks a box against, and the same fact twice on it is noise exactly where
-noise is expensive.
+**A drug is in one book, and it is the one its schedule names now.** The
+register takes the schedule from the drug rather than from the line.
 
-Now a column is added only where the name does not already say it — and a
-strength the name is genuinely missing is still shown, because this had to
-remove a repetition without hiding anything.
+## An empty register says whether it was read or refused
 
-> Matched ignoring spaces and punctuation, so `300 MG` and `300MG` count as
-> the same strength written two ways.
+The drug list caught every failure and quietly showed an empty list under
+the words *"Nothing on this register is stocked here"*.
 
-## A nasal drop is no longer labelled an injection
+That screen sits behind a step-up code, so **being refused is the single
+likeliest reason for it to be blank** — and it was the one reason the page
+could not tell you. A register that would not open now says so, and the
+claim that nothing is stocked is only made when the register was actually
+read.
 
-`BREATHIN (SODIUM CHLORIDE NASAL DROPS)` was filed as an **injection** and
-offered that way at the counter.
-
-The cause was a rule of ours that reads the dosage form from the product's
-name while **ignoring brackets** — which is right, because a bracket here
-is normally a brand: `(CAPS)` is CAPS Holdings, not capsules. But this
-name says nothing about what it is *outside* its brackets, so the form was
-left as whatever had been stored, and four words inside the brackets had
-said DROPS all along.
-
-A bracket of one word is a brand and is still ignored. A bracket of
-several words is a description and is now read.
-
-**Every product was re-checked against its own name afterwards.** No
-medicine is now filed as a form its name contradicts. One route was also
-corrected: `NASACOR AQUEOUS NASAL SPRAY` was filed topical.
-
-> What this cannot tell you: 14,020 products have names that state no form
-> at all, so nothing verifies those. They are listed rather than assumed.
+> If the Dangerous Drugs list is still empty after this update, the page
+> will now name the reason instead of leaving you to guess at it.

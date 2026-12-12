@@ -87,6 +87,8 @@ export default function Register() {
    *  date order is a different document from the one an inspector reads. */
   const [drug, setDrug] = useState<Drug | null>(null);
   const [drugs, setDrugs] = useState<Drug[] | null>(null);
+  /** Why the drug list is empty, when it is empty for a reason. */
+  const [whyEmpty, setWhyEmpty] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [meta, setMeta] = useState<Paged<RegisterEntry> | null>(null);
@@ -109,8 +111,17 @@ export default function Register() {
     setDrug(null);
     api.get<{ drugs: Drug[] }>(
         `/api/register/drugs?schedule=${schedule || "6"}`)
-      .then((r) => setDrugs(r.drugs || []))
-      .catch(() => setDrugs([]));
+      .then((r) => { setDrugs(r.drugs || []); setWhyEmpty(""); })
+      // AN EMPTY LIST AND A REFUSED REQUEST ARE NOT THE SAME ANSWER.
+      //
+      // This caught everything and set the list to []. A register that
+      // has no dangerous drugs in it and a register this user was not
+      // allowed to open then looked identical on screen - a quiet page
+      // saying nothing is here - and the one thing a person needs to
+      // know, that the request did not succeed, was the thing thrown
+      // away. `register.view` is behind a code, so being refused is the
+      // likeliest reason of all for this screen to be blank.
+      .catch((e) => { setDrugs([]); setWhyEmpty(errorText(e)); });
   }, [schedule]);
 
   useEffect(() => {
@@ -270,7 +281,16 @@ export default function Register() {
         {!drug && (
           <div className="reg-drugs">
             {drugs === null && <ListSkeleton rows={6} />}
-            {drugs !== null && drugs.length === 0 && (
+            {/* "Nothing is stocked here" is a CLAIM, and it must only be
+                made when the register was actually read. Where the request
+                was refused - this screen is behind a code - the page now
+                says that instead of asserting an empty shelf. */}
+            {drugs !== null && drugs.length === 0 && whyEmpty && (
+              <p data-said className="warn-text">
+                This register could not be opened: {whyEmpty}
+              </p>
+            )}
+            {drugs !== null && drugs.length === 0 && !whyEmpty && (
               <p data-said className="muted">
                 Nothing on this register is stocked here, so there is no
                 page to open.

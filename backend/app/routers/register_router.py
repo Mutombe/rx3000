@@ -148,7 +148,19 @@ def list_entries(
     if product_id:
         query = query.filter(RegisterEntry.product_id == product_id)
     if schedule:
-        query = query.filter(RegisterEntry.schedule == schedule)
+        # THE BOOK A DRUG IS IN IS THE DRUG'S, NOT THE LINE'S.
+        #
+        # Every entry carries a copy of the schedule as it stood when the
+        # line was written. Filtering on that copy strands history the
+        # moment a substance is reclassified: Ritalin and the codeine
+        # combinations moved from the PP10 book to the DD book, and their
+        # earlier lines went on claiming schedule 5 - so the DD page showed
+        # a drug with an empty page while its movements sat in the other
+        # register, reachable only by asking for the book it had left.
+        #
+        # A drug is in ONE book, and it is the one its schedule names now.
+        query = query.join(Product, Product.id == RegisterEntry.product_id) \
+                     .filter(Product.schedule == schedule)
     if date_from:
         query = query.filter(RegisterEntry.created_at >= datetime.fromisoformat(date_from))
     if date_to:
@@ -176,7 +188,19 @@ def list_entries_paged(
     if product_id:
         query = query.filter(RegisterEntry.product_id == product_id)
     if schedule:
-        query = query.filter(RegisterEntry.schedule == schedule)
+        # THE BOOK A DRUG IS IN IS THE DRUG'S, NOT THE LINE'S.
+        #
+        # Every entry carries a copy of the schedule as it stood when the
+        # line was written. Filtering on that copy strands history the
+        # moment a substance is reclassified: Ritalin and the codeine
+        # combinations moved from the PP10 book to the DD book, and their
+        # earlier lines went on claiming schedule 5 - so the DD page showed
+        # a drug with an empty page while its movements sat in the other
+        # register, reachable only by asking for the book it had left.
+        #
+        # A drug is in ONE book, and it is the one its schedule names now.
+        query = query.join(Product, Product.id == RegisterEntry.product_id) \
+                     .filter(Product.schedule == schedule)
     if date_from:
         query = query.filter(RegisterEntry.created_at >= datetime.fromisoformat(date_from))
     if date_to:
