@@ -1,46 +1,44 @@
 # What is new
 
-## The controlled register keeps the book's two columns
+## A medicine's strength is said once, and so is its form
 
-The paper DD register is headed **Amount received** and **Amount
-supplied**, and they are never the same column. On screen they were one
-signed figure, which asks whoever is reading to work out which of the two
-it is from the sign in front of the number, every line, down a page — and
-a minus sign is the easiest thing on a form to miss.
+The strength and the dosage form are their own columns, but most names in
+this catalogue already contain both. They were printed beside the name
+anyway, so the dispensary read:
 
-Now there are two columns, as on the form. A line that is a receipt shows
-a figure under **Received** and nothing at all under Supplied; an empty
-cell says "not this kind of movement" more plainly than a zero would,
-because a zero can be read as a count.
+- `AMOXICILLIN 250MG/5ML SUSP 100ML **250MG**`
+- `BUDESONIDE INHALER 200MCG **200MCG inhaler**`
 
-**The exported register carries both columns too.** That file is the one an
-inspector is handed, and this page has been fixed on the screen and not in
-the file once before.
+Measured on the live catalogue: **7,110 products repeated their strength**
+that way and **2,093 repeated their form**. That is the line a dispenser
+checks a box against, and the same fact twice on it is noise exactly where
+noise is expensive.
 
-## Every movement of a dangerous drug is in the register
+Now a column is added only where the name does not already say it — and a
+strength the name is genuinely missing is still shown, because this had to
+remove a repetition without hiding anything.
 
-Stock arriving, stock going out, adjustments and returns — the register
-shows all four, with the received lines **marked and coloured** down the
-page.
+> Matched ignoring spaces and punctuation, so `300 MG` and `300MG` count as
+> the same strength written two ways.
 
-Behind this, the drugs themselves were sorted out:
+## A nasal drop is no longer labelled an injection
 
-- **The register holds dangerous drugs, read from the Dangerous Drugs Act
-  [Chapter 15:02] itself** — the opiates, methylphenidate, and every
-  preparation and mixture of them. Codeine and its combinations are
-  included. Schedule 5 is the PP10 book, a different statutory record, and
-  stays its own list.
-- **58 drugs now have a register page**, up from 17.
-- **144 movements that had already happened were written into the
-  register.** They were never lost — a register line is only written when
-  a drug's schedule already says so at the moment stock moves, and these
-  were classified afterwards. The history came from the stock ledger,
-  which records every unit that moved.
-- **The patient's name was recovered onto 29 lines** from the prescription
-  number already on them. A register with a blank patient column is a list
-  of quantities.
+`BREATHIN (SODIUM CHLORIDE NASAL DROPS)` was filed as an **injection** and
+offered that way at the counter.
 
-> One word per kind of entry. The register held both "dispense" and
-> "dispensed" for one act, and the page colours its badge by comparing
-> against one spelling — so 544 hand-overs of a controlled drug showed as
-> an entry of no particular kind. They now read as what they were.
+The cause was a rule of ours that reads the dosage form from the product's
+name while **ignoring brackets** — which is right, because a bracket here
+is normally a brand: `(CAPS)` is CAPS Holdings, not capsules. But this
+name says nothing about what it is *outside* its brackets, so the form was
+left as whatever had been stored, and four words inside the brackets had
+said DROPS all along.
+
+A bracket of one word is a brand and is still ignored. A bracket of
+several words is a description and is now read.
+
+**Every product was re-checked against its own name afterwards.** No
+medicine is now filed as a form its name contradicts. One route was also
+corrected: `NASACOR AQUEOUS NASAL SPRAY` was filed topical.
+
+> What this cannot tell you: 14,020 products have names that state no form
+> at all, so nothing verifies those. They are listed rather than assumed.

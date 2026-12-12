@@ -139,11 +139,14 @@ import DriverForm from "../components/DriverForm";
 import InfoHint from "../components/InfoHint";
 import DateField from "../components/DateField";
 import RoundToTill from "../components/RoundToTill";
+import { fullName } from "../formulation";
 
 
 /** The label the server screens a line under — and so the one its findings
  *  come back under. Built in one place so the two can never drift. */
-const lineName = (p: Product) => `${p.name} ${p.strength || ""}`.trim();
+// The strength only where the name does not already carry it - see
+// formulation.fullName. 7,110 products here repeat it otherwise.
+const lineName = (p: Product) => fullName(p);
 
 /** What to type, shown once the cursor is in a lane field. Worded for the
  *  narrowest the field gets — about 16 characters for Medicine at 1366px — and

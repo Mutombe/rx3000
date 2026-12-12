@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { Product } from "../types";
 import { needsADate } from "../packs";
+import { fullName } from "../formulation";
 
 export default function CellMedicineSearch({
   route, current, takenIds, onPick, onCancel, onTab, adding = false,
@@ -106,8 +107,18 @@ export default function CellMedicineSearch({
                   onMouseDown={(e) => { e.preventDefault(); if (!taken) onPick(p); }}
                   onMouseEnter={() => setCursor(i)}>
                 <span className="cell-menu-main">
-                  <b>{p.name}</b> {p.strength}{" "}
-                  <span className="muted">{p.dosage_form}</span>
+                  {/* THE NAME, THEN ONLY WHAT IT DOES NOT ALREADY SAY.
+                      The strength and the form were printed beside every
+                      name whether or not the name carried them, so
+                      BUDESONIDE INHALER 200MCG read "200MCG inhaler"
+                      after itself, and BREATHIN (SODIUM CHLORIDE NASAL
+                      DROPS) was offered with INJECTION written after it -
+                      which was also the wrong form, and is fixed in the
+                      record, but printing it twice is what made it a
+                      sentence a dispenser reads past. */}
+                  <b>{p.name}</b>
+                  <span className="muted">
+                    {fullName(p, true).slice(p.name.length)}</span>
                 </span>
                 {/* A ZERO THAT MEANS "NEEDS A DATE" IS NOT A ZERO.
                     This read "0 in stock" for 287,935 units sitting at

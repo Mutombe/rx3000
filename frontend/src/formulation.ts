@@ -287,6 +287,46 @@ export function handedOver(l: { quantity?: number | string | null;
   return `${n} ${n === 1 ? ONE_OF[many] ?? many : many}`;
 }
 
+/** A medicine's full name, without saying anything twice.
+ *
+ *  THE STRENGTH AND THE FORM ARE SEPARATE COLUMNS, and most names here
+ *  already contain both: AMOXICILLIN 250MG/5ML SUSP 100ML carries its
+ *  strength and its form in the words. Printing the columns beside the
+ *  name regardless gave the dispensary
+ *
+ *      AMOXICILLIN 250MG/5ML SUSP 100ML 250MG
+ *      BUDESONIDE INHALER 200MCG 200MCG inhaler
+ *
+ *  - the same fact twice, on the line somebody checks a box against.
+ *  Measured at CareXpress: 7,110 products repeat their strength that way
+ *  and 2,093 repeat their form.
+ *
+ *  So a column is appended only when the name does not already say it.
+ *  Matched on the squashed text, because "250 MG" and "250MG" are the
+ *  same strength written two ways, and a space must not make a repeat
+ *  look like new information.
+ */
+export function fullName(p: { name?: string | null;
+                              strength?: string | null;
+                              dosage_form?: string | null },
+                         withForm = false): string {
+  const name = (p.name ?? "").trim();
+  const flat = squash(name);
+  const bits = [name];
+  const add = (v?: string | null) => {
+    const t = (v ?? "").trim();
+    if (t && !flat.includes(squash(t))) bits.push(t);
+  };
+  add(p.strength);
+  if (withForm) add(p.dosage_form);
+  return bits.join(" ").trim();
+}
+
+/** Letters and digits only, for comparing two ways of writing one thing. */
+function squash(s: string): string {
+  return (s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
 /** The singular of each word `countedUnit` can return. Listed rather than
  *  computed: "pessaries" does not lose an s, it loses "ies". */
 const ONE_OF: Record<string, string> = {

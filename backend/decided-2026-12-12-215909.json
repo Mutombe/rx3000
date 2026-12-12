@@ -1,0 +1,13 @@
+{
+ "when": "2026-12-12-215909",
+ "why": "the name is NASACOR AQUEOUS NASAL SPRAY; it was filed topical",
+ "changed": [
+  {
+   "id": 15669,
+   "was": "spray",
+   "now": "spray",
+   "was_route": "topical",
+   "route": "nasal"
+  }
+ ]
+}

@@ -124,9 +124,38 @@ BRACKETED = re.compile(r"\([^)]*\)")
 
 
 def form_from(name: str) -> tuple[str, set[str]]:
-    plain = BRACKETED.sub(" ", (name or "").upper())
+    """The form the name states, reading its brackets only when they describe.
+
+    A BRACKET IS USUALLY A BRAND HERE and ignoring it is what stops CAPS
+    Holdings being read as capsules. But it is not ALWAYS a brand, and the
+    difference is countable: a brand bracket is one word - (CAPS), (VAR),
+    (APO), (PP), (S-75) - while a bracket of several words is a
+    description of the thing itself.
+
+    BREATHIN (SODIUM CHLORIDE NASAL DROPS) is the whole reason this exists.
+    Outside its brackets the name says nothing about what it is, so the
+    form was left as whatever was already stored - INJECTION - and the
+    dispensary search offered a nasal drop labelled an injection. Four
+    words inside the brackets had said DROPS all along.
+
+    The plain text still wins where it names a form: the brackets are
+    consulted only when it does not.
+    """
+    up = (name or "").upper()
+    plain = BRACKETED.sub(" ", up)
     seen = {WORD[w] for w in re.findall(r"[A-Z]+", plain) if w in WORD}
-    return (next(iter(seen)) if len(seen) == 1 else ""), seen
+    if len(seen) == 1:
+        return next(iter(seen)), seen
+    if not seen:
+        described = set()
+        for inside in re.findall(r"\(([^)]*)\)", up):
+            words = re.findall(r"[A-Z]+", inside)
+            if len(words) > 1:
+                described |= {WORD[w] for w in words if w in WORD}
+        if len(described) == 1:
+            return next(iter(described)), described
+        return "", described
+    return "", seen
 
 
 #: A ROUTE IS A PHRASE, NEVER A WORD ON ITS OWN.
