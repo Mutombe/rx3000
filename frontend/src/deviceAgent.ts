@@ -12,6 +12,7 @@ import { billingMix, customerTenders, howItWasPaid, inAnotherCurrency, isDispens
 import { Label, Sale } from "./types";
 import { Said, money } from "./api";
 import { splitPrintable } from "./print";
+import { handedOver } from "./formulation";
 
 const AGENT = "http://127.0.0.1:9110";
 
@@ -806,7 +807,9 @@ export function labelLines(l: Label, width = 32): Line[] {
   // that goes on a box and then into somebody's bag, where it tells the patient
   // nothing they need and tells anybody who sees it what they paid. The receipt
   // is where money belongs; this label says what to take.
-  const qty = l.quantity ? `${l.quantity} ${l.dosage_form || ""}`.trim() : "";
+  // `dosage_form` is a classification, never a counting noun - see
+  // formulation.handedOver, which is why this is not built here.
+  const qty = handedOver(l);
   if (qty) lines.push({ text: qty });
 
   // Half width, because double-height glyphs are also double-wide.

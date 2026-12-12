@@ -8,6 +8,7 @@ import { printView } from "./printView";
 import { code128Rects, code128Width } from "./code128";
 import { sticker } from "./shellPrinter";
 import type { Line } from "./escpos";
+import { handedOver } from "./formulation";
 
 /** Print standalone HTML — keeps thermal/label output independent of the
  *  app's screen styling.
@@ -704,7 +705,7 @@ export function labelSheetHtml(labels: Label[], copies = 1): string {
       // goes into somebody's bag tells the patient nothing they need and tells
       // anybody who sees it what they paid. Money belongs on the receipt.
       const qty = l.quantity
-        ? `${l.quantity}${l.dosage_form ? " " + esc(l.dosage_form) : ""}`
+        ? esc(handedOver(l))
         : "";
 
       return `

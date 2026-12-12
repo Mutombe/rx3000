@@ -253,6 +253,48 @@ export function countedUnit(p: { name?: string | null;
   return "tablets";
 }
 
+/** What to write beside the quantity on a dispensing label.
+ *
+ *  WHY THIS EXISTS, in the Chinamano pharmacists' own words: tablets with
+ *  INJECTION written in front of them, and labels reading "1 TOPICAL".
+ *
+ *  Three label paths - the ESC/POS sticker, the PDF sticker and the HTML
+ *  print - each wrote `${quantity} ${dosage_form}` straight out. But
+ *  `dosage_form` is a CLASSIFICATION, not a counting noun: it holds
+ *  Topical, Injection, Solution, Cream. Pasting it after a number makes a
+ *  unit out of a category, so a tube of cream became "1 TOPICAL" and an
+ *  ampoule "1 INJ" - on the sticker that goes on the box a patient takes
+ *  home.
+ *
+ *  It also had no plural. A thirty-day script printed "30 Tablet".
+ *
+ *  So: a counting noun ONLY where the thing is genuinely counted out, and
+ *  the bare number otherwise. "5" beside ADRENALINE INJ 1MG/ML is honest
+ *  and says nothing untrue; "5 INJ" claims a unit that does not exist. The
+ *  name on the line above already says what the thing is - the quantity's
+ *  job is to say how much of it, and nothing more.
+ */
+export function handedOver(l: { quantity?: number | string | null;
+                                name?: string | null;
+                                product_name?: string | null;
+                                dosage_form?: string | null }): string {
+  const n = Number(l.quantity) || 0;
+  if (!n) return "";
+  const p = { name: l.name ?? l.product_name ?? "",
+              dosage_form: l.dosage_form ?? "" };
+  if (!countedOut(p)) return String(n);
+  const many = countedUnit(p);
+  return `${n} ${n === 1 ? ONE_OF[many] ?? many : many}`;
+}
+
+/** The singular of each word `countedUnit` can return. Listed rather than
+ *  computed: "pessaries" does not lose an s, it loses "ies". */
+const ONE_OF: Record<string, string> = {
+  tablets: "tablet", capsules: "capsule", lozenges: "lozenge",
+  pastilles: "pastille", pessaries: "pessary",
+  suppositories: "suppository",
+};
+
 /** The other direction: what percentage a weighed quantity represents. */
 export function strengthOf(quantity: number, target: number): number | null {
   if (!target) return null;

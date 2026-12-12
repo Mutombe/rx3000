@@ -34,6 +34,7 @@
 import { Said } from "./api";
 import { code128Rects, code128Width } from "./code128";
 import type { Label } from "./types";
+import { handedOver } from "./formulation";
 
 /** A PDF point is 1/72 inch; a millimetre is 72/25.4 of one. */
 export const PT = 72 / 25.4;
@@ -305,7 +306,7 @@ function layout(l: Label, sticker: Sticker, scale = 1, dress: Dressing = "ruled"
   // The medicine, with the quantity and the classification beside it. The name
   // gets the width left over after them, so it wraps rather than runs under.
   const badge = [
-    l.quantity ? `${l.quantity}${l.dosage_form ? ` ${l.dosage_form}` : ""}` : "",
+    handedOver(l),
     l.schedule_code || (l.schedule ? `S${l.schedule}` : ""),
   ].filter(Boolean).join("   ");
   const badgeW = badge ? widthOf(badge, "bold", s(7.0)) + 6 : 0;
