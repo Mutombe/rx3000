@@ -526,11 +526,13 @@ def demand(db: Session, *, action_key: str, token: str, actor: User) -> None:
     if not token:
         detail = {"error_code": "STEP_UP_REQUIRED", **describe(action_key)}
         detail["message"] = (
-            f"'{detail.get('name', action_key)}' needs a password before it can "
-            "be done. " + ("Ask " + approvers_phrase(detail.get("approvers", []))
+            # Says code, because the dialog asks for a code. See the note on
+            # the same message in periods_router.
+            f"'{detail.get('name', action_key)}' needs your code before it "
+            "can be done. " + ("Ask " + approvers_phrase(detail.get("approvers", []))
                            + " to approve it."
                            if not detail.get("self_approval") else
-                           "Re-enter your password to confirm."))
+                           "Enter your code to confirm."))
         raise HTTPException(status_code=428, detail=detail)
     try:
         redeem(db, action_key=action_key, token=token, actor=actor)

@@ -45,12 +45,19 @@ def require_step_up(action_key: str):
         if not x_step_up:
             detail = {"error_code": "STEP_UP_REQUIRED", **stepup.describe(action_key)}
             detail["message"] = (
-                f"'{detail.get('name', action_key)}' needs a password before it can "
-                "be done. " + ("Ask "
+                # THE DIALOG ASKS FOR A CODE, so this says code. StepUp.tsx
+                # leads with the PIN and keeps the password as the way out
+                # for whoever has not set one - "a password typed there is
+                # a password read over a shoulder". The message said
+                # password anyway, so the one time a counter saw these
+                # words instead of the dialog, it read as a demand to
+                # retype a login in the middle of a dispensing.
+                f"'{detail.get('name', action_key)}' needs your code before it "
+                "can be done. " + ("Ask "
                                + stepup.approvers_phrase(detail.get("approvers", []))
                                + " to approve it."
                                if not detail.get("self_approval") else
-                               "Re-enter your password to confirm."))
+                               "Enter your code to confirm."))
             # 428 Precondition Required, not 401. A 401 means "you are not
             # signed in", and any sane client responds by sending the user to
             # the login screen, which here would log a cashier out for trying

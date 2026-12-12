@@ -1,31 +1,30 @@
 # What is new
 
-## A drug's register page shows that drug's history
+## The controlled register opens its own code dialog
 
-Reported from the counter: **nothing showing in the controlled register's
-Dangerous Drugs.**
+Reported from the counter, word for word: *"This register could not be
+opened: 'Open the controlled-substances register' needs a password before
+it can be done. Re-enter your password to confirm."* — with no dialog, and
+no way to answer it.
 
-Every register line stores a copy of the schedule as it stood when the
-line was written, and the register was filtering on that copy. So the
-moment a substance is reclassified, its past goes missing: Ritalin and the
-codeine combinations moved into the Dangerous Drugs book this week, and
-their earlier movements went on claiming the schedule they used to have —
-sitting in the register they had left, while the drug's own page read
-empty.
+Two faults in that one line.
 
-**A drug is in one book, and it is the one its schedule names now.** The
-register takes the schedule from the drug rather than from the line.
+**The dialog never opened.** The register is behind a code, and this
+product has one mechanism for that: it catches the server saying "this
+needs more authority", raises the code dialog, and retries once it is
+answered. The drug list did not use it — so the demand came back as a
+sentence on the page instead of a dialog with somewhere to type. The
+export button on the *same screen* had been doing it correctly all along.
 
-## An empty register says whether it was read or refused
+**And it asked for a password.** The dialog leads with your **code**, and
+keeps the password only as a way in for anyone who has not set one — a
+password typed at a counter is a password read over a shoulder. The
+message said password anyway, which read as a demand to retype a login in
+the middle of a dispensing. It now says code.
 
-The drug list caught every failure and quietly showed an empty list under
-the words *"Nothing on this register is stocked here"*.
+So: open the Dangerous Drugs register and the code dialog appears by
+itself. Closing it is treated as an answer, not an error.
 
-That screen sits behind a step-up code, so **being refused is the single
-likeliest reason for it to be blank** — and it was the one reason the page
-could not tell you. A register that would not open now says so, and the
-claim that nothing is stocked is only made when the register was actually
-read.
-
-> If the Dangerous Drugs list is still empty after this update, the page
-> will now name the reason instead of leaving you to guess at it.
+> Codes are single-use and short-lived by design, so the code is asked for
+> once when the register is opened — not again on each drug whose page you
+> turn to.

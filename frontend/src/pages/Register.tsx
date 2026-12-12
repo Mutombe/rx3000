@@ -109,9 +109,22 @@ export default function Register() {
   useEffect(() => {
     setDrugs(null);
     setDrug(null);
-    api.get<{ drugs: Drug[] }>(
-        `/api/register/drugs?schedule=${schedule || "6"}`)
-      .then((r) => { setDrugs(r.drugs || []); setWhyEmpty(""); })
+    // THE DIALOG OPENS ITSELF, because the screen knows the register
+    // needs a code before anybody touches it. This called `api.get`
+    // directly, so the server's 428 - "this needs more authority" - came
+    // back as an error message and the counter was told to re-enter a
+    // password with no way to do it. `guarded` is the whole mechanism
+    // for this: it catches the 428, raises the code dialog, and retries
+    // with the grant. The export on this same page already used it.
+    guarded("register.view",
+            (token) => api.get<{ drugs: Drug[] }>(
+              `/api/register/drugs?schedule=${schedule || "6"}`, token))
+      .then((r) => {
+        // Cancelled is not a failure and must not read as one: somebody
+        // closed the dialog, which is an answer.
+        if (r === CANCELLED) { setDrugs([]); setWhyEmpty(""); return; }
+        setDrugs(r.drugs || []); setWhyEmpty("");
+      })
       // AN EMPTY LIST AND A REFUSED REQUEST ARE NOT THE SAME ANSWER.
       //
       // This caught everything and set the list to []. A register that
