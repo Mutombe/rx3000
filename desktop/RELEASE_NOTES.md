@@ -1,52 +1,47 @@
 # What is new
 
-## The controlled register is a page per dangerous drug
+## The ⋯ on the dispensary shortlist can be seen
 
-The book in a dispensary is headed **Name of Drug**, and every line under
-it is that one substance — what came in, what went out, and the running
-stock on hand. This screen was a single list of every controlled movement
-in date order, across two different schedules at once.
+It was never missing. It was **nought pixels wide**.
 
-Now it opens on **the drugs**, and pressing one opens that drug's page.
+Every button in this product is given sixteen pixels of side padding. On
+a thirty-two pixel square that leaves a content box of exactly zero, and
+the three dots — a shrinkable thing inside a flex box — were squeezed
+away to nothing, leaving the bordered white square that was reported
+three times.
 
-- **Dangerous drugs only.** Schedule 6 is DD, the Dangerous Drugs Act the
-  category is named for. Schedule 5 is PP10, the Tenth Schedule — also a
-  statutory record, and a *different* one. Pregabalin and tramadol were
-  sitting in what a pharmacist calls the DD register. PP10 is still there,
-  one choice away in the schedule picker.
-- **Every addition and every deduction.** A delivery is a line on the page
-  just as a hand-over is, and **a line that brought stock in is tinted and
-  carries a green bar** — the screen's version of the book's two columns.
-- **A drug held and never dispensed still has a page**, showing no
-  entries. Leaving it out would make the register look like the shelf.
+The same fault was found on **two more controls** by the check written
+for this one: the menu button that only a phone ever shows, which was
+losing its glyph the same way, and the scanner chip beside the bell,
+which was drawing two pixels wider than it asked for.
 
-> **Worth knowing before you open it:** at Chinamano the DD register will
-> read **empty**. Seventeen schedule-6 medicines are stocked and none has
-> ever been dispensed. The entries that used to fill this screen were all
-> schedule 5, and they are under PP10 now.
+## The claim form downloads again
 
-## The claim form carries the pharmacy's number
+Downloading a claim form from the dispensing history was failing outright
+with "Something went wrong at our end". Yesterday's change to print the
+pharmacy's number on it put an import on the wrong one of two
+similar-looking lines, and the download has been broken since. Fixed and
+checked against the exact prescription that failed.
 
-The **PHARMACY No.** box has been on the printed claim form all along, and
-it has been printing **blank** — it read a stationery setting nobody had
-filled in, while the pharmacy's AHFoZ number sat under another name and
-every live claim was filed under it.
+## Download the claim form, rather than print it
 
-It now reads the same number the claim itself uses, so the paper and the
-wire cannot disagree. Both the PDF and the dot-matrix print carry it.
+On the result page after dispensing, **Claim form** is now **Download
+claim form**. Printing ends at a printer, and the printer is the thing
+that breaks: a dead claim pad, a till with nothing routed for claims, or
+a funder who wants it by email all left a dispenser stuck. The file
+always works, and can still be printed from wherever it lands.
 
-## Loading looks like loading again
+## Labels stands clear of the rest
 
-Several screens were drawing a **grid of lines and boxes** while they
-waited — Staff, the People list, Quotations, Leave, Payroll, the claim
-screens, the Command Centre and the dispensary shortlist among them.
+It is the one button on that row pressed while the patient is still at
+the counter, and it sat in an even rank with Attach script, Download
+claim form and Not dispensed — three things done afterwards, one of them
+destructive. It now has a gap of its own.
 
-The cause was one mistake made eleven times: a skeleton that brings its
-own `table` or `tbody` was being placed inside one, which is invalid
-markup, and a browser draws anonymous table boxes around it rather than
-refusing. There was no rows-only skeleton to reach for, so people reached
-for a wrong one. There is now.
+## A pharmacist can open the reports and the expenses
 
-Where the content was never a table — figure tiles, lists — those now use
-the right shape, and the tiles draw their **real labels** at once so only
-the figures pulse.
+Both sat behind the capability for margin, cost and profit figures — and
+so did the ledger and head office. Rather than hand those over to answer
+a question about the dispensary, the two screens asked for have a
+permission of their own: **Open the reports and see what the shop spent**,
+which a pharmacist now has. Who could see the books before is unchanged.
