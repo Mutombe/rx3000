@@ -12,7 +12,7 @@
  *  repeat their form. It is the line a dispenser checks a box against, and
  *  a fact said twice on it is noise exactly where noise is expensive.
  */
-import { readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -67,14 +67,38 @@ for (const row of rows) {
   else no(`${who.slice(0, 38)} -> "${got}", wanted "${want}"`);
 }
 
-// And the screens ask the one function rather than building it again.
+// AND NO SCREEN BUILDS IT BY HAND, ANYWHERE.
+//
+// THE FIRST VERSION OF THIS GUARD NAMED TWO FILES - the two that had just
+// been fixed - and passed while TEN other sites still joined a name to a
+// strength themselves. The register's own cards were one of them, so a
+// drug's page read "MORPHINE 10MG SR CAPS 60S 10MG" with this check
+// green. A guard written around a fix tests the fix; it has to test the
+// FAULT, which means sweeping every file for the shape of it rather than
+// listing the places somebody remembered.
+const SELF_BUILT = /`\$\{\w+\.name\}[^`]{0,30}\$\{\w+\.strength/;
+const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+  const at = join(dir, e.name);
+  if (e.isDirectory()) return walk(at);
+  return /\.tsx?$/.test(e.name) ? [at] : [];
+});
+const offenders = walk(SRC).filter((f) => !/formulation\.ts$/.test(f))
+  .filter((f) => SELF_BUILT.test(readFileSync(f, "utf8")));
+if (offenders.length === 0) {
+  ok(`no file joins a name to a strength by hand (${walk(SRC).length} scanned)`);
+} else {
+  for (const f of offenders) {
+    no(`${f.slice(SRC.length + 1)} builds name + strength itself`);
+  }
+}
+
+// The two screens the counter meets first must actually call it.
 for (const [file, must] of [["pages/Dispense.tsx", "fullName(p)"],
-                            ["components/CellMedicineSearch.tsx", "fullName(p, true)"]]) {
+                            ["components/CellMedicineSearch.tsx", "fullName(p, true)"],
+                            ["pages/Register.tsx", "fullName("]]) {
   const text = readFileSync(join(SRC, file), "utf8");
   if (!text.includes(must)) no(`${file} no longer asks fullName`);
-  else if (/`\$\{p\.name\}\s\$\{p\.strength/.test(text)) {
-    no(`${file} builds name + strength itself again`);
-  } else ok(`${file} asks the one function`);
+  else ok(`${file} asks the one function`);
 }
 
 if (wrong) {

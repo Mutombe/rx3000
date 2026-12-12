@@ -23,6 +23,7 @@ import Usage from "../components/Usage";
 import Th from "../components/Th";
 import InfoHint from "../components/InfoHint";
 import { ListNumbers, Package, PencilSimple } from "@phosphor-icons/react";
+import { fullName } from "../formulation";
 
 type Tab = "batches" | "movements" | "usage" | "dispensings" | "pricing" | "buying";
 
@@ -260,10 +261,10 @@ export default function ProductDetail() {
       trail={[{ label: "Dashboard", to: "/" },
               { label: "Inventory", to: "/stock" },
               { label: p
-                  ? `${p.name}${p.strength ? ` ${p.strength}` : ""}`
+                  ? fullName(p)
                   : "Opening the record" }]}
       eyebrow="Product"
-      title={p ? `${p.name}${p.strength ? ` ${p.strength}` : ""}` : null}
+      title={p ? fullName(p) : null}
       /* NO AVATAR. It was an initial in a coloured circle beside the name of
          a box of tablets, which is the device this design uses for people.
          It also indented the title 58px further in than the breadcrumb above
@@ -566,7 +567,7 @@ export default function ProductDetail() {
           and has room; folded at the counter, where four of them would bury
           the fields being typed into. */}
       <CounsellingPoints productId={pid}
-        name={p ? `${p.name} ${p.strength ?? ""}`.trim() : ""} />
+        name={p ? fullName(p) : ""} />
 
       <PageTabs tabs={TABS} tab={tab} setTab={setTab} />
 

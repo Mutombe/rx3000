@@ -19,6 +19,7 @@ import BusyButton from "../components/BusyButton";
 import Th from "../components/Th";
 import InfoHint from "../components/InfoHint";
 import DateField from "../components/DateField";
+import { fullName } from "../formulation";
 
 type Tab = "lines" | "quotes" | "activity";
 
@@ -456,7 +457,7 @@ export default function DealDetail() {
                   onChange={(e) => setProductQ(e.target.value)} />
                 {products.map((p) => (
                   <div key={p.id} className="product-pick" onClick={() => {
-                    setLine({ ...line, product_id: p.id, description: `${p.name} ${p.strength}`.trim(), unit_price: p.unit_price });
+                    setLine({ ...line, product_id: p.id, description: fullName(p), unit_price: p.unit_price });
                     setProductQ(""); setProducts([]);
                   }}>
                     <span>{p.name} {p.strength}</span>

@@ -18,6 +18,7 @@ import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import DateField from "../components/DateField";
+import { fullName } from "../formulation";
 
 /** One label or script printed a second time. */
 /** One substance's page in the book. */
@@ -373,8 +374,8 @@ export default function Register() {
                       screen reader: a register page you cannot identify
                       is not one you should be opening. */}
                   <span className="reg-drug-name ent-medicine"
-                        title={`${d.name} ${d.strength}`.trim()}>
-                    {`${d.name} ${d.strength}`.trim()}
+                        title={fullName(d)}>
+                    {fullName(d)}
                   </span>
                   <span className="reg-drug-held">
                     {d.quantity_on_hand} on hand
@@ -479,7 +480,7 @@ export default function Register() {
             &larr; All drugs
           </button>
           <span className="reg-open-name ent-medicine">
-            {`${drug.name} ${drug.strength}`.trim()}
+            {fullName(drug)}
           </span>
           <span className="muted">{drug.quantity_on_hand} on hand</span>
         </div>

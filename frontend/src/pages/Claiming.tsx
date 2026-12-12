@@ -40,6 +40,7 @@ import Th from "../components/Th";
 import Proportions from "../components/Proportions";
 import InfoHint from "../components/InfoHint";
 import { badgeOf } from "../verdict";
+import { fullName } from "../formulation";
 
 /** How much each column of this screen's tables holds.
  *
@@ -1010,7 +1011,7 @@ export default function Claiming() {
                     <div key={pr.id} className="product-pick"
                          onClick={() => {
                            setEntryForm({ ...entryForm, product_id: pr.id,
-                                          product_name: `${pr.name} ${pr.strength ?? ""}`.trim() });
+                                          product_name: fullName(pr) });
                            setEntryProductQ("");
                          }}>
                       <span>{pr.name} {pr.strength}</span>

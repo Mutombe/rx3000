@@ -26,6 +26,7 @@ import Th from "../components/Th";
 import { useRowPicker } from "../hooks/useRowPicker";
 import Proportions from "../components/Proportions";
 import DateField from "../components/DateField";
+import { fullName } from "../formulation";
 
 /** The columns, and how much each of them holds.
  *
@@ -170,7 +171,7 @@ export default function Samples() {
     const named = products.find((x) => x.id === body.product_id);
     const draft = {
       ...body,
-      product: named ? `${named.name} ${named.strength}`.trim() : "",
+      product: named ? fullName(named) : "",
       quantity_left: body.quantity,
     } as unknown as Receipt;
 
@@ -259,7 +260,7 @@ export default function Samples() {
                 value={form.product_id} searchable placeholder="Search the catalogue…"
                 onChange={(v) => setForm({ ...form, product_id: v })}
                 options={products.map((p) => ({
-                  value: String(p.id), label: `${p.name} ${p.strength}`.trim(),
+                  value: String(p.id), label: fullName(p),
                 }))}
               />
             </label>

@@ -1,39 +1,38 @@
 # What is new
 
-## The controlled register, rebuilt around the book it replaces
+## A medicine's strength is said once — everywhere this time
 
-**The export was calling itself a till drawer.** The file produced from the
-controlled register was titled *"Cash register entries — every movement
-through the drawer"*. Its contents were right all along; its cover was
-describing a different document, which on a record an inspector may be
-handed is not a small thing. It is now **Controlled substances register**.
-The licences export, which had taken *its* title, is now **Licences and
-compliance documents**.
+The last update stopped the dispensary repeating a strength that the
+medicine's name already contained. It fixed **two** screens.
 
-**And the export carries what the screen was narrowed to.** Pressing Export
-on one drug's page used to produce every scheduled movement the pharmacy
-has ever made. It now gives that drug's page — or, for several ticked
-drugs, one file with **each drug's page in turn, each in date order**. A
-register's balance column only makes sense read downwards, so that is how
-it comes out.
+The same line was being built by hand in **twelve** places, so the
+controlled register still showed
 
-## Pick the drugs you want, by what they are
+- `MORPHINE 10MG SR CAPS 60S **10MG**`
+- `GOLDGESIC 320/8/150/32MG TABS 1000'S **32MG**`
+- `RITALIN 10MG TABS 30S **10MG**`
 
-- **Filter by form** down the right of the cards — injection, tablet,
-  capsule, syrup — each with its own count. A controlled cupboard is
-  counted a shelf at a time, and ampoules are stored, signed for and
-  counted apart from tablets.
-- **Tick several drugs** and export them as one document.
-- **Each card has its own download**, for that one substance.
+All twelve now ask the one function: the strength is added only where the
+name does not already carry it, matched ignoring spaces and punctuation,
+and a strength the name is genuinely missing is still shown.
 
-The cards themselves no longer stretch to fit the longest name: every line
-is held to one line, with the full name on hover.
+> The check that was supposed to prevent this had been written around the
+> two screens that were fixed, so it passed while ten others were wrong.
+> It now reads **every** file in the product — 454 of them — for the shape
+> of the mistake rather than for the places somebody remembered.
 
-## Smaller things
+## About the repeated drugs on the register
 
-- The code dialog fits its action on **one line with its icon**. "Open the
-  controlled-substances register" is a sentence, and at the old width it
-  wrapped and left the icon stranded underneath.
-- 159 medicines recorded their form as INJECTION where the rest said
-  *injection*, so the new filter would have offered both as if they were
-  different answers.
+Several medicines appear more than once on the Dangerous Drugs list —
+`RITALIN 10MG TABS 30S` twice, four `PETHIDINE INJ` cards, three
+`CO-CODAMOL TABS`.
+
+**These are not duplicates in the sense the system can settle.** Each one
+is a separate stock code in the pharmacy's own catalogue, and they appear
+the same way in the branch's own stock export. No drug on the register
+shares a stock code with another — that kind was merged earlier, 147
+products down to 49.
+
+Merging two codes merges two sets of sales history onto one line, so they
+are listed rather than quietly joined. They are a decision for the
+pharmacy, not for the software.

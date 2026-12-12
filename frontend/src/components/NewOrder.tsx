@@ -24,6 +24,7 @@ import { useJitAdd } from "../hooks/useJitAdd";
 import { useToast } from "./Toast";
 import Th from "./Th";
 import InfoHint from "./InfoHint";
+import { fullName } from "../formulation";
 
 interface Supplier { id: number; name: string }
 interface Line {
@@ -88,7 +89,7 @@ export default function NewOrder({ onClose, onCreated }: {
     }
     setLines((rows) => [...rows, {
       product_id: product.id,
-      name: `${product.name} ${product.strength ?? ""}`.trim(),
+      name: fullName(product),
       // A sensible order is the gap to the reorder quantity, not one of
       // everything — typing the number is the part people get wrong in a hurry.
       quantity: String(Math.max(product.reorder_quantity || 0,
@@ -172,7 +173,7 @@ export default function NewOrder({ onClose, onCreated }: {
               setFound(Object.fromEntries(rows.map((r) => [String(r.id), r])));
               return rows.map((r) => ({
                 value: String(r.id),
-                label: `${r.name} ${r.strength ?? ""}`.trim(),
+                label: fullName(r),
                 hint: `${r.quantity_on_hand} on hand`
                       + (r.cost_price ? ` · last cost ${money(r.cost_price)}` : ""),
               }));
