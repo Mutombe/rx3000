@@ -2357,7 +2357,7 @@ def claim_form_pdf(rx_id: int, paper: str = "", db: Session = Depends(get_db),
     """
     from fastapi.responses import Response
 
-    from ..services import claim_form, config
+    from ..services import claim_form, claim_switch, config
 
     rx = db.get(Prescription, rx_id)
     if not rx:
