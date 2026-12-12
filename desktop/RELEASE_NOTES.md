@@ -1,47 +1,40 @@
 # What is new
 
-## The ⋯ on the dispensary shortlist can be seen
+## Labels are set to read, and placed on the paper
 
-It was never missing. It was **nought pixels wide**.
+Three stickers off the roll, photographed at the counter, showed the same
+thing each time: the words crammed into the top-left corner, a divider
+near the bottom, and a third of the sticker blank underneath.
 
-Every button in this product is given sixteen pixels of side padding. On
-a thirty-two pixel square that leaves a content box of exactly zero, and
-the three dots — a shrinkable thing inside a flex box — were squeezed
-away to nothing, leaving the bordered white square that was reported
-three times.
+**The paper was wrong first.** The software was drawing to 58 × 42mm. The
+roll on the counter is **56 × 49** — both too wide and 7mm too short, so
+every label was laid out for paper nobody had.
 
-The same fault was found on **two more controls** by the check written
-for this one: the menu button that only a phone ever shows, which was
-losing its glyph the same way, and the scanner chip beside the bell,
-which was drawing two pixels wider than it asked for.
+**And every label only ever shrank.** Each one started at a size somebody
+had chosen and walked *down* until it fitted: the dispensing label stopped
+the moment it fitted, a free-typed note began at 9pt, a quote was capped
+at 8pt however big the sticker, and the delivery and quote stickers that
+go out as plain text were fixed at 32 characters whatever roll was loaded.
 
-## The claim form downloads again
+So now:
 
-Downloading a claim form from the dispensing history was failing outright
-with "Something went wrong at our end". Yesterday's change to print the
-pharmacy's number on it put an import on the wrong one of two
-similar-looking lines, and the download has been broken since. Fixed and
-checked against the exact prescription that failed.
+- **The type rises to a normal reading size and stops** — about 8 to 12
+  point on this roll. Not bigger: a two-line script set at 15pt is legible
+  across the shop and is not a dispensing label.
+- **What is left over is shared between the sections**, so the label is
+  filled by *position* rather than by inflating the words. Lines inside a
+  section stay exactly as tight as they were set, which is what keeps
+  directions readable.
+- **A short label is centred** rather than stacked under the top edge.
+- **The text-only stickers follow the roll** — 36 characters across on a
+  56mm roll, not 32.
 
-## Download the claim form, rather than print it
+## The barcode is off the dispensing label
 
-On the result page after dispensing, **Claim form** is now **Download
-claim form**. Printing ends at a printer, and the printer is the thing
-that breaks: a dead claim pad, a till with nothing routed for claims, or
-a funder who wants it by email all left a dispenser stuck. The file
-always works, and can still be printed from wherever it lands.
+Asked for directly. It freed about 5mm on a sticker whose directions were
+already being shrunk to fit.
 
-## Labels stands clear of the rest
-
-It is the one button on that row pressed while the patient is still at
-the counter, and it sat in an even rank with Attach script, Download
-claim form and Not dispensed — three things done afterwards, one of them
-destructive. It now has a gap of its own.
-
-## A pharmacist can open the reports and the expenses
-
-Both sat behind the capability for margin, cost and profit figures — and
-so did the ledger and head office. Rather than hand those over to answer
-a question about the dispensary, the two screens asked for have a
-permission of their own: **Open the reports and see what the shop spent**,
-which a pharmacist now has. Who could see the books before is unchanged.
+> The note it replaced recorded that **MCAZ expect a dispensed script to
+> carry a barcode**. The **Script barcode** sticker is still its own
+> document under Printing, which is how this worked before the bars were
+> put on the dispensing label. Worth a decision rather than a surprise.
