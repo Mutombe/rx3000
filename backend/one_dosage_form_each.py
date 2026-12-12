@@ -58,6 +58,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--pharmacy", type=int, default=5)
 parser.add_argument("--write", action="store_true")
 parser.add_argument("--undo", default="")
+parser.add_argument("--finish-routes", action="store_true",
+                    help="split a compound form, normalise a plural, and "
+                         "read a route stated as a phrase in the name")
 parser.add_argument("--move-routes", action="store_true",
                     help="move a ROUTE out of dosage_form into route")
 args = parser.parse_args()
@@ -92,10 +95,15 @@ SAYS = {
     "suspension": ("SUSPENSION", "SUSP"),
     "solution": ("SOLUTION", "SOLN"),
     "drops": ("DROPS", "DROP"),
-    "cream": ("CREAM",),
-    "ointment": ("OINTMENT", "OINT"),
+    # CRM IS HOW THIS CATALOGUE WRITES IT, and leaving it out had a cost:
+    # BETAMETHASONE CRM 20S is filed under EYE DROPS, and because the name
+    # read as naming no form at all, the stored value went unchallenged and
+    # a steroid cream was about to be called drops and sent to an eye.
+    "cream": ("CREAM", "CRM"),
+    "ointment": ("OINTMENT", "OINT", "OINTM"),
     "gel": ("GEL",),
-    "lotion": ("LOTION",),
+    "lotion": ("LOTION", "LOT"),
+    "spray": ("SPRAY",),
     "inhaler": ("INHALER", "EVOHALER", "NEBULES", "MDI"),
     "suppository": ("SUPPOSITORY", "SUPPOSITORIES", "SUPP"),
     "pessary": ("PESSARY", "PESSARIES"),
@@ -114,6 +122,118 @@ def form_from(name: str) -> tuple[str, set[str]]:
     seen = {WORD[w] for w in re.findall(r"[A-Z]+", plain) if w in WORD}
     return (next(iter(seen)) if len(seen) == 1 else ""), seen
 
+
+#: A ROUTE IS A PHRASE, NEVER A WORD ON ITS OWN.
+#:
+#: Counting the word alone said 366 products were ophthalmic. They were
+#: eyeshadow, eyebrow pencils and eye-makeup remover: "EYE" is in all of
+#: them and none is a medicine for an eye. "EAR " is inside CLEAR and WEAR.
+#: The real figure is 92, and the difference between the two numbers is a
+#: route written onto 274 cosmetics.
+#:
+#: So a route word only counts where a DOSAGE FORM follows it - EYE DROPS,
+#: NASAL SPRAY, EAR OINTMENT - or where the word can mean nothing else.
+#: An abbreviation is not enough either: matching S/L for sublingual
+#: claimed a box of latex gloves labelled SL/PWD.
+A_FORM = r"(?:DROPS?|OINTMENT|OINT|SPRAY|GEL|SOLUTION|CREAM|SUSPENSION|WASH)"
+SAYS_ROUTE = [
+    ("ophthalmic", re.compile(rf"\bEYE\s+{A_FORM}|\bOPHTHALMIC\b")),
+    ("otic", re.compile(rf"\bEAR\s+{A_FORM}|\bOTIC\b|\bAURAL\b")),
+    ("nasal", re.compile(rf"\bNASAL\s+{A_FORM}|\bNOSE\s+{A_FORM}")),
+    ("rectal", re.compile(r"\bRECTAL\b")),
+    ("vaginal", re.compile(r"\bVAGINAL\b|\bPESSAR")),
+]
+#: A value holding a form AND a route at once. The exact thing
+#: `preparations` names in its opening: eye drops are DROPS going to an EYE.
+COMPOUND = {"EYE DROPS": ("drops", "ophthalmic"),
+            "EAR DROPS": ("drops", "otic"),
+            "NASAL DROPS": ("drops", "nasal"),
+            "NASAL SPRAY": ("spray", "nasal")}
+#: One spelling per form.
+ONE_SPELLING = {"TABLETS": "tablet", "CAPSULES": "capsule", "DROP": "drops"}
+
+if args.finish_routes:
+    db = SessionLocal()
+    with unscoped():
+        rows = (db.query(m.Product)
+                .filter(m.Product.pharmacy_id == args.pharmacy).all())
+        split, spelled, named = [], [], []
+        split_wrong, two = [], []
+        for p in rows:
+            had = (p.dosage_form or "").strip().upper()
+            if had in COMPOUND:
+                # THE STORED VALUE IS NOT EVIDENCE. Two products filed under
+                # EYE DROPS are BETAMETHASONE CRM 20S and ADCO-BETAMETHASONE
+                # CRM 15G - creams, and nobody's eye drops. Splitting the
+                # stored value as it stands would have written "drops" onto
+                # a steroid cream and sent it to an eye.
+                #
+                # The NAME decides the form, as it does everywhere else in
+                # this script: it is the field reconciled to the branch's
+                # own export. The compound only supplies the ROUTE, and the
+                # form it implies is used only where the name says nothing.
+                said, seen = form_from(p.name)
+                form, route = COMPOUND[had]
+                if len(seen) > 1:
+                    two.append((p, sorted(seen)))
+                    continue
+                if said and said != form:
+                    split_wrong.append((p, had, said))
+                    continue
+                split.append((p, said or form, route))
+                continue
+            if had in ONE_SPELLING:
+                spelled.append((p, ONE_SPELLING[had]))
+                continue
+            if (p.route or "").strip():
+                continue
+            for route, rx in SAYS_ROUTE:
+                if rx.search((p.name or "").upper()):
+                    named.append((p, route))
+                    break
+        print(f"\n  {'would split':<14} {len(split):>5,} compound form "
+              f"value(s) into a form and a route")
+        for p, f, r in split[:6]:
+            print(f"      {p.stock_code:<12} {p.dosage_form:<12} -> "
+                  f"{f} + {r:<12} {p.name[:34]}")
+        if split_wrong:
+            print(f"  {'name disagrees':<14} {len(split_wrong):>5,} filed under a "
+                  f"form their own name contradicts - LEFT ALONE, and the "
+                  f"route not guessed either")
+            for p, had, said in split_wrong:
+                print(f"      {p.stock_code:<12} filed {had:<11} but the name "
+                      f"says {said:<10} {p.name[:34]}")
+        print(f"  {'would settle':<14} {len(spelled):>5,} plural form value(s)")
+        for p, f in spelled[:4]:
+            print(f"      {p.stock_code:<12} {p.dosage_form} -> {f}")
+        counts = collections.Counter(r for _, r in named)
+        print(f"  {'would read':<14} {len(named):>5,} route(s) stated as a "
+              f"phrase in the name")
+        for k, v in counts.most_common():
+            print(f"      {k:<14} {v:>5,}")
+        if not args.write:
+            print("\nDRY RUN. Nothing written. Add --write to do it.")
+            db.close()
+            raise SystemExit(0)
+        stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+        done = {"when": stamp, "changed": []}
+        for p, f, r in split:
+            done["changed"].append({"id": p.id, "was": p.dosage_form,
+                                    "now": f, "route": r})
+            p.dosage_form, p.route = f, r
+        for p, f in spelled:
+            done["changed"].append({"id": p.id, "was": p.dosage_form, "now": f})
+            p.dosage_form = f
+        for p, r in named:
+            done["changed"].append({"id": p.id, "was": p.dosage_form,
+                                    "now": p.dosage_form, "route": r})
+            p.route = r
+        db.commit()
+    out = pathlib.Path(__file__).with_name(f"routes-finished-{stamp}.json")
+    out.write_text(json.dumps(done), encoding="utf-8")
+    print(f"\nchanged {len(done['changed']):,}; record {out}")
+    db.close()
+    raise SystemExit(0)
 
 if args.move_routes:
     # THE REST OF THE SAME FIX. A route in the form field is not a form the
