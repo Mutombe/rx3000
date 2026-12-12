@@ -54,7 +54,15 @@ export default function Register() {
          screen and not the artefact fixes nobody. */
       { header: "Schedule", value: (e) => scheduleCode(e.schedule) },
       { header: "Entry", value: (e) => e.entry_type },
-      { header: "Qty", value: (e) => e.quantity_delta },
+      /* AND THE EXPORT CARRIES THE BOOK'S TWO COLUMNS TOO. The note
+         above is about this exact failure: the screen was corrected once
+         and the artefact was not, and the register an inspector is handed
+         is the artefact. Received and supplied are two columns on the
+         paper form, so they are two columns in the file. */
+      { header: "Received", value: (e) => (e.quantity_delta > 0
+          ? e.quantity_delta : "") },
+      { header: "Supplied", value: (e) => (e.quantity_delta < 0
+          ? -e.quantity_delta : "") },
       { header: "Balance", value: (e) => e.balance_after },
       { header: "Patient", value: (e) => (e.patient
           ? `${e.patient.first_name} ${e.patient.last_name}` : "") },
@@ -322,7 +330,16 @@ export default function Register() {
               <Th>Substance</Th>
               <Th className="reg-sched">Sched.</Th>
               <Th className="reg-entry">Entry</Th>
-              <Th className="num reg-qty">Qty</Th>
+              {/* TWO COLUMNS, BECAUSE THE BOOK HAS TWO. The paper
+                  register is headed "Amount received" and "Amount
+                  supplied" and they are never the same column. One signed
+                  figure asks a reader to work out which of the two it is
+                  from the sign in front of it, every line, down a page -
+                  and a minus sign is the easiest thing on a form to miss.
+                  An empty cell says "not this kind of movement" more
+                  plainly than a zero would. */}
+              <Th className="num reg-qty">Received</Th>
+              <Th className="num reg-qty">Supplied</Th>
               <Th className="num reg-balance">Balance</Th>
               <Th>Patient</Th>
               <Th>Prescriber</Th>
@@ -346,7 +363,10 @@ export default function Register() {
                 <td><EntityLink kind="product" id={e.product?.id}><b>{e.product?.name}</b> {e.product?.strength}</EntityLink></td>
                 <td><span className="badge sched">{sched(e.schedule)}</span></td>
                 <td><span className={`badge ${e.entry_type === "dispense" ? "warn" : e.entry_type === "receive" ? "ok" : "muted"}`}>{e.entry_type}</span></td>
-                <td className="num">{e.quantity_delta > 0 ? `+${e.quantity_delta}` : e.quantity_delta}</td>
+                <td className="num reg-recd">
+                  {e.quantity_delta > 0 ? e.quantity_delta : ""}</td>
+                <td className="num reg-suppl">
+                  {e.quantity_delta < 0 ? -e.quantity_delta : ""}</td>
                 <td className="num"><b>{e.balance_after}</b></td>
                 <td><EntityLink kind="patient" id={e.patient?.id}>
                   <Person name={e.patient ? `${e.patient.first_name} ${e.patient.last_name}` : ""}

@@ -7167,7 +7167,11 @@ td.sh-drawer { line-height: 1.25; }
    stops the four that share from falling below a person's name — this is the
    page an inspector is shown, and a prescriber's name cut in half on it is
    worse than a card that scrolls. */
-table.reg-table   { min-width: 76rem; }
+/* 81rem, not 76: the quantity became TWO columns - Received and
+   Supplied, as on the paper form - and a min-width left at the old figure
+   takes the 5rem back out of whichever neighbour can least afford it,
+   which here is the patient's name. */
+table.reg-table   { min-width: 81rem; }
 .reg-sched   { width: 5rem; }
 .reg-entry   { width: 7rem; }
 .reg-qty     { width: 5rem; }
@@ -26640,6 +26644,12 @@ textarea.qd-in {
    the received line is the screen's version of that division, so a
    delivery is not read as a hand-over at a glance. */
 .reg-table tr.reg-in > td { background: var(--ok-soft, rgba(80, 160, 90, .08)); }
+/* The figure itself, not only the row. A received line is read down the
+   Received column, so that is where the weight belongs; an empty cell in
+   the other column says "not this kind of movement" without printing a
+   zero that could be mistaken for a count. */
+.reg-table td.reg-recd  { color: var(--ok, #4f9e5c); font-weight: 600; }
+.reg-table td.reg-suppl { font-weight: 600; }
 .reg-table tr.reg-in > td:first-child { box-shadow: inset 3px 0 0 var(--ok, #4f9e5c); }
 
 .qd-standing { width: 10rem; max-width: 100%; }

@@ -1026,7 +1026,14 @@ def _dispensary(db: Session, days: int, products, patients, doctors, staff) -> d
                     db.add(RegisterEntry(
                         product_id=product.id,
                         schedule=product.schedule,
-                        entry_type="dispensed",
+                        # ONE WORD PER KIND OF ENTRY. This said
+                        # "dispensed" while every live writer says
+                        # "dispense", and Register.tsx colours the
+                        # badge by comparing against "dispense" - so
+                        # 544 seeded hand-overs of a controlled drug
+                        # rendered as a neutral "muted" entry of no
+                        # particular kind.
+                        entry_type="dispense",
                         quantity_delta=-item.quantity,
                         balance_after=balance,
                         patient_id=patient.id,
