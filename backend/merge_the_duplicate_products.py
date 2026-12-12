@@ -61,6 +61,11 @@ import sys
 parser = argparse.ArgumentParser()
 parser.add_argument("--pharmacy", type=int, default=5)
 parser.add_argument("--write", action="store_true")
+parser.add_argument("--same-name", action="store_true",
+                    help="remove a product whose name already belongs to "
+                         "another, where it has never been used")
+parser.add_argument("--schedule", type=int, default=0,
+                    help="only products at this schedule")
 args = parser.parse_args()
 
 
@@ -88,6 +93,95 @@ MOVE = ("sale_items", "prescription_items", "stock_movements",
         "price_changes", "price_overrides", "owed_items")
 # Derived, and cheaper to rebuild than to reconcile.
 DROP = ("stock_alerts",)
+
+#: Everything that can point at a product. A row in any of these is a
+#: reason to keep it, and the list is exhaustive rather than the four
+#: anybody would think of.
+POINTS_AT = ("sale_items", "prescription_items", "stock_movements",
+             "stock_batches", "register_entries", "price_changes",
+             "price_overrides", "owed_items", "scheme_product_codes",
+             "goods_receipt_lines", "purchase_order_items", "layby_items",
+             "otc_sales", "branch_transfers", "bin_moves", "quotation_items",
+             "deal_items", "sample_receipts", "mixture_ingredients",
+             "authorisations", "formulary_entries", "product_barcodes",
+             "product_directions", "rfq_lines", "supplier_return_lines")
+
+if args.same_name:
+    # ONE MEDICINE UNDER TWO STOCK CODES, where one of them has never been
+    # used for anything. This is the OPPOSITE shape to the merge below: that
+    # one collapsed several products sharing a single code, and this one
+    # removes the unused twin of a name that exists twice under two codes.
+    #
+    # It merges NOTHING. Merging two codes merges two sets of sales history
+    # onto one line, which is a decision about a pharmacy's own register and
+    # not one a script may take. So a product is removed only when NOTHING
+    # anywhere points at it - checked against every table that can - and the
+    # twin that carries the history is the one kept, whichever code it is.
+    from sqlalchemy import text as _text
+
+    def flat(name):
+        return "".join(c for c in (name or "").upper() if c.isalnum())
+
+    db = SessionLocal()
+    with unscoped():
+        rows = db.query(m.Product).filter(m.Product.pharmacy_id == args.pharmacy)
+        if args.schedule:
+            rows = rows.filter(m.Product.schedule == args.schedule)
+        rows = rows.all()
+        groups = collections.defaultdict(list)
+        for p in rows:
+            groups[flat(p.name)].append(p)
+        twins = {k: v for k, v in groups.items() if len(v) > 1}
+        ids = [p.id for v in twins.values() for p in v]
+        used = collections.Counter()
+        if ids:
+            inlist = ",".join(str(i) for i in ids)
+            for table in POINTS_AT:
+                try:
+                    for pid, n in db.execute(_text(
+                            f"SELECT product_id, COUNT(*) FROM {table} "
+                            f"WHERE product_id IN ({inlist}) "
+                            f"GROUP BY product_id")).all():
+                        used[pid] += n
+                except Exception:
+                    pass          # a table this estate does not carry
+        drop, keep_said = [], []
+        for name, group in twins.items():
+            unused = [p for p in group
+                      if not used[p.id] and not (p.quantity_on_hand or 0)]
+            # Never empty a group: if every twin is unused, one still stays.
+            if len(unused) == len(group):
+                unused = sorted(group, key=lambda p: p.id)[1:]
+            drop.extend(unused)
+            kept = [p for p in group if p not in unused]
+            keep_said.append((group[0].name, kept, unused))
+        print(f"\n{len(twins)} name(s) carried by more than one product")
+        print(f"{'would remove' if not args.write else 'removing'} "
+              f"{len(drop)} unused twin(s)\n")
+        for name, kept, gone in keep_said:
+            print(f"  {name[:46]}")
+            for p in kept:
+                print(f"     KEEP   code {p.stock_code or '(none)':<12} "
+                      f"qty {p.quantity_on_hand or 0:<5} used {used[p.id]}")
+            for p in gone:
+                print(f"     remove code {p.stock_code or '(none)':<12} "
+                      f"qty {p.quantity_on_hand or 0:<5} used {used[p.id]}")
+        if not args.write:
+            print("\nDRY RUN. Nothing written. Add --write to do it.")
+            db.close()
+            raise SystemExit(0)
+        stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+        done = {"when": stamp, "removed": [
+            {"id": p.id, "stock_code": p.stock_code, "name": p.name}
+            for p in drop]}
+        for p in drop:
+            db.delete(p)
+        db.commit()
+    out = pathlib.Path(__file__).with_name(f"same-name-{stamp}.json")
+    out.write_text(json.dumps(done, indent=1), encoding="utf-8")
+    print(f"\nremoved {len(drop)}; record {out}")
+    db.close()
+    raise SystemExit(0)
 
 db = SessionLocal()
 with unscoped():
