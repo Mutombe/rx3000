@@ -99,6 +99,18 @@ ACT_PART_I = {
     "thebaine": r"\bTHEBAINE\b|\bTHEBACON\b",
     "dronabinol": r"\bDRONABINOL\b",
     "ethylmorphine": r"\bETHYLMORPHINE\b",
+    # CODEINE, BY DECISION OF THE PHARMACY, 12 December 2026.
+    #
+    # Plain codeine is absent from the Schedule; section 10(3) lets the
+    # Minister apply Part IV to methylmorphine and ethylmorphine by
+    # statutory instrument. Asked, and answered: codeine is registered
+    # as a dangerous drug here. Paragraph 2(d) then carries every
+    # preparation and mixture of it, which is what the combination
+    # analgesics below are - each one is codeine with paracetamol,
+    # ibuprofen or doxylamine beside it.
+    "codeine": (r"\bCODEIN\w*\b|\bCO-?CODAMOL\b|\bPARACODEINE\b|\bGIGAPYN\b"
+                r"|\bPARCODIN\b|\bSTOPAYNE\b|\bBETAPYN\b|\bADCO-?DOL\b"
+                r"|\bMYPRODOL\b|\bGOLDGESIC\b|\bLINCTOPENT\b"),
     "opium": r"\bOPIUM\b|\bPAREGORIC\b",
     "cocaine": r"\bCOCAINE\b|\bECGONINE\b",
     "dextromoramide": r"\bDEXTROMORAMIDE\b|\bPALFIUM\b",

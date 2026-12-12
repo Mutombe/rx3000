@@ -1,0 +1,286 @@
+{
+ "when": "2026-12-12-212044",
+ "act": "Dangerous Drugs Act [Chapter 15:02], Schedule Part I",
+ "changed": [
+  {
+   "id": 6608,
+   "stock_code": "23587891",
+   "name": "CO-CODAMOL 10S 500/10MG PARACODEINE",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 372,
+   "stock_code": "DAT0003",
+   "name": "ADCO-DOL TABS 100S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 18852,
+   "stock_code": "",
+   "name": "COCODAMOL 10S",
+   "was": 0,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 16028,
+   "stock_code": "MULL0080",
+   "name": "GOLDGESIC SYRUP 100ML",
+   "was": 0,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 375,
+   "stock_code": "DAT0010",
+   "name": "ADCO-LINCTOPENT SYRUP 100ML",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 3874,
+   "stock_code": "14256",
+   "name": "CO-CODAMOL (CAPS) TABLETS 30S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 3880,
+   "stock_code": "1708",
+   "name": "CO-CODAMOL TABS 30S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 3875,
+   "stock_code": "52690176",
+   "name": "CO-CODAMOL 100`S BLISTER PACK",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 3881,
+   "stock_code": "10392",
+   "name": "CO-CODAMOL TABS 30S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 3876,
+   "stock_code": "6414",
+   "name": "CO-CODAMOL 100S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 371,
+   "stock_code": "DAT0002",
+   "name": "ADCO-DOL TABS 100S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 17138,
+   "stock_code": "",
+   "name": "ADCODOL",
+   "was": 0,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 1893,
+   "stock_code": "10663",
+   "name": "BETAPYN TABLETS 9S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 3879,
+   "stock_code": "13773",
+   "name": "CO-CODAMOL CAPSULES (GIGAPYN) 1000S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 6609,
+   "stock_code": "CO10C",
+   "name": "CO-CODAMOL TABS 10S PP)",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 7545,
+   "stock_code": "127001",
+   "name": "GOLDGESIC 320/8/150/32MG TABS 1000`S",
+   "was": 0,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 13697,
+   "stock_code": "101572100",
+   "name": "MYPRODOL CAPS 10S (PP)",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 15906,
+   "stock_code": "DAT0520",
+   "name": "STOPAYNE TABS 500S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 16038,
+   "stock_code": "DAT0601",
+   "name": "MYPRODOL CAPSULES 30S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 17378,
+   "stock_code": "40625",
+   "name": "GOLDGESIC TABLETS",
+   "was": 0,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 18225,
+   "stock_code": "56098781",
+   "name": "CO-CODAMOL 8/500 TABS 10000 (GIGAPYN)",
+   "was": 0,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 373,
+   "stock_code": "51823188",
+   "name": "ADCO-DOL TABS 40S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 11919,
+   "stock_code": "DAT0502",
+   "name": "STOPAYNE TABS 500S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 18132,
+   "stock_code": "14192637",
+   "name": "ADCODOL 40S",
+   "was": 0,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 18224,
+   "stock_code": "76725964",
+   "name": "CO-CODAMOL (PARCODIN)",
+   "was": 0,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 18611,
+   "stock_code": "10815",
+   "name": "STOPAYNE TABLETS 1000S (GOLDGESIC)",
+   "was": 0,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 15905,
+   "stock_code": "11764",
+   "name": "STOPAYNE TABLETS 100S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 3877,
+   "stock_code": "VAR0305",
+   "name": "CO-CODAMOL 8/500 (CAPS) TABS 1000S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 1894,
+   "stock_code": "DAT0602",
+   "name": "BETAPYN TABS 18S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 3878,
+   "stock_code": "15649748",
+   "name": "CO-CODAMOL 8/500MG (CAPS) TABLETS 10S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 3911,
+   "stock_code": "CA0235",
+   "name": "CODEINE PHOSP. 30MG 100S",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 3912,
+   "stock_code": "CO001",
+   "name": "CODEINE PHOSPHATE 2.5MG/2.5ML SUSP 100ML",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 6614,
+   "stock_code": "COSP7092308",
+   "name": "CODEINE (PARCODIN 100S)",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 11918,
+   "stock_code": "101525080",
+   "name": "STOPAYNE (DATLABS)",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  },
+  {
+   "id": 13220,
+   "stock_code": "DAT0515",
+   "name": "STOPAYNE SYRUP 100ML",
+   "was": 5,
+   "now": 6,
+   "substance": "codeine"
+  }
+ ]
+}
