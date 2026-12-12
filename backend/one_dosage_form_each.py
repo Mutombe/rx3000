@@ -58,6 +58,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--pharmacy", type=int, default=5)
 parser.add_argument("--write", action="store_true")
 parser.add_argument("--undo", default="")
+parser.add_argument("--move-routes", action="store_true",
+                    help="move a ROUTE out of dosage_form into route")
 args = parser.parse_args()
 
 
@@ -112,6 +114,44 @@ def form_from(name: str) -> tuple[str, set[str]]:
     seen = {WORD[w] for w in re.findall(r"[A-Z]+", plain) if w in WORD}
     return (next(iter(seen)) if len(seen) == 1 else ""), seen
 
+
+if args.move_routes:
+    # THE REST OF THE SAME FIX. A route in the form field is not a form the
+    # name failed to mention - it is an answer to a different question, and
+    # it stays an answer: it moves to `route` rather than being thrown away.
+    # dosage_form is then left EMPTY, which is the honest state for a
+    # product whose own name never says what it is. Empty asks; "ORAL"
+    # asserts, and asserts the wrong kind of thing.
+    db = SessionLocal()
+    with unscoped():
+        rows = (db.query(m.Product)
+                .filter(m.Product.pharmacy_id == args.pharmacy).all())
+        moving = [p for p in rows
+                  if (p.dosage_form or "").strip().upper() in ROUTES]
+        counts = collections.Counter(
+            (p.dosage_form or "").strip().upper() for p in moving)
+        print(f"\n{'would move' if not args.write else 'moving':<11} "
+              f"{len(moving):,} route(s) out of the form field")
+        for k, v in counts.most_common():
+            print(f"    {k:<18} {v:>6,}")
+        if not args.write:
+            print("\nDRY RUN. Nothing written. Add --write to do it.")
+            db.close()
+            raise SystemExit(0)
+        stamp = dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+        done = {"when": stamp, "changed": []}
+        for p in moving:
+            had = (p.dosage_form or "").strip()
+            done["changed"].append({"id": p.id, "was": had, "now": ""})
+            p.route = had.lower()
+            p.dosage_form = ""
+        db.commit()
+    out = pathlib.Path(__file__).with_name(f"routes-moved-{stamp}.json")
+    out.write_text(json.dumps(done), encoding="utf-8")
+    print(f"\nmoved {len(done['changed']):,}; undo with")
+    print(f"  python -E one_dosage_form_each.py --undo \"{out}\"")
+    db.close()
+    raise SystemExit(0)
 
 if args.undo:
     done = json.loads(pathlib.Path(args.undo).read_text(encoding="utf-8"))

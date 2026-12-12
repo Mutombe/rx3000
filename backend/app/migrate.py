@@ -761,6 +761,11 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # means every existing row prices and stocks exactly as it did before
         # this column arrived, so the migration alone changes nothing.
         "units_per_pack": "INTEGER DEFAULT 1",
+        # Where it goes, kept apart from what it is. `dosage_form` held both
+        # for a long time and a label printed "1 TOPICAL" on a tube of cream
+        # because of it. Empty on every existing row, which is right: the
+        # form implies the usual route, and this is for when it is not that.
+        "route": "VARCHAR(40) DEFAULT ''",
     },
     "bin_moves": {
         # Which of the three shelves a move was about. 1 on every row written

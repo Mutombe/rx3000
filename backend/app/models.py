@@ -1480,7 +1480,26 @@ class Product(Base, TenantMixin):
     #: what makes a distinction the rank cannot carry, and nothing is
     #: reclassified by adding the column.
     schedule_code = Column(String(10), default="")
+    #: WHAT IT IS: tablet, cream, injection, pessary. One per product, and
+    #: only ever a form.
+    #:
+    #: This column spent a long while holding ROUTES - ORAL on 839 products,
+    #: TOPICAL on 143 - because a catalogue reads "oral solution" as one
+    #: thing. `services/preparations` says in its first paragraph why that
+    #: cannot work: a preparation is a form AND a route chosen separately,
+    #: since eye drops, nasal drops and oral drops are one form going three
+    #: places, and what separates them is sterility, not the form.
+    #:
+    #: It reached a patient. The dispensing label printed the quantity and
+    #: then this field, so a tube of cream went home saying "1 TOPICAL".
     dosage_form = Column(String(60), default="")
+    #: WHERE IT GOES: oral, topical, intramuscular, rectal, vaginal.
+    #:
+    #: Usually empty and that is correct, because the form implies it -
+    #: `preparations.Form.usual_route` answers for a tablet without anybody
+    #: typing anything. This carries the cases where the usual route is NOT
+    #: the one, which is the only time a route is worth storing.
+    route = Column(String(40), default="")
     strength = Column(String(60), default="")
     # The molecule, not the brand. Two products sharing this are substitutable,
     # which is what makes a formulary rejection actionable rather than a dead end.
