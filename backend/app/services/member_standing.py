@@ -282,8 +282,21 @@ def look_up(db: Session, patient, provider: dict, *, fresh: bool = False) -> dic
 ASK_AGAIN_AFTER = timedelta(hours=1)
 
 
-def _remember(db: Session, patient, fund: str | None) -> bool:
+def _write_down_the_fund(db: Session, patient, fund: str | None) -> bool:
     """Write the funder's answer where it will still be there next time.
+
+    NOT `_remember`. That name was already taken, forty lines up, by the
+    held-answer cache this module keeps so a lookup and the Add that
+    follows it do not both pay for the same funder call. Defining a second
+    `_remember` REPLACED it - Python rebinds the name and says nothing -
+    so every `_remember(remember, answer)` became a call to this function
+    with two arguments and raised, which killed the answer cache inside
+    the sweep. The sweep then reported that the administrator had nobody
+    on the membership at all. It shipped to the counter and that is what
+    a dispenser saw: a card that works, declared unknown.
+
+    A private helper is not private enough to skip reading the module for
+    the name first.
 
     THE ANSWER WAS BEING THROWN AWAY ON EVERY REQUEST, and nothing said so.
 
@@ -523,9 +536,9 @@ def the_fund_before_we_need_it(db: Session, patient, provider: dict) -> dict | N
         # and they did not place this membership; asking the same thing again
         # on the next print would be a second second nobody has. The stamp is
         # what `ASK_AGAIN_AFTER` reads.
-        _remember(db, patient, None)
+        _write_down_the_fund(db, patient, None)
         return None
-    _remember(db, patient, theirs)
+    _write_down_the_fund(db, patient, theirs)
     return {"fund_code": theirs, "asked_under": funder_code,
             # SAME REASON AS ABOVE: None on an unrouted scheme, which is the
             # path that reaches here most.
