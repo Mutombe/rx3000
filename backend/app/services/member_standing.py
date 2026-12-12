@@ -40,7 +40,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import nexus_funders
-from ..models import Funder
+from ..models import Funder, Patient
 from . import (biometric_mode, claim_switch, fund_discovery, gateway,
                nexus, nexus_member)
 
@@ -282,6 +282,66 @@ def look_up(db: Session, patient, provider: dict, *, fresh: bool = False) -> dic
 ASK_AGAIN_AFTER = timedelta(hours=1)
 
 
+def _remember(db: Session, patient, fund: str | None) -> bool:
+    """Write the funder's answer where it will still be there next time.
+
+    THE ANSWER WAS BEING THROWN AWAY ON EVERY REQUEST, and nothing said so.
+
+    Both biometric paths hand this function `asking` - the stand-in that
+    `claim_switch.a_member` derives from the record. A `SimpleNamespace`
+    takes any attribute you give it without complaint, so
+    `patient.funder_fund_code = theirs` SUCCEEDED, `db.commit()` committed a
+    session with nothing in it, and the function returned a cheerful dict
+    saying which fund had been established. Nothing reached the database.
+
+    So the column stayed empty, the stamp stayed NULL, and the very next
+    claim - a different request, with no stand-in carrying the answer -
+    routed off the aid row again. One membership at Chinamano had its
+    principal on FMGUZW (written by the offline backfill, which holds real
+    rows) and its dependant on nothing at all, asked at the counter dozens
+    of times. Her claims billed FIRST MUTUAL HEALTH ZWG and her prints were
+    refused by a vault that holds them under FMH GOLD USD.
+
+    Every counter fix for this shipped on top of a write that never landed.
+    That is why it kept coming back.
+
+    A stand-in is still worth setting - the request it was built for routes
+    off it, and that is the fingerprint about to be sent - but it is not
+    where the answer LIVES, so the record is found and written too.
+    """
+    now = datetime.utcnow()
+    # The in-flight object first, whatever it is: the print about to go up is
+    # matched off this one.
+    try:
+        if fund:
+            patient.funder_fund_code = fund
+        patient.funder_fund_seen_at = now
+    except Exception:
+        pass
+
+    row = patient if isinstance(patient, Patient) else None
+    if row is None:
+        # A STAND-IN KNOWS WHICH RECORD IT CAME FROM. `a_member` copies `id`
+        # across with the rest of the facts, so the row is one get away.
+        pid = getattr(patient, "id", None)
+        if isinstance(pid, int):
+            row = db.get(Patient, pid)
+    if row is None:
+        # NOT SILENTLY. This used to be the successful path - the only one
+        # the counter ever took - and it looked exactly like the working one.
+        log.warning(
+            "the fund %s was answered for a member this process cannot "
+            "write down: no patient record behind %r. It will be asked "
+            "again on the next print.", fund or "(none)", type(patient).__name__)
+        return False
+
+    if fund:
+        row.funder_fund_code = fund
+    row.funder_fund_seen_at = now
+    db.commit()
+    return True
+
+
 def the_fund_before_we_need_it(db: Session, patient, provider: dict) -> dict | None:
     """Have the funder's own answer in hand before anything depends on it.
 
@@ -463,12 +523,9 @@ def the_fund_before_we_need_it(db: Session, patient, provider: dict) -> dict | N
         # and they did not place this membership; asking the same thing again
         # on the next print would be a second second nobody has. The stamp is
         # what `ASK_AGAIN_AFTER` reads.
-        patient.funder_fund_seen_at = datetime.utcnow()
-        db.commit()
+        _remember(db, patient, None)
         return None
-    patient.funder_fund_code = theirs
-    patient.funder_fund_seen_at = datetime.utcnow()
-    db.commit()
+    _remember(db, patient, theirs)
     return {"fund_code": theirs, "asked_under": funder_code,
             # SAME REASON AS ABOVE: None on an unrouted scheme, which is the
             # path that reaches here most.

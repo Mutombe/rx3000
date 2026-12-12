@@ -27654,6 +27654,18 @@ tbody[aria-busy="true"] td {
    Reads as a mark rather than as more of the scheme's name, because it is a
    different KIND of fact: the name is ours and this is the funder's answer. */
 .aid-cur {
+  /* INLINE-FLEX, NOT PLAIN INLINE. As an inline box its height came from
+     the line it happened to sit on, so the border box hung below the
+     text's own box - and inside `cell-text`, which clips to make the
+     ellipsis, the bottom edge of the border was cut away. It was reported
+     from the counter as the chip being sunk into the field.
+
+     The chip has been moved out of `cell-text` (see the markup), and this
+     makes its box its own: a stated line-height and middle alignment, so
+     it sits ON the text's baseline row rather than hanging off it,
+     whatever the field's line-height turns out to be. */
+  display: inline-flex; align-items: center; vertical-align: middle;
+  line-height: 1.45; min-height: 0;
   margin-left: 6px; padding: 0 5px;
   border: 1px solid var(--e-money-line); border-radius: var(--r-sm, 4px);
   background: var(--e-money-soft);

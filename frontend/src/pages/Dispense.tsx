@@ -9182,26 +9182,36 @@ export default function Dispense() {
                               scheme's name, which is the guess that
                               had counters asking patients "USD or ZiG?"
                               in the first place. */}
-                          {(() => {
-                            // `asked` is { standing, again }; the funder's
-                            // answer is one level in. Reading it off the
-                            // wrapper type-checked as `any` nowhere and
-                            // failed the build, which is the build doing
-                            // its job.
-                            const cur = (asked?.standing?.currency || "")
-                              .trim().toUpperCase();
-                            if (!cur) return null;
-                            return (
-                              <span className="aid-cur tone-money">
-                                {cur === "ZWG" ? "ZiG" : cur}
-                              </span>
-                            );
-                          })()}
                         </>
                       ) : (
                         <span className="muted">Private patient</span>
                       )}
                     </span>
+                    {/* OUTSIDE `cell-text`, DELIBERATELY. The scheme's name
+                        has to truncate, so that span carries
+                        `overflow: hidden` with an ellipsis - and a bordered
+                        chip sitting inside a box whose whole job is to cut
+                        things off was cut off, along the bottom edge of its
+                        own border. Reported from the counter as sunk.
+
+                        Nudging the chip would have been fighting the clip.
+                        The name truncates and the chip does not, so they are
+                        two boxes, and the one that must stay whole is not
+                        inside the one that trims. */}
+                    {(() => {
+                      // `asked` is { standing, again }; the funder's answer
+                      // is one level in. Reading it off the wrapper
+                      // type-checked as `any` nowhere and failed the build,
+                      // which is the build doing its job.
+                      const cur = (asked?.standing?.currency || "")
+                        .trim().toUpperCase();
+                      if (!cur) return null;
+                      return (
+                        <span className="aid-cur tone-money">
+                          {cur === "ZWG" ? "ZiG" : cur}
+                        </span>
+                      );
+                    })()}
                   </button>
                   {/* WHAT THE FUNDER SAID, beside the shield that says a
                       card is on file. The two are different facts: the shield
