@@ -1629,10 +1629,16 @@ def export(
         # the line, for the same reason the screen does: a drug
         # reclassified into the DD book brings its history with it.
         from ..models import RegisterEntry
-        entries = db.query(RegisterEntry)
+        # JOINED ONCE, AT THE TOP. The schedule filter and the ordering both
+        # need the product, and each used to join it for itself - so asking
+        # for a schedule produced "table name products specified more than
+        # once" and the export died with a 500 the moment anybody pressed
+        # it on the Dangerous Drugs page. The join belongs to the query, not
+        # to whichever clause happened to want it first.
+        entries = db.query(RegisterEntry).join(
+            Product, Product.id == RegisterEntry.product_id)
         if schedule:
-            entries = (entries.join(Product, Product.id == RegisterEntry.product_id)
-                       .filter(Product.schedule == int(schedule)))
+            entries = entries.filter(Product.schedule == int(schedule))
         if product_id:
             entries = entries.filter(RegisterEntry.product_id == product_id)
         wanted = [int(x) for x in product_ids.split(",") if x.strip().isdigit()]
@@ -1658,9 +1664,7 @@ def export(
                 # interleaved by date - which is the paper book, and the
                 # only arrangement anybody can check an opening balance
                 # against.
-                for e in entries.join(Product,
-                                      Product.id == RegisterEntry.product_id)
-                                .order_by(Product.name.asc(),
+                for e in entries.order_by(Product.name.asc(),
                                           RegisterEntry.created_at.asc())
                                 .limit(20000).all()]
     elif dataset == "samples":

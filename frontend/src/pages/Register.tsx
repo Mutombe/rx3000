@@ -19,6 +19,7 @@ import { useRowPicker } from "../hooks/useRowPicker";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import DateField from "../components/DateField";
 import { fullName } from "../formulation";
+import BulkBar from "../components/BulkBar";
 
 /** One label or script printed a second time. */
 /** One substance's page in the book. */
@@ -327,6 +328,30 @@ export default function Register() {
             <DateField value={dateTo}
                    onChange={(e) => setDateTo(e.target.value)} />
           </span>
+          {/* THE FORMS, TO THE RIGHT OF THE DATES AND IN THE SAME ROW.
+              Asked for twice: beside the date filters, built like the
+              dispensary's own view chips - the "shortfall" and "rejected"
+              row - rather than as something new. So they are `view-chip`,
+              the same control at the same height with its count inside,
+              and they sit in the filter rail where a filter belongs
+              instead of under the cards where one has to be found. */}
+          {!drug && shelves.length > 1 && (
+            <div className="view-strip reg-forms" role="group"
+                 aria-label="Narrow by form">
+              {shelves.map(([form, n]) => (
+                <button key={form} type="button"
+                        aria-pressed={forms.includes(form)}
+                        title={`Show only the ${form || "unrecorded"} lines`}
+                        className={`view-chip${forms.includes(form) ? " on" : ""}`}
+                        onClick={() => setForms((was) => was.includes(form)
+                          ? was.filter((f) => f !== form)
+                          : [...was, form])}>
+                  {form || "not recorded"}
+                  <b className="view-count">{n.toLocaleString()}</b>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         {/* THE LIST OF DRUGS, WHICH IS THE MAIN PAGE OF THE BOOK.
             Asked for: "there should be a list of the drigs in the main
@@ -336,7 +361,17 @@ export default function Register() {
         {!drug && (
           <div className="reg-browse">
           <div className="reg-drugs">
-            {drugs === null && <ListSkeleton rows={6} />}
+            {/* A SKELETON SHAPED LIKE WHAT IS COMING. ListSkeleton draws
+                rows, and this is a grid of cards - so the page jumped from
+                six lines to a wall of boxes the moment it loaded. These
+                are the card's own shape, and they hold its place. */}
+            {drugs === null && Array.from({ length: 8 }, (_, i) => (
+              <div className="reg-drug reg-drug-ghost" key={i} aria-hidden>
+                <span className="sk-line sk-name" />
+                <span className="sk-line sk-fact" />
+                <span className="sk-line sk-fact" />
+              </div>
+            ))}
             {/* "Nothing is stocked here" is a CLAIM, and it must only be
                 made when the register was actually read. Where the request
                 was refused - this screen is behind a code - the page now
@@ -368,34 +403,42 @@ export default function Register() {
             {shown.map((d) => (
               <div key={d.product_id}
                    className={`reg-drug${picked.includes(d.product_id) ? " picked" : ""}`}>
+                {/* The full name stays reachable on hover and to a
+                    screen reader: a register page you cannot identify is
+                    not one you should be opening. */}
                 <button type="button" className="reg-drug-open"
+                        title={fullName(d)}
                         onClick={() => { setDrug(d); setPage(1); }}>
-                  {/* The full name stays reachable on hover and to a
-                      screen reader: a register page you cannot identify
-                      is not one you should be opening. */}
-                  <span className="reg-drug-name ent-medicine"
-                        title={fullName(d)}>
+                  <span className="reg-drug-name ent-medicine">
                     {fullName(d)}
                   </span>
-                  <span className="reg-drug-held">
-                    {d.quantity_on_hand} on hand
-                  </span>
-                  <span className="reg-drug-said">
-                    {d.entries === 0
-                      ? "No entries yet"
-                      : `${d.entries} ${d.entries === 1 ? "entry" : "entries"}`}
-                    {d.last_entry ? ` · last ${fmtDate(d.last_entry)}` : ""}
-                  </span>
                 </button>
-                {/* THIS DRUG'S TRAIL, not the whole book. The export
-                    carries the product and the schedule the screen is
-                    showing, so the file is that drug's page of the
-                    register - which is what the paper book is: one page
-                    per substance. */}
-                {/* TICKED FOR A COMBINED DOCUMENT. A label, not a bare
-                    checkbox: the whole card name is what identifies it,
-                    and a 14px box with nothing to say is the one control
-                    on a dense grid that gets missed. */}
+                {/* THE TWO FIGURES, ON THEIR OWN ROWS AND ON ONE LEFT
+                    EDGE. Each is a label and a value, so the values line
+                    up down the card and across the grid - a column of
+                    cards whose numbers sit at different places reads as
+                    noise however neat each card is on its own. */}
+                <span className="reg-drug-fact">
+                  <span className="reg-drug-key">On hand</span>
+                  <span className="reg-drug-val">
+                    {d.quantity_on_hand.toLocaleString()}
+                  </span>
+                </span>
+                <span className="reg-drug-fact">
+                  <span className="reg-drug-key">Entries</span>
+                  <span className="reg-drug-val">
+                    {d.entries === 0 ? "none yet" : d.entries.toLocaleString()}
+                    {d.last_entry
+                      ? <span className="reg-drug-when">
+                          last {fmtDate(d.last_entry)}
+                        </span>
+                      : null}
+                  </span>
+                </span>
+                {/* TICKED FOR A COMBINED DOCUMENT, and THIS DRUG'S OWN
+                    download beside it. Both sit on the name's row so the
+                    card reads as one line of controls over two lines of
+                    figures, rather than three things at three heights. */}
                 <label className="reg-drug-tick"
                        title={`Include ${d.name} in a combined register`}>
                   <input type="checkbox"
@@ -420,56 +463,33 @@ export default function Register() {
             ))}
           </div>
 
-          {/* WHAT HAS BEEN TICKED, AND WHAT CAN BE MADE OF IT. The bar
-              exists only while something is ticked: a permanent toolbar
-              offering to export nothing is a control that has to be read
-              and dismissed on every visit. */}
-          {chosen.length > 0 && (
-            <div className="reg-chosen" role="status">
-              <span className="reg-chosen-n">
-                {chosen.length} drug{chosen.length === 1 ? "" : "s"} ticked
-              </span>
-              <ExportButton
-                dataset="register"
-                label={`Export ${chosen.length === 1 ? "this register"
-                                                     : "these registers"}`}
-                className="btn secondary small"
-                title={"One file, each drug's page in turn and each page "
-                       + "in date order"}
-                params={{ schedule: schedule || "6",
-                          product_ids: chosen.map((d) => d.product_id).join(",") }} />
-              <button type="button" className="btn ghost small"
-                      onClick={() => setPicked([])}>Clear</button>
-            </div>
-          )}
-
-          {/* THE FORMS, DOWN THE SIDE. A controlled cupboard is counted a
-              shelf at a time and the shelves are forms: ampoules are
-              stored, signed for and counted apart from tablets, so "show
-              me the injections" is the question somebody actually has.
-              Each chip carries its own count, because a filter that
-              empties the list tells you nothing about why. */}
-          {shelves.length > 1 && (
-            <aside className="reg-shelves" aria-label="Narrow by form">
-              <p className="reg-shelves-head">Form</p>
-              {shelves.map(([form, n]) => (
-                <button key={form} type="button"
-                        className={`reg-shelf${forms.includes(form) ? " on" : ""}`}
-                        aria-pressed={forms.includes(form)}
-                        onClick={() => setForms((was) => was.includes(form)
-                          ? was.filter((f) => f !== form)
-                          : [...was, form])}>
-                  <span className="reg-shelf-name">{form || "not recorded"}</span>
-                  <span className="reg-shelf-n">{n}</span>
-                </button>
-              ))}
-              {forms.length > 0 && (
-                <button type="button" className="btn ghost small"
-                        onClick={() => setForms([])}>Show every form</button>
-              )}
-            </aside>
-          )}
           </div>
+        )}
+
+        {/* THE SAME FLOATING BAR AS EVERY OTHER MULTI-SELECT HERE.
+            Asked for: "just like our normal multi select functionality in
+            the system this one should also show floating options at the
+            bottom center of the screen, with its action buttons". BulkBar
+            is that control - it counts what is held, pluralises the noun,
+            holds the actions and clears them - so this screen uses it
+            rather than growing a second one of its own. */}
+        {!drug && (
+          <BulkBar count={chosen.length} noun="drug"
+                   onClear={() => setPicked([])}>
+            <ExportButton
+              dataset="register"
+              label="Export these registers"
+              className="btn primary small"
+              title={"One file, each drug's page in turn and each page in "
+                     + "date order"}
+              params={{ schedule: schedule || "6",
+                        product_ids: chosen.map((d) => d.product_id).join(",") }} />
+            <button type="button" className="btn secondary small"
+                    onClick={() => setPicked(shown.map((d) => d.product_id))}
+                    disabled={chosen.length === shown.length}>
+              Tick all {shown.length}
+            </button>
+          </BulkBar>
         )}
 
         {drug && (

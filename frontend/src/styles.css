@@ -26625,99 +26625,63 @@ textarea.qd-in {
 /* ---- the controlled register, a page per drug ------------------------
    The paper book is headed "Name of Drug" and every line beneath it is
    that one substance. This is the index to those pages. */
-/* THE REGISTER'S BROWSE: cards, and the forms down the right.
-   The rail is a fixed column and the cards take the rest, so narrowing
-   the window shrinks the grid rather than squeezing the filter into
-   something unreadable. Below the fold of a narrow screen the rail goes
-   above the cards, where a filter is still a filter. */
-.reg-browse {
-  display: grid; grid-template-columns: minmax(0, 1fr) 12rem;
-  gap: var(--s4); align-items: start;
-}
-@media (max-width: 60rem) {
-  .reg-browse { grid-template-columns: minmax(0, 1fr); }
-  .reg-shelves { order: -1; }
-}
-.reg-shelves {
-  display: grid; gap: 4px; align-content: start;
-  padding: var(--s3); border: 1px solid var(--line);
-  border-radius: var(--r-sm); background: var(--surface);
-}
-.reg-shelves-head {
-  margin: 0 0 2px; font-size: var(--t-xs); font-weight: 600;
-  text-transform: uppercase; letter-spacing: .04em; color: var(--ink-faint);
-}
-.reg-shelf {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: var(--s2); width: 100%; min-width: 0;
-  padding: 5px var(--s2); border: 1px solid transparent;
-  border-radius: var(--r-sm); background: none; cursor: pointer;
-  font: inherit; font-size: var(--t-sm); color: var(--ink); text-align: left;
-}
-.reg-shelf:hover { background: var(--hover); }
-.reg-shelf.on {
-  background: var(--accent-soft, rgba(29, 58, 138, .08));
-  border-color: var(--accent); font-weight: 600;
-}
-/* The name shortens; the count never does - a filter whose number is cut
-   off is a filter that cannot be compared with the one above it. */
-.reg-shelf-name {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; text-transform: capitalize;
-}
-.reg-shelf-n { flex: none; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
-.reg-shelf.on .reg-shelf-n { color: var(--accent); }
-
-/* The bar that appears once cards are ticked. */
-.reg-chosen {
-  grid-column: 1 / -1;
-  display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap;
-  margin-bottom: var(--s3); padding: var(--s2) var(--s3);
-  border: 1px solid var(--accent); border-radius: var(--r-sm);
-  background: var(--accent-soft, rgba(29, 58, 138, .06));
-}
-.reg-chosen-n { font-weight: 600; font-variant-numeric: tabular-nums; }
-
-.reg-drug.picked { border-color: var(--accent); background: var(--surface); }
-.reg-drug-tick { align-self: center; display: grid; place-items: center; }
-.reg-drug-tick input { width: 16px; height: 16px; cursor: pointer; }
-
+/* THE REGISTER'S CARDS. One grid, three columns, two of them as wide as
+   their content: the tick, the name, the download. The figures sit under
+   the name on one left edge so that a column of cards has a column of
+   numbers rather than a number wherever each name happened to end. */
+.reg-browse { display: block; }
 .reg-drugs {
   display: grid; gap: var(--s2);
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
 }
+.reg-forms { margin-left: auto; flex-wrap: wrap; }
 .reg-drug {
-  /* The card: the page-opening button, then the tick and the download. */
-  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: start; gap: var(--s2);
-  background: var(--surface-sunk); border: 1px solid var(--line);
-  border-radius: var(--r-sm); padding: var(--s3);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; column-gap: var(--s2); row-gap: 3px;
+  padding: var(--s3); background: var(--surface-sunk);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
 }
 .reg-drug:hover { border-color: var(--ink-soft); }
-.reg-drug-get { align-self: center; }
+.reg-drug.picked { border-color: var(--accent); background: var(--surface); }
+.reg-drug-tick { grid-column: 1; grid-row: 1; display: grid; place-items: center; }
+.reg-drug-tick input { width: 16px; height: 16px; cursor: pointer; }
 .reg-drug-open {
-  display: grid; gap: 2px; text-align: left; min-width: 0;
-  padding: 0; height: auto; min-height: 0;
-  background: none; border: 0;
-  border-radius: var(--r-sm); cursor: pointer; font: inherit;
-  /* AND THE INK. `font: inherit` carries the face and the size and not
-     the colour, so the card took a button's own and "72 on hand" came
-     out near-white on a near-white tile - the one figure on it that says
-     whether there is anything to dispense. */
-  color: var(--ink);
+  grid-column: 2; grid-row: 1; min-width: 0; text-align: left;
+  padding: 0; height: auto; min-height: 0; background: none; border: 0;
+  cursor: pointer; font: inherit;
 }
-/* EVERY LINE ON ONE LINE. A register card carries names like
-   "GOLDGESIC 320/8/150/32MG TABS 1000`S", and a card that grows to fit
-   the longest one leaves a grid of ragged boxes. min-width: 0 on each is
-   what actually lets them shorten: a grid item's floor is its content,
-   so without it the text pushes the card wider instead of clipping. */
-.reg-drug-name, .reg-drug-held, .reg-drug-said {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap;
+.reg-drug-get { grid-column: 3; grid-row: 1; display: grid; place-items: center; }
+/* The two figures, in the name's column so they share its left edge. */
+.reg-drug-fact {
+  grid-column: 2; display: flex; align-items: baseline; gap: var(--s2);
+  min-width: 0; font-size: var(--t-xs);
 }
-.reg-drug-name { font-weight: 600; }
-.reg-drug-held { font-size: var(--t-sm); color: var(--ink); }
-.reg-drug-said { font-size: var(--t-xs); color: var(--ink-soft); }
+.reg-drug-key {
+  flex: none; width: 4.2rem; color: var(--ink-faint);
+  text-transform: uppercase; letter-spacing: .03em; font-size: var(--t-xs);
+}
+.reg-drug-val {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600;
+}
+.reg-drug-when { margin-left: var(--s2); color: var(--ink-faint); font-weight: 400; }
+/* EVERY LINE ON ONE LINE. Names here run to "GOLDGESIC 320/8/150/32MG TABS
+   1000`S"; min-width: 0 is what actually lets a grid item shorten, since
+   its floor is otherwise its own content. */
+.reg-drug-name {
+  display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-weight: 600;
+}
+/* The skeleton is the card's own shape, so nothing jumps when it fills. */
+.reg-drug-ghost { pointer-events: none; }
+.reg-drug-ghost .sk-line {
+  display: block; height: .72rem; border-radius: var(--r-xs, 3px);
+  background: var(--line); opacity: .5;
+}
+.reg-drug-ghost .sk-name { grid-column: 1 / -1; grid-row: 1; height: .9rem; }
+.reg-drug-ghost .sk-fact { grid-column: 1 / -1; width: 72%; }
+.reg-drug-ghost .sk-fact:last-child { width: 54%; }
 
 /* Which page is open, above its own table. */
 .reg-open {

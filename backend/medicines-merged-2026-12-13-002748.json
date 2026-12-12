@@ -1,0 +1,18 @@
+{
+ "when": "2026-12-13-002748",
+ "by": "strict",
+ "groups": [
+  {
+   "kept_id": 11919,
+   "kept_code": "DAT0502",
+   "name": "STOPAYNE TABS 500S",
+   "removed_codes": [
+    "DAT0520"
+   ],
+   "removed_ids": [
+    15906
+   ],
+   "stock_added": 0
+  }
+ ]
+}

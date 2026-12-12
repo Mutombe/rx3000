@@ -1,38 +1,41 @@
 # What is new
 
-## A medicine's strength is said once — everywhere this time
+## The register export works again
 
-The last update stopped the dispensary repeating a strength that the
-medicine's name already contained. It fixed **two** screens.
+Downloading from the controlled register failed outright with *"Something
+went wrong at our end"*. The fault was ours and it was a day old: the
+export asked the database for the product table **twice** — once to filter
+by schedule and once to put the file in order — and the database refused
+the whole query. Pressing Export on the Dangerous Drugs page could not
+succeed.
 
-The same line was being built by hand in **twelve** places, so the
-controlled register still showed
+Every shape of it now runs: the whole book, one schedule, a single drug,
+and several ticked drugs at once.
 
-- `MORPHINE 10MG SR CAPS 60S **10MG**`
-- `GOLDGESIC 320/8/150/32MG TABS 1000'S **32MG**`
-- `RITALIN 10MG TABS 30S **10MG**`
+## The filters sit with the filters
 
-All twelve now ask the one function: the strength is added only where the
-name does not already carry it, matched ignoring spaces and punctuation,
-and a strength the name is genuinely missing is still shown.
+The form filters — injection, tablet, capsule, syrup — are now **to the
+right of the date range, in the filter row**, built as the same chips the
+dispensary history uses for *shortfall* and *rejected*, each carrying its
+own count.
 
-> The check that was supposed to prevent this had been written around the
-> two screens that were fixed, so it passed while ten others were wrong.
-> It now reads **every** file in the product — 454 of them — for the shape
-> of the mistake rather than for the places somebody remembered.
+They were under the cards, which is not where anybody looks for a filter.
 
-## About the repeated drugs on the register
+## Ticking drugs behaves like everywhere else
 
-Several medicines appear more than once on the Dangerous Drugs list —
-`RITALIN 10MG TABS 30S` twice, four `PETHIDINE INJ` cards, three
-`CO-CODAMOL TABS`.
+Selecting drugs now raises **the same floating bar this product uses for
+every other multi-select**, at the bottom of the screen, with its actions
+on it and a count of what is held. One of those actions ticks everything
+currently shown, so narrowing to *injection* and taking all of them is two
+clicks.
 
-**These are not duplicates in the sense the system can settle.** Each one
-is a separate stock code in the pharmacy's own catalogue, and they appear
-the same way in the branch's own stock export. No drug on the register
-shares a stock code with another — that kind was merged earlier, 147
-products down to 49.
+## The cards
 
-Merging two codes merges two sets of sales history onto one line, so they
-are listed rather than quietly joined. They are a decision for the
-pharmacy, not for the software.
+Each card is one grid now: the tick, the name and the download on one row,
+then **On hand** and **Entries** beneath, label and value, sharing a left
+edge. A column of cards reads as a column of figures rather than a number
+wherever each name happened to end.
+
+Long names shorten with the full name on hover, and the loading placeholder
+is the shape of a card rather than a list — so nothing jumps when the
+register arrives.
