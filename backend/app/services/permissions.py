@@ -422,6 +422,21 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
      ("admin",)),
     ("reports.money", "See margin, cost and profit figures",
      ("admin", "manager", "accountant")),
+    # THE REPORTS THEMSELVES, AND WHAT THE SHOP SPENT - which a pharmacist
+    # was locked out of along with the ledger and head office.
+    #
+    # Asked for: "pharmacist should have access to reports as well and
+    # expenses". Eleven places gated on `reports.money`, including Ledger
+    # and Head Office, so granting that would have handed over far more
+    # than was asked for - and `reports.money` means something specific
+    # and worth keeping narrow: margin, cost and profit.
+    #
+    # A pharmacist runs the dispensary. What went out, what is slow, what
+    # was spent keeping the doors open - those are their questions, and
+    # they were answerable only by asking a manager. The books stay where
+    # they were.
+    ("reports.read", "Open the reports and see what the shop spent",
+     ("admin", "manager", "accountant", "pharmacist")),
     # THE SELLING SIDE OF THE BUSINESS, which had no capability at all.
     #
     # Six screens — cases, key accounts, leads, opportunities, campaigns and

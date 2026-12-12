@@ -9136,6 +9136,14 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
      the other. */
   position: relative;
   width: var(--control-sm); height: var(--control-sm); flex: none;
+  /* AND IT MUST SAY `padding: 0` RATHER THAN SAY NOTHING. The house rule
+     gives every button `padding: 0 16px`; leaving it alone did not mean
+     none, it meant sixteen. On a 32px border-box square that is a content
+     box of ZERO, and the glyph inside was crushed to no width at all -
+     measured 0x16 inside a 34x32 button. Nobody reported it because this
+     control is only ever drawn on a phone. The same fault as the
+     dispensary rail's dots, found by the guard written for that one. */
+  padding: 0;
   /* `margin-right: auto` was here, to push the chips to the right on a bar
      that had nothing in its left half. The search box now fills that half and
      grows, so an auto margin as well would add a second claim on the same
@@ -10666,6 +10674,16 @@ table.dt.sub th { font-size: var(--t-xs); }
   padding-top: var(--s4); border-top: 1px solid var(--line);
 }
 .disp-commit-row { display: flex; gap: var(--s3); flex-wrap: wrap; align-items: center; }
+/* LABELS STANDS CLEAR OF THE REST.
+   Asked for: "There should be place between the the labels button and the
+   rest of the buttons ... because we want to the labels button to be in
+   the clear". It is the one on this row somebody presses while the
+   patient is still at the counter, and it sat in an even rank with
+   Attach script, Download claim form and Not dispensed - three things
+   done afterwards, one of them destructive. A gap is cheaper than a
+   second row and says the same thing. */
+.disp-labels { margin-right: var(--s5); }
+
 /* The one button this page exists for. Given the room to say so. */
 .disp-go { min-width: 12rem; justify-content: center; }
 .disp-blocked {
@@ -20491,6 +20509,12 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   position: relative;
   display: inline-flex; align-items: center; justify-content: center;
   width: var(--control-sm); height: var(--control-sm);
+  /* AND NO PADDING, like `.icon-btn`. Every button here is given
+     `padding: 0 16px`, which on a 32px border-box square pushes the drawn
+     button out to 34 and leaves its glyph nothing to stand in. This one
+     kept its icon by luck of where it sits; the button beside it did not.
+     Measured 34x32 against the 32x32 it asks for. */
+  padding: 0;
   /* A SQUARE-CORNERED ICON BUTTON, LIKE THE BELL BESIDE IT.
      This was `50%`, so two icon-only buttons of identical size sat side by
      side in the same bar as a circle and a rounded square. And a circle
@@ -26453,6 +26477,19 @@ textarea.qd-in {
   display: inline-flex; align-items: center; justify-content: center;
   width: var(--control-sm); height: var(--control-sm);
   flex: 0 0 auto;
+  /* PADDING ZERO, WHICH IS THE WHOLE BUG.
+     Reported three times as "there is just a white box". Every button in
+     this product is given `padding: 0 16px`. With `box-sizing:
+     border-box` and a width of `--control-sm`, 32px, that leaves a
+     content box of EXACTLY 0px - and an <svg> is a shrinkable flex item,
+     so the glyph was squeezed to zero width inside a bordered white
+     square. Measured: svg 0x16 in a 34x32 button.
+
+     `.icon-btn`, the house class for exactly this, has carried
+     `padding: 0` all along. This one was written from scratch beside it
+     and did not. Same family as the 40px height that crushed the history
+     rows: a global button style eating what is inside it. */
+  padding: 0;
   /* VISIBLE IN BOTH THEMES, WHICH IT WAS NOT. It had no fill and wore
      the soft ink, so against the rail's own tinted heading it read as
      part of the background in the light theme and vanished outright in
@@ -26466,6 +26503,7 @@ textarea.qd-in {
   border-radius: var(--r-sm);
   color: var(--ink); cursor: pointer;
 }
+.wl-dots > svg { flex: 0 0 auto; }
 .wl-dots:hover { border-color: var(--ink-soft); }
 .wl-dots[aria-expanded="true"] {
   background: var(--ink); border-color: var(--ink); color: var(--surface);

@@ -42,6 +42,12 @@ const PLANTS = {
   crushedrow: [join(ROOT, "frontend/src/styles.css"),
                "  height: auto; min-height: 0;\n}", "}"],
   lineperrow: [RAIL, "function intoScripts", "function intoScriptsGone"],
+  // Takes the declaration itself out of `.wl-dots`, which is the bug
+  // that shipped: the house `padding: 0 16px` then leaves a 32px
+  // border-box square a content box of zero and the glyph vanishes.
+  crushedglyph: [join(ROOT, "frontend/src/styles.css"),
+                 "  padding: 0;\n  background: var(--surface);",
+                 "  background: var(--surface);"],
   greyrow: [join(ROOT, "frontend/src/styles.css"),
             ".ent-medicine { color: var(--e-medicine); }",
             ".ent-medicine { color: inherit; }"],
@@ -177,6 +183,29 @@ function checks() {
   say(/\.wl-past-open \{[^}]*height: auto/s.test(css),
       "the row that opens a script is let size itself, instead of "
       + "wearing the 40px every button here is given");
+
+  // ---- A SQUARE ICON BUTTON SAYS WHAT ITS PADDING IS --------------
+  //
+  // Every button in this product is given `padding: 0 16px`. A rule that
+  // pins a button to `--control-sm` square and does not override that
+  // leaves a content box of EXACTLY 0px once the border is counted, and
+  // an <svg> is a shrinkable flex item - so the glyph collapses to zero
+  // width inside a bordered empty square. Reported three times as "there
+  // is just a white box", and measured at 0x16 in a 34x32 button before
+  // it gave itself up.
+  //
+  // `.icon-btn` has carried `padding: 0` since it was written. The rule
+  // here is the general one: if you fix the size, state the padding.
+  const squares = [...css.matchAll(/\.([a-z-]+)\s*\{([^}]*)\}/g)]
+    .filter(([, , body]) => /width:\s*var\(--control-sm\)/.test(body)
+                         && /height:\s*var\(--control-sm\)/.test(body));
+  const silent = squares.filter(([, , body]) => !/padding:/.test(body))
+    .map(([, name]) => name);
+  say(silent.length === 0,
+      `every square icon button states its padding, or the house 16px `
+      + `leaves it no room for its glyph (silent: ${silent.join(", ") || "none"})`);
+  say(squares.length > 0,
+      `and there is at least one to check (${squares.length} found)`);
 
   return wrong;
 }

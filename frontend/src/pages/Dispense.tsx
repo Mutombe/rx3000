@@ -130,7 +130,7 @@ import { PaperThumb } from "../components/PaperFile";
 import AdjustStock from "../components/AdjustStock";
 import AlterScript from "../components/AlterScript";
 import CopyNumber from "../components/CopyNumber";
-import { ArrowUUpLeft, Camera, CaretDown, ClipboardText, Copy, EyeSlash, Paperclip, Prohibit, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
+import { ArrowUUpLeft, Camera, CaretDown, ClipboardText, Copy, DownloadSimple, EyeSlash, Paperclip, Prohibit, Receipt, PencilSimpleLine, Textbox, UserCircle, XCircle } from "@phosphor-icons/react";
 import { readBasket, writeBasket } from "../basketText";
 import { patientOwesOn } from "../howPaid";
 import { DRAFT_SCRIPT } from "../terms";
@@ -10951,14 +10951,14 @@ ${d.action}`}
                         is the reprint preview. */}
                     {doneRxId && (labelsWaiting ? (
                       <button type="button"
-                              className="btn secondary wants-roll"
+                              className="btn secondary wants-roll disp-labels"
                               title={"These labels have not printed yet. This "
                                      + "sends them to the roll."}
                               onClick={() => void printRxLabels(doneRxId, doneSale?.id)}>
                         <Printer size={14} weight="bold" /> Print labels
                       </button>
                     ) : (
-                      <button type="button" className="btn secondary"
+                      <button type="button" className="btn secondary disp-labels"
                               title="Print these labels again"
                               onClick={() => setReprintRx(doneRxId)}>
                         <Printer size={14} weight="bold" /> Labels
@@ -11014,12 +11014,26 @@ ${d.action}`}
                         be paid back. `claim-form.pdf` falls back to the sale
                         total where no claim was raised, which is exactly the
                         figure they paid. */}
+                    {/* DOWNLOADED, NOT PRINTED.
+                        Asked for: "In the dispensary/claim result page we
+                        should have Download Claim form, not 'print claim
+                        form'". Printing ends at a printer, and the printer
+                        is the thing that breaks - a dead claim pad, a till
+                        with nothing routed for claims, or a funder who
+                        wants it by mail all leave a dispenser stuck. The
+                        file always works, and it can still be printed from
+                        wherever it lands.
+
+                        `saveClaimForm` is the same action the dispensing
+                        history's menu uses, under the same name, which is
+                        what the naming guard is for. */}
                     {doneRxId && (
                       <button type="button" className="btn secondary"
                               title={"The form the patient submits to their "
-                                     + "own society, at the price they paid"}
-                              onClick={() => printClaimForm(doneRxId)}>
-                        <Receipt size={14} weight="bold" /> Claim form
+                                     + "own society, at the price they paid. "
+                                     + "Saved to Downloads as a PDF."}
+                              onClick={() => void saveClaimForm(doneRxId)}>
+                        <DownloadSimple size={14} weight="bold" /> Download claim form
                       </button>
                     )}
                     {/* THE BAG THE PATIENT WALKED AWAY FROM, AND IT IS ONE

@@ -559,10 +559,14 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // WHAT WAS SPENT. The counter half is recording one; the management
       // half is reading them against the till, which is why it sits here
       // rather than under the ledger.
+      // `reports.read`, NOT `reports.money`. A pharmacist was asked for
+      // here and `reports.money` gates eleven places including the ledger
+      // and head office - far more than "reports and expenses", and it
+      // means something worth keeping narrow: margin, cost and profit.
       { to: "/expenses", label: "Expenses", page: "Expenses",
-        icon: Receipt, needs: "reports.money" },
+        icon: Receipt, needs: "reports.read" },
       { to: "/scorecard", label: "Branch Performance", page: "Branch Scorecard", icon: ChartBar, tier: 1, groupWide: true },
-      { to: "/reports", label: "Reports", icon: ChartLineUp, needs: "reports.money" },
+      { to: "/reports", label: "Reports", icon: ChartLineUp, needs: "reports.read" },
       // What a repeat patient is worth beyond the line, and what to have
       // on the shelf before the month that sells it.
       { to: "/seasons", label: "Basket & Seasons", page: "Basket and Seasons",
