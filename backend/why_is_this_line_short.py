@@ -41,6 +41,9 @@ parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("name", help="any part of the product's name")
 parser.add_argument("--pharmacy", type=int, default=5)
 parser.add_argument("--branch", type=int, default=None, help="only this branch")
+parser.add_argument("--movements", action="store_true",
+                    help="every unit that moved, newest first - the answer to "
+                         "'the shelf says 0 and my stock sheet says 1'")
 parser.add_argument("--local", action="store_true",
                     help="run against backend/rx3000.db instead of the hosted database")
 args = parser.parse_args()
@@ -89,27 +92,89 @@ with unscoped():
         print(f"\n{product.name}  (product {product.id}, "
               f"pack of {product.pack_size or 1})")
 
+        # AN EMPTY BATCH IS READ TOO, AND THAT IS THE POINT OF THIS SCRIPT.
+        #
+        # This filtered on quantity_remaining > 0, so a branch whose batch had
+        # run to nothing printed "no batch with anything left in it" and the
+        # question stopped dead there. But "the console says 0 and my stock
+        # sheet says 1" is asked about exactly that branch, and the empty
+        # batch is the evidence: one RECEIVED with nothing was loaded empty
+        # and the stock never arrived, while one received with something and
+        # left at nothing was sold or moved away. Those are different faults
+        # with different fixes, and silence named neither of them.
         batches = (db.query(m.StockBatch)
-                   .filter(m.StockBatch.product_id == product.id,
-                           m.StockBatch.quantity_remaining > 0)
+                   .filter(m.StockBatch.product_id == product.id)
                    .order_by(m.StockBatch.branch_id, m.StockBatch.id).all())
         if args.branch is not None:
             batches = [b for b in batches if b.branch_id == args.branch]
         if not batches:
-            print("  no batch with anything left in it")
+            print("  no batch of this product exists at the branch asked "
+                  "for, so nothing was ever loaded against it here")
             continue
+        if not [b for b in batches if (b.quantity_remaining or 0) > 0]:
+            print("  nothing left in any batch - the empty ones are below, "
+                  "with what each was received with")
 
         print(f"  products.quantity_on_hand = {product.quantity_on_hand or 0:,}"
               "   <- the WHOLE pharmacy. Never a shelf, and never what the "
               "console should show.")
 
         for batch in batches:
-            reason = why(batch)
+            left = batch.quantity_remaining or 0
+            got = batch.quantity_received or 0
+            if left <= 0:
+                # WHICH KIND OF EMPTY. "Received nothing" is a loading fault
+                # and the stock never came; "received n, none left" is
+                # ordinary trade, and the sheet is simply older than the
+                # shelf. Naming the wrong one sends somebody counting a
+                # cupboard over a bottle that was sold on Thursday.
+                when = (f" since {batch.received_at:%d %b %Y}"
+                        if batch.received_at else "")
+                told = (f"EMPTY, and received holding nothing - the stock "
+                        f"never arrived at this branch" if got <= 0 else
+                        f"EMPTY, received holding {got:,} - dispensed or "
+                        f"moved away{when}")
+            else:
+                # WHAT IT CAME IN WITH, beside what is left. Without it the
+                # ledger cannot be checked against the shelf, and checking
+                # those two against each other is how a unit that left
+                # without a movement row is ever noticed.
+                told = (why(batch) or ("can be dispensed"
+                                       + (" (no date on it yet)"
+                                          if batch.expiry_date is None else "")))
+                told = f"{told}   (received holding {got:,})"
             print(f"    {names.get(batch.branch_id, f'branch {batch.branch_id}'):<26} "
-                  f"batch {batch.id:<8} {batch.quantity_remaining:>8,} unit(s)  "
-                  + (reason or ("can be dispensed"
-                                + (" (no date on it yet)"
-                                   if batch.expiry_date is None else ""))))
+                  f"batch {batch.id:<8} {left:>8,} unit(s)  " + told)
+
+        # WHERE IT WENT. An empty batch says the stock left; it does not say
+        # when, to whom, or whether anybody moved it by hand. The ledger
+        # does, and until now nothing read it - so "why is this 0" could be
+        # answered as far as "it was dispensed" and no further, which is
+        # where somebody starts counting a cupboard instead of reading a
+        # date. A sale names its script; an adjustment names the person who
+        # made it, because those are the two different conversations.
+        if args.movements:
+            moves = (db.query(m.StockMovement)
+                     .filter(m.StockMovement.product_id == product.id)
+                     .order_by(m.StockMovement.created_at.desc(),
+                               m.StockMovement.id.desc()).all())
+            if args.branch is not None:
+                moves = [v for v in moves if v.branch_id == args.branch]
+            print(f"\n  {len(moves)} movement(s) on the ledger"
+                  + ("" if moves else " - nothing has moved, so the opening "
+                                      "figure is still the whole story"))
+            who = {u.id: u.username for u in db.query(m.User).all()}
+            for v in moves[:40]:
+                when = f"{v.created_at:%d %b %Y %H:%M}" if v.created_at else "no date"
+                name = names.get(v.branch_id, f"branch {v.branch_id}")
+                tail = v.reference or v.notes or ""
+                if v.user_id and v.movement_type != "sale":
+                    tail = f"{tail}  by {who.get(v.user_id, v.user_id)}".strip()
+                print(f"    {when:>17}  {name:<26} {v.movement_type:<11} "
+                      f"{v.quantity_delta:>+6,}  leaving {v.balance_after:>6,}"
+                      + (f"  {tail}" if tail else ""))
+            if len(moves) > 40:
+                print(f"    ... and {len(moves) - 40} older")
 
         # THE TWO SCREENS, BRANCH BY BRANCH, from the one function they both
         # call - so this cannot drift away from the product, and a filter that
