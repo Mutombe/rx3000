@@ -97,6 +97,10 @@ export default function Register() {
    *  somebody opens the register in - a filter that starts switched on is
    *  a filter nobody knows is there. */
   const [forms, setForms] = useState<string[]>([]);
+  /** What was typed into the search. Matched against the name AND the
+   *  stock code, because half the people who open this know the code and
+   *  the other half know what the box says. */
+  const [find, setFind] = useState("");
   /** The drugs ticked for a combined export. Counted, not a boolean per
    *  card, because the bar has to say how many before it offers to make
    *  a document out of them. */
@@ -191,8 +195,17 @@ export default function Register() {
   })();
 
   /** The cards actually on screen, after the form filter. */
+  const looking = find.trim().toLowerCase();
   const shown = (drugs || []).filter(
-    (d) => forms.length === 0 || forms.includes((d.dosage_form || "").trim()));
+    (d) => (forms.length === 0 || forms.includes((d.dosage_form || "").trim()))
+      && (!looking
+          // THROUGH fullName EVEN HERE. It is a haystack rather than a
+          // label, so a repeated strength would do no visible harm - but
+          // the one function is also the one place that knows a name may
+          // already carry its strength, and a second way of joining those
+          // two fields is how the first ten crept in.
+          || `${fullName(d)} ${d.stock_code}`.toLowerCase()
+               .includes(looking)));
 
   /** Ticked AND still visible. Narrowing the forms must not leave a
    *  selection behind that the person can no longer see or untick - an
@@ -314,20 +327,15 @@ export default function Register() {
                         { value: "6", label: sched(6) }]}
             />
           </div>
-          {/* ONE CONTROL, NOT THREE SIBLINGS.
-              A date range is a single thing a person sets, and it was three
-              children of the rail: a field, the word "to", and another field.
-              The rail cannot tell that apart from three separate filters, so
-              spacing the last control to the far edge tore the range in half
-              and left "to" pointing at nothing. `.filter-range` is the wrapper
-              the shared filter bar already uses for this. */}
-          <span className="filter-range">
-            <DateField value={dateFrom}
-                   onChange={(e) => setDateFrom(e.target.value)} />
-            <span className="muted reg-to">to</span>
-            <DateField value={dateTo}
-                   onChange={(e) => setDateTo(e.target.value)} />
-          </span>
+          {/* SEARCH WHERE THE DATES WERE. A register is opened to find ONE
+              substance, and this list runs to hundreds of cards - so the
+              first control after the schedule is the one that gets you to
+              a page. The date range belongs to a page once it is open,
+              which is where it has moved: narrowing a list of drugs by
+              date answers a question nobody asks of the index. */}
+          <input type="search" className="filter-search"
+                 value={find} onChange={(e) => setFind(e.target.value)}
+                 placeholder="Find a drug by name or code" />
           {/* THE FORMS, TO THE RIGHT OF THE DATES AND IN THE SAME ROW.
               Asked for twice: beside the date filters, built like the
               dispensary's own view chips - the "shortfall" and "rejected"
@@ -413,26 +421,33 @@ export default function Register() {
                     {fullName(d)}
                   </span>
                 </button>
-                {/* THE TWO FIGURES, ON THEIR OWN ROWS AND ON ONE LEFT
-                    EDGE. Each is a label and a value, so the values line
-                    up down the card and across the grid - a column of
-                    cards whose numbers sit at different places reads as
-                    noise however neat each card is on its own. */}
-                <span className="reg-drug-fact">
-                  <span className="reg-drug-key">On hand</span>
-                  <span className="reg-drug-val">
-                    {d.quantity_on_hand.toLocaleString()}
+                {/* ONE LINE OF FACTS, NOT TWO ROWS OF LABELLED FIELDS.
+                    A card is a thing you scan a wall of, so what it owes
+                    is the few words that tell one apart from the next -
+                    how much is held, how much the book has to say, and
+                    when it last moved. Spread over two labelled rows it
+                    was a small form; on one line, divided, it is a
+                    caption, and twenty of them read down the page.
+
+                    The stock code earns its place because it is what
+                    people say out loud here, and the dot dividers keep
+                    the parts apart without drawing anything. */}
+                <span className="reg-drug-meta">
+                  <span className="reg-drug-code">{d.stock_code || "no code"}</span>
+                  <span className="reg-dot" aria-hidden>·</span>
+                  <span className={d.quantity_on_hand > 0
+                                   ? "reg-drug-held" : "reg-drug-held none"}>
+                    {d.quantity_on_hand > 0
+                      ? `${d.quantity_on_hand.toLocaleString()} held`
+                      : "none held"}
                   </span>
-                </span>
-                <span className="reg-drug-fact">
-                  <span className="reg-drug-key">Entries</span>
-                  <span className="reg-drug-val">
-                    {d.entries === 0 ? "none yet" : d.entries.toLocaleString()}
-                    {d.last_entry
-                      ? <span className="reg-drug-when">
-                          last {fmtDate(d.last_entry)}
-                        </span>
-                      : null}
+                  <span className="reg-dot" aria-hidden>·</span>
+                  <span className="reg-drug-said">
+                    {d.entries === 0
+                      ? "no entries"
+                      : `${d.entries.toLocaleString()} ${d.entries === 1
+                          ? "entry" : "entries"}`}
+                    {d.last_entry ? `, ${fmtDate(d.last_entry)}` : ""}
                   </span>
                 </span>
                 {/* TICKED FOR A COMBINED DOCUMENT, and THIS DRUG'S OWN
@@ -497,6 +512,13 @@ export default function Register() {
         {drug && (
         <>
         <div className="reg-open">
+          <span className="filter-range reg-open-dates">
+            <DateField value={dateFrom}
+                   onChange={(e) => setDateFrom(e.target.value)} />
+            <span className="muted reg-to">to</span>
+            <DateField value={dateTo}
+                   onChange={(e) => setDateTo(e.target.value)} />
+          </span>
           <button type="button" className="btn ghost small"
                   onClick={() => { setDrug(null); setPage(1); }}>
             &larr; All drugs

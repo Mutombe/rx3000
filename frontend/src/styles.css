@@ -26642,64 +26642,68 @@ textarea.qd-in {
    rail's own padding is equal on all four sides and must stay the only
    thing deciding it. */
 .reg-forms { margin-left: auto; margin-bottom: 0; flex-wrap: wrap; }
-/* ONE LEFT EDGE. Every piece of text in the card - the name and both
-   figures - starts at the same place, and the controls are grouped away
-   from them on the right. Before this the tick sat in a column of its own
-   and pushed the name and the labels in by its width, so the reading
-   matter began somewhere the card's own padding did not explain and no
-   two cards in a row agreed on where that was. */
+/* The date range on an open page, pushed to the end of its row: it
+   narrows the lines below it, not the drug it belongs to. */
+.reg-open-dates { margin-left: auto; }
+
+/* THE REGISTER CARD. Two rows and nothing more: the medicine, and one
+   line of facts under it. Every card is therefore the same height, which
+   is what lets a grid of them be scanned rather than read - and the
+   controls are grouped on the right, away from the words. */
 .reg-drug {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center; column-gap: var(--s2); row-gap: 4px;
-  padding: var(--s3); background: var(--surface-sunk);
-  border: 1px solid var(--line); border-radius: var(--r-sm);
+  align-items: center; column-gap: var(--s3); row-gap: 2px;
+  padding: var(--s3) var(--s3) calc(var(--s3) - 1px);
+  background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  transition: border-color 120ms ease, background 120ms ease;
 }
-/* The tick and the download, together, on the name's row. */
+.reg-drug:hover { border-color: var(--ink-soft); background: var(--surface-sunk); }
+.reg-drug.picked { border-color: var(--accent); }
 .reg-drug-controls {
-  grid-column: 2; grid-row: 1;
-  display: flex; align-items: center; gap: var(--s1);
+  grid-column: 2; grid-row: 1 / span 2;
+  display: flex; align-items: center; gap: 2px;
 }
-.reg-drug:hover { border-color: var(--ink-soft); }
-.reg-drug.picked { border-color: var(--accent); background: var(--surface); }
-.reg-drug-tick { display: grid; place-items: center; }
-.reg-drug-tick input { width: 16px; height: 16px; cursor: pointer; }
 .reg-drug-open {
   grid-column: 1; grid-row: 1; min-width: 0; text-align: left;
   padding: 0; height: auto; min-height: 0; background: none; border: 0;
   cursor: pointer; font: inherit;
 }
-.reg-drug-get { display: grid; place-items: center; }
-/* The two figures, in the name's column so they share its left edge. */
-.reg-drug-fact {
-  grid-column: 1 / -1; display: flex; align-items: baseline; gap: var(--s2);
-  min-width: 0; font-size: var(--t-xs);
-}
-.reg-drug-key {
-  flex: none; width: 4.2rem; color: var(--ink-faint);
-  text-transform: uppercase; letter-spacing: .03em; font-size: var(--t-xs);
-}
-.reg-drug-val {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600;
-}
-.reg-drug-when { margin-left: var(--s2); color: var(--ink-faint); font-weight: 400; }
-/* EVERY LINE ON ONE LINE. Names here run to "GOLDGESIC 320/8/150/32MG TABS
-   1000`S"; min-width: 0 is what actually lets a grid item shorten, since
-   its floor is otherwise its own content. */
 .reg-drug-name {
   display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; font-weight: 600;
+  white-space: nowrap; font-weight: 600; line-height: 1.3;
 }
-/* The skeleton is the card's own shape, so nothing jumps when it fills. */
+/* ONE LINE, AND IT NEVER BECOMES TWO. The parts shorten in the order they
+   can afford to: the code holds its width, the figures hold theirs, and
+   the only thing that gives is the sentence about entries. */
+.reg-drug-meta {
+  grid-column: 1; grid-row: 2;
+  display: flex; align-items: baseline; gap: var(--s1);
+  min-width: 0; font-size: var(--t-xs); color: var(--ink-faint);
+  white-space: nowrap; overflow: hidden;
+}
+.reg-drug-code {
+  flex: none; font-family: var(--mono, ui-monospace, monospace);
+  color: var(--ink-soft);
+}
+.reg-drug-held { flex: none; color: var(--ink); font-weight: 600;
+                 font-variant-numeric: tabular-nums; }
+.reg-drug-held.none { color: var(--ink-faint); font-weight: 400; }
+.reg-drug-said { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.reg-dot { flex: none; opacity: .5; }
+.reg-drug-tick { display: grid; place-items: center; padding: 2px; }
+.reg-drug-tick input { width: 15px; height: 15px; cursor: pointer; }
+.reg-drug-get { display: grid; place-items: center; }
+/* The skeleton is the card's own two rows, so nothing moves when it fills. */
 .reg-drug-ghost { pointer-events: none; }
 .reg-drug-ghost .sk-line {
-  display: block; height: .72rem; border-radius: var(--r-xs, 3px);
-  background: var(--line); opacity: .5;
+  display: block; height: .7rem; border-radius: 3px;
+  background: var(--line); opacity: .55;
 }
-.reg-drug-ghost .sk-name { grid-column: 1 / -1; grid-row: 1; height: .9rem; }
-.reg-drug-ghost .sk-fact { grid-column: 1 / -1; width: 72%; }
-.reg-drug-ghost .sk-fact:last-child { width: 54%; }
+.reg-drug-ghost .sk-name { grid-column: 1; grid-row: 1; width: 78%; height: .85rem; }
+.reg-drug-ghost .sk-fact { grid-column: 1; grid-row: 2; width: 58%; }
+.reg-drug-ghost .sk-fact:last-child { display: none; }
 
 /* Which page is open, above its own table. */
 .reg-open {

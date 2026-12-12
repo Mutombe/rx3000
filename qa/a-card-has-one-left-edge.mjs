@@ -32,7 +32,7 @@ const rule = (sel) => {
 };
 
 // 1. The readable things all start in column one.
-for (const sel of [".reg-drug-open", ".reg-drug-fact"]) {
+for (const sel of [".reg-drug-open", ".reg-drug-meta"]) {
   const body = rule(sel);
   if (!body) { no(`${sel} is gone`); continue; }
   if (/grid-column:\s*1(\s*\/|;|\s)/.test(body)) ok(`${sel} starts at the card's left edge`);
@@ -66,6 +66,16 @@ if (pad && !/\s/.test(pad[1].trim())) {
   ok(`the rail's padding is one value on all four sides (${pad[1].trim()})`);
 } else {
   no(`the rail's padding is not symmetric: ${pad ? pad[1].trim() : "not found"}`);
+}
+
+// The facts are one line, not a stack. A card whose metadata wraps makes
+// its row taller than its neighbours, and a grid of cards at two heights
+// is the thing this was reported for.
+const meta = rule(".reg-drug-meta");
+if (meta && /white-space:\s*nowrap/.test(meta) && /overflow:\s*hidden/.test(meta)) {
+  ok(".reg-drug-meta is held to a single line");
+} else {
+  no(".reg-drug-meta can wrap, so cards will stand at different heights");
 }
 
 if (wrong) {
