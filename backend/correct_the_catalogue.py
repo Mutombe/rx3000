@@ -52,10 +52,16 @@ parser.add_argument("sheet", nargs="?", default="")
 parser.add_argument("--pharmacy", type=int, default=5)
 parser.add_argument("--write", action="store_true")
 parser.add_argument("--undo", default="")
+parser.add_argument("--every-copy", action="store_true",
+                    help="put the document's figures on EVERY product "
+                         "carrying a code, not just the first one found")
+parser.add_argument("--drop-my-duplicates", default="",
+                    help="a reversal file: remove products IT created whose "
+                         "name already belonged to a product it did not")
 parser.add_argument("--by", default="carexpress",
                     help="the username the trail is written under")
 args = parser.parse_args()
-if not args.sheet and not args.undo:
+if not args.sheet and not args.undo and not args.drop_my_duplicates:
     sys.exit(__doc__)
 
 
@@ -106,6 +112,59 @@ def squash(name: str) -> str:
     """
     return "".join(c for c in (name or "").upper() if c.isalnum())
 
+
+# ------------------------------------------- duplicates this run introduced
+#
+# A SAFETY CHECK THAT DECLINES TO GUESS STILL LEAVES A MESS BEHIND.
+#
+# The create step matched a name only where EXACTLY ONE product carried it.
+# Where the catalogue already held two of something, it declined to choose
+# between them and created a third - correct as a rule, and a duplicate as
+# an outcome. This removes those, and only those.
+#
+# IT DOES NOT TOUCH a product whose twin also came from their export. Their
+# own sheet carries two codes for one pregnancy test and two for one toy,
+# and the standing instruction is that their document is what this system
+# is corrected to. Deleting half of a pair the document contains would be
+# correcting the document instead.
+if args.drop_my_duplicates:
+    done = json.loads(pathlib.Path(args.drop_my_duplicates)
+                      .read_text(encoding="utf-8"))
+    made = {r["product_id"] for r in done.get("created", [])}
+    db = SessionLocal()
+    with unscoped():
+        rows = (db.query(m.Product)
+                .filter(m.Product.pharmacy_id == args.pharmacy).all())
+        groups = {}
+        for row in rows:
+            groups.setdefault(squash(row.name), []).append(row)
+        gone, kept = 0, 0
+        for row in rows:
+            if row.id not in made:
+                continue
+            others = [q for q in groups[squash(row.name)] if q.id != row.id]
+            if not others:
+                continue
+            if not any(q.id not in made for q in others):
+                kept += 1
+                continue
+            used = (db.query(m.StockMovement)
+                    .filter(m.StockMovement.product_id == row.id).count())
+            if used or (row.quantity_on_hand or 0):
+                print(f"  kept {row.stock_code} - it has been used since")
+                continue
+            print(f"  removing {row.stock_code:<12} {row.name[:44]}")
+            if args.write:
+                db.delete(row)
+            gone += 1
+        if args.write:
+            db.commit()
+    print(f"\n{'removed' if args.write else 'would remove'} {gone}; "
+          f"left {kept} whose twin is also in their document")
+    if not args.write:
+        print("DRY RUN. Add --write to do it.")
+    db.close()
+    raise SystemExit(0)
 
 # ------------------------------------------------------------------- undo
 if args.undo:
@@ -191,6 +250,63 @@ with unscoped():
         b = (p.barcode or "").strip()
         if b:
             by_bar.setdefault(b, []).append(p)
+
+    # THE IMPORTER UPDATES ONE ROW PER CODE, AND 49 CODES HAVE MORE THAN ONE.
+    #
+    # TICA900TOR is three products. The stock-totals importer matched the
+    # code, corrected one of them to a pack of 60, and left the other two at
+    # 30 - so the same ticagrelor now charges 1.80 a tablet or 0.90
+    # depending on which row the console reaches. That is the complaint the
+    # branch has been making, arriving as "the prices are wrong", and it
+    # survives every import precisely because an import fixes one copy.
+    #
+    # This puts the document's figures on EVERY copy. It does not merge them
+    # and it does not touch stock: 138 of the 147 copies carry their own
+    # batch, which is one physical lot counted more than once, and that is
+    # settled by a person with a cupboard rather than by a script.
+    if args.every_copy:
+        every = {}
+        for prod in products:
+            code = (prod.stock_code or "").strip()
+            if code:
+                every.setdefault(code, []).append(prod)
+        fixed, touched = 0, 0
+        for code, t in sorted(theirs.items()):
+            copies = every.get(code, [])
+            if len(copies) < 2 or t["price"] is None:
+                continue
+            for prod in copies:
+                moved = False
+                if abs((money(prod.unit_price) or 0) - t["price"]) >= 0.005:
+                    price_history.record(db, prod, field="unit_price",
+                                         was=prod.unit_price, now=t["price"],
+                                         user=who, source="import",
+                                         reason=REASON + " (every copy)")
+                    prod.unit_price = t["price"]
+                    moved = True
+                if t["cost"] and abs((money(prod.cost_price) or 0) - t["cost"]) >= 0.005:
+                    prod.cost_price = t["cost"]
+                    moved = True
+                if t["pack"] >= 1 and int(prod.units_per_pack or 1) != t["pack"]:
+                    print(f"  pack  {code:<12} {prod.name[:34]:<36} "
+                          f"{prod.units_per_pack} -> {t['pack']}")
+                    prod.units_per_pack = t["pack"]
+                    prod.pack_size = t["pack"]
+                    moved = True
+                if t["sep"] and abs((money(prod.sep_price) or 0) - t["sep"]) >= 0.005:
+                    prod.sep_price = t["sep"]
+                    moved = True
+                if moved:
+                    touched += 1
+            fixed += 1
+        print(f"\n{'changed' if args.write else 'would change'} {touched} "
+              f"product copy(ies) across {fixed} duplicated code(s)")
+        if args.write:
+            db.commit()
+        else:
+            print("DRY RUN. Add --write to do it.")
+        db.close()
+        raise SystemExit(0)
 
     to_price, to_make, skipped = [], [], []
     for code, t in sorted(theirs.items()):
