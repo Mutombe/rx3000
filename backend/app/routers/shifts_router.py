@@ -401,7 +401,33 @@ def list_shifts(page: int | None = None, per_page: int | None = None,
 
     Guarded by `qa/an-old-till-still-reads-the-shift-history.py`.
     """
-    rows = db.query(Shift).order_by(Shift.opened_at.desc())
+    # NEWEST BY WHEN IT WAS LAST ACTED ON, NOT BY WHEN IT WAS OPENED.
+    #
+    # A drawer is counted to close it, and counting is the event somebody is
+    # looking for when they come to this screen - they have just committed a
+    # cash-up and want to see it. Ordering by `opened_at` files that count
+    # under the day the DRAWER was opened, which is the same day only for a
+    # drawer that was opened and closed in one shift.
+    #
+    # It is not. A till holds its drawer until somebody counts it, and a
+    # drawer left standing over a weekend, a week or a fortnight keeps taking
+    # money the whole time. One at Chinamano stood open from 29 November to 13
+    # December; the cashier counted it, the count was written correctly, and
+    # it sorted to row 13 of 38 among the November rows. Reported as the shift
+    # disappearing - which is exactly what it looks like, because the one
+    # place it could not be was the top.
+    #
+    # `COALESCE(closed_at, opened_at)` is "when did this drawer last do
+    # something": the count for a closed one, the opening for a drawer still
+    # standing, which is all that has happened to it yet. The row itself
+    # already prints the whole span - "29 Nov, 15:30 to 13 Dec, 15:15" - so a
+    # November drawer at the top explains itself rather than puzzling.
+    #
+    # The id is the tie-break. Two drawers counted in the same second sorted
+    # by nothing at all, and a list whose order changes between two reads of
+    # the same page is one nobody can check a figure against.
+    rows = db.query(Shift).order_by(
+        func.coalesce(Shift.closed_at, Shift.opened_at).desc(), Shift.id.desc())
     if limit:
         return rows.limit(limit).all()
     if page is None and per_page is None:
