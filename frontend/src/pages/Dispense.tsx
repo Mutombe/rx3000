@@ -3536,7 +3536,8 @@ export default function Dispense() {
     tidyCell(idx, col);
     cellEditRef.current = null;
     setCellEdit(null);
-    if (col === "money") commitTypedAmount(idx);
+    if (col === "money") return commitTypedAmount(idx);
+    return null;
   }
 
   /** The amount typed into the money cell, turned into a price each and sent
@@ -3559,10 +3560,19 @@ export default function Dispense() {
       return;
     }
     if (it && priceDraft.trim() !== "" && Number.isFinite(amount)) {
-      void setLinePrice(idx, { each: amount / qty, keep: false,
-                               reason: "Rounded at the counter" });
+      // RETURNED, NOT DROPPED. Setting a price by hand asks for a code,
+      // so this is a dialog and a round trip - and whoever called is the
+      // only one who knows what should happen after it. Fired with `void`
+      // it could not be waited for, which is how Enter on an overridden
+      // price came to put the cursor in the medicine box 30ms later and
+      // then lose it to the dialog opening on top.
+      const work = setLinePrice(idx, { each: amount / qty, keep: false,
+                                       reason: "Rounded at the counter" });
+      setPriceDraft("");
+      return work;
     }
     setPriceDraft("");
+    return null;
   }
 
   /** Double-clicking a money figure on the line editor's rail.
@@ -3717,9 +3727,24 @@ export default function Dispense() {
       startCellEdit(it, idx, chain[at + 1]);
       return;
     }
-    finishCellEdit(idx, col);
-    window.setTimeout(() => document
-      .querySelector<HTMLElement>("[data-hk='product']")?.focus(), 30);
+    // AFTER THE WORK, NOT AFTER A GUESS AT HOW LONG IT TAKES.
+    //
+    // This was a 30ms timer. For every column but the price that is fine,
+    // because nothing happens that a timer can lose a race to. The price
+    // is different: changing it asks for a code, so `finishCellEdit`
+    // opens a dialog - and the cursor was put in the medicine box while
+    // that dialog was opening on top of it. Reported exactly that way:
+    // following the sequence worked, because a price left untouched asks
+    // for nothing, and overriding it did not.
+    //
+    // So the cursor goes back when the line's work is DONE. The frame
+    // after, not a guessed number of milliseconds, because the dialog has
+    // to have given the focus up first.
+    const work = finishCellEdit(idx, col);
+    const land = () => requestAnimationFrame(() => document
+      .querySelector<HTMLElement>("[data-hk='product']")?.focus());
+    if (work) void work.then(land, land);
+    else window.setTimeout(land, 30);
   }
 
   function cellKeys(e: ReactKeyboardEvent<HTMLInputElement>, it: DraftItem, idx: number, col: CellCol) {

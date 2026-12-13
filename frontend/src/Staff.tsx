@@ -79,6 +79,7 @@ import { ScannerProvider } from "./components/ScannerHub";
 import { TakeItBackHost } from "./components/TakeItBack";
 import { watchForNames } from "./lib/caps";
 import { SessionProvider } from "./session";
+import { useFieldFlow } from "./hooks/useFieldFlow";
 
 /* Every page is split out of the initial bundle. A till on a mobile
  * connection pays for the whole application on first load otherwise, and
@@ -189,6 +190,17 @@ function Protected({ children }: { children: JSX.Element }) {
  *  dialog or menu is open — is the screen itself. Everything above that is
  *  handled in `escape.ts`, which knows nothing about routing.
  */
+/** Enter walks the fields and the arrows steer between them, everywhere.
+ *
+ *  Mounted once, here, rather than written into each screen: thirty-four
+ *  files already handle Enter for their own reasons, and the way to keep
+ *  them from disagreeing is for the general rule to live in one place and
+ *  stand aside wherever a particular one has already answered. */
+function FieldsFlow() {
+  useFieldFlow();
+  return null;
+}
+
 function EscapeGoesBack() {
   const navigate = useNavigate();
   useEffect(() => watchEscape(() => navigate(-1)), [navigate]);
@@ -237,6 +249,7 @@ export default function Staff() {
     <ConnectionProvider>
       <ScannerProvider>
     <EscapeGoesBack />
+    <FieldsFlow />
     {/* The reverse dialog the work chip opens. Here and not on the console,
         because the console is the one screen that is gone by the time
         somebody wants it. */}
