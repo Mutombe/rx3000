@@ -15187,7 +15187,29 @@ table.dt.sub th { font-size: var(--t-xs); }
   margin: 0; padding: 0; border: 0; background: none;
   display: flex; align-items: center; gap: 6px;
   font-size: var(--t-base); color: var(--warn);
+  /* IT TAKES THE ROOM THAT IS LEFT AND NOT A PIXEL MORE.
+     The footer wraps, and this had no width of its own - so a sentence
+     naming a medicine twice ran to two lines and carried the Dispense
+     button down with it. Reported as exactly that. `1 1 0` with a zero
+     floor lets it shrink instead of pushing, and the ellipsis below is
+     what it shrinks into. The button is `flex: 0 0 auto`, so the room
+     comes out of the sentence and never out of the control. */
+  flex: 1 1 0; min-width: 0;
 }
+.finish-foot .disp-blocked > span {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The one thing in this row that never moves and never shrinks. */
+.finish-foot .fin-dispense { flex: 0 0 auto; }
+/* AND THE SPACER STANDS DOWN WHEN THERE IS A SENTENCE TO READ.
+   `.finish-spacer` is `flex: 1 1 auto`, so it was taking a share of the
+   free space the warning needed - the two grew together and the sentence
+   ended up with 414px of an available 580. Measured: the ellipsis fell at
+   "...on this shelf" and ate "Care Xpress Lobengula has 18", which is the
+   only part of the sentence anybody can act on. A sentence that grows is
+   already pushing the button right; the spacer has nothing left to do. */
+.finish-foot .disp-blocked ~ .finish-spacer { flex: 0 0 0; }
 /* THE PRESCRIBER PICKER IN THE FOOTER, sized like the initials box beside it.
    `.finish-foot .field` above sets a two-column grid for a labelled field;
    this one has no label - the placeholder says what it is, the way the

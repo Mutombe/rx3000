@@ -4537,26 +4537,52 @@ export default function Dispense() {
       // It was NOT packs and NOT undated stock - both were checked against
       // their data and both were wrong. The console's count and this check
       // agree to the unit on every branch.
+      // SHORT ENOUGH THAT THE ANSWER SURVIVES THE FOOTER.
+      //
+      // The medicine name is the longest thing in this sentence and it
+      // cannot be shortened - it is how the line is recognised. So the
+      // words around it are what give way. "There is none of X on this
+      // branch's shelf" became "No X on this shelf": the same fact, 22
+      // characters cheaper, and those characters are what keep "Care
+      // Xpress Lobengula has 18" on screen rather than behind an ellipsis.
+      // Measured in the Pay & dispense footer: the long form cut at "on
+      // this branch's shelf" and hid the only part of the sentence
+      // somebody can act on.
       const put = (l: typeof first) => {
         const other = (l.elsewhere ?? [])[0];
         const where = other
           ? ` ${other.branch} has ${other.units}.`
-          : " No branch has any; book the stock in or take the line off.";
+          : " No branch has any - book it in or take the line off.";
         return l.on_hand === 0
-          ? `There is none of ${l.name} on this branch's shelf.${where}`
-          : `There are ${l.on_hand} of ${l.name} on this shelf and this line `
-            + `wants ${l.wanted}.${where}`;
+          ? `No ${l.name} on this shelf.${where}`
+          : `Only ${l.on_hand} of ${l.name} on this shelf, this line wants `
+            + `${l.wanted}.${where}`;
       };
       if (shortStock.length === 1) return put(first);
       const held = shortStock.filter((l) => (l.elsewhere ?? []).length).length;
-      return `${shortStock.length} lines are short at this branch, starting `
-        + `with ${first.name}. `
-        + (held === shortStock.length
-            ? "Another branch holds every one of them."
-            : held
-              ? `Another branch holds ${held} of them.`
-              : "No other branch holds them either.")
-        + ` ${put(first)}`;
+      // THE MEDICINE IS NAMED ONCE.
+      //
+      // This used to open with "N lines are short at this branch, starting
+      // with X", then say where the rest were, then append the whole of
+      // `put(first)` - which names X again and says the same thing about
+      // the shelf. On a real script that came out as 240 characters with
+      // "AZITHROMYCIN SUSP 200MG/5ML (ZEE) 30ML" in it twice, and in the
+      // Pay & dispense footer it took two lines and pushed the Dispense
+      // button underneath itself.
+      //
+      // The first line's own sentence already carries the name, the shelf
+      // and the branch that has stock. All the summary has to add is that
+      // there are others and whether they are findable.
+      const rest = shortStock.length - 1;
+      // Last, and the shortest thing that is still true: whoever is
+      // reading this acts on the first line, and the tail only has to say
+      // there are others and whether they can be found.
+      const also = held === shortStock.length
+        ? "all held elsewhere"
+        : held
+          ? `${held} held elsewhere`
+          : "none held elsewhere";
+      return `${put(first)} +${rest} more short, ${also}.`;
     }
     // Before the initials: the packs are picked and scanned, then checked and
     // signed for. Named after them, the count of unscanned packs stayed hidden
@@ -13384,8 +13410,16 @@ ${d.action}`}
                             />
                           </div>
                         )}
+                        {/* ONE LINE, AND THE BUTTON STAYS BESIDE IT.
+                            The footer wraps, so a long sentence pushed the
+                            Dispense button onto a row of its own - the one
+                            control somebody is reaching for, moved by the
+                            text explaining why it is off. It is cut with an
+                            ellipsis instead and carries the whole of itself
+                            in its title, and the console's own footer below
+                            still shows it in full. */}
                         {why && (
-                          <p className="disp-blocked">
+                          <p className="disp-blocked" title={why}>
                             <Warning size={14} weight="fill" /><span>{why}</span>
                           </p>
                         )}
