@@ -30,6 +30,7 @@ import BusyButton from "../components/BusyButton";
 import InfoHint from "../components/InfoHint";
 import PageHead from "../components/PageHead";
 import PageTabs from "../components/PageTabs";
+import Pagination, { Paged } from "../components/Pagination";
 import { useToast } from "../components/Toast";
 import { documentsFor, noteFileCalled, noteFilePath }
   from "../transferDocuments";
@@ -114,6 +115,11 @@ export default function TransferFeed() {
   const { fetchFile } = useDownloads();
   const [way, setWay] = useState<Way>("in");
   const [notes, setNotes] = useState<Note[] | null>(null);
+  const [meta, setMeta] = useState<Paged<Note> | null>(null);
+  const [page, setPage] = useState(1);
+  /** Fifty, matching every other register in the product. A transfer note is
+   *  a row with a status and an action, not a document to read here. */
+  const [perPage, setPerPage] = useState(50);
   const [failed, setFailed] = useState("");
   const maySend = useCan("stock.transfer");
   const mayCount = useCan("stock.count_in");
@@ -132,28 +138,45 @@ export default function TransferFeed() {
    *  for could not reach the page that uses it. */
   const mayAsk = useCan("stock.request_transfer");
 
-  const load = useCallback(async (which: Way) => {
+  const load = useCallback(async (which: Way, at: number, size: number) => {
     setFailed("");
     try {
-      const got = await api.get<{ notes: Note[] }>(
-        `/api/transfers/notes?direction=${which}&open_only=false`);
+      // ASKED FOR A PAGE, WHICH IS ALSO WHAT ASKS FOR THE ENVELOPE. The
+      // route answers an un-paged caller exactly as it always did, so a till
+      // on an older build is unaffected by this screen learning to page -
+      // see the note on `list_notes`.
+      const got = await api.get<Paged<Note> & { notes: Note[] }>(
+        `/api/transfers/notes?direction=${which}&open_only=false`
+        + `&page=${at}&per_page=${size}`);
       setNotes(got.notes ?? []);
+      setMeta(got);
     } catch (e) {
       // Null stays null on a failure, because an empty list is a claim -
       // "nothing is moving" - and this page has not earned the right to
       // make it.
       setFailed(errorText(e, "That list could not be loaded."));
+      // The count goes with the list. Leaving a stale "1-50 of 1,671" over
+      // a list that failed to load describes something nobody is looking at.
+      setMeta(null);
     }
   }, []);
 
-  useEffect(() => { void load(way); }, [load, way]);
+  useEffect(() => { void load(way, page, perPage); },
+            [load, way, page, perPage]);
+  // CHANGING TAB GOES BACK TO THE FIRST PAGE. "Coming to us" and "going out
+  // from us" are different lists of different lengths; keeping page 14 across
+  // the switch lands on page 14 of something else, or past its end.
+  useEffect(() => { setPage(1); }, [way]);
 
   async function decide(note: Note, how: "agree" | "turn-down") {
     try {
       const said = await api.post<{ said: string }>(
         `/api/transfers/notes/${note.id}/${how}`, {});
       toast.ok(said.said);
-      void load(way);
+      // Reloads the page somebody is STANDING ON, not the first one. Acting
+      // on a note eleven pages in and being thrown back to the top is the
+      // list losing your place as a reward for doing the work.
+      void load(way, page, perPage);
     } catch (e) {
       toast.error(errorText(e, how === "agree"
         ? "That note could not be sent."
@@ -378,6 +401,20 @@ export default function TransferFeed() {
           ) : null}
         </div>
       ))}
+      {/* HOW MUCH THERE IS, WHICH IS THE POINT OF IT.
+          This list was capped at two hundred with nothing said, and
+          Chinamano's own history from their old system is 1,671 notes - so
+          everything before the newest two hundred was unreachable from a
+          screen that looked complete. The pager's count is the fix; its
+          buttons are secondary. */}
+      {meta && meta.total > 0 && (
+        <Pagination
+          meta={meta}
+          onPage={setPage}
+          onPerPage={(n) => { setPerPage(n); setPage(1); }}
+          noun="transfer note"
+        />
+      )}
     </div>
   );
 }

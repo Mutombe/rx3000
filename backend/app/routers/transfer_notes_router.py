@@ -28,11 +28,13 @@ from fastapi import (APIRouter, Body, Depends, File, Form, Header,
                      HTTPException, Request, Response, UploadFile)
 from sqlalchemy.orm import Session, joinedload
 
+from sqlalchemy import func
+
 from .. import branch_scope
 from ..auth import acting_user, requires
 from ..database import get_db
 from ..models import Branch, TransferDiscrepancy, TransferNote, User
-from ..services import permissions, transfer_notes
+from ..services import paging, permissions, transfer_notes
 from ..tenancy import unscoped
 from .periods_router import require_step_up
 
@@ -247,13 +249,30 @@ def raise_note(request: Request, body: dict = Body(...),
 
 @router.get("/notes")
 def list_notes(direction: str = "all", open_only: bool = True,
+               page: int | None = None, per_page: int | None = None,
                db: Session = Depends(get_db),
                user: User = Depends(acting_user)):
-    """Notes this person's shops are at one end of.
+    """Notes this person's shops are at one end of, a page at a time.
 
     `direction` is `in`, `out` or `all`, read from where the person works
     rather than from a branch they type - a list of transfers is only useful
     if it is about the shop you are standing in.
+
+    IT USED TO BE `.limit(200)` AND A BARE LIST, which is the exact failure
+    `services/paging` was written about: a list that silently truncates is
+    worse than one that refuses, because it returns something that looks
+    complete. Chinamano's history from their old system is 1,671 notes on its
+    own; everything before the newest two hundred could not be reached from
+    this screen at all, and nothing said so.
+
+    THE ENVELOPE IS OPT-IN, and that is not tidiness. A till updates when
+    somebody restarts it and the API redeploys on a push, so there is always
+    a window - sometimes days - where an old app is talking to a new API. The
+    last route to change the SHAPE of its answer by default left every
+    un-updated till doing `.map` on an object and showing a white screen
+    where the Cash Office is. `page` and `per_page` are `None` until somebody
+    names them, and only then is an envelope returned. See the same note on
+    `shifts_router.list_shifts`.
     """
     reach = branch_scope.for_user(db, user)
     with branch_scope.every_branch():
@@ -272,8 +291,34 @@ def list_notes(direction: str = "all", open_only: bool = True,
                              | TransferNote.from_branch_id.in_(ids))
         if open_only:
             q = q.filter(TransferNote.status.in_(transfer_notes.OPEN_STATUSES))
-        rows = q.order_by(TransferNote.id.desc()).limit(200).all()
-        return {"notes": [_shape(n, db) for n in rows]}
+        # NEWEST BY WHEN THE NOTE LAST DID SOMETHING, NOT BY ITS ID.
+        #
+        # `id desc` is only "newest" while ids are issued in time order, and
+        # they stopped being: Chinamano's history was loaded from their old
+        # system in one go, so 1,671 notes dated 2025 hold the HIGHEST ids in
+        # the table. Ordered by id they sort above a transfer raised this
+        # morning - the whole screen becomes last year, and the note somebody
+        # opened it to find is pages down.
+        #
+        # The same mistake as the cash-up list, which filed a drawer by when
+        # it was opened rather than when it was counted. A document's place
+        # in a history is the date ON it.
+        last_moved = func.coalesce(
+            TransferNote.closed_at, TransferNote.counted_at,
+            TransferNote.despatched_at, TransferNote.created_at)
+        q = q.order_by(last_moved.desc(), TransferNote.id.desc())
+
+        if page is None and per_page is None:
+            # What every till built before this route could page is still
+            # exactly what it gets, cap included.
+            return {"notes": [_shape(n, db) for n in q.limit(200).all()]}
+
+        got = paging.page(q, page=page or 1, per_page=per_page or 50)
+        out = got.envelope(lambda n: _shape(n, db))
+        # Named `notes` as well as `items`, so a caller that already reads
+        # this route does not have to learn a second word for the same list.
+        out["notes"] = out["items"]
+        return out
 
 
 @router.get("/notes/{note_id}")
