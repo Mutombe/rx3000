@@ -79,6 +79,15 @@ SHAPES = [
     re.compile(r'placeholder="[' + DASHES + r']"'),   # placeholder="—"
 ]
 
+#: `"-".repeat(width)` - a rule drawn across a receipt, not a value. Matched
+#: BY SHAPE rather than by file name, which is how `is_sign` already handles
+#: the minus sign: `deviceAgent.ts` sits on the exemption list for this one
+#: idiom and nothing else, and `cashUpSlip.ts` arrived later doing exactly
+#: the same thing. Exempting another whole file would have switched the
+#: check off for every other line in it, which is how a guard quietly stops
+#: guarding.
+DRAWING = re.compile(r'["\'][' + DASHES + r']["\']\s*\.\s*repeat\s*\(')
+
 #: `x < 0 ? "-" : ""` - a sign, not a stand-in. See `is_sign`.
 SIGN = re.compile(r'<=?\s*0\s*\?\s*["\'][' + DASHES + r']["\']\s*:\s*["\']["\']')
 
@@ -155,7 +164,7 @@ for f in web_files:
         # name. See `is_sign` for why this is not a blank: the dash is the
         # true branch of a comparison against nought and the other branch is
         # an empty string, which is a sign and cannot be a placeholder.
-        if SIGN.search(line):
+        if SIGN.search(line) or DRAWING.search(line):
             continue
         if any(s.search(line) for s in SHAPES):
             web_hits.append(f"{f.relative_to(ROOT)}:{n}")

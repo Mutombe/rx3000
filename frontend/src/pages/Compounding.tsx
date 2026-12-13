@@ -39,7 +39,12 @@ interface Ingredient {
 }
 interface Mixture {
   id: number; code: string; name: string; form: string;
-  yield_quantity: number; yield_unit: string; compounding_fee: number;
+  /** Null where the formula does not record one, which is a real state:
+    *  nothing requires a yield on the way in, and a formula loaded from
+    *  another system does not arrive with one. Said in words wherever it is
+    *  shown, never rendered as a blank or a nought - a yield of zero is a
+    *  claim about the batch and this is the absence of one. */
+  yield_quantity: number | null; yield_unit: string; compounding_fee: number;
   shelf_life_days: number; method: string; directions: string;
   active: boolean; ingredients: Ingredient[];
 }
@@ -59,10 +64,24 @@ interface CostLine {
 }
 interface Cost {
   mixture: string; code: string; form: string; batches: number;
-  yield_quantity: number; yield_unit: string;
+  yield_quantity: number | null; yield_unit: string;
   ingredient_cost: number; compounding_fee: number; total_cost: number;
   effective_schedule: number; schedule_source: string;
   can_prepare: boolean; short_of: string[]; ingredients: CostLine[];
+}
+
+/** What a batch makes, in words when it is not recorded.
+ *
+ *  A formula is not required to carry a yield and one loaded from another
+ *  system does not, so all three places that showed it rendered "Yields  ."
+ *  or an empty cell - which reads as a value of nothing rather than as an
+ *  unanswered question. Said here once, so they cannot drift apart.
+ */
+function yieldSays(quantity: number | null, unit: string): string {
+  if (quantity === null || quantity === undefined) {
+    return "The batch size is not recorded on this formula";
+  }
+  return `Yields ${quantity}${unit ? ` ${unit}` : ""}`;
 }
 
 export default function Compounding() {
@@ -145,8 +164,8 @@ export default function Compounding() {
     const ok = await confirm({
       title: `Make up ${cost.batches} × ${m.name}?`,
       body: `${cost.ingredients.length} ingredient(s) leave stock at a cost of `
-          + `${money(cost.ingredient_cost)}, yielding ${cost.yield_quantity} `
-          + `${cost.yield_unit}.`
+          + `${money(cost.ingredient_cost)}. `
+          + `${yieldSays(cost.yield_quantity, cost.yield_unit)}.`
           // Said at the point of preparing, not only on the formula. Somebody
           // making up a cream needs to know it is a controlled preparation before
           // they make it, not when the register is counted.
@@ -289,7 +308,12 @@ export default function Compounding() {
                   </td>
                   <td>{m.name}{!m.active && <span className="badge muted">Inactive</span>}</td>
                   <td>{m.form}</td>
-                  <td className="num">{m.yield_quantity} {m.yield_unit}</td>
+                  {/* Not a number when there is no number. The column is
+                      right-aligned for figures, so the absence is said
+                      quietly and left-aligned rather than dressed as one. */}
+                  {m.yield_quantity === null
+                    ? <td className="muted small">not recorded</td>
+                    : <td className="num">{m.yield_quantity} {m.yield_unit}</td>}
                   <td className="num">{money(m.compounding_fee)}</td>
                   <td className="num">{m.ingredients.length}</td>
                   <td className="num">{m.shelf_life_days} days</td>
@@ -452,7 +476,7 @@ export default function Compounding() {
                     }} />
                 </div>
                 <p className="muted">
-                  Yields {cost.yield_quantity} {cost.yield_unit}.
+                  {yieldSays(cost.yield_quantity, cost.yield_unit)}.
                 </p>
               </div>
 

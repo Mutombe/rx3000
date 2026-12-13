@@ -2501,7 +2501,19 @@ class MixtureOut(ORM):
     code: str
     name: str
     form: str
-    yield_quantity: float
+    # NULLABLE IN THE TABLE AND NOT HERE, WHICH TOOK THE WHOLE LIST DOWN.
+    #
+    # Nothing requires a yield on the way in and the column has always
+    # allowed null, so a formula loaded from another system arrives without
+    # one. Declared as a bare float, that one row failed validation and
+    # `GET /mixtures` answered 500 for the ENTIRE formula book - not a gap in
+    # a column, the whole screen. A schema has to admit what its column
+    # admits.
+    #
+    # Carried as null rather than coerced to 0: a batch that yields nothing
+    # is a claim, and this is the absence of one. `yieldSays` in
+    # `Compounding.tsx` puts it in words wherever it is shown.
+    yield_quantity: Optional[float] = None
     yield_unit: str
     basis: Optional[str] = None
     route: Optional[str] = None

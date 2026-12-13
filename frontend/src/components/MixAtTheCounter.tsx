@@ -588,7 +588,14 @@ export default function MixAtTheCounter(
                      is a decision. */
                   <span className="mix-calc num">
                     {l.counted
-                      ? <span className="muted">—</span>
+                      /* SAID, NOT DASHED. There is no sum to show for a
+                         tablet counted out whole - which is a reason, and a
+                         dash is a mark standing in for a sentence nobody
+                         wrote. Its own sibling two cells back already says
+                         "counted" in words for the same case; this one did
+                         not, and the cell read as a figure withheld rather
+                         than as a measurement taken another way. */
+                      ? <span className="muted">counted out whole</span>
                       : got?.calculated === null || got?.calculated === undefined
                       ? <span className="muted">nothing yet</span>
                       : <>{got.calculated}<span className="muted">{got.unit}</span></>}

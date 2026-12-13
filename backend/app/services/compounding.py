@@ -65,7 +65,29 @@ def cost(db: Session, mixture: Mixture, batches: float = 1.0,
     for ing in mixture.ingredients:
         product: Product = ing.product
         needed = round(ing.quantity * batches, 3)
-        unit_cost = product.cost_price or 0.0
+        # PER UNIT, WHICH IS WHAT THIS VARIABLE HAS ALWAYS BEEN CALLED.
+        #
+        # It was `product.cost_price`, which is a PACK cost, multiplied by a
+        # quantity counted in dispensable units - `quantity_on_hand` says so
+        # outright, and the `short` check below compares `needed` against it.
+        # So a formula taking 50g from a 500g tub, or 30 tablets from a tub of
+        # a thousand, was costed at fifty or thirty times the pack price: a
+        # cream whose ingredients cost about a dollar read as thirty.
+        #
+        # Exactly the fault the rest of the system has already been through.
+        # `quantity_on_hand` carries the note - "before this it counted packs
+        # while dispensing subtracted units, so a single script took a
+        # thousand capsules off the shelf figure" - and `migrate.py`'s
+        # `_batch_costs_are_per_unit` repaired `stock_batches.unit_cost` for
+        # holding a pack cost in a per-unit column. `Product.unit_cost()` is
+        # the answer both of those arrived at, and this is the one costing
+        # path that never got it.
+        #
+        # It bites hardest on exactly what a compounder uses: 2,786 of this
+        # client's 17,602 products have a pack of more than one, and they are
+        # the bases - coal tar ointment 500g is a pack of 50, chlorpheniramine
+        # a pack of 1,000.
+        unit_cost = product.unit_cost()
         lines.append(IngredientCost(
             product_id=product.id,
             name=f"{product.name} {product.strength}".strip(),
@@ -89,7 +111,19 @@ def cost(db: Session, mixture: Mixture, batches: float = 1.0,
         "code": mixture.code,
         "form": mixture.form,
         "batches": batches,
-        "yield_quantity": round(mixture.yield_quantity * batches, 3),
+        # NULL IS A REAL STATE HERE AND IT USED TO CRASH.
+        #
+        # `yield_quantity` is nullable, nothing requires it on the way in, and
+        # a formula loaded from another system does not come with one. This
+        # line multiplied it unguarded, so every such formula answered the
+        # costing endpoint with a 500 and the Compounding page showed nothing
+        # at all - not a formula without a yield, the whole screen.
+        #
+        # Carried through as None rather than as 0: a yield of zero is a claim
+        # about the batch, and this is the absence of one. What the screen
+        # does with that is the screen's business, and it says so in words.
+        "yield_quantity": (None if mixture.yield_quantity is None
+                           else round(mixture.yield_quantity * batches, 3)),
         "yield_unit": mixture.yield_unit,
         "ingredient_cost": ingredient_cost,
         "compounding_fee": fee,
