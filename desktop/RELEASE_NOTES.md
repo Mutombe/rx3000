@@ -1,49 +1,44 @@
 # What is new
 
-## Compounded preparations are costed correctly
+## A drawer at your own shop is yours to close
 
-**An ingredient taken out of a pack is now priced by the unit.** A formula
-taking 45g from a 500g tub of emulsifying ointment was priced at 45 times the
-tub. A cream whose ingredients come to $5.37 read as $389.70.
+**A till operator could not commit their cash-up.** The screen said a cashier
+may not do this, and that counting the drawer was a sign-off rather than a
+cash-up.
 
-It went wrong on exactly what a compounder reaches for — the bases bought in
-bulk. Coal tar ointment 500g is a pack of 50 in the catalogue, and
-chlorpheniramine a pack of 1,000, so every formula built on one of them was
-over by the pack size. Formulas made entirely of single units were never
-affected.
+Their own drawer they could always close. What they were refused was the
+drawer the till's money was actually in, which a colleague had opened earlier
+in the day.
 
-The same figure also decides whether a batch can be made at all, so the
-shortage warning and the cost now agree about what a quantity means.
+That rule had a cost nobody could see. One shop was running **five open
+drawers on one physical till**, one of them standing for nineteen days,
+because the person on duty could not close the drawer in front of them and
+opened another instead. A till holds one drawer; the system thought it held
+five, and every figure drawn off those shifts was wrong for three weeks.
 
-## A formula that does not record a batch size says so
+So a drawer at the shop you work in is now yours to count. Another branch's
+still needs a manager or an accountant.
 
-A formula is not required to carry a yield, and one brought in from another
-system does not arrive with one. The screen showed a batch size of **0** for
-those, which reads as a batch that makes nothing rather than a batch nobody
-measured. Pressing Cost on one of them failed outright.
+## And the count says who closed it
 
-It now says the batch size is not recorded, in the table, in the costing
-panel, and in the question asked before a batch is made up.
+Where a drawer was counted by somebody other than the person who opened it,
+the shift list now says so under their name. That was always recorded, and it
+already reached the printed cash-up slip and the shift's own page — it was
+missing from the one screen you scan to see the day's drawers.
 
-## The transfer list has pages, and reads newest-first properly
+The screen also tells you, before you press the button, when your name is
+about to go on another person's drawer.
 
-**It showed the newest two hundred transfers and said nothing about the rest.**
-A shop with a long history could not reach any of it from this screen. There
-is now a pager, and it says how many there are — that count is the point of
-it, because a list quietly cut short looks complete.
+Nothing else about a cash-up changed. The count is still blind, a drawer can
+still only be counted once, and a drawer out by real money still goes to a
+manager before it closes.
 
-**And the order was wrong once a history was brought in.** Transfers were
-sorted by the order they were entered, which stops meaning "newest" when
-twenty months of past transfers are loaded in one afternoon: they would have
-sat above a transfer raised this morning. A transfer now takes its place in
-the list from the date on the document.
+## Two things in the dispensary console
 
-Acting on a note keeps your place in the list instead of throwing you back to
-the top, and switching between Coming in and Going out starts again at the
-first page.
+**The grey line beside a split medicine has square corners.** It was being
+rounded at the bottom by the rule that rounds an open row, and looked like it
+belonged to the row rather than to the ingredients.
 
-## Smaller things
-
-- In Mix at the counter, an ingredient counted out whole said nothing in the
-  calculated column. There is no sum to do for a tablet, and it now says so
-  rather than leaving a mark.
+**A medicine billed as its ingredients now starts where the code box starts.**
+It was leaving an empty box where a code would have been, on the one line that
+never has one.
