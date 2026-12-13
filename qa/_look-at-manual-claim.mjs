@@ -12,15 +12,16 @@ const LINES = [
   ["ETORICOXIB 120MG (PCD) TABS", "ETOR120", 1, "18.50", "18.50"],
   ["SALBUTAMOL SOLUTION (FARCOLIN) 20ML", "no code on file", 3, "9.75", "7.20"],
   ["AZITHROMYCIN SUSP 200MG/5ML (ZEE) 30ML", "AZI200", 1, "32.00", "0.00"],
+  ["PARACETAMOL 500MG TABS 24S", "PARA500", 1, "4.50", "4.50", true],
 ];
-const row = ([name, code, qty, ask, paid]) => `
- <li>
-  <label class="fin-code-pick"><input type="checkbox" checked></label>
+const row = ([name, code, qty, ask, paid, off]) => `
+ <li class="${off ? "is-off" : ""}">
+  <label class="fin-code-pick"><input type="checkbox" ${off ? "" : "checked"}></label>
   <span class="fin-code-name"><span class="tone-medicine">${name}</span>
     <small class="fin-code-chip"> ${code}</small></span>
   <span class="fin-code-qty">×${qty}</span>
-  <input class="fin-money-in fin-money-ask" value="${ask}">
-  <input class="fin-money-in fin-paid-amount" value="${paid}">
+  <input class="fin-money-in fin-money-ask" value="${ask}" ${off ? "disabled" : ""}>
+  <input class="fin-money-in fin-paid-amount" value="${paid}" ${off ? "disabled" : ""}>
  </li>`;
 
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style>

@@ -12123,12 +12123,12 @@ ${d.action}`}
                                       </span>
                                     )}
                                     {manualClaim && (() => {
-                                      // HOW MANY STILL HAVE NO FIGURE. Not a
-                                      // refusal and not nought - see the
-                                      // amount field below. The count is
-                                      // here because this heading is where
-                                      // somebody checks their own work
-                                      // before pressing Record.
+                                      // HOW MANY NOBODY HAS LOOKED AT. The
+                                      // heading is where somebody checks
+                                      // their own work before pressing
+                                      // Record, so the one count on this
+                                      // screen belongs here.
+                                      //
                                       // STILL AS PRICED, NOT STILL EMPTY.
                                       // The boxes open filled, so "no amount
                                       // yet" would never fire and the one
@@ -12203,31 +12203,25 @@ ${d.action}`}
                                             onChange={(e) =>
                                               setLineOnAid(at, e.target.checked)} />
                                         </label>
+                                        {/* THE CODE FIELD, ON THE PATH THAT
+                                            SENDS A CLAIM. A claim is
+                                            adjudicated on the code, so this
+                                            is where it is typed and learned.
+
+                                            A claim recorded BY HAND has
+                                            already been adjudicated
+                                            somewhere else, so nothing here
+                                            is going to a funder and the code
+                                            has nothing to decide. It is not
+                                            lost for that - it is a learned
+                                            product-to-scheme mapping and it
+                                            is what the claim copy carries -
+                                            so on that path it moves to a
+                                            chip beside the medicine, still
+                                            on the record, just not taking an
+                                            input. The two money boxes take
+                                            the room it gives up. */}
                                         {manualClaim ? null : (
-                                          /* THE AMOUNT THE FUNDER ALLOWED,
-                                             IN THE SLOT THE CODE USUALLY
-                                             HOLDS. Asked for there, and it
-                                             is the right slot: it is where
-                                             the eye already goes for a
-                                             per-line number.
-
-                                             The code is NOT lost for it. It
-                                             is a learned product-to-scheme
-                                             mapping that improves every time
-                                             somebody fills one in, and it is
-                                             what the claim copy carries - so
-                                             it moves to a chip beside the
-                                             medicine, still on the record,
-                                             just not taking the input.
-
-                                             BLANK IS NOT NOUGHT. An empty
-                                             field means nobody has typed it;
-                                             0 means the funder refused the
-                                             line. The two fall to the
-                                             patient alike and mean opposite
-                                             things on the record, so the
-                                             field sends one as absent and
-                                             the other as a figure. */
                                         <SchemeCodeField
                                           compact
                                           // The cursor starts on the first

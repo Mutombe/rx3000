@@ -16190,8 +16190,13 @@ button.fin-ack { cursor: pointer; }
 }
 /* A line taken off the aid has no amount to record: the funder was never
    asked about it. Disabled rather than hidden, so the row keeps its shape
-   and the tick is still obviously the thing that changes it. */
-.fin-paid-amount:disabled { background: var(--tint-weak); cursor: not-allowed; }
+   and the tick is still obviously the thing that changes it.
+
+   BOTH BOXES, NOT ONE. This named `.fin-paid-amount` when that was the only
+   money box on the row. With the asking price beside it, the same selector
+   would grey one of a pair and leave the other looking live - which reads as
+   a field somebody forgot to fill rather than a line nobody is claiming for. */
+.fin-money-in:disabled { background: var(--tint-weak); cursor: not-allowed; }
 .fin-code-chip {
   color: var(--ink-faint); font-size: var(--t-xs);
   font-variant-numeric: tabular-nums;
