@@ -381,13 +381,24 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
         # it is not waiting for the money. Billed here exactly as a paid sale
         # bills it, because for the shelf nothing is different.
         stock_at_the_till.bill_the_stock(db, sale, (acting or user).id)
-        return
         # MONEY ALREADY PAID IS SPENT ON THIS BILL BEFORE ANYBODY IS
         # ASKED FOR IT AGAIN. An account that overpaid last month has
         # that money sitting on it, and chasing a bill it already
         # covers is how a pharmacy loses trust in its own books. No
         # drawer moves - see `account_collect.apply_credit`.
+        #
+        # THIS USED TO SIT BELOW THE `return` ON THE NEXT LINE.
+        #
+        # It was added by "Money already paid is spent on the next bill, and
+        # no drawer moves", which is the whole of what that change was for,
+        # and the `return` was already there from phase 1 - so the feature
+        # shipped unreachable and every account that had overpaid went on
+        # being chased for a bill its own credit already covered. Nothing
+        # failed and nothing was logged, because dead code does not complain.
+        # Guarded now by `a-credit-already-paid-is-spent.py`, which calls the
+        # handler rather than reading it.
         account_collect.apply_credit(db, account.id)
+        return
 
     # Split tender takes over when supplied — the single-tender fields below
     # stay for callers that never need more than one payment.

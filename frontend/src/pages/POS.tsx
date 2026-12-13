@@ -4671,7 +4671,15 @@ export default function POS() {
                     Take a payment
                   </button>
                 )}
-                <IconButton action="remove" onClick={() => setAccount(null)} />
+                {/* AND TAKING THE ACCOUNT OFF TAKES THE BILLING OFF WITH
+                    IT, or the method would stay on an account that is no
+                    longer named and the server would refuse the sale at the
+                    one moment a queue is waiting. Only when it was this that
+                    put it there: a cashier who chose On account by hand and
+                    then changed the customer keeps their own choice. */}
+                <IconButton action="remove"
+                            onClick={() => { setAccount(null);
+                                             if (payMethod === "account") setPayMethod("cash"); }} />
               </div>
             )}
             {patient ? (
@@ -4724,7 +4732,26 @@ export default function POS() {
                     it. */}
                 {accountHits.map((a) => (
                   <div key={`acct-${a.id}`} className="product-pick"
-                       onClick={() => { setAccount(a); clearAccounts(); clearPatients(); setPatientQ(""); setAccountQ(""); }}>
+                       /* CHOOSING THE ACCOUNT IS THE INSTRUCTION TO BILL IT.
+                          It was not. The account was recorded, the payment
+                          method stayed on Cash, and Complete Sale rang the
+                          bill up as cash against a customer who had just been
+                          named as the one being invoiced - reported from the
+                          till in exactly those words. Nine sales have gone on
+                          account in the life of this product, against 416
+                          accounts on file, which is what a feature looks like
+                          when it needs a second, unrelated control set before
+                          it does anything.
+
+                          `account` exists for one purpose and the field says
+                          so: "Who is billed, where that is not the patient."
+                          There is no other reason to pick one, so there is
+                          nothing for the counter to tell the system that the
+                          system cannot already see. It is still a payment
+                          method like any other and the cashier can move it
+                          back to cash; what it stops being is a silent
+                          default that contradicts the choice just made. */
+                       onClick={() => { setAccount(a); if (a.usable) setPayMethod("account"); clearAccounts(); clearPatients(); setPatientQ(""); setAccountQ(""); }}>
                     <span><span className="badge">Account</span> {a.name}</span>
                     <span className="muted">
                       {a.balance > 0 ? `owes ${money(a.balance)}` : "owes nothing"}
