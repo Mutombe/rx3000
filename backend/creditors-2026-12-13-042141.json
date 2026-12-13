@@ -1,0 +1,187 @@
+{
+ "when": "2026-12-13-042141",
+ "updated": [
+  {
+   "id": 18,
+   "name": "ARAVAS PHARMACEUTICALS",
+   "account_number": "998"
+  },
+  {
+   "id": 40,
+   "name": "CARE XPRESS LOBENGULA",
+   "account_number": "Care 35"
+  },
+  {
+   "id": 41,
+   "name": "CARE XPRESS NRZ",
+   "account_number": "02"
+  },
+  {
+   "id": 70,
+   "name": "DOWNTOWN",
+   "account_number": "4695"
+  },
+  {
+   "id": 81,
+   "name": "FLANCON INVESTMENTS",
+   "account_number": "FI01"
+  },
+  {
+   "id": 102,
+   "name": "JEMESIN ENTERPRISES",
+   "account_number": "7890"
+  },
+  {
+   "id": 104,
+   "name": "KING GEORGE PHARMACY",
+   "account_number": "KGP32"
+  },
+  {
+   "id": 107,
+   "name": "LARYSCOPE",
+   "account_number": "03"
+  },
+  {
+   "id": 122,
+   "name": "MULLER & PHIPPS (PVT) LTD",
+   "account_number": "MP01CA15"
+  },
+  {
+   "id": 127,
+   "name": "NEW AVAKASH",
+   "account_number": "FCA_C0119"
+  },
+  {
+   "id": 135,
+   "name": "PCD",
+   "account_number": "01"
+  },
+  {
+   "id": 162,
+   "name": "SKY PHARMACEUTICALS",
+   "account_number": "89"
+  },
+  {
+   "id": 165,
+   "name": "SOUTHERN PHARMACEUTICALS",
+   "account_number": "sp01"
+  },
+  {
+   "id": 183,
+   "name": "VARICHEM PHARMACEUTICALS",
+   "account_number": "CSCE04"
+  },
+  {
+   "id": 190,
+   "name": "WMT PHARMACEUTICALS",
+   "account_number": "wmt"
+  }
+ ],
+ "created": [
+  {
+   "id": 224,
+   "name": "METRO HYPER MARKET SEKE",
+   "account_number": "220329259"
+  },
+  {
+   "id": 225,
+   "name": "AICHE INVESTMENTS",
+   "account_number": "AI"
+  },
+  {
+   "id": 226,
+   "name": "BESCO SHOP",
+   "account_number": "BESCO SHOP"
+  },
+  {
+   "id": 227,
+   "name": "BESCO SHOP (2)",
+   "account_number": "20260926"
+  },
+  {
+   "id": 228,
+   "name": "BIOPHARM SURGICALS",
+   "account_number": "CAR201"
+  },
+  {
+   "id": 229,
+   "name": "CARE XPRESS",
+   "account_number": "Care 57"
+  },
+  {
+   "id": 230,
+   "name": "CHERUB MINI MART",
+   "account_number": "0733878712"
+  },
+  {
+   "id": 231,
+   "name": "CP PACKAGING",
+   "account_number": "3"
+  },
+  {
+   "id": 232,
+   "name": "HAPPY PLATES",
+   "account_number": "HP"
+  },
+  {
+   "id": 233,
+   "name": "MICHAEL GELFAND",
+   "account_number": "2003"
+  },
+  {
+   "id": 234,
+   "name": "MOREPHARMA WHOLESALE (PTY) LTD",
+   "account_number": "SEC75-1"
+  },
+  {
+   "id": 235,
+   "name": "NEOMED PHARMACEUTICALS",
+   "account_number": "NEOMED"
+  },
+  {
+   "id": 236,
+   "name": "ONE MINUTE PHARMACE",
+   "account_number": "f6c9"
+  },
+  {
+   "id": 237,
+   "name": "PLANET PHARMACEUTIICALS",
+   "account_number": "PPC"
+  },
+  {
+   "id": 238,
+   "name": "SANACARE PHARMACY",
+   "account_number": "115623"
+  },
+  {
+   "id": 239,
+   "name": "SCILLATION PVT LIMITED",
+   "account_number": "grfdtgfhjj"
+  },
+  {
+   "id": 240,
+   "name": "SH PHARMACEUTICALS",
+   "account_number": "SH"
+  },
+  {
+   "id": 241,
+   "name": "SILKSILVER",
+   "account_number": "SS"
+  },
+  {
+   "id": 242,
+   "name": "THE COLD CHAIN (PVT) LTD",
+   "account_number": "fca vcaroi"
+  },
+  {
+   "id": 243,
+   "name": "TRINITY PHAR",
+   "account_number": "TRIN"
+  },
+  {
+   "id": 244,
+   "name": "VARUN BEVERAGES",
+   "account_number": "0097722620"
+  }
+ ]
+}
