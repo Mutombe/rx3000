@@ -9,9 +9,16 @@ const X = `<svg width="13" height="13" viewBox="0 0 16 16"><path d="M3 3l10 10M1
 
 /* Read off Dispense.tsx: a claim line, then what it is sent as. */
 const line = (name, code, qty, ask, paid, parts) => `
-<li>
+<li class="${parts.length ? "is-viaparts" : ""}">
   <label class="fin-code-pick"><input type="checkbox" checked></label>
-  <span class="sc-field is-compact"><input class="sc-input" value="${code}" size="8"></span>
+  ${parts.length
+    /* A SPLIT LINE HAS NO CODE FIELD OF ITS OWN, and this harness drew one
+       anyway - an empty input box on the very row whose point is that it has
+       no code. So it showed a tidy gap where the screen showed an empty box,
+       and it would have agreed with any fix made to the gap. Read off
+       Dispense.tsx, which renders `fin-code-viaparts` on that branch. */
+    ? ``
+    : `<span class="sc-field is-compact"><input class="sc-input" value="${code}" size="8"></span>`}
   <span class="fin-code-name"><span class="tone-medicine">${name}</span></span>
   <span class="fin-code-qty">×${qty}</span>
   <span class="fin-code-money">${ask}</span>

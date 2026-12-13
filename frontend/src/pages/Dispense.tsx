@@ -12455,7 +12455,23 @@ ${d.action}`}
                                   <ul className="fin-code-list">
                                     {items.map((i, at) => (
                                       <Fragment key={i.product.id}>
-                                      <li className={i.no_claim ? "is-off" : undefined}>
+                                      <li className={[
+                                        i.no_claim ? "is-off" : "",
+                                        /* NO CODE CELL AT ALL on a line billed
+                                           as its ingredients, so the medicine
+                                           takes the room. The manual path has
+                                           always rendered null here; this one
+                                           kept an empty cell to hold the
+                                           column, and an empty cell is what
+                                           you see - a gap the width of a code
+                                           box with nothing in it, on the one
+                                           row whose point is that it has no
+                                           code. The row drops to three
+                                           columns and the name starts where
+                                           the box used to. */
+                                        (i.components?.length ?? 0) > 0
+                                          ? "is-viaparts" : "",
+                                      ].filter(Boolean).join(" ") || undefined}>
                                         {/* ON THE AID OR NOT, DECIDED HERE.
                                             This list is already every line of
                                             the script with what the scheme is
@@ -12517,8 +12533,7 @@ ${d.action}`}
                                              in; take the cell away as well
                                              and the name slides left on this
                                              row alone. */
-                                          <span className="fin-code-viaparts"
-                                                aria-hidden="true" />
+                                          null
                                         ) : (
                                         <SchemeCodeField
                                           compact

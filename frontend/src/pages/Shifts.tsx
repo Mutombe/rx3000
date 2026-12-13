@@ -601,9 +601,31 @@ export default function Shifts() {
             {history.map((s) => (
               <RowLink key={s.id} to={`/shifts/${s.id}`}
                        prefetch={prefetchRoute}>
-                <td><EntityLink kind="staff" id={s.user_id}>
-                  <Person className="strong" name={s.user?.full_name ?? String(s.user_id)} />
-                </EntityLink></td>
+                <td>
+                  <EntityLink kind="staff" id={s.user_id}>
+                    <Person className="strong"
+                            name={s.user?.full_name ?? String(s.user_id)} />
+                  </EntityLink>
+                  {/* COUNTED BY SOMEBODY ELSE, SAID ON THE ROW.
+                      A till operator may close any drawer at their own shop,
+                      so the person who counted is routinely not the person
+                      whose drawer it is. That was recorded from the start and
+                      reached the printed slip and the detail page - but not
+                      this table, which is the one somebody scans to see the
+                      day's drawers. A fact kept and not shown is not tracked.
+
+                      Only where the two differ. Repeating the same name under
+                      itself on every ordinary row would bury the one row
+                      where it matters. */}
+                  {s.counted_by && s.counted_by.id !== s.user_id && (
+                    <span className="muted small sh-counted-by">
+                      counted by{" "}
+                      <EntityLink kind="staff" id={s.counted_by.id}>
+                        {s.counted_by.full_name}
+                      </EntityLink>
+                    </span>
+                  )}
+                </td>
                 {/* A run number without its till is meaningless, and every shift
                     opened before runs were numbered has neither. Both absent
                     shows a dash rather than "Till  · run 0". */}

@@ -470,6 +470,13 @@ export interface Shift {
   run_number: number;
   draw_no: string;
   user?: User;
+  /** Who actually COUNTED the drawer, which is not who opened it.
+   *
+   *  A till operator may close any drawer at the shop they work in - the rule
+   *  that said otherwise left five open drawers on one till. The count
+   *  carrying the counter's own name is what makes that safe, so this is the
+   *  field that has to be shown wherever a drawer is read. */
+  counted_by?: User | null;
 }
 
 export interface AuditEntry {

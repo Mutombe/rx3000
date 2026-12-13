@@ -13750,7 +13750,18 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* The row's own control, once the line actually has ingredients. It is the
    only time the state is worth seeing from across the table. */
 .disp-dense .rx-icon.is-split { color: var(--accent); }
-.disp-dense .rx-item.is-open > *:not(.rx-item-head):last-child {
+/* THE WELL'S OWN BOTTOM, AND THE PANEL IS NOT IT.
+   This rounds and pads the bottom of an open row's sunk well. `.rx-parts` is
+   the last child whenever a line is billed as its ingredients, so it took the
+   well's bottom corners - and a 2px rule that curves at the end reads as a
+   shape somebody drew rather than an edge, which is exactly what it was
+   reported as.
+
+   The panel was already exempt from this rule's two siblings, the well's
+   padding-left and its background. This was the third and it was missed,
+   which is why setting `border-radius: 0` on the panel itself did not fix it:
+   this selector is more specific and wins. Guarded now, by computed style. */
+.disp-dense .rx-item.is-open > *:not(.rx-item-head):not(.rx-parts):last-child {
   padding-bottom: var(--s3); border-radius: 0 0 var(--r-sm) var(--r-sm);
   margin-bottom: var(--s2);
 }
@@ -28409,4 +28420,22 @@ tbody[aria-busy="true"] td {
    which captioned the gap for somebody already looking at the ingredients
    directly beneath it. The cell itself has to stay: without it the medicine
    beside it slides into the code column on this row and no other. */
-.fin-code-viaparts { display: block; }
+/* A LINE BILLED AS ITS INGREDIENTS HAS NO CODE CELL, so it has three columns
+   and not four, and the medicine starts where the code box starts on every
+   other row. It used to keep an empty cell to hold the column alignment -
+   which is a real thing to want, and it lost: what it actually produced was a
+   7.5rem gap with nothing in it, on the one row whose whole point is that it
+   has no code of its own. A blank the size of a control reads as a control
+   that failed to load.
+
+   The manual path has always rendered nothing in that cell and sizes itself
+   the same way, so this is the two paths agreeing rather than a special
+   case. */
+.fin-code-list > li.is-viaparts {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+/* Who counted a drawer, where that is not whose drawer it is. Sits under the
+   owner rather than in a column of its own: it is true of a minority of rows,
+   and a column that is empty on most of them reads as missing data. */
+.sh-counted-by { display: block; margin-top: 2px; }

@@ -1701,7 +1701,21 @@ class ShiftOut(ORM):
     till_no: str = ""
     run_number: int = 0
     draw_no: str = ""
+    #: Whose drawer it is - the person who opened it and is answerable for it.
     user: Optional[UserOut] = None
+    #: AND WHO ACTUALLY COUNTED IT, which is not the same person.
+    #:
+    #: A till operator may now close any drawer at the shop they work in,
+    #: because the rule that said otherwise produced five open drawers on one
+    #: physical till at Chinamano - the operator on duty could not close the
+    #: one that was there, so they opened another. What makes that safe is
+    #: that the count carries the counter's own name.
+    #:
+    #: It was stored from the start and reached the printed slip and the shift
+    #: detail page, and it was missing from exactly the screen somebody scans
+    #: to see the day's drawers. A fact kept but not shown is not tracked.
+    #: The relationship already existed on the model; only this was missing.
+    counted_by: Optional[UserOut] = None
 
 
 # ---------- audit ----------

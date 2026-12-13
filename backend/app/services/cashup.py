@@ -81,19 +81,58 @@ def may_count(db: Session, acting: User, shift: Shift) -> dict:
     """
     mine = (getattr(shift, "user_id", None) is not None
             and int(shift.user_id) == int(acting.id))
-    wanted = ("cash.count", "cash.reconcile") if mine else ("cash.reconcile",)
+    # AND A DRAWER AT YOUR OWN SHOP COUNTS AS YOURS TO CLOSE.
+    #
+    # The rule was your own drawer or nobody's, and it produced precisely the
+    # thing the paragraphs above warn about. Chinamano ran FIVE open drawers
+    # on one physical till - runs 17, 37, 38, 40 and 41 - because the operator
+    # on duty could not close the one that was there and opened another
+    # instead. One of them had stood open since 24 November. A till holds one
+    # drawer; the system thought it held five, and every figure drawn off
+    # those shifts was wrong for three weeks.
+    #
+    # A shop does not hand over by who opened what. The person who is there at
+    # closing counts what is in the till, and on a late handover that is
+    # routinely not the person who opened it in the morning.
+    #
+    # WHAT REPLACES THE WALL IS THE RECORD, which already exists:
+    # `shifts.counted_by_id` is stamped with whoever committed the count, kept
+    # apart from `shifts.user_id` whose drawer it was. So a drawer closed by a
+    # colleague says so on its own row and on its slip. The count is still
+    # blind, a second count is still refused, and `cashup.variance_threshold`
+    # still sends a drawer out by real money to a manager before it closes.
+    #
+    # THE BRANCH IS READ FROM THE ASSIGNMENT, NOT FROM `branch_scope`.
+    # `for_user` answers "all branches" for three different people, and the
+    # third is anybody nobody has assigned a branch to yet - a default, not a
+    # decision. Routing this through it would quietly give an unassigned
+    # account the authority to close every drawer in the group.
+    at_my_shop = (
+        getattr(shift, "branch_id", None) is not None
+        and (bool(getattr(acting, "all_branches", False))
+             or (getattr(acting, "branch_id", None) is not None
+                 and int(acting.branch_id) == int(shift.branch_id))))
+    ours = mine or at_my_shop
+    wanted = ("cash.count", "cash.reconcile") if ours else ("cash.reconcile",)
     verdicts = [permissions.check(db, acting, cap,
                                   branch_id=getattr(shift, "branch_id", None))
                 for cap in wanted]
     if any(v["allowed"] for v in verdicts):
-        return {"allowed": True, "mine": mine, "needed": wanted[0], "why": ""}
+        return {"allowed": True, "mine": mine, "at_my_shop": at_my_shop,
+                # Said plainly where it is true, because the person pressing
+                # the button should know their name goes on somebody else's
+                # drawer before they press it, not afterwards.
+                "signing_off": not mine,
+                "needed": wanted[0], "why": ""}
     return {
         "allowed": False,
         "mine": mine,
+        "at_my_shop": at_my_shop,
+        "signing_off": not mine,
         "needed": wanted[0],
-        "why": (verdicts[0]["why"] if mine else
-                f"{verdicts[0]['why']} This drawer was opened by somebody "
-                "else, so counting it is a sign-off rather than a cash-up."),
+        "why": (verdicts[0]["why"] if ours else
+                f"{verdicts[0]['why']} This drawer belongs to another branch, "
+                "so counting it is a sign-off rather than a cash-up."),
     }
 
 # The tenders a drawer is reconciled across. Cash is the only one physically

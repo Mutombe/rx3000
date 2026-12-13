@@ -87,16 +87,26 @@ def build() -> dict:
         db.add(shop)
         db.commit()
         branch = models.Branch(name="Chinamano", code="CHN", pharmacy_id=shop.id)
-        db.add(branch)
+        # A SECOND SHOP, because the line now runs between shops rather than
+        # between people. Without one, "a cashier may close a drawer at their
+        # own branch" and "a cashier may close anybody's drawer anywhere" are
+        # the same green run.
+        other = models.Branch(name="Lobengula", code="LBG", pharmacy_id=shop.id)
+        db.add_all([branch, other])
         db.commit()
 
         people = {}
         for role, name in (("cashier", "Chipo"), ("cashier", "Rudo"),
                            ("manager", "Fungi"), ("accountant", "Brian"),
-                           ("pharmacist", "Vanessa")):
+                           ("pharmacist", "Vanessa"),
+                           # Works at the OTHER shop, and holds exactly what
+                           # Rudo holds. The only thing that differs is where.
+                           ("cashier", "Tendai")):
             who = models.User(full_name=name, username=name.lower(),
                               password_hash="x", role=role,
-                              branch_id=branch.id, pharmacy_id=shop.id)
+                              branch_id=(other.id if name == "Tendai"
+                                         else branch.id),
+                              pharmacy_id=shop.id)
             db.add(who)
             people[name] = who
         db.commit()
@@ -179,17 +189,38 @@ def faults() -> list[str]:
                 "own. Said: %s" % verdict["why"])
 
         # ---- somebody else's drawer -------------------------------------
+        # A COLLEAGUE'S DRAWER AT YOUR OWN SHOP IS YOURS TO CLOSE.
+        #
+        # It was not, and that rule produced five open drawers on one physical
+        # till at Chinamano - the operator on duty could not close the one in
+        # front of her, so she opened another, and one of them had stood open
+        # since 24 November. A shop does not hand over by who opened what.
         verdict = cashup.may_count(db, person("Rudo"), drawer("Chipo"))
+        if not verdict["allowed"]:
+            said.append(
+                "A cashier may not close a colleague's drawer at the shop "
+                "they both work in. That is how a till ends up with five "
+                "drawers open on it: the person on duty opens another rather "
+                "than closing the one that is there. Said: %s"
+                % verdict["why"])
+        elif not verdict.get("signing_off"):
+            said.append(
+                "Closing a colleague's drawer is not reported as a sign-off, "
+                "so nothing tells the person pressing the button that their "
+                "name goes on somebody else's drawer.")
+
+        # BUT NOT ANOTHER SHOP'S. Tendai is a cashier holding exactly what
+        # Rudo holds; the only difference is which branch he works at.
+        verdict = cashup.may_count(db, person("Tendai"), drawer("Chipo"))
         if verdict["allowed"]:
             said.append(
-                "One cashier may commit the count on another cashier's "
-                "drawer. Counting a drawer you did not open is a sign-off, "
-                "and a short till could then be closed by whoever was "
-                "nearest.")
-        elif "somebody else" not in (verdict["why"] or ""):
+                "A cashier at another branch may close this shop's drawer. "
+                "The widening is to the shop somebody actually stands in, "
+                "not to everybody holding `cash.count` in the group.")
+        elif "another branch" not in (verdict["why"] or ""):
             said.append(
-                "A cashier refused somebody else's drawer is not told why it "
-                "is different from their own. Said: %s" % verdict["why"])
+                "A cashier refused another branch's drawer is not told why. "
+                "Said: %s" % verdict["why"])
         for name in ("Fungi", "Brian"):
             verdict = cashup.may_count(db, person(name), drawer("Chipo"))
             if not verdict["allowed"]:
@@ -197,12 +228,28 @@ def faults() -> list[str]:
                     "%s may not sign off the cashier's drawer, which is the "
                     "act `cash.reconcile` exists for: %s"
                     % (name, verdict["why"]))
+        # A PHARMACIST AT THE SAME SHOP MAY NOW CLOSE IT, and that is the
+        # change rather than a hole in it: they cover the till, and at nine at
+        # night they are frequently the only person in the building.
+        #
+        # WHAT MUST NOT FOLLOW is that counting became ruling. This check used
+        # to read "a pharmacist may not sign off the cashier's drawer" and it
+        # was carrying two claims at once - who may count, and who may rule on
+        # what the count turns out to be. The first has moved. The second has
+        # not, and it is the one worth guarding: `cash.reconcile` is still
+        # theirs to not have.
         verdict = cashup.may_count(db, person("Vanessa"), drawer("Chipo"))
-        if verdict["allowed"]:
+        if not verdict["allowed"]:
             said.append(
-                "A pharmacist may sign off the cashier's drawer. They may "
-                "count their own — they cover the till — and ruling on "
-                "somebody else's variance is a different act.")
+                "A pharmacist may not close a drawer at their own shop. They "
+                "cover the till, and late in the evening they are often the "
+                "only person there: %s" % verdict["why"])
+        if permissions.check(db, person("Vanessa"), "cash.reconcile",
+                             branch_id=made["branch"])["allowed"]:
+            said.append(
+                "A pharmacist holds `cash.reconcile`. Counting a drawer and "
+                "ruling on what the count turns out to be are two acts, and "
+                "widening the first must not have widened the second.")
 
         # ---- and the pharmacy's own answer still wins --------------------
         #
@@ -302,16 +349,21 @@ def plant() -> int:
 
     # Anybody's drawer, counted by anybody.
     ok = planted(CASHUP, [(
-        '    wanted = ("cash.count", "cash.reconcile") if mine else ("cash.reconcile",)',
+        '    wanted = ("cash.count", "cash.reconcile") if ours else ("cash.reconcile",)',
         '    wanted = ("cash.count", "cash.reconcile")')],
-        "did not open is a sign-off",
-        "another cashier's drawer, counted") and ok
+        # The words the guard now refuses in. The old ones were "did not open
+        # is a sign-off", which stopped being what it says when the line moved
+        # from between PEOPLE to between SHOPS - and a plant matching on a
+        # sentence nobody prints any more reports MISSED on a fault the guard
+        # is in fact catching.
+        "at another branch may close",
+        "any shop's drawer, counted by anybody") and ok
 
     # Your own drawer narrowed to the one capability, which locks the
     # accountant out of the till they are standing at.
     ok = planted(CASHUP, [(
-        '    wanted = ("cash.count", "cash.reconcile") if mine else ("cash.reconcile",)',
-        '    wanted = ("cash.count",) if mine else ("cash.reconcile",)')],
+        '    wanted = ("cash.count", "cash.reconcile") if ours else ("cash.reconcile",)',
+        '    wanted = ("cash.count",) if ours else ("cash.reconcile",)')],
         "covering a till may not count the drawer",
         "your own drawer narrowed to one capability") and ok
 

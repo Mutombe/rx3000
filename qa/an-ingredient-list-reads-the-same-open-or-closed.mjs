@@ -92,6 +92,14 @@ async function measure() {
           r(panel.querySelector(".rx-parts-name")).left - r(el).left),
         paint: getComputedStyle(panel).backgroundColor,
         rule: getComputedStyle(panel).borderLeftWidth,
+        // SQUARE AT BOTH ENDS, read off the computed style rather than the
+        // declaration. The panel sets `border-radius: 0` on itself and was
+        // STILL curved: `.rx-item.is-open > *:not(.rx-item-head):last-child`
+        // rounds the bottom of the open row's well, the panel is that last
+        // child whenever a line is split, and that selector is the more
+        // specific one. Two rules had been exempted and this was the third.
+        // Nothing but the computed value would have caught it.
+        radius: getComputedStyle(panel).borderRadius,
         totalRight: Math.round(r(total).right),
         amtRight: Math.round(r(rows[0].querySelector(".rx-parts-amt")).right),
         headBottom: Math.round(r(head).bottom),
@@ -119,6 +127,13 @@ function faults(m) {
     bad.push(`the ingredients sit ${open.contentIndent}px in on the selected `
       + `row and ${shut.contentIndent}px in on the others, so the same fact `
       + `moves when somebody clicks elsewhere`);
+  }
+  for (const [where, got] of [["the selected row", open], ["the others", shut]]) {
+    if (!/^0px$/.test(got.radius)) {
+      bad.push(`the rule down the side of the ingredients is rounded on `
+        + `${where} - border-radius ${got.radius}. A 2px line that curves at `
+        + `the end reads as a shape somebody drew rather than an edge.`);
+    }
   }
   if (open.paint !== shut.paint) {
     bad.push(`the ingredients are painted ${open.paint} on the selected row `
