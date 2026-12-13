@@ -1024,17 +1024,26 @@ export default function DispensaryWorklist({
                   <ArrowUUpLeft size={13} weight="bold" />
                 </button>
               ) : (
-                <button type="button" className="wl-tag is-do"
+                /* AN ICON, THE SIZE AND SHAPE OF THE REVERSE BESIDE IT.
+                   These two are the same act in two currencies - undoing
+                   a hand-over - and they sat as a 13px glyph and a word
+                   in a pill, at two heights, in the same corner of two
+                   cards. A cash script and a claim now wear the same
+                   control and sit on the same line.
+
+                   The name it acts on stays in the title, because a
+                   script can be several hand-overs and this takes back
+                   ONE: a control that says "not dispensed" over four
+                   lines and reverses one is worse than one that says
+                   which. */
+                <button type="button" className="icon-btn is-undo"
                         onClick={() => onUndispense?.(rx.last_dispensing_id)}
-                        // NAMED, because a script can be several handovers
-                        // and this acts on ONE. A control that says "not
-                        // dispensed" over four lines and takes back one is
-                        // worse than a control that says which.
+                        aria-label={`Take back ${rx.last_product}`}
                         title={rx.lines > 1
-                          ? `Take back ${rx.last_product}, the last of `
-                            + `${rx.lines} handed over on this script`
-                          : `Take back ${rx.last_product}`}>
-                  Not dispensed
+                          ? `Not dispensed: take back ${rx.last_product}, `
+                            + `the last of ${rx.lines} handed over on this script`
+                          : `Not dispensed: take back ${rx.last_product}`}>
+                  <XCircle size={13} weight="bold" />
                 </button>
               )}
             </div>

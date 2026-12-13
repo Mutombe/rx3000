@@ -1,25 +1,24 @@
 # What is new
 
-## Receiving a delivery
+## The dispensary's side rail
 
-**Type, look down, Enter.** The search results are now walked with the
-**down and up arrows** straight from the search box, and Enter takes the
-one you are on. A barcode scanned into an empty box still books straight
-in, as before.
+**One card height down the list.** A waiting card stood at 56 pixels and a
+history card at 96, so a single rail read as two lists stacked on each
+other. Every card is now the same height.
 
-**The whole row is the button.** Picking a medicine no longer means
-reaching for a 90-pixel target at the far right of a line you have already
-read. The column that button occupied now carries the figure the next
-field asks for — **1000 to a pack** — and the row you are on is lit, by
-keyboard or by mouse, with one highlight rather than two.
+**The correction on a cash script is an icon.** *"Not dispensed"* was a
+word in a pill; reversing a claim beside it was a small round glyph. They
+are the same act in two currencies — undoing a hand-over — and they now
+wear the same control at the same size, on the same line. What it takes
+back is still named when you rest on it, because a script can be several
+hand-overs and this takes back one.
 
-**A bin instead of a sentence.** *"Not this one"* was a word-button at the
-foot of the panel, a whole form away from the medicine it undoes and
-sitting shoulder to shoulder with **Book this in** — two opposite acts, the
-same size, side by side. The way out is now a bin beside the carton's own
-name, where it belongs and where it cannot be pressed by mistake. The same
-for taking a booked line off again.
+**The menu beside the search has no box.** It was drawn as a bordered
+white square, which made a fourth field in a row of three, and it stood
+shorter than the search box and four pixels lower. It is now just the
+glyph, in full-strength ink, at the same height as the field beside it.
 
-**And the panel is square.** The medicine's name and its facts share one
-left edge; the bin sits as far from the right as the name does from the
-left; every result row is the same height.
+> Both heights came from the same place: a global rule that gives every
+> button a control's geometry. The history row is a button because the
+> whole row opens a script — and it was being held at a control's 40
+> pixels to show one line of text.

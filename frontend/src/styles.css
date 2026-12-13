@@ -26559,13 +26559,25 @@ textarea.qd-in {
 
      So it carries the surface and the line every other control here
      carries, and the ink is the full-strength one. */
-  background: var(--surface);
-  border: 1px solid var(--line);
+  /* NO BOX, AND THE HEIGHT OF THE FIELD BESIDE IT.
+     It wore a surface and a border because without them it was invisible
+     - but the answer to a control nobody can see is INK, not a box
+     around it. Drawn in the full-strength ink it is as visible as the
+     glyphs on either side of it and does not read as a fourth field in
+     a row of three.
+
+     And it stood 32 against the search row's 40, sitting 4px lower: two
+     controls on one line at two heights on two baselines. It takes the
+     same --control the field takes, so the row has one top and one
+     bottom. */
+  background: none;
+  border: 0;
   border-radius: var(--r-sm);
   color: var(--ink); cursor: pointer;
 }
+.wl-dots { width: var(--control); height: var(--control); align-self: center; }
 .wl-dots > svg { flex: 0 0 auto; }
-.wl-dots:hover { border-color: var(--ink-soft); }
+.wl-dots:hover { background: var(--hover); }
 .wl-dots[aria-expanded="true"] {
   background: var(--ink); border-color: var(--ink); color: var(--surface);
 }
@@ -26578,7 +26590,31 @@ textarea.qd-in {
 /* The history list itself. It scrolls like the other panels; the rows
    inside it are what differ, so this carries only the room they need to
    breathe in a column this narrow. */
-.wl-past .wl-row { padding-top: var(--s2); padding-bottom: var(--s2); }
+/* ONE CARD HEIGHT DOWN THE RAIL. A waiting card stood at 56 and a
+   history card at 96, so the same list read as two lists stacked. The
+   difference was all in the foot: a 32px icon button and a margin above
+   it, under a row that is 20. The foot is now the card's SECOND line,
+   the same as the medicines line on a waiting card, and the controls in
+   it are sized to that line rather than to a toolbar. */
+.wl-past .wl-row {
+  padding-top: var(--s2); padding-bottom: var(--s2);
+  min-height: var(--wl-card-h, 56px); justify-content: center;
+}
+.wl-list > .wl-row, .wl .wl-row { min-height: var(--wl-card-h, 56px); }
+.wl-past .wl-row { gap: 0; }
+/* 18px, so the card's own content comes to 53 and the shared
+   minimum of 56 is what actually sets the height - every card in
+   the rail then stands at one figure rather than at whatever its
+   contents happened to add up to. */
+.wl-past .wl-past-foot { margin-top: 0; min-height: 1.125rem; }
+/* The two corrections, at the size of the line they sit on - and the
+   same size as each other, because reversing a claim and taking back a
+   cash hand-over are one act in two currencies. */
+.wl-past-foot .icon-btn {
+  width: 1.125rem; height: 1.125rem; min-height: 0; padding: 0;
+  border-radius: var(--r-sm);
+}
+.wl-past-foot .icon-btn > svg { flex: 0 0 auto; }
 
 /* What has already gone out. Three facts a row: what, who it concerns,
    and when - the third being the one somebody scans down. */
@@ -26589,6 +26625,24 @@ textarea.qd-in {
      that opens a script is still a row of a list, and twelve buttons
      each with their own edge is a different screen. */
   width: 100%; text-align: left; font: inherit; cursor: pointer;
+  /* AND IT IS NOT A CONTROL, SO IT DOES NOT STAND AT A CONTROL'S HEIGHT.
+     `button, .btn` sets `height: var(--control)` - 40px - and this is a
+     <button> because the whole row opens a script. That one inherited
+     line was the entire difference between a waiting card at 56 and a
+     history card at 96: the row inside it was being held at 40 for a
+     single line of text.
+
+     The same trap as the register card, where the base button's
+     `justify-content: center` centred a name that the stylesheet said
+     was left-aligned. A global button style is written for controls, and
+     every list row built out of one has to take its geometry back. */
+  height: auto; min-height: 0; padding: 0; background: none; border: 0;
+  /* AND THE INK, WHICH IS THE HALF THAT IS EASY TO FORGET. The base rule
+     is `background: var(--accent); color: var(--accent-ink)` - the two go
+     together. Taking the fill away and leaving the colour put a near-white
+     name on a white card: measurable as perfectly aligned, and unreadable.
+     Found by looking at it, not by measuring it. */
+  color: inherit;
 }
 /* The row is a container again; the part that OPENS the script is the
    button inside it, so the two corrections beside it are not nested in
