@@ -12503,10 +12503,22 @@ ${d.action}`}
                                              is the reason it is being split.
                                              An input inviting a dispenser to
                                              fix something that is not broken
-                                             is worse than no input. */
-                                          <span className="fin-code-viaparts">
-                                            as below
-                                          </span>
+                                             is worse than no input.
+
+                                             EMPTY, NOT "as below". The words
+                                             were there to explain the gap and
+                                             they were explaining it to
+                                             somebody already looking at the
+                                             ingredients directly underneath -
+                                             a caption on the thing it is
+                                             captioning. The cell stays so the
+                                             medicine beside it keeps the
+                                             column every other row puts it
+                                             in; take the cell away as well
+                                             and the name slides left on this
+                                             row alone. */
+                                          <span className="fin-code-viaparts"
+                                                aria-hidden="true" />
                                         ) : (
                                         <SchemeCodeField
                                           compact

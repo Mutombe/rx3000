@@ -13645,6 +13645,13 @@ table.dt.sub th { font-size: var(--t-xs); }
   margin: 0 0 var(--s2) calc(12px + var(--s3));
   padding: var(--s2) 0 var(--s2) var(--s3);
   border-left: 2px solid var(--line);
+  /* SQUARE, AND SAID OUT LOUD. The rule is a margin note, not a card, and a
+     rounded end makes a 2px line read as a shape somebody drew rather than
+     an edge. Pinned rather than left at the default because this product
+     already has a rounded component carrying exactly this border
+     (`.product-pick.is-near`), and anybody making the two match should have
+     to delete a line that says why they do not. */
+  border-radius: 0;
   background: none;
 }
 /* THE HEADING AND THE ROWS SHARE ONE TEMPLATE, which is the only way the
@@ -28359,6 +28366,7 @@ tbody[aria-busy="true"] td {
   margin: 0 0 var(--s2) calc(1.25rem + var(--s2));
   padding: var(--s1) 0 var(--s1) var(--s2);
   border-left: 2px solid var(--line);
+  border-radius: 0;        /* square, for the reason the table's panel is */
   background: none;
 }
 .fin-parts-say {
@@ -28394,11 +28402,11 @@ tbody[aria-busy="true"] td {
 .fin-parts-qty { color: var(--ink-soft); font-size: var(--t-xs); }
 
 /* A LINE WHOSE OWN CODE IS NOT GOING ANYWHERE. It is billed as the
-   ingredients under it, so the code column says where to look rather than
-   offering an input that would be learned, stored and never sent. Sits in
-   the column the field would have taken, so the list keeps its four columns
-   on every row. */
-.fin-code-viaparts {
-  font-size: var(--t-xs); color: var(--ink-faint, var(--ink-soft));
-  font-style: italic; text-align: center;
-}
+   ingredients under it, so the code column is empty rather than offering an
+   input that would be learned, stored and never sent.
+
+   AN EMPTY CELL, HOLDING ITS COLUMN. It carried the words "as below" first,
+   which captioned the gap for somebody already looking at the ingredients
+   directly beneath it. The cell itself has to stay: without it the medicine
+   beside it slides into the code column on this row and no other. */
+.fin-code-viaparts { display: block; }
