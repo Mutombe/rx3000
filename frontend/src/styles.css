@@ -26798,6 +26798,23 @@ textarea.qd-in {
   min-height: var(--wl-card-h, 56px); justify-content: center;
 }
 .wl-list > .wl-row, .wl .wl-row { min-height: var(--wl-card-h, 56px); }
+/* A CARD IS NEVER SQUEEZED SMALLER THAN WHAT IS IN IT.
+   `.wl-list` is a flex COLUMN, so every card in it is a flex item - and a
+   flex item's default `flex-shrink: 1` means the browser's answer to "this
+   list is taller than its box" is to squash the children rather than to
+   scroll. The list already scrolls; it was simply never asked to, because
+   the cards gave way first.
+   With a dozen scripts on the rail every history card was crushed from the
+   76px its contents need to this 56px floor, and the foot - the medical-aid
+   badge and the reverse / not-dispensed control - ended 21px BELOW the card
+   meant to contain it. `justify-content: center` then split that overflow
+   top and bottom, which is why a sliver of amber badge peeked under every
+   card and nothing else of the foot was anywhere.
+   FIVE CARDS FIT AND PROVE NOTHING. The fault exists only once the list
+   overflows, which is the ordinary case at a counter and never the case in
+   a fixture of two or three rows - so the guard fills the rail on purpose
+   and refuses to run if it is not overflowing. */
+.wl-list > .wl-row, .wl .wl-row { flex: 0 0 auto; }
 .wl-past .wl-row { gap: 0; }
 /* 18px, so the card's own content comes to 53 and the shared
    minimum of 56 is what actually sets the height - every card in
