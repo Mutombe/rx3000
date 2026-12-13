@@ -1379,6 +1379,16 @@ export default function Dispense() {
    *  thirty-five dollar script.
    */
   const [paidByLine, setPaidByLine] = useState<Record<number, string>>({});
+  /** The asking price per line while somebody is typing over it.
+   *
+   *  A DRAFT, SO THE FIELD CAN BE HALF-TYPED. The figure that counts lives on
+   *  the line itself as `price`, per unit, and everything downstream totals
+   *  from there. But this box holds a LINE total, and dividing "1" by a
+   *  quantity of 3 on the way to "12.50" would rewrite the field under the
+   *  cursor. So the string stays here while it is being typed and the line
+   *  is updated whenever it parses.
+   */
+  const [askingByLine, setAskingByLine] = useState<Record<number, string>>({});
   /** The funder's own number for the claim they already hold.
    *
    *  Theirs, not ours: their remittance quotes it, and `claim_matching` now
@@ -7080,12 +7090,16 @@ export default function Dispense() {
             ...(manualClaim ? {
               manual: true,
               funder_reference: manualRef.trim(),
+              // WHAT THE BOX SHOWS IS WHAT IS SENT. The field opens
+              // filled with the asking price, so reading `paidByLine`
+              // alone would send nothing for every line nobody retyped -
+              // the screen saying the funder allowed 24.00 and the claim
+              // saying nobody had answered for it.
               paid_by_line: Object.fromEntries(
                 items
                   .filter((i) => !i.no_claim
-                                 && (paidByLine[i.product.id] ?? "").trim() !== "")
-                  .map((i) => [String(i.product.id),
-                               Number(paidByLine[i.product.id])])),
+                                 && theyPaidOn(i).trim() !== "")
+                  .map((i) => [String(i.product.id), Number(theyPaidOn(i))])),
             } : {}),
             // The print, where one was taken a moment ago on this counter's
             // reader. Sent and then forgotten by both ends: there is no
@@ -7941,6 +7955,33 @@ export default function Dispense() {
   const twoMonies = !!fundMoney.code && !!fundMoney.base
     && fundMoney.code !== fundMoney.base;
 
+  /** What a line is being asked for, in the shop's money. */
+  const askingOn = (i: typeof items[number]): number => {
+    const typed = askingByLine[i.product.id];
+    if (typed !== undefined && typed.trim() !== "") return Number(typed) || 0;
+    return lineEach(i) * (i.quantity || 0);
+  };
+
+  /** The same figure in the FUND'S money, which is what the paid box holds.
+   *
+   *  THE TWO BOXES ARE NOT IN THE SAME CURRENCY AND LOOK AS IF THEY ARE.
+   *
+   *  `manualMoney` divides what is typed by `fundMoney.rate` to reach base,
+   *  so the paid box is read as the funder's own money - which is right,
+   *  because it is copied off the funder's screen. The price beside it is
+   *  the till's. Seeding one from the other without the rate would put a USD
+   *  figure in a ZWG field and understate the shortfall by the whole
+   *  exchange rate, which is the one fault on this screen that can hand
+   *  somebody a bill thirty-five times what they owe.
+   */
+  const askingInTheirMoney = (i: typeof items[number]): string =>
+    (askingOn(i) * (fundMoney.rate || 1)).toFixed(2);
+
+  /** What this line's paid box is showing, typed or not. One definition,
+   *  because the row, the shortfall and the claim must not disagree. */
+  const theyPaidOn = (i: typeof items[number]): string =>
+    paidByLine[i.product.id] ?? askingInTheirMoney(i);
+
   /** The name to bill under: the FUND the claim reaches, not the aid row.
    *
    *  A patient's medical aid row is our record of who they are with. The
@@ -7978,8 +8019,13 @@ export default function Dispense() {
     let blank = 0;
     for (const line of items) {
       if (line.no_claim) continue;
-      const said = (paidByLine[line.product.id] ?? "").trim();
-      if (!said) { blank += 1; continue; }
+      // THE SAME FIGURE THE ROW IS SHOWING. `blank` now counts the lines
+      // nobody has TOUCHED rather than the lines with nothing in them,
+      // because every box carries the asking price from the moment it
+      // opens. The heading says so in those words.
+      if (paidByLine[line.product.id] === undefined) blank += 1;
+      const said = theyPaidOn(line).trim();
+      if (!said) continue;
       paid += Number(said) || 0;
     }
     const whole = split?.total ?? pricing?.totals.gross ?? 0;
@@ -12057,7 +12103,8 @@ ${d.action}`}
                                   block. A pharmacy may well claim anyway and
                                   chase the code afterwards. */}
                               {claiming && aidScheme !== "" && items.length > 0 && (
-                                <div className="fin-panel fin-codes">
+                                <div className={"fin-panel fin-codes"
+                                                + (manualClaim ? " is-manual" : "")}>
                                   <h4>
                                     {manualClaim
                                       ? `What ${billedName} paid`
@@ -12082,13 +12129,20 @@ ${d.action}`}
                                       // here because this heading is where
                                       // somebody checks their own work
                                       // before pressing Record.
+                                      // STILL AS PRICED, NOT STILL EMPTY.
+                                      // The boxes open filled, so "no amount
+                                      // yet" would never fire and the one
+                                      // check on this screen would have gone
+                                      // quiet. What is worth flagging is the
+                                      // same thing it always was: how many
+                                      // lines nobody has actually looked at.
                                       const blank = items.filter(
                                         (i) => !i.no_claim
-                                          && !(paidByLine[i.product.id] || "").trim()
+                                          && paidByLine[i.product.id] === undefined
                                       ).length;
                                       return blank ? (
                                         <span className="badge warn">
-                                          {blank} with no amount yet
+                                          {blank} still at the asking price
                                         </span>
                                       ) : null;
                                     })()}
@@ -12108,6 +12162,27 @@ ${d.action}`}
                                       ) : null;
                                     })()}
                                   </h4>
+                                  {/* WHICH COLUMN IS WHICH, SAID ONCE.
+                                      Two bare number boxes side by side are
+                                      two unlabelled figures, and these two
+                                      are not even in the same currency - so
+                                      the right-hand head names the funder's
+                                      money where it differs from the till's.
+                                      Above the list, not on every row: the
+                                      columns do not move, and a caption per
+                                      line is what eats a narrow dialog. */}
+                                  {manualClaim && (
+                                    <div className="fin-code-heads" aria-hidden="true">
+                                      <span />
+                                      <span>Medicine</span>
+                                      <span />
+                                      <span>Price{fundMoney.base ? ` (${fundMoney.base})` : ""}</span>
+                                      <span>
+                                        They paid{twoMonies && fundMoney.code
+                                                   ? ` (${fundMoney.code})` : ""}
+                                      </span>
+                                    </div>
+                                  )}
                                   <ul className="fin-code-list">
                                     {items.map((i, at) => (
                                       <li key={i.product.id}
@@ -12128,7 +12203,7 @@ ${d.action}`}
                                             onChange={(e) =>
                                               setLineOnAid(at, e.target.checked)} />
                                         </label>
-                                        {manualClaim ? (
+                                        {manualClaim ? null : (
                                           /* THE AMOUNT THE FUNDER ALLOWED,
                                              IN THE SLOT THE CODE USUALLY
                                              HOLDS. Asked for there, and it
@@ -12153,29 +12228,6 @@ ${d.action}`}
                                              things on the record, so the
                                              field sends one as absent and
                                              the other as a figure. */
-                                          <input
-                                            className="fin-paid-amount"
-                                            type="text" inputMode="decimal"
-                                            disabled={i.no_claim}
-                                            value={paidByLine[i.product.id] ?? ""}
-                                            placeholder={fundMoney.code || "Paid"}
-                                            aria-label={`What ${schemeName} paid for `
-                                                        + `${i.product.name}, in `
-                                                        + `${fundMoney.code || "their currency"}`}
-                                            autoFocus={at === items.findIndex(
-                                              (x) => !x.no_claim
-                                                && !(paidByLine[x.product.id] || "").trim())}
-                                            onChange={(e) => {
-                                              const said = e.target.value;
-                                              // Digits and one point only. A
-                                              // word here is a figure nobody
-                                              // can see is missing.
-                                              if (said && !/^\d*\.?\d{0,2}$/.test(said)) return;
-                                              setPaidByLine((was) => ({
-                                                ...was, [i.product.id]: said }));
-                                            }}
-                                          />
-                                        ) : (
                                         <SchemeCodeField
                                           compact
                                           // The cursor starts on the first
@@ -12221,9 +12273,94 @@ ${d.action}`}
                                           )}
                                         </span>
                                         <span className="fin-code-qty">×{i.quantity}</span>
-                                        <span className="fin-code-money">
-                                          {money(lineEach(i) * (i.quantity || 0))}
-                                        </span>
+                                        {/* TWO FIGURES, BECAUSE THERE ARE TWO.
+                                            What the line is worth, and what
+                                            the funder actually allowed on it.
+                                            This row carried only the second,
+                                            and the first was in the markup
+                                            under `display: none` - so a
+                                            dispenser typing what a funder paid
+                                            had nothing on screen to type it
+                                            against, and had to hold the asking
+                                            price in their head from the
+                                            previous panel.
+
+                                            BOTH TAKE TYPING. The price because
+                                            a funder's answer regularly settles
+                                            what the line is worth, and the
+                                            allowed amount because that is the
+                                            fact being recorded. */}
+                                        {manualClaim ? (
+                                          <>
+                                            <input
+                                              className="fin-money-in fin-money-ask"
+                                              type="text" inputMode="decimal"
+                                              disabled={i.no_claim}
+                                              value={askingByLine[i.product.id]
+                                                     ?? (lineEach(i) * (i.quantity || 0)).toFixed(2)}
+                                              aria-label={`What ${i.product.name} is priced at`}
+                                              onChange={(e) => {
+                                                const said = e.target.value;
+                                                if (said && !/^\d*\.?\d{0,2}$/.test(said)) return;
+                                                setAskingByLine((was) => ({
+                                                  ...was, [i.product.id]: said }));
+                                                // AND ONTO THE LINE, so the
+                                                // bill, the shortfall and the
+                                                // sale all move with it. The
+                                                // line holds a PER UNIT
+                                                // price; this box holds the
+                                                // line's total.
+                                                const n = Number(said);
+                                                if (said.trim() === "" || Number.isNaN(n)) return;
+                                                const each = (i.quantity || 0)
+                                                  ? n / (i.quantity || 1) : n;
+                                                setItems((was) => was.map(
+                                                  (x, k) => (k === at ? { ...x, price: each } : x)));
+                                              }}
+                                            />
+                                            <input
+                                              className="fin-money-in fin-paid-amount"
+                                              type="text" inputMode="decimal"
+                                              disabled={i.no_claim}
+                                              /* FILLED WITH THE ASKING
+                                                 PRICE, in the funder's money.
+                                                 Asked for: the commonest
+                                                 answer by far is that the
+                                                 funder allowed what was
+                                                 asked, and a dispenser who
+                                                 had to retype it on every
+                                                 line was doing the system's
+                                                 arithmetic for it. */
+                                              value={paidByLine[i.product.id]
+                                                     ?? askingInTheirMoney(i)}
+                                              aria-label={`What ${schemeName} paid for `
+                                                          + `${i.product.name}, in `
+                                                          + `${fundMoney.code || "their currency"}`}
+                                              /* THE CURSOR STARTS ON THE FIRST
+                                                 LINE NOBODY HAS TOUCHED, which
+                                                 is still a real question even
+                                                 though every box now shows a
+                                                 figure: the placeholder is the
+                                                 asking price, not an answer. */
+                                              autoFocus={at === items.findIndex(
+                                                (x) => !x.no_claim
+                                                  && !(paidByLine[x.product.id] || "").trim())}
+                                              onChange={(e) => {
+                                                const said = e.target.value;
+                                                // Digits and one point only. A
+                                                // word here is a figure nobody
+                                                // can see is missing.
+                                                if (said && !/^\d*\.?\d{0,2}$/.test(said)) return;
+                                                setPaidByLine((was) => ({
+                                                  ...was, [i.product.id]: said }));
+                                              }}
+                                            />
+                                          </>
+                                        ) : (
+                                          <span className="fin-code-money">
+                                            {money(lineEach(i) * (i.quantity || 0))}
+                                          </span>
+                                        )}
                                       </li>
                                     ))}
                                   </ul>

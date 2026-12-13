@@ -16109,6 +16109,48 @@ button.fin-ack { cursor: pointer; }
   display: grid; grid-template-columns: auto 7.5rem minmax(0, 1fr) auto;
   align-items: center; gap: var(--s2); font-size: var(--t-base); min-width: 0;
 }
+/* ---- a claim recorded by hand: two figures, not one --------------------
+   The code column collapses, because on this path the code is a chip beside
+   the medicine and takes no input. What the row ends with instead is the
+   pair that matters: what the line is priced at, and what the funder
+   allowed on it.
+
+   FIXED COLUMNS, AND THE NAME TAKES THE SLACK. Two money boxes sized from
+   their content would grow and shrink as figures are typed, so the medicine
+   beside them would reflow on every keystroke. 5.5rem holds 99999.99 at this
+   size with room for the padding, and the dialog is narrow enough that the
+   name is where any remaining width belongs.
+
+   The heading row is ONE pair of labels above the list rather than a caption
+   per row: eleven lines of "Price / They paid" is what eats a tight dialog,
+   and the columns are in the same place on every row anyway. */
+.fin-codes.is-manual .fin-code-list li,
+.fin-codes.is-manual .fin-code-heads {
+  grid-template-columns: auto minmax(0, 1fr) auto 5.5rem 5.5rem;
+}
+.fin-code-heads {
+  display: grid; align-items: end; gap: var(--s2);
+  margin-bottom: var(--s1); padding-bottom: 2px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: var(--t-xs); color: var(--ink-soft);
+}
+.fin-code-heads > span:nth-child(4),
+.fin-code-heads > span:nth-child(5) { text-align: right; }
+/* Both money boxes share one shape, so the decimal points stack down the
+   two columns and the pair reads as a pair rather than as two controls that
+   happen to be adjacent. */
+.fin-money-in {
+  width: 100%; box-sizing: border-box;
+  height: 30px; min-height: 0; padding: 2px 8px;
+  text-align: right; font-variant-numeric: tabular-nums;
+  font-size: var(--t-sm);
+}
+/* AND THEY ARE NOT THE SAME CLAIM. The asking price is the pharmacy's own
+   figure and sits quiet; what the funder allowed is the thing being
+   recorded, so it carries the weight. Without this the eye has no way to
+   tell which box it is in, and they are in different currencies. */
+.fin-money-ask { color: var(--ink-mid); background: var(--surface-sunk); }
+.fin-paid-amount { font-weight: 600; }
 .fin-code-pick {
   display: inline-flex; align-items: center; margin: 0; cursor: pointer;
 }
