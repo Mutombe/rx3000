@@ -166,6 +166,9 @@ export default function ReceiveStock() {
   //: The line being keyed. One at a time, because the carton in the hand is
   //: one carton, and a grid of empty rows is a form rather than a counter.
   const [term, setTerm] = useState("");
+  /** Which result the keyboard is on. Reset whenever the term
+   *  changes, because the list underneath it has changed. */
+  const [cursor, setCursor] = useState(0);
   const [found, setFound] = useState<Found[] | null>(null);
   const [picked, setPicked] = useState<Found | null>(null);
   /** The medicine being created because the search found none.
@@ -651,10 +654,38 @@ export default function ReceiveStock() {
             <Field label="Scan or search" span={6}>
               <div className="rcv-scan">
                 <Barcode />
+                {/* DOWN GOES INTO THE RESULTS, which is what a hand
+                    reaching for the next carton expects: type, look, down,
+                    Enter. The keys are answered here and marked used, so
+                    the product-wide field flow stands aside - it would
+                    otherwise read Down as "the field below this one" and
+                    leave the list behind. */}
                 <input ref={scanBox} value={term} autoFocus
-                  onChange={(e) => setTerm(e.target.value)}
+                  onChange={(e) => { setTerm(e.target.value); setCursor(0); }}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") { e.preventDefault(); submitScan(); }
+                    const hits = found ?? [];
+                    if (e.key === "ArrowDown" && hits.length) {
+                      e.preventDefault();
+                      setCursor((c) => Math.min(c + 1, hits.length - 1));
+                      return;
+                    }
+                    if (e.key === "ArrowUp" && hits.length) {
+                      e.preventDefault();
+                      setCursor((c) => Math.max(c - 1, 0));
+                      return;
+                    }
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      // A list on screen means the cursor has already
+                      // chosen; only an empty list falls through to the
+                      // scan, which is what a barcode gun sends.
+                      if (hits.length) pick(hits[Math.min(cursor, hits.length - 1)]);
+                      else submitScan();
+                      return;
+                    }
+                    if (e.key === "Escape" && hits.length) {
+                      e.preventDefault(); setTerm(""); setCursor(0);
+                    }
                   }}
                   placeholder="Barcode, stock code or name" />
               </div>
@@ -667,19 +698,31 @@ export default function ReceiveStock() {
                 <Th className="col-med">Medicine</Th>
                 <Th className="col-code">Code</Th>
                 <Th className="num col-count">Per pack</Th>
-                <Th className="col-count" />
               </tr></thead>
               <tbody>
-                {found.map((row) => (
-                  <tr key={row.id}>
+                {found.map((row, i) => (
+                  /* THE WHOLE ROW IS THE BUTTON. A 90px target at the far
+                     right of a line somebody is already reading is the
+                     slowest part of booking a carton in, and the column it
+                     occupied is better spent saying what the pack holds -
+                     which is the figure the next field asks for. */
+                  <tr key={row.id}
+                      className={`rcv-hit${i === cursor ? " on" : ""}`}
+                      tabIndex={0} role="button"
+                      aria-label={`Choose ${row.name}`}
+                      onMouseEnter={() => setCursor(i)}
+                      onClick={() => pick(row)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault(); pick(row);
+                        }
+                      }}>
                     <td>{row.name}</td>
-                    <td>{row.stock_code || row.barcode
+                    <td className="mono">{row.stock_code || row.barcode
                       || "no code on file"}</td>
-                    <td className="num">{row.units_per_pack || 1}</td>
                     <td className="num">
-                      <button className="btn small" onClick={() => pick(row)}>
-                        <Plus /> This one
-                      </button>
+                      <b>{row.units_per_pack || 1}</b>
+                      <span className="muted rcv-hit-unit">to a pack</span>
                     </td>
                   </tr>
                 ))}
@@ -718,14 +761,36 @@ export default function ReceiveStock() {
 
           {picked && (
             <>
-              <h4>{picked.name}
-                <span className="muted">
-                  {" "}· {picked.units_per_pack || 1} to a pack
-                  {picked.schedule_code
-                    ? ` · ${picked.schedule_code}`
-                    : " · no schedule recorded"}
-                </span>
-              </h4>
+              {/* THE CARTON IN HAND, AND THE WAY BACK OUT OF IT.
+                  "Not this one" was a word-button at the foot of the
+                  panel, a whole form away from the name it undoes and
+                  sitting beside the one button that commits - two
+                  opposite acts, the same size, side by side. The way out
+                  belongs beside the thing it discards, and it is a bin,
+                  which needs no reading. */}
+              <div className="rcv-picked">
+                <div className="rcv-picked-what">
+                  <h4>{picked.name}</h4>
+                  <p className="rcv-picked-facts">
+                    <b>{picked.units_per_pack || 1}</b> to a pack
+                    <span className="rcv-dot" aria-hidden>·</span>
+                    {picked.schedule_code || "no schedule recorded"}
+                    {picked.stock_code && (
+                      <>
+                        <span className="rcv-dot" aria-hidden>·</span>
+                        <span className="mono">{picked.stock_code}</span>
+                      </>
+                    )}
+                  </p>
+                </div>
+                <button type="button" className="btn ghost icon-only rcv-drop"
+                        title="Not this one - put the carton back"
+                        aria-label="Not this one"
+                        onClick={() => { setPicked(null); setCursor(0);
+                                         scanBox.current?.focus(); }}>
+                  <Trash size={15} />
+                </button>
+              </div>
               <FormRow>
                 <Field label="Packs" span={2} required>
                   <input value={packs} inputMode="numeric" autoFocus
@@ -814,12 +879,13 @@ export default function ReceiveStock() {
                   as wanting them "spaced between them and horizontally
                   aligned", and `.btn-row` is what every other pair of
                   actions in the product already uses for exactly that. */}
+              {/* ONE ACT AT THE FOOT, because only one of them belongs
+                  here. Discarding the carton is beside the carton's name
+                  above, where it cannot be pressed by somebody reaching
+                  for Book this in. */}
               <div className="btn-row rcv-actions">
                 <button className="btn primary" onClick={addLine} disabled={adding}>
                   <Check /> {adding ? "Booking in…" : "Book this in"}
-                </button>
-                <button className="btn" onClick={() => setPicked(null)}>
-                  Not this one
                 </button>
               </div>
             </>
@@ -857,9 +923,11 @@ export default function ReceiveStock() {
                     <td className="num">{money(l.packs * l.pack_cost)}</td>
                     <td className="num">
                       {l.line_id === null ? null : (
-                        <button className="btn small" title="Keyed in error"
+                        <button className="btn ghost icon-only rcv-drop"
+                          title="Keyed in error - take this line off again"
+                          aria-label={`Take ${l.name} off again`}
                           onClick={() => dropLine(l, i)}>
-                          <Trash /> Off again
+                          <Trash size={15} />
                         </button>
                       )}
                     </td>

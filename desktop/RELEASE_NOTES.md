@@ -1,36 +1,25 @@
 # What is new
 
-## Enter walks the fields, and the arrows steer between them
+## Receiving a delivery
 
-Everywhere in the product. Type into a box, press **Enter**, and the
-cursor moves to the next field. Use the **arrow keys** and it moves the way
-you point — up, down, left or right — by where the fields actually are on
-the screen rather than by the order they happen to be written in, so a
-form laid out in two columns behaves the way it looks.
+**Type, look down, Enter.** The search results are now walked with the
+**down and up arrows** straight from the search box, and Enter takes the
+one you are on. A barcode scanned into an empty box still books straight
+in, as before.
 
-**It stands aside wherever it would get in the way**, which is most of the
-care in it:
+**The whole row is the button.** Picking a medicine no longer means
+reaching for a 90-pixel target at the far right of a line you have already
+read. The column that button occupied now carries the figure the next
+field asks for — **1000 to a pack** — and the row you are on is lit, by
+keyboard or by mouse, with one highlight rather than two.
 
-- **Enter in a message box** is still a new line.
-- **Enter on the last field** of a form does nothing, so a key cannot
-  silently save something.
-- **Left and right move the cursor through your text first** and only
-  leave the box once the cursor has nowhere left to go.
-- **Up and down on a number box** still step the number.
-- **An open dropdown keeps its own arrows**, which is how you choose from
-  one.
-- **Any screen that already answers a key keeps it** — the dispensary's
-  capture chain, the code dialog and the scanner are unchanged.
+**A bin instead of a sentence.** *"Not this one"* was a word-button at the
+foot of the panel, a whole form away from the medicine it undoes and
+sitting shoulder to shoulder with **Book this in** — two opposite acts, the
+same size, side by side. The way out is now a bin beside the carton's own
+name, where it belongs and where it cannot be pressed by mistake. The same
+for taking a booked line off again.
 
-Arriving in a box selects what is in it, so typing replaces it.
-
-## Overriding a price returns you to the medicine box
-
-Type a price over a line, press **Enter**, and the cursor goes back to the
-medicine search ready for the next item.
-
-It did that already if you reached the price by walking the columns — but
-not if you went straight to it and changed the figure. Changing a price
-asks for a code, and the cursor was being sent to the medicine box on a
-timer while that dialog was opening on top of it. It now waits for the
-price to be settled and then moves, however long the dialog takes.
+**And the panel is square.** The medicine's name and its facts share one
+left edge; the bin sits as far from the right as the name does from the
+left; every result row is the same height.

@@ -24971,6 +24971,50 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
    between the panels about where the row sits. `.btn-row` gives the gap;
    this gives both panels the same space above it, so the two read as the
    same control in the same place rather than as two accidents. */
+/* RECEIVING A DELIVERY: the search hit, the carton in hand, the bin.
+   -------------------------------------------------------------------
+   A hit is pressed with the whole row, so it has to LOOK pressable and
+   has to show where the keyboard is - the cursor and the mouse land on
+   the same highlight, because two different ones on one list is two
+   answers to "which one am I on". */
+.rcv-hit { cursor: pointer; }
+.rcv-hit > td { transition: background 90ms ease; }
+.rcv-hit:hover > td, .rcv-hit.on > td {
+  background: var(--accent-soft, rgba(29, 58, 138, .07));
+}
+.rcv-hit.on > td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.rcv-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* The figure that replaced the button, with its unit kept quiet beside
+   it: the number is what is read, the words are what make it mean
+   something the first time. */
+.rcv-hit-unit { margin-left: var(--s2); font-size: var(--t-xs); }
+
+/* The carton in hand. Name and facts to the left, the way out on the
+   right, on one row with one baseline. */
+.rcv-picked {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: var(--s3); margin: var(--s2) 0 var(--s4);
+  padding-bottom: var(--s3); border-bottom: 1px solid var(--line);
+}
+.rcv-picked-what { min-width: 0; }
+.rcv-picked h4 {
+  margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rcv-picked-facts {
+  margin: 2px 0 0; font-size: var(--t-sm); color: var(--ink-faint);
+}
+.rcv-dot { margin: 0 var(--s2); opacity: .55; }
+/* A bin is a quiet control until it is reached for, and red only then:
+   one drawn in red all day reads as a warning about the row it sits in. */
+.rcv-drop { flex: none; color: var(--ink-faint); }
+.rcv-drop:hover, .rcv-drop:focus-visible {
+  color: var(--danger, #b3261e);
+  background: var(--danger-soft, rgba(179, 38, 30, .08));
+}
+
 .rcv-actions { margin-top: var(--s4); align-items: center; }
 
 /* A search that found nothing, and the way out of it on the same line. */
