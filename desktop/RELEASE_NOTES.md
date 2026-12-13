@@ -1,77 +1,49 @@
 # What is new
 
-## Billing a combination as the medicines it is made of
+## Compounded preparations are costed correctly
 
-**A medical aid that has no code for a combination usually has one for each
-of its ingredients.** AMLOTEL is amlodipine and telmisartan in one tablet. If
-the aid has never heard of AMLOTEL the line is refused and the whole price
-falls on the patient — even though the same aid pays for amlodipine and for
-telmisartan without argument.
+**An ingredient taken out of a pack is now priced by the unit.** A formula
+taking 45g from a 500g tub of emulsifying ointment was priced at 45 times the
+tub. A cream whose ingredients come to $5.37 read as $389.70.
 
-A line can now be billed as the medicines it is made of. Open the split
-control on the row, search for each ingredient, and the claim goes out under
-their codes instead of the combination's.
+It went wrong on exactly what a compounder reaches for — the bases bought in
+bulk. Coal tar ointment 500g is a pack of 50 in the catalogue, and
+chlorpheniramine a pack of 1,000, so every formula built on one of them was
+over by the pack size. Formulas made entirely of single units were never
+affected.
 
-**One box still leaves the shelf.** The patient is handed AMLOTEL, the sale
-says AMLOTEL, the label says AMLOTEL, the patient's history says AMLOTEL, and
-AMLOTEL is what comes off the stock. The ingredients exist on the claim and
-nowhere else — they are not a second dispensing and they never touch stock.
+The same figure also decides whether a batch can be made at all, so the
+shortage warning and the cost now agree about what a quantity means.
 
-**The aid is asked for the same money either way.** The figures beside each
-ingredient divide what the line already claims; they cannot add up to more
-than it is worth. Two ingredients priced at 12 and 24 on a 33.33 line are sent
-as 11.11 and 22.22. This is not a setting — splitting a line simply cannot
-change a claim total.
+## A formula that does not record a batch size says so
 
-In Pay & dispense each ingredient has its own code field, under the line it
-stands for, so the codes are typed and learned where every other code is. The
-combination's own code box is gone on those lines, because it is not going
-anywhere; it says *as below* instead.
+A formula is not required to carry a yield, and one brought in from another
+system does not arrive with one. The screen showed a batch size of **0** for
+those, which reads as a batch that makes nothing rather than a batch nobody
+measured. Pressing Cost on one of them failed outright.
 
-Re-opening a dispensed script shows how it was billed, so a repeat next month
-keeps the arrangement that got it paid.
+It now says the batch size is not recorded, in the table, in the costing
+panel, and in the question asked before a batch is made up.
 
-> *"N lines it cannot identify"* no longer counts a combination that is being
-> split. The aid not having a code for it is the reason it is being split.
+## The transfer list has pages, and reads newest-first properly
 
-## The cash office
+**It showed the newest two hundred transfers and said nothing about the rest.**
+A shop with a long history could not reach any of it from this screen. There
+is now a pager, and it says how many there are — that count is the point of
+it, because a list quietly cut short looks complete.
 
-**A drawer is filed by the day it was counted, not the day it was opened.**
-A till opened a fortnight earlier and cashed up this afternoon dropped to
-thirteenth in the list, below drawers counted weeks ago — so a count that had
-been committed, and was on file, looked as though it had never happened.
+**And the order was wrong once a history was brought in.** Transfers were
+sorted by the order they were entered, which stops meaning "newest" when
+twenty months of past transfers are loaded in one afternoon: they would have
+sat above a transfer raised this morning. A transfer now takes its place in
+the list from the date on the document.
 
-The list is now ordered by when each drawer was closed, which is the date
-written on it. Nothing about the counts themselves has changed.
+Acting on a note keeps your place in the list instead of throwing you back to
+the top, and switching between Coming in and Going out starts again at the
+first page.
 
-> Five drawers at this pharmacy have been standing open between two and
-> nineteen days. *Standing drawers* on the cash office page has always listed
-> them.
+## Smaller things
 
-## Deliveries
-
-**A delivered script can print its label again.** Any script on the history
-rail that went out with a driver now carries a *Delivery* button. It prints
-the label for the latest waybill on that script — the recipient, the address,
-the phone and the script number.
-
-As before, the label names no medicine. It is handed to a driver.
-
-**Drivers from the login sheet are on the drivers page**, at every branch
-rather than only their own, so a script dispensed at one shop can be given to
-whichever driver is actually there.
-
-## Creditors
-
-**Chinamano's opening creditors are at Chinamano.** Forty-six supplier
-invoices were carried in without a shop against them, so they showed on every
-branch's creditors page and reconciled against none of them. They are now on
-Chinamano's books alone.
-
-A bill belongs to a shop; a wholesaler does not. Suppliers are still shared,
-and are still reachable from every branch.
-
-> Looking at one branch, the creditors control account is no longer compared
-> against that branch's bills — the control account is kept for the group as a
-> whole, so the two were never the same figure. The page says so instead of
-> showing a difference that was never wrong.
+- In Mix at the counter, an ingredient counted out whole said nothing in the
+  calculated column. There is no sum to do for a tablet, and it now says so
+  rather than leaving a mark.
