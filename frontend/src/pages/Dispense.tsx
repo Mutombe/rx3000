@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import WhichDependant from "../components/WhichDependant";
 import TheirWords from "../components/TheirWords";
 import { useToast } from "../components/Toast";
@@ -112,7 +112,7 @@ import { schemeHint, societyOptions } from "../schemeLabel";
 import IconButton from "../components/IconButton";
 import ClaudeIcon from "../components/ClaudeIcon";
 import BusyButton from "../components/BusyButton";
-import { ArrowRight, Barcode, CalendarBlank, CaretRight, Check, ClockCounterClockwise, FileText, Info, LockOpen, MagnifyingGlass, Package, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
+import { ArrowRight, ArrowsSplit, Barcode, CalendarBlank, CaretRight, Check, ClockCounterClockwise, FileText, Info, LockOpen, MagnifyingGlass, Package, Pause, PencilSimple, Pill, Plus, Printer, ShieldCheck, ShieldWarning, Signature, Stethoscope, Sticker, Tag, Trash, Truck, Warning, X } from "@phosphor-icons/react";
 import { EntityLink } from "../components/Filters";
 import PageHead from "../components/PageHead";
 import InsuranceStanding from "../components/InsuranceStanding";
@@ -313,6 +313,24 @@ interface DraftItem {
    *  It is NOT read on a cash script. Nothing is on an aid there, the Finish
    *  dialog does not offer the choice, and the whole bill is at the till. */
   no_claim?: boolean;
+  /** WHAT THE FUNDER IS BILLED INSTEAD OF THIS MEDICINE.
+   *
+   *  A combination product is one box with two active ingredients, and a
+   *  medical aid with no code for the combination usually has a code for each
+   *  ingredient. With no code the line is refused and the whole price falls
+   *  on the patient; sent as its ingredients it is paid.
+   *
+   *  ONE BOX STILL LEAVES THE SHELF. These exist on the claim and nowhere
+   *  else - not on the sale, not in the register, not on the label, not in
+   *  the patient's history. See `models.ClaimComponent`, which says the same
+   *  thing at greater length because it is the end that a later edit is most
+   *  likely to get wrong.
+   *
+   *  The money is a PROPORTION and cannot become a price: the server scales
+   *  it onto the line's own claimable amount, so nothing typed here can
+   *  change what the funder is asked for. */
+  components?: { product_id: number; name: string;
+                 quantity: number; amount: number }[];
   /** The `PrescriptionItem` row behind this line, where one exists.
    *
    *  Declared rather than cast on. It was read as `(i as any).item_id`, which
@@ -618,6 +636,16 @@ export default function Dispense() {
    *  filled the screen. A back-office grid opens one row: the one being worked
    *  on, which is the one just added. */
   const [openItem, setOpenItem] = useState<number>(0);
+  /** The line whose ingredient list is open for editing, by index.
+   *
+   *  SEPARATE FROM `openItem`, which selects a row. Opening the ingredients
+   *  is a different question from reading the line, and sharing one piece of
+   *  state would mean every row a dispenser clicked on grew a panel they did
+   *  not ask for - on a table whose own comment says a grid that changes
+   *  height under the hand is a grid you cannot aim at. */
+  const [billingAs, setBillingAs] = useState<number | null>(null);
+  /** Whether the ingredient picker is showing, inside that list. */
+  const [addingPart, setAddingPart] = useState(false);
   /** The line whose editor is open, or null. A dialog rather than a band:
    *  editing a line is a decision about that line — the quantity, the
    *  directions that print on the box, the diagnosis the claim is raised on —
@@ -3025,6 +3053,57 @@ export default function Dispense() {
       return;
     }
     runLineCheck(it);
+  }
+
+  /** Change the ingredients one line is billed to the funder as.
+   *
+   *  All four helpers go through here so there is one place that writes the
+   *  list, and so `fromShot` is cleared the same way every other edit clears
+   *  it: deciding how a line is billed is somebody looking at the line.
+   */
+  function setParts(idx: number,
+                    next: NonNullable<DraftItem["components"]>) {
+    setItems((was) => was.map((x, i) => (
+      i === idx ? { ...x, components: next, fromShot: false } : x)));
+  }
+
+  function addPart(idx: number, product: Product) {
+    const line = items[idx];
+    const already = line?.components ?? [];
+    if (product.id === line?.product.id) {
+      toast.warn("A medicine cannot be one of its own ingredients.");
+      return;
+    }
+    if (already.some((c) => c.product_id === product.id)) {
+      toast.warn(`${product.name} is already on this line.`);
+      return;
+    }
+    setParts(idx, [...already, {
+      product_id: product.id,
+      name: `${product.name} ${product.strength ?? ""}`.trim(),
+      // THE LINE'S OWN QUANTITY, which is right for a combination tablet:
+      // thirty tablets is thirty of each ingredient. A dispenser splitting a
+      // pack differently can say so, and most never need to.
+      quantity: line?.quantity ?? 0,
+      // THE INGREDIENT'S OWN SHELF PRICE AS THE STARTING PROPORTION. It is
+      // the only figure the system has that bears any relation to how the
+      // line should divide, and it is a proportion rather than a price - the
+      // server scales whatever is here onto what the funder would have been
+      // asked for the whole medicine, so two ingredients priced at 12 and 24
+      // split a 33.33 line as 11.11 and 22.22 rather than billing 36.
+      amount: Number(product.unit_price ?? 0) || 0,
+    }]);
+    setAddingPart(false);
+  }
+
+  function dropPart(idx: number, at: number) {
+    setParts(idx, (items[idx]?.components ?? []).filter((_, i) => i !== at));
+  }
+
+  function editPart(idx: number, at: number,
+                    field: "quantity" | "amount", value: number) {
+    setParts(idx, (items[idx]?.components ?? []).map((c, i) => (
+      i === at ? { ...c, [field]: value } : c)));
   }
 
   function removeLine(idx: number) {
@@ -6086,6 +6165,18 @@ export default function Dispense() {
           // the script was written. Dropping it would put a medicine back on
           // the aid that somebody deliberately took off it.
           no_claim: !!i.no_claim,
+          // AND HOW IT WAS BILLED. A combination claimed as its ingredients
+          // last month has to come back saying so, or re-opening the script
+          // quietly asserts the line went to the funder as itself - and the
+          // dispenser either redoes the work or claims it the way that was
+          // refused in the first place. This is also what makes a repeat keep
+          // the arrangement that got it paid.
+          components: (i.components ?? []).map((c: any) => ({
+            product_id: c.product_id,
+            name: c.name || "",
+            quantity: Number(c.quantity) || 0,
+            amount: Number(c.amount) || 0,
+          })),
           item_id: i.id,
         }));
       if (!ready.length) {
@@ -6234,6 +6325,13 @@ export default function Dispense() {
         auto_refill: i.auto_refill, icd10_code: i.icd10_code,
         price_override_id: i.priceOverrideId ?? null,
         claim_override_id: i.claimOverrideId ?? null,
+        /* Sent on every line, empty on almost all of them. The server reads
+           an empty list as "bill this as itself", which is also how a
+           dispenser takes the ingredients off again - there is no second
+           call to delete them. */
+        components: (i.components ?? []).map((c) => ({
+          product_id: c.product_id, quantity: c.quantity, amount: c.amount,
+        })),
       })),
     };
   }
@@ -7623,7 +7721,37 @@ export default function Dispense() {
             // eslint-disable-next-line react-hooks/exhaustive-deps
             [aidScheme, aidMember, aidDep, patient?.id]);
   const { codes: schemeCodes, reload: reloadSchemeCodes } =
-    useSchemeCodes(claimingAgainst, items.map((i) => i.product.id));
+    useSchemeCodes(claimingAgainst, items.flatMap((i) => [
+      i.product.id,
+      // THE INGREDIENTS' CODES TOO. They are what will be SENT on a line
+      // billed as its parts, and they are not on the script, so a lookup
+      // built from the script alone has never heard of them - every one
+      // would read "no code on file" at a funder that has held the code for
+      // years, and a dispenser would type in a code the shop already knew.
+      // This is the same reasoning as `claim_switch.lines`, which asks for
+      // the codes it will actually send rather than the ones on the script.
+      ...(i.components ?? []).map((c) => c.product_id),
+    ]));
+  /** Will the scheme fail to identify this line?
+   *
+   *  JUDGED ON WHAT IS ACTUALLY SENT. A line billed as its ingredients sends
+   *  THEIR codes and never its own, so asking whether the combination has a
+   *  code answers a question nobody is being asked - and answers it wrong in
+   *  the one case the feature exists for. The funder having no code for
+   *  AMLOTEL is the REASON it is being split; a warning that counted it would
+   *  fire on every correctly-handled line and be ignored within a day. See
+   *  `a-bell-that-is-wrong-is-worse-than-no-bell`.
+   *
+   *  The same shape as `claim_switch.lines`, which asks the server for the
+   *  codes it is going to send rather than the ones on the script.
+   */
+  const cannotIdentify = (i: DraftItem) => {
+    const parts = i.components ?? [];
+    if (parts.length) {
+      return parts.some((c) => unclaimable(schemeCodes[c.product_id]));
+    }
+    return unclaimable(schemeCodes[i.product.id]);
+  };
   const marginFor = (productId: number) =>
     pricing?.lines.find((l) => l.product_id === productId);
 
@@ -10521,6 +10649,37 @@ ${d.action}`}
                             </button>
                           );
                         })()}
+                        {/* BILLED AS SOMETHING ELSE.
+                            Quiet, and quiet on purpose: all but a handful of
+                            lines in a day go to the funder as themselves, and
+                            a control that announced itself on every row would
+                            be making a rare thing look like a step. It only
+                            takes a colour once a line actually has
+                            ingredients, which is the one time the state is
+                            worth seeing from across the table.
+
+                            Shown on a scheme script only. On a cash script
+                            there is no funder to bill and nothing to split,
+                            so the control would be an offer that does
+                            nothing - see `no_claim`'s note above, which makes
+                            the same distinction. */}
+                        {!!patient?.medical_aid_id && (
+                          <button type="button"
+                                  className={`rx-icon${(it.components?.length ?? 0) > 0 ? " is-split" : ""}`}
+                                  aria-pressed={billingAs === idx}
+                                  title={(it.components?.length ?? 0) > 0
+                                    ? `Billed to the aid as ${it.components!.length} ingredients instead of ${it.product.name}`
+                                    : `Bill ${it.product.name} to the aid as the medicines it is made of`}
+                                  aria-label={`Ingredients billed for ${it.product.name}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setBillingAs(billingAs === idx ? null : idx);
+                                    setAddingPart(false);
+                                  }}>
+                            <ArrowsSplit size={16}
+                              weight={(it.components?.length ?? 0) > 0 ? "bold" : "regular"} />
+                          </button>
+                        )}
                         <button type="button" className="rx-icon"
                                 title="Edit this line" aria-label={`Edit ${it.product.name}`}
                                 onClick={(e) => { e.stopPropagation(); setOpenItem(idx); setEditing(idx); }}>
@@ -10543,6 +10702,117 @@ ${d.action}`}
                         </button>
                       </span>
                     </div>
+                    {/* WHAT THIS LINE GOES TO THE AID AS, UNDER THE LINE IT IS
+                        ABOUT.
+                        Indented behind one quiet rule rather than boxed. A
+                        border drawn round this would be claiming it is a
+                        separate thing, and it is the opposite - it is this
+                        line, said in the funder's vocabulary. The rule says
+                        "these belong to the row above", which is true, and
+                        says nothing else. See
+                        `remove-the-box-dont-nudge-what-is-in-it`.
+
+                        Drawn when the line HAS ingredients or when somebody
+                        has opened it, so a line that is billed as its parts
+                        says so on the screen without anybody opening
+                        anything. */}
+                    {(billingAs === idx || (it.components?.length ?? 0) > 0) && (
+                      <div className="rx-parts">
+                        <div className="rx-parts-head">
+                          <span>
+                            Billed to the aid as
+                            {/* The explanation lives behind the mark, not in
+                                a paragraph on the row: by the tenth script a
+                                sentence about how the money divides is
+                                furniture. See `prose-goes-behind-the-icon`. */}
+                            <span className="rx-parts-why" role="img"
+                                  tabIndex={0}
+                                  title={"The aid is asked for the same money either way.\n\n" +
+                                         "These figures divide what this line claims - they are not extra charges, and they cannot add up to more than the line is worth. The shop still sells, and still takes off the shelf, " +
+                                         it.product.name + " and nothing else."}
+                                  aria-label="The aid is asked for the same money either way. These figures divide what this line claims.">
+                              <Info size={12} />
+                            </span>
+                          </span>
+                          {/* THE TWO COLUMNS ARE NAMED, and the second names
+                              the figure it divides.
+                              Two bare boxes holding 30 and 12 do not say
+                              which is which, and the one that matters is the
+                              one a dispenser has never met before. "Share of
+                              33.33" answers both questions where they are
+                              asked: what the column is, and what these
+                              numbers come to - which is the line's own
+                              figure, unchanged by anything typed below. That
+                              is the entire claim this panel makes. */}
+                          <span className="rx-parts-h">Qty</span>
+                          <span className="rx-parts-h rx-parts-total">
+                            Share of {money(lineEach(it) * (it.quantity || 0))}
+                          </span>
+                        </div>
+                        <ul className="rx-parts-list">
+                          {(it.components ?? []).map((c, ci) => (
+                            <li key={c.product_id}>
+                              <span className="rx-parts-name tone-medicine">
+                                {c.name}
+                              </span>
+                              <input className="rx-parts-qty" type="number" min={0}
+                                     value={c.quantity || ""}
+                                     aria-label={`Quantity of ${c.name} the aid is told about`}
+                                     title="How much of this the aid is told about"
+                                     onChange={(e) => editPart(idx, ci, "quantity",
+                                                               Number(e.target.value) || 0)} />
+                              <input className="rx-parts-amt" type="number" min={0} step="0.01"
+                                     value={c.amount || ""}
+                                     aria-label={`${c.name}'s share of what this line claims`}
+                                     title="This ingredient's share. Scaled to the line's own figure, so these can never claim more than the line is worth."
+                                     onChange={(e) => editPart(idx, ci, "amount",
+                                                               Number(e.target.value) || 0)} />
+                              <button type="button" className="rx-icon is-remove"
+                                      title={`Stop billing this line as ${c.name}`}
+                                      aria-label={`Remove ${c.name}`}
+                                      onClick={() => dropPart(idx, ci)}>
+                                <X size={13} weight="bold" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                        {billingAs === idx && (addingPart ? (
+                          <div className="rx-parts-find">
+                            <CellMedicineSearch
+                              route="" adding
+                              current=""
+                              takenIds={(it.components ?? []).map((c) => c.product_id)
+                                         .concat(it.product.id)}
+                              onPick={(p) => addPart(idx, p)}
+                              onCancel={() => setAddingPart(false)}
+                              onTab={() => setAddingPart(false)}
+                            />
+                          </div>
+                        ) : (
+                          <button type="button" className="rx-parts-add"
+                                  onClick={() => setAddingPart(true)}>
+                            <Plus size={12} weight="bold" />
+                            <span>{(it.components?.length ?? 0) > 0
+                              ? "Another ingredient" : "Add an ingredient"}</span>
+                          </button>
+                        ))}
+                        {/* SAID ONCE, WHERE IT IS ACTIONABLE. One ingredient
+                            is almost always a mistake mid-edit rather than a
+                            decision: the reason to split a line is that the
+                            funder has codes for the parts and none for the
+                            box, and a single part is just the box under a
+                            different name. Marked, not blocked - a pharmacy
+                            that has a reason knows better than this screen,
+                            and the claim is correct either way. */}
+                        {(it.components?.length ?? 0) === 1 && (
+                          <p className="rx-parts-note">
+                            One ingredient on its own bills the whole line
+                            under that one code. Add the other, or take it off
+                            to bill {it.product.name} as itself.
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -12153,8 +12423,7 @@ ${d.action}`}
                                       // sees it and a missing code on it is
                                       // not a problem to warn anybody about.
                                       const short = items.filter(
-                                        (i) => !i.no_claim
-                                               && unclaimable(schemeCodes[i.product.id])).length;
+                                        (i) => !i.no_claim && cannotIdentify(i)).length;
                                       return short ? (
                                         <span className="badge warn">
                                           {short} line{short === 1 ? "" : "s"} it cannot identify
@@ -12185,8 +12454,8 @@ ${d.action}`}
                                   )}
                                   <ul className="fin-code-list">
                                     {items.map((i, at) => (
-                                      <li key={i.product.id}
-                                          className={i.no_claim ? "is-off" : undefined}>
+                                      <Fragment key={i.product.id}>
+                                      <li className={i.no_claim ? "is-off" : undefined}>
                                         {/* ON THE AID OR NOT, DECIDED HERE.
                                             This list is already every line of
                                             the script with what the scheme is
@@ -12221,7 +12490,24 @@ ${d.action}`}
                                             on the record, just not taking an
                                             input. The two money boxes take
                                             the room it gives up. */}
-                                        {manualClaim ? null : (
+                                        {manualClaim ? null
+                                         : (i.components?.length ?? 0) > 0 ? (
+                                          /* ITS OWN CODE IS NOT GOING
+                                             ANYWHERE. This line is billed as
+                                             the ingredients listed under it,
+                                             so a code typed here would be
+                                             learned, stored, and never sent -
+                                             and the box being empty is the
+                                             ORDINARY state for a combination
+                                             the funder has no code for, which
+                                             is the reason it is being split.
+                                             An input inviting a dispenser to
+                                             fix something that is not broken
+                                             is worse than no input. */
+                                          <span className="fin-code-viaparts">
+                                            as below
+                                          </span>
+                                        ) : (
                                         <SchemeCodeField
                                           compact
                                           // The cursor starts on the first
@@ -12233,6 +12519,7 @@ ${d.action}`}
                                           // and confirmed, not typed into.
                                           autoFocus={at === items.findIndex(
                                             (x) => !x.no_claim
+                                                   && !(x.components?.length)
                                                    && !(schemeCodes[x.product.id]?.code
                                                         || "").trim())}
                                           medicalAidId={Number(aidScheme)}
@@ -12356,6 +12643,58 @@ ${d.action}`}
                                           </span>
                                         )}
                                       </li>
+                                      {/* WHAT THIS LINE IS ACTUALLY BEING
+                                          SENT AS, under the line it stands
+                                          for, behind the same quiet rule the
+                                          console uses. The dispenser set
+                                          these up at the table; this is where
+                                          the thing that MATTERS about them
+                                          gets typed, because a claim is
+                                          adjudicated on the code and these
+                                          are the codes that will go.
+
+                                          Drawn only when the line is going to
+                                          the aid: an unticked line is not
+                                          being billed as anything, and
+                                          offering its ingredients a code
+                                          field would be asking for work that
+                                          reaches nobody. */}
+                                      {!i.no_claim && (i.components?.length ?? 0) > 0 && (
+                                        <li className="fin-code-parts">
+                                          <span className="fin-parts-say">
+                                            Sent to {schemeName} as
+                                          </span>
+                                          <ul>
+                                            {i.components!.map((c) => (
+                                              <li key={c.product_id}>
+                                                {manualClaim ? (
+                                                  <small className="fin-code-chip">
+                                                    {(schemeCodes[c.product_id]?.code || "").trim()
+                                                     || "no code on file"}
+                                                  </small>
+                                                ) : (
+                                                  <SchemeCodeField
+                                                    compact
+                                                    medicalAidId={Number(aidScheme)}
+                                                    scheme={schemeName}
+                                                    productId={c.product_id}
+                                                    productName={c.name}
+                                                    known={schemeCodes[c.product_id]}
+                                                    onSaved={reloadSchemeCodes}
+                                                  />
+                                                )}
+                                                <span className="fin-parts-name tone-medicine">
+                                                  {c.name}
+                                                </span>
+                                                <span className="fin-parts-qty">
+                                                  ×{c.quantity || i.quantity}
+                                                </span>
+                                              </li>
+                                            ))}
+                                          </ul>
+                                        </li>
+                                      )}
+                                      </Fragment>
                                     ))}
                                   </ul>
                                 </div>

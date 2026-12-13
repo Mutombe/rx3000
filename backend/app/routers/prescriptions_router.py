@@ -581,18 +581,53 @@ def create_prescription(
             claim_override=claim_set,
         )
         db.add(line)
-        if authorised or claim_ok:
+        if authorised or claim_ok or item.components:
             # Flushed so the override can point at the line it paid for. Without
             # the id the trail says a price was approved and not which line it
-            # reached, which is the question that gets asked.
+            # reached, which is the question that gets asked. The ingredients
+            # need the id for the same reason.
             db.flush()
             for stamped in (authorised, claim_ok):
                 if stamped is not None:
                     stamped.prescription_item_id = line.id
                     stamped.used_at = datetime.utcnow()
+            _bill_as_components(db, line, item.components, user)
     db.commit()
     db.refresh(rx)
     return rx
+
+
+def _bill_as_components(db: Session, line, wanted, user) -> None:
+    """Record what this line goes to the funder as, where it is not itself.
+
+    ONE HELPER BECAUSE THERE ARE TWO CALLERS. A script is built on one path
+    and edited on another, and the two blocks that create a `PrescriptionItem`
+    are already near-identical copies. A third near-identical copy is a thing
+    that gets fixed in one place, and the half that keeps the old behaviour is
+    the half nobody runs until a pharmacy does.
+
+    The line must already be flushed: these rows point at its id.
+    """
+    from ..models import ClaimComponent
+
+    # Always clears first. On the edit path the line is new, so there is
+    # nothing to clear; on a path where it is not, billing a line as itself
+    # again has to be possible, and an empty list is how that is said.
+    (db.query(ClaimComponent)
+       .filter(ClaimComponent.prescription_item_id == line.id)
+       .delete(synchronize_session=False))
+    for position, part in enumerate(wanted or [], start=1):
+        if not part.product_id or part.product_id == line.product_id:
+            # A medicine cannot be one of its own ingredients: the claim would
+            # carry the parent's code, which is the code the funder does not
+            # have and the reason the line is being split at all.
+            continue
+        db.add(ClaimComponent(
+            prescription_item_id=line.id, product_id=part.product_id,
+            quantity=float(part.quantity or 0.0),
+            amount=round(float(part.amount or 0.0), 2),
+            position=position,
+            created_by_id=getattr(user, "id", None)))
 
 
 @router.get("/prescriptions/{rx_id}", response_model=schemas.PrescriptionOut)
@@ -2256,6 +2291,17 @@ def save_draft(rx_id: int, body: schemas.PrescriptionCreate,
     rx.date_prescribed = body.date_prescribed or rx.date_prescribed
     rx.updated_at = datetime.utcnow()
 
+    # THE INGREDIENTS GO WITH THE LINE THEY BELONGED TO. `ClaimComponent`
+    # points at a script line and nothing cascades, so deleting the lines
+    # without this leaves rows pointing at ids that no longer exist - which
+    # Postgres refuses outright and SQLite accepts silently, so it would pass
+    # locally and fail on the live estate. See `sqlite-local-postgres-live`.
+    from ..models import ClaimComponent
+    old_lines = [existing.id for existing in rx.items]
+    if old_lines:
+        (db.query(ClaimComponent)
+           .filter(ClaimComponent.prescription_item_id.in_(old_lines))
+           .delete(synchronize_session=False))
     for existing in list(rx.items):
         db.delete(existing)
     db.flush()
@@ -2288,12 +2334,13 @@ def save_draft(rx_id: int, body: schemas.PrescriptionCreate,
             claim_override=claim_set,
         )
         db.add(line)
-        if authorised or claim_ok:
+        if authorised or claim_ok or item.components:
             db.flush()
             for stamped in (authorised, claim_ok):
                 if stamped is not None:
                     stamped.prescription_item_id = line.id
                     stamped.used_at = datetime.utcnow()
+            _bill_as_components(db, line, item.components, user)
     db.commit()
     db.refresh(rx)
     return rx

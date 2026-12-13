@@ -1855,6 +1855,15 @@ class PrescriptionItem(Base, TenantMixin):
     prescription = relationship("Prescription", back_populates="items")
     product = relationship("Product")
     dispensings = relationship("Dispensing", back_populates="prescription_item")
+    #: What this line is billed to the funder as, where it is not billed
+    #: as itself. Owns them: a script line that goes away takes its
+    #: ingredients with it, or the next edit leaves rows pointing at an
+    #: id that no longer exists - which Postgres refuses outright and
+    #: SQLite accepts in silence.
+    components = relationship(
+        "ClaimComponent",
+        order_by="ClaimComponent.position, ClaimComponent.id",
+        cascade="all, delete-orphan")
 
     def billed_per_unit(self) -> float:
         """What this line charges for one unit — the override, or the shelf.
@@ -4997,6 +5006,17 @@ class ClaimComponent(Base, TenantMixin):
     created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
 
     product = relationship("Product")
+
+    @property
+    def name(self) -> str:
+        """The ingredient's name, for a screen reading a script back.
+
+        A property rather than a stored copy: a product renamed in the
+        catalogue would otherwise go on being listed under the name it had on
+        the day somebody typed it, which is how a claim comes to disagree with
+        the shelf.
+        """
+        return self.product.name if self.product else ""
 
 
 class SchemeProductCode(Base, TenantMixin):

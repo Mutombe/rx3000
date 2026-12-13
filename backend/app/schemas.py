@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Optional
+from typing import List, Optional
 
 import re
 
@@ -700,6 +700,26 @@ class PrescriptionItemCreate(BaseModel):
     # not named, for exactly the same reason: a browser free to say what a
     # funder is billed has gone round the code rather than through it.
     claim_override_id: Optional[int] = None
+    # WHAT THIS LINE IS BILLED TO THE FUNDER AS, where it is not billed as
+    # itself: a combination product sent as the ingredients it is made of,
+    # because the funder has a code for each of those and none for the box.
+    #
+    # The money here is NOT a price and cannot become one. It is a proportion,
+    # scaled onto the line's own claimable amount by
+    # `claim_switch._split_evenly` when the claim is built, so nothing a
+    # client sends in this list can change what the funder is asked for. That
+    # is the same reasoning as the two fields above and the opposite
+    # mechanism: those cannot be named, this one cannot matter.
+    components: List["ClaimComponentIn"] = []
+
+
+class ClaimComponentIn(BaseModel):
+    product_id: int
+    #: How much of the ingredient the funder is told about. Nought means "the
+    #: same as the line", which is the ordinary case for a combination tablet.
+    quantity: float = 0.0
+    #: This ingredient's share. See the note above: a proportion, not a price.
+    amount: float = 0.0
 
 
 class PrescriptionCreate(BaseModel):
@@ -746,6 +766,25 @@ class PrescriptionItemOut(ORM):
     claim_override: Optional[float] = None
     product: Optional[ProductOut] = None
     prescription: Optional[PrescriptionRef] = None
+    #: WHAT THIS LINE WAS BILLED TO THE FUNDER AS, where it was not billed as
+    #: itself. Empty on all but a handful of lines.
+    #:
+    #: Read back so that re-opening a dispensed script SHOWS how it was
+    #: claimed. A screen that re-opened the script without these would be
+    #: quietly saying the line went to the funder as itself - and the next
+    #: dispenser, seeing no ingredients, would re-do the work or claim it
+    #: wrong. It is also what makes a repeat of a combination keep the
+    #: arrangement that got it paid last month.
+    components: list["ClaimComponentOut"] = []
+
+
+class ClaimComponentOut(ORM):
+    product_id: int
+    quantity: float = 0.0
+    amount: float = 0.0
+    #: Named here so a screen reading a script back does not have to look up
+    #: every ingredient to draw a list.
+    name: str = ""
 
 
 class PrescriptionOut(ORM):

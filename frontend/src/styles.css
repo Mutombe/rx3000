@@ -13598,7 +13598,7 @@ table.dt.sub th { font-size: var(--t-xs); }
 .disp-dense .rx-item-sig em { opacity: .65; }
 /* The open row's editor, indented under its own row so it reads as belonging
    to it rather than as the next thing on the list. */
-.disp-dense .rx-item.is-open > *:not(.rx-item-head) {
+.disp-dense .rx-item.is-open > *:not(.rx-item-head):not(.rx-parts) {
   padding-left: calc(12px + var(--s3));
 }
 @media (prefers-reduced-motion: reduce) {
@@ -13620,9 +13620,129 @@ table.dt.sub th { font-size: var(--t-xs); }
 .disp-dense .rx-item.is-open { border-bottom-width: 0; }
 /* The open row's editor sits in a well, so it reads as belonging to the row
    above it rather than as the next thing in the list. */
-.disp-dense .rx-item.is-open > *:not(.rx-item-head) {
+.disp-dense .rx-item.is-open > *:not(.rx-item-head):not(.rx-parts) {
   background: var(--surface-sunk, var(--hover));
 }
+/* ---- what a line is billed to the aid as --------------------------------
+   A combination product sent as the ingredients it is made of, because the
+   funder has a code for each of those and none for the box.
+
+   INDENTED BEHIND ONE QUIET RULE, NOT BOXED. A border round this would be
+   claiming it is a separate thing, and it is the opposite: it is the row
+   above, said in the funder's vocabulary. The rule says only "these belong
+   to that line", which is true. See `remove-the-box-dont-nudge-what-is-in-it`.
+
+   DELIBERATELY EXEMPT FROM THE OPEN ROW'S WELL, above. That background and
+   indent dress the row's EDITOR, and if the ingredients took them too they
+   would change appearance according to whether the row happened to be
+   selected - the same thing drawn two ways, which is the bug
+   `symmetry-is-a-rule-not-a-polish` is about. They look the same open or
+   closed because they are the same fact either way.
+
+   The indent matches the editor's so it lands under the medicine's name
+   rather than under the caret. */
+.disp-dense .rx-item > .rx-parts {
+  margin: 0 0 var(--s2) calc(12px + var(--s3));
+  padding: var(--s2) 0 var(--s2) var(--s3);
+  border-left: 2px solid var(--line);
+  background: none;
+}
+/* THE HEADING AND THE ROWS SHARE ONE TEMPLATE, which is the only way the
+   total ends up over the column it is the total OF. Written as
+   `space-between` first, and on a wide screen that put the label at one edge
+   of the console and the figure at the other with a foot of nothing between
+   them - two unrelated things rather than a heading over its column. The same
+   mistake, and the same fix, as `.fin-code-heads`. */
+.disp-dense .rx-parts {
+  /* THE SHARE COLUMN IS A FIXED WIDTH, and it has to be.
+     It was `minmax(6.5rem, auto)` first, sized to fit its own heading -
+     "Share of 1,234.56" - which reads like the careful choice and put the
+     heading 61px off the boxes it heads. The heading row and the list are
+     two SEPARATE grids: an `auto` track sizes itself from each grid's own
+     contents, so the heading's column fitted the words and the list's
+     column fitted an input's intrinsic width, and nothing made them agree.
+     Only a fixed track is shared by two grids that never meet. Same reason
+     `.fin-code-heads` uses 5.5rem twice.
+     7.5rem holds "SHARE OF 99,999.99" at this size; anything past that
+     ellipsises rather than dragging the column out from under the boxes. */
+  --parts-cols: minmax(10rem, 20rem) 4rem 7.5rem 1.5rem;
+}
+.disp-dense .rx-parts-head {
+  display: grid; grid-template-columns: var(--parts-cols);
+  justify-content: start;
+  align-items: center; gap: var(--s2); margin-bottom: var(--s2);
+  font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .07em;
+  color: var(--ink-faint, var(--ink-soft)); font-weight: 600;
+}
+.disp-dense .rx-parts-head > span:first-child {
+  grid-column: 1; display: inline-flex; align-items: center; gap: 4px;
+}
+.disp-dense .rx-parts-why {
+  display: inline-flex; color: var(--ink-faint, var(--ink-soft));
+  cursor: help;
+}
+.disp-dense .rx-parts-why:hover, .disp-dense .rx-parts-why:focus-visible {
+  color: var(--accent);
+}
+/* The figure the funder is actually asked for. Not uppercased with the label
+   beside it: it is a number and reads as one. */
+.disp-dense .rx-parts-h {
+  font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .07em;
+  color: var(--ink-faint, var(--ink-soft)); font-weight: 600;
+  text-align: right; white-space: nowrap;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.disp-dense .rx-parts-h:nth-child(2) { grid-column: 2; }
+.disp-dense .rx-parts-total {
+  grid-column: 3; text-align: right;
+  font-variant-numeric: tabular-nums; letter-spacing: .04em;
+  color: var(--ink-mid);
+}
+/* The boxes fill the columns their headings sized, so the figures sit under
+   the words that name them. */
+.disp-dense .rx-parts-qty, .disp-dense .rx-parts-amt { width: 100%; }
+.disp-dense .rx-parts-list { list-style: none; margin: 0; padding: 0; }
+/* The ingredient, how much of it, and its share. One template for every row,
+   so the figures line up down the list by construction. */
+.disp-dense .rx-parts-list > li {
+  display: grid; grid-template-columns: var(--parts-cols);
+  justify-content: start;
+  align-items: center; gap: var(--s2);
+  min-height: 28px;
+}
+.disp-dense .rx-parts-name {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-base); font-weight: 500;
+}
+.disp-dense .rx-parts-qty,
+.disp-dense .rx-parts-amt {
+  height: 26px; padding: 0 var(--s2);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink);
+  font-size: var(--t-base); text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.disp-dense .rx-parts-qty:focus, .disp-dense .rx-parts-amt:focus {
+  outline: none; border-color: var(--accent);
+}
+/* Quiet until it is wanted: adding the second ingredient is the ordinary
+   next action, and a filled button for it would shout on a panel that is
+   already a rare thing to have open. */
+.disp-dense .rx-parts-add {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-top: var(--s2); padding: 0;
+  border: 0; background: none; color: var(--ink-soft);
+  font-size: var(--t-xs); font-weight: 500; cursor: pointer;
+}
+.disp-dense .rx-parts-add:hover { color: var(--accent); }
+.disp-dense .rx-parts-find { margin-top: var(--s2); }
+.disp-dense .rx-parts-note {
+  margin: var(--s2) 0 0; max-width: 46ch;
+  font-size: var(--t-xs); color: var(--warn, var(--ink-soft));
+}
+/* The row's own control, once the line actually has ingredients. It is the
+   only time the state is worth seeing from across the table. */
+.disp-dense .rx-icon.is-split { color: var(--accent); }
 .disp-dense .rx-item.is-open > *:not(.rx-item-head):last-child {
   padding-bottom: var(--s3); border-radius: 0 0 var(--r-sm) var(--r-sm);
   margin-bottom: var(--s2);
@@ -28222,3 +28342,63 @@ tbody[aria-busy="true"] td {
 .pick-patients-count { margin-right: auto; font-size: var(--t-sm); }
 /* The note beside a bulk action, naming the STATE of what is ticked. */
 .bulk-note { font-size: var(--t-sm); color: var(--ink-soft); }
+
+/* ---- what a claim line is actually sent as ------------------------------
+   The ingredients of a combination product, inside the dialog that sends the
+   claim, under the line they stand for. The console sets them up; this is
+   where the thing that decides the claim gets typed, because a claim is
+   adjudicated on the CODE.
+
+   Drawn behind the same quiet rule as the console's panel, and for the same
+   reason: it is the line above said in the funder's vocabulary, not a
+   separate thing with a border round it. Two screens showing one fact two
+   ways is the bug `symmetry-is-a-rule-not-a-polish` is about, so they match
+   on purpose. */
+.fin-code-list > li.fin-code-parts {
+  display: block;
+  margin: 0 0 var(--s2) calc(1.25rem + var(--s2));
+  padding: var(--s1) 0 var(--s1) var(--s2);
+  border-left: 2px solid var(--line);
+  background: none;
+}
+.fin-parts-say {
+  display: block; margin-bottom: 2px;
+  font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .07em;
+  color: var(--ink-faint, var(--ink-soft)); font-weight: 600;
+}
+.fin-code-parts > ul { list-style: none; margin: 0; padding: 0; }
+/* THE CODE, THE MEDICINE, HOW MANY - the parent row's own columns without
+   the tick, because an ingredient is not separately on or off the claim.
+
+   NO MONEY COLUMN, and that was a correction. `.fin-code-money` is
+   `display: none` on this path, so the list these sit in deliberately shows
+   no per-line figure at all - its job is the CODE. Giving the shares a
+   column here would have handed the one kind of row nobody has seen before
+   the one column the rest of the list does not have. The split is decided,
+   named and totalled at the table, which is where a dispenser changes it.
+
+   Written `> li.fin-code-parts > ul > li` rather than leaning on source
+   order: `.fin-code-list li` is a DESCENDANT selector of equal specificity,
+   so it reaches these nested rows too, and whichever came last in the file
+   would have won. */
+.fin-code-list > li.fin-code-parts > ul > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; gap: var(--s2);
+  min-height: 28px;
+}
+.fin-parts-name {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--t-base);
+}
+.fin-parts-qty { color: var(--ink-soft); font-size: var(--t-xs); }
+
+/* A LINE WHOSE OWN CODE IS NOT GOING ANYWHERE. It is billed as the
+   ingredients under it, so the code column says where to look rather than
+   offering an input that would be learned, stored and never sent. Sits in
+   the column the field would have taken, so the list keeps its four columns
+   on every row. */
+.fin-code-viaparts {
+  font-size: var(--t-xs); color: var(--ink-faint, var(--ink-soft));
+  font-style: italic; text-align: center;
+}
