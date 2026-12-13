@@ -27791,3 +27791,77 @@ tbody[aria-busy="true"] td {
   display: block; margin-top: var(--s2);
   font-size: var(--t-xs); color: var(--ink-soft);
 }
+
+
+/* ------------------------------------------------------------------ *
+ *  COMPOSING A MESSAGE, AND CHOOSING WHO IT GOES TO
+ * ------------------------------------------------------------------ */
+
+/* One column, one rhythm: every row is a label over its control at the
+   same width, so the eye runs down one left edge. */
+.compose { display: grid; gap: var(--s4); }
+.compose .field { display: grid; gap: 6px; margin: 0; }
+
+/* The patients field is a door, so it is sized and edged like the input
+   it replaces rather than like a button dropped into a form. */
+.compose-door {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s3); width: 100%; min-height: var(--control);
+  padding: 0 var(--s3); text-align: left; font: inherit; font-weight: 400;
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--r-md); cursor: pointer;
+}
+.compose-door:hover { border-color: var(--ink-soft); }
+.compose-who { display: flex; align-items: baseline; gap: var(--s2);
+               min-width: 0; }
+.compose-names { min-width: 0; overflow: hidden; text-overflow: ellipsis;
+                 white-space: nowrap; font-size: var(--t-sm); }
+.compose-door-go { flex: none; color: var(--accent); font-size: var(--t-sm);
+                   font-weight: 600; }
+
+/* The channel chips. Colour carries the choice, so what is selected can
+   be read without opening anything - and each brand keeps its own, which
+   is how a counter tells them apart at a glance. */
+.chip-set { display: flex; flex-wrap: wrap; align-items: center;
+            gap: var(--s2); }
+.chip {
+  display: inline-flex; align-items: center; gap: var(--s2);
+  min-height: var(--control); padding: 0 var(--s3);
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--ink-soft);
+  font-size: var(--t-sm); font-weight: 500; cursor: pointer;
+  transition: background 120ms ease, color 120ms ease,
+              border-color 120ms ease;
+}
+.chip:hover { border-color: var(--ink-soft); }
+.chip.on { color: #fff; font-weight: 600; }
+.chip--whatsapp.on { background: #1f9d55; border-color: #1f9d55; }
+.chip--sms.on      { background: #1d3a8a; border-color: #1d3a8a; }
+.chip--email.on    { background: #6b4bb8; border-color: #6b4bb8; }
+.chip-set-all { margin-left: auto; }
+
+.compose-actions { display: flex; align-items: center; gap: var(--s3); }
+.compose-sum { margin-right: auto; font-size: var(--t-sm); }
+
+/* The patient picker. A list, not a lucky guess. */
+.pick-patients-bar { margin-bottom: var(--s3); }
+.pick-patients-find { display: flex; align-items: center; gap: var(--s2);
+                      flex: 1; min-width: 0; }
+.pick-patients-views { margin-bottom: 0; margin-left: auto; }
+.pick-patients-list { max-height: 48vh; overflow: auto;
+                      border: 1px solid var(--line);
+                      border-radius: var(--r-sm); }
+.pick-patients-table { width: 100%; }
+.pick-patients-table tbody tr { cursor: pointer; }
+.pick-patients-table tbody tr:hover { background: var(--hover); }
+.pick-patients-table tbody tr.picked { background: var(--accent-soft,
+                                        rgba(29, 58, 138, .07)); }
+.pick-tick { width: 3rem; text-align: center; }
+.pick-tick input { width: 15px; height: 15px; cursor: pointer; }
+.pick-ghost .sk-line { display: block; height: .7rem; width: 60%;
+                       background: var(--line); opacity: .5;
+                       border-radius: 3px; }
+.pick-patients-actions { display: flex; align-items: center; gap: var(--s3); }
+.pick-patients-count { margin-right: auto; font-size: var(--t-sm); }
+/* The note beside a bulk action, naming the STATE of what is ticked. */
+.bulk-note { font-size: var(--t-sm); color: var(--ink-soft); }

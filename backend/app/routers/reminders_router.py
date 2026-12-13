@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import Body, APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import schemas
@@ -60,6 +60,48 @@ def send_message(body: schemas.MessageCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(message)
     return message
+
+
+@router.post("/deliver")
+def deliver_these(ids: list[int] = Body(..., embed=True),
+                  db: Session = Depends(get_db)):
+    """Send, or send again, the messages somebody has ticked.
+
+    ONE DOOR FOR BOTH, because they are the same act. A message that has
+    never gone is sent; one that has is sent again. The screen decides
+    which word to put on the button from what is ticked - it does not
+    need two endpoints to do it, and two would drift.
+
+    EVERY ATTEMPT IS COUNTED AND NAMED. The reply says how many were
+    delivered, how many failed and why, rather than a bare number: on
+    this estate a message can be marked sent because no gateway is
+    configured, and a screen that only ever hears "12 sent" cannot tell
+    that apart from twelve texts arriving. `messaging.deliver` writes its
+    own reason into `detail`, so the reasons are collected and handed
+    back.
+    """
+    if not ids:
+        raise HTTPException(status_code=400, detail="No messages were chosen.")
+    rows = db.query(Message).filter(Message.id.in_(ids)).all()
+    if not rows:
+        raise HTTPException(status_code=404,
+                            detail="None of those messages are on file.")
+    sent, failed, said = 0, 0, {}
+    for message in rows:
+        # Sending again is a fresh attempt, so the old outcome goes first:
+        # a row left saying "sent" while a second attempt fails would be
+        # the worst of both readings.
+        message.status, message.detail, message.sent_at = "pending", "", None
+        messaging.deliver(message)
+        if message.status == "sent":
+            sent += 1
+        else:
+            failed += 1
+        if message.detail:
+            said[message.detail] = said.get(message.detail, 0) + 1
+    db.commit()
+    return {"asked": len(rows), "sent": sent, "failed": failed,
+            "reasons": [{"said": k, "count": v} for k, v in said.items()]}
 
 
 @router.post("/run-jobs")
