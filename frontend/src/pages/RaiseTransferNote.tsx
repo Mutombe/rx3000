@@ -22,7 +22,7 @@
  * their own code, and the note records them.
  */
 import {
-  ArrowLeft, Plus, Truck, X,
+  ArrowLeft, Trash, Truck,
 } from "@phosphor-icons/react";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -50,6 +50,10 @@ export default function RaiseTransferNote() {
   const [lines, setLines] = useState<Line[]>([]);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Product[]>([]);
+  /* The keyboard's place in the list. Type, look down, Enter - the same
+     three movements as the receiving screen, because a hand reaching for
+     the next carton does not change between the two. */
+  const [cursor, setCursor] = useState(0);
 
   /* `orderNo` STOOD HERE AND HAS GONE. The server generates it - see
      `transfer_notes._next_order_no` - and whatever a client sends is
@@ -98,7 +102,7 @@ export default function RaiseTransferNote() {
     let alive = true;
     const t = window.setTimeout(() => {
       api.get<Product[]>(`/api/products?q=${encodeURIComponent(q)}&limit=8`)
-        .then((rows) => { if (alive) setFound(rows ?? []); })
+        .then((rows) => { if (alive) { setFound(rows ?? []); setCursor(0); } })
         .catch(() => { if (alive) setFound([]); });
     }, 220);
     return () => { alive = false; window.clearTimeout(t); };
@@ -115,6 +119,7 @@ export default function RaiseTransferNote() {
     setLines((was) => [...was, { product: p, quantity: "" }]);
     setQuery("");
     setFound([]);
+    setCursor(0);
   }
 
   function setQty(id: number, value: string) {
@@ -254,41 +259,92 @@ export default function RaiseTransferNote() {
 
         <div className="field">
           <label>Add a product</label>
+          {/* DOWN GOES INTO THE RESULTS, exactly as on the receiving
+              screen: type, look down, Enter. The keys are answered here
+              and marked used, so the product-wide field flow stands aside
+              rather than reading Down as "the field below this one" and
+              leaving the list behind. */}
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setCursor(0); }}
+            onKeyDown={(e) => {
+              if (found.length === 0) return;
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setCursor((c) => Math.min(c + 1, found.length - 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setCursor((c) => Math.max(c - 1, 0));
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                add(found[Math.min(cursor, found.length - 1)]);
+              } else if (e.key === "Escape") {
+                e.preventDefault(); setQuery(""); setCursor(0);
+              }
+            }}
             placeholder="Search by name or stock code"
           />
-          {found.length > 0 && (
-            <ul className="st-results">
-              {found.map((p) => (
-                <li key={p.id}>
-                  <button type="button" onClick={() => add(p)}>
-                    <Plus size={13} weight="bold" /> {p.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
       </div>
 
-      {lines.length > 0 && (
-        <div className="card">
+      {found.length > 0 && (
+        <div className="card tn-hits">
           <table className="dt">
             <thead>
               <tr>
-                <th>Stock code</th>
+                <th className="col-code">Stock code</th>
+                <th>Medicine</th>
+              </tr>
+            </thead>
+            <tbody>
+              {found.map((p, i) => (
+                /* THE WHOLE ROW IS THE BUTTON, as it is on the receiving
+                   screen. A small target at one end of a line somebody is
+                   already reading is the slowest way to pick from a list. */
+                <tr key={p.id}
+                    className={`rcv-hit${i === cursor ? " on" : ""}`}
+                    tabIndex={0} role="button"
+                    aria-label={`Put ${p.name} on this note`}
+                    onMouseEnter={() => setCursor(i)}
+                    onClick={() => add(p)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault(); add(p);
+                      }
+                    }}>
+                  <td className="mono">
+                    {p.stock_code || "no code on file"}
+                  </td>
+                  <td>{p.name}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {lines.length > 0 && (
+        <div className="card">
+          {/* COLUMN WIDTHS, BECAUSE THE LAST ONE WAS 270px OF NOTHING.
+              Rendered and measured: the code, the description and the
+              quantity were each given a quarter of the table and the
+              fourth quarter held one X. The two short columns are now the
+              width of what goes in them and the description takes the rest,
+              which is the column that actually needs the room. */}
+          <table className="dt tn-lines">
+            <thead>
+              <tr>
+                <th className="col-code">Stock code</th>
                 <th>Description</th>
-                <th className="num">Quantity</th>
-                <th />
+                <th className="num col-count">Quantity</th>
+                <th className="col-bin"><span className="sr-only">Remove</span></th>
               </tr>
             </thead>
             <tbody>
               {lines.map((l) => (
                 <tr key={l.product.id}>
                   <td className="mono">
-                    {l.product.stock_code || "no stock code recorded"}
+                    {l.product.stock_code || "no code on file"}
                   </td>
                   <td><span className="tone-medicine">{l.product.name}</span></td>
                   <td className="num">
@@ -302,12 +358,13 @@ export default function RaiseTransferNote() {
                   </td>
                   <td className="num">
                     <button
-                      className="btn ghost small"
+                      className="icon-btn is-danger"
                       aria-label={`Take ${l.product.name} off this note`}
+                      title="Take this off the note"
                       onClick={() => setLines(
                         (was) => was.filter((r) => r.product.id !== l.product.id))}
                     >
-                      <X size={13} weight="bold" />
+                      <Trash size={15} />
                     </button>
                   </td>
                 </tr>
@@ -327,13 +384,15 @@ export default function RaiseTransferNote() {
             to sign.
           </InfoHint>
         </h2>
-        <div className="form-row">
+        {/* THREE ACROSS, NOT ONE THEN TWO. Station no sat alone on a row
+            built for two, so it drew as a half-width box with a half-width
+            hole beside it, and the row below it had two. They are one
+            question - who is carrying this - and they now read as one. */}
+        <div className="form-row three">
           <div className="field">
             <label>Station no</label>
             <input value={stationNo} onChange={(e) => setStationNo(e.target.value)} />
           </div>
-        </div>
-        <div className="form-row">
           <div className="field">
             <label>Driver name</label>
             <input value={driver} onChange={(e) => setDriver(e.target.value)} />

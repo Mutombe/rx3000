@@ -15,16 +15,24 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</st
   <div class="wl-list" style="display:grid;gap:6px">
     <button class="wl-row" id="wait"><span class="wl-row-top"><b>NYASHA CHIYANGWA</b><span class="wl-wait">4m</span></span>
       <span class="wl-row-mid">ETORICOXIB 120MG, SECNIDAZOLE</span></button>
-    <div class="wl-past"><div class="wl-row" id="hist"><button class="wl-past-row" style="background:none;border:0;padding:0">
-      <span><b>TAMIRIRAISHE DLAMINI</b></span><span class="muted">12/11</span></button>
+    <div class="wl-past"><div class="wl-row wl-past-row" id="hist">
+      <button class="wl-past-open">
+        <span class="wl-past-what ent-person">TAMIRIRAISHE DLAMINI</span>
+        <span class="wl-past-when">12/11/2026</span>
+        <span class="wl-past-who ent-medicine">ETORICOXIB 120MG, SECNIDAZOLE</span>
+        <span class="wl-past-rx">RX261100057</span></button>
       <div class="wl-past-foot"><span class="wl-tag is-claim">CIMAS USD</span>
         <span class="wl-tag is-quiet">5 lines</span><span class="wl-past-spacer"></span>
-        <button class="icon-btn is-reverse">R</button></div></div></div>
-    <div class="wl-past"><div class="wl-row" id="cash"><button class="wl-past-row" style="background:none;border:0;padding:0">
-      <span><b>SHADRECK TIRIPANO</b></span><span class="muted">12/11</span></button>
+        <button class="icon-btn is-reverse"><svg width="13" height="13" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div></div></div>
+    <div class="wl-past"><div class="wl-row wl-past-row" id="cash">
+      <button class="wl-past-open">
+        <span class="wl-past-what ent-person">SHADRECK TIRIPANO</span>
+        <span class="wl-past-when">12/11/2026</span>
+        <span class="wl-past-who ent-medicine">PARACETAMOL 500MG</span>
+        <span class="wl-past-rx">RX261100061</span></button>
       <div class="wl-past-foot"><span class="wl-tag">Cash</span>
         <span class="wl-tag is-quiet">3 lines</span><span class="wl-past-spacer"></span>
-        <button class="icon-btn is-undo">X</button></div></div></div>
+        <button class="icon-btn is-undo"><svg width="13" height="13" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div></div></div>
   </div></div></body></html>`;
 const file = join(ROOT, "qa", "_wl.html");
 writeFileSync(file, html, "utf8");
@@ -40,9 +48,9 @@ const m = await p.evaluate(() => {
     dotsBg: getComputedStyle(document.querySelector(".wl-dots")).backgroundColor,
     dotsBorder: getComputedStyle(document.querySelector(".wl-dots")).borderTopWidth,
     rev: box(".icon-btn.is-reverse"), undo: box(".icon-btn.is-undo"),
-    ink: getComputedStyle(document.querySelector("#hist .wl-past-row")).color,
+    ink: getComputedStyle(document.querySelector("#hist")).color,
     cardBg: getComputedStyle(document.querySelector("#hist")).backgroundColor,
-    parts: { row: box("#hist .wl-past-row"), foot: box("#hist .wl-past-foot"),
+    parts: { row: box("#hist"), foot: box("#hist .wl-past-foot"),
              tag: box("#hist .wl-tag"),
              pad: getComputedStyle(document.querySelector("#hist")).padding,
              gap: getComputedStyle(document.querySelector("#hist")).rowGap } };

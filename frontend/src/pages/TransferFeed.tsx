@@ -65,6 +65,30 @@ type Way = "in" | "out";
  *  and the difference between the two is the difference between a screen
  *  that gets read and one that gets ignored.
  */
+/** The one word for the card's corner, and the shade it wears.
+ *
+ *  The sentence below it says what to do; this says, at a glance down a
+ *  column of cards, which ones are not moving. Rendered and looked at
+ *  before this existed: a note waiting on somebody and a note long closed
+ *  drew identically, so the only way to find the one that needed a person
+ *  was to read every sentence on the page.
+ */
+function mark(note: Note, way: Way): { word: string; tone: string } {
+  if (note.status === "requested") {
+    return way === "out"
+      ? { word: "Waiting on you", tone: "warn" }
+      : { word: "Asked for", tone: "waiting" };
+  }
+  if (note.status === "despatched") {
+    return way === "in"
+      ? { word: "To count in", tone: "waiting" }
+      : { word: "On its way", tone: "waiting" };
+  }
+  if (note.status === "counted") return { word: "Counts disagree", tone: "danger" };
+  if (note.status === "cancelled") return { word: "Turned down", tone: "bad" };
+  return { word: "Closed", tone: "ok" };
+}
+
 function standing(note: Note, way: Way): string {
   if (note.status === "requested") {
     return way === "in"
@@ -245,12 +269,13 @@ export default function TransferFeed() {
       {sorted.map((note) => (
         <div className="card feed-note" key={note.id}>
           <div className="feed-note-head">
-            <div>
+            <div className="feed-note-who">
               <Link to={`/branches/transfers/${note.id}`} className="mono">
                 {note.reference}
               </Link>
-              <p className="feed-note-standing">{standing(note, way)}</p>
-              {note.notes && <p className="muted small">{note.notes}</p>}
+              <span className={`badge ${mark(note, way).tone}`}>
+                {mark(note, way).word}
+              </span>
             </div>
             <div className="feed-note-when">
               {note.counted_at
@@ -263,20 +288,33 @@ export default function TransferFeed() {
             </div>
           </div>
 
+          <p className="feed-note-standing">{standing(note, way)}</p>
+          {note.notes && <p className="muted small feed-note-aside">{note.notes}</p>}
+
+          {/* THE COUNT BESIDE THE MEDICINE, NOT A THOUSAND PIXELS FROM IT.
+              Rendered and looked at: the name sat at the left edge and the
+              figure at the right, so on a wide screen the eye had to cross
+              the whole card to join a medicine to its quantity, and a line
+              whose counts disagreed drew in the same dim grey as one that
+              was fine. The figure now sits in a column of its own width at
+              the end of the name, and a disagreement is marked. */}
           <ul className="feed-note-lines">
-            {note.lines.map((line) => (
-              <li key={line.id}>
-                <span>{line.product}</span>
-                <span className="mono">
-                  {line.counted === null
-                    ? `${line.sent} sent`
-                    : line.counted === line.sent
-                      ? `${line.sent} sent, ${line.counted} counted`
-                      : `${line.sent} sent, ${line.counted} counted - `
-                        + "these two disagree"}
-                </span>
-              </li>
-            ))}
+            {note.lines.map((line) => {
+              const off = line.counted !== null && line.counted !== line.sent;
+              return (
+                <li key={line.id} className={off ? "is-off" : undefined}>
+                  <span className="feed-line-what">{line.product}</span>
+                  <span className="feed-line-count mono">
+                    {line.counted === null
+                      ? `${line.sent} sent`
+                      : `${line.sent} sent, ${line.counted} counted`}
+                  </span>
+                  {off && (
+                    <span className="feed-line-off">these two disagree</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
 
           <div className="btn-row">
@@ -327,10 +365,17 @@ export default function TransferFeed() {
                 <FilePdf size={14} /> Receipt
               </BusyButton>
             )}
-            {note.paper_document_id ? (
-              <span className="muted small">The signed sheet is on file.</span>
-            ) : null}
           </div>
+
+          {/* A FACT, AND FACTS DO NOT STAND IN A ROW OF BUTTONS. It sat
+              between the downloads at the same size and weight as their
+              labels, so a row of four things offered three you could press
+              and one you could not, with nothing to tell them apart. */}
+          {note.paper_document_id ? (
+            <p className="muted small feed-note-aside">
+              The signed sheet is on file.
+            </p>
+          ) : null}
         </div>
       ))}
     </div>

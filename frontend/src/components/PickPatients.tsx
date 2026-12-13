@@ -14,7 +14,6 @@
  *  it had.
  */
 import { useEffect, useState } from "react";
-import { MagnifyingGlass } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import ModalClose from "./ModalClose";
 import Pagination, { Paged } from "./Pagination";
@@ -76,18 +75,26 @@ export default function PickPatients({
 
   return (
     <div className="modal-backdrop" onClick={onCancel}>
-      <div className="modal modal-wide pick-patients"
+      <div className="modal modal-full pick-patients"
            onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onCancel} />
         <h2>Choose patients</h2>
 
+        {/* THE SEARCH IS A DIRECT CHILD OF THE RAIL, as it is on every
+            other rail in the product. It was wrapped in `.filter-dim`,
+            which is for a dimension picker and caps what it holds at
+            `min-width: 9rem` - and that rule sits below `.filter-search`
+            in the sheet, so it overrode the 12rem floor the search sets
+            for itself. Rendered and measured: the box came out at 164px
+            with its own placeholder cut to "Name, phone, membe", wedged
+            against four chips. Unwrapped it takes `flex: 1 1 18rem` and
+            the rail's `max-width: none`, so it fills what the chips
+            leave. The magnifier goes with the wrapper; no other search
+            in the product carries one. */}
         <div className="toolbar pick-patients-bar">
-          <span className="filter-dim pick-patients-find">
-            <MagnifyingGlass size={14} />
-            <input type="search" className="filter-search" value={q}
-                   onChange={(e) => setQ(e.target.value)}
-                   placeholder="Name, phone, membership or code" />
-          </span>
+          <input type="search" className="filter-search" value={q}
+                 onChange={(e) => setQ(e.target.value)}
+                 placeholder="Name, phone, membership or code" />
           <span className="view-strip pick-patients-views">
             {VIEWS.map((v) => (
               <button key={v.value} type="button"

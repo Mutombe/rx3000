@@ -2007,6 +2007,11 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
   gap: var(--s3); align-items: start;
 }
 .form-row > .field { grid-column: span 6; margin-bottom: var(--s3); }
+/* THREE ACROSS. The row is twelve columns and a field takes six, so two is
+   the only arrangement the markup could express and a third question had to
+   start a new row - which is how a lone half-width box came to sit beside a
+   half-width hole on the transfer note. One rule, no new markup. */
+.form-row.three > .field { grid-column: span 4; }
 .field.span-2 { grid-column: span 2; }
 .field.span-3 { grid-column: span 3; }
 .field.span-4 { grid-column: span 4; }
@@ -8067,6 +8072,23 @@ th.bulk-tick,
    quiet background. */
 .icon-btn.is-reverse { color: var(--danger); }
 .icon-btn.is-reverse:hover {
+  background: var(--danger-soft); color: var(--danger);
+  border-color: var(--danger-soft);
+}
+/* TAKING A CASH LINE BACK, BESIDE REVERSING A CLAIM.
+   `.is-undo` was in the markup with no rule anywhere in this sheet, so it
+   fell through to `.icon-btn`'s resting `--ink-soft` and sat beside a red
+   `.is-reverse` as the faintest mark on the card - reported from the live
+   app as "I'm no longer seeing the action button icons", and `dead-classes`
+   had it listed as a class that styles nothing.
+
+   Not the same red. Reversing a claim reaches a funder and says so; taking
+   back a hand-over at the till is this shop's own correction. It stands in
+   the ink of a control that can be pressed, and goes red on the way to
+   being pressed - so the two match in size, in place and in weight without
+   claiming to be the same act. */
+.icon-btn.is-undo { color: var(--ink-mid); }
+.icon-btn.is-undo:hover {
   background: var(--danger-soft); color: var(--danger);
   border-color: var(--danger-soft);
 }
@@ -24223,8 +24245,16 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 /* Wide enough for four digits, and NO placeholder showing the sent figure.
    A greyed-out "10" sitting in the box is read as the answer, and the point
    of this screen is that the answer is not already known. */
+/* NO HEIGHT HERE ON PURPOSE. It reads 32px against the 40px fields on the
+   same page, which looks like a fault and is not: `.dt td input` holds every
+   control inside a table to `--control-sm` so rows stay dense, and both
+   screens that use this box use it inside a table. A height set here would
+   lose to that rule and sit in the file as a declaration that styles
+   nothing. What this does own is the width - it now fills its column
+   instead of standing at a fixed 5rem in a cell of whatever width. */
 .count-input {
-  width: 5rem; padding: var(--s2) var(--s3); text-align: right;
+  width: 100%; max-width: 5.5rem;
+  padding: 0 var(--s3); text-align: right;
   font-size: var(--t-base); font-weight: 650; font-variant-numeric: tabular-nums;
   color: var(--ink); background: var(--surface);
   border: 1px solid var(--line); border-radius: var(--r-sm);
@@ -24292,26 +24322,100 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
   gap: var(--s4); flex-wrap: wrap;
 }
 .feed-note-head > div { min-width: 0; }
-.feed-note-standing {
-  margin: var(--s1) 0 0; font-size: var(--t-sm); line-height: 1.5;
-  max-width: 44rem;
+/* The reference and its one-word standing, together, because they are one
+   fact: which note this is and whether it needs a person. */
+.feed-note-who {
+  display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap;
 }
+.feed-note-standing {
+  margin: 0; font-size: var(--t-sm); line-height: 1.5; max-width: 44rem;
+}
+.feed-note-aside { margin: calc(var(--s1) * -1) 0 0; }
 .feed-note-when {
   font-size: var(--t-xs); color: var(--text-dim); white-space: nowrap;
 }
-.feed-note-lines { margin: 0; padding: 0; list-style: none;
-                   display: flex; flex-direction: column; gap: var(--s1); }
-.feed-note-lines > li {
-  display: flex; align-items: baseline; justify-content: space-between;
-  gap: var(--s3); font-size: var(--t-sm); min-width: 0;
+
+/* ---- the lines on a note ------------------------------------------------
+ *
+ * A GRID, NOT A SPACE-BETWEEN FLEX ROW.
+ *
+ * Rendered at 1180px and looked at: the medicine sat hard against the left
+ * edge and its quantity hard against the right, a thousand pixels away, so
+ * joining a name to its figure meant tracking across the whole card - and
+ * the wider the screen the worse it got, which is the opposite of what more
+ * room should buy. The count now sits in a column of its own width directly
+ * after the name, so the two stay together at any width, and the rule
+ * between rows gives the eye something to run along.
+ */
+/* THE NAME TRACK IS NEITHER GREEDY NOR FIXED, AND IT BELONGS TO THE LIST.
+   Three measurements got here. `1fr` let the name eat the card and threw
+   the figure to the far right - the very fault this grid was built to fix.
+   A fixed 30rem left 200px of air after a short name. `max-content` on the
+   row hugged the name but sized every row on its own, so the figures in one
+   note missed each other by a pixel or two: 219 and 217.
+   The list owns the tracks and each row borrows them with `subgrid`, so the
+   longest name on a note sets the column for all of them, the counts stand
+   in a line, and the slack trails off the end where nobody reads across. */
+.feed-note-lines {
+  margin: 0; padding: 0; list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, max-content) 11rem minmax(0, 1fr);
 }
-/* The flex-shrink trap: the medicine name is its own element between a
- * min-width:0 row and nothing, so without this it refuses to go narrower
- * than its text and paints out past the card. */
-.feed-note-lines > li > span { min-width: 0; overflow: hidden;
-                               text-overflow: ellipsis; white-space: nowrap; }
-.feed-note-lines > li > span:last-child { color: var(--text-dim);
-                                          flex: 0 0 auto; }
+.feed-note-lines > li {
+  display: grid; grid-template-columns: subgrid; grid-column: 1 / -1;
+  gap: var(--s4); align-items: baseline;
+  font-size: var(--t-sm); padding: var(--s2) 0;
+}
+.feed-note-lines > li + li { border-top: 1px solid var(--line-soft); }
+/* The shrink trap: a name is its own element in a min-width:0 track, so
+ * without this it refuses to go narrower than its text and paints out past
+ * the card. */
+/* `max-content` sizes the name track to the longest name ON THIS NOTE, so
+   the counts line up with each other without a fixed width leaving air
+   after a short one. The cap is here rather than in the track, because a
+   track cannot be told "as wide as the content, but no wider than this"
+   and a span can. */
+.feed-line-what { min-width: 0; max-width: 30rem; overflow: hidden;
+                  text-overflow: ellipsis; white-space: nowrap; }
+.feed-line-count { color: var(--text-dim); white-space: nowrap;
+                   font-variant-numeric: tabular-nums; }
+/* A DISAGREEMENT IS NOT DIM GREY. It drew in exactly the shade of a line
+ * that was fine, which made the one thing on the card somebody has to act
+ * on the least visible thing on it. */
+.feed-note-lines > li.is-off .feed-line-count { color: var(--ink);
+                                                font-weight: 600; }
+.feed-line-off {
+  font-size: var(--t-xs); color: var(--danger); white-space: nowrap;
+}
+
+/* ---- the actions on a note ---------------------------------------------
+ *
+ * EVERY BUTTON IN THIS ROW CARRIES ITS EDGE, FOR TWO REASONS.
+ *
+ * `.btn.ghost` is borderless everywhere in the product, which reads well
+ * when a quiet action stands beside a loud one. Here it broke twice.
+ *
+ * Rendered at 1180px and looked at: a note that has been counted offers
+ * three ghosts in a row - the differences, the note and the receipt - with
+ * no solid button among them, so the row drew as four pieces of text of
+ * which three happened to be pressable, beside one that was not.
+ *
+ * And the row read as indented. The box of a ghost button already starts
+ * where everything else does - measured, 81px, the same as the reference
+ * and the lines - but with nothing drawn on that edge the eye takes the
+ * TEXT for the start of the row, and the text is a padding in at 92px. A
+ * border does not move the text; it draws the edge that was already there,
+ * so the eye finds the column instead of guessing at it.
+ *
+ * Scoped to this card, because a borderless ghost is right where a primary
+ * stands beside it to be quiet against.
+ */
+.feed-note .btn-row > .btn.ghost,
+.feed-note .btn-row > button.ghost {
+  border-color: var(--line); color: var(--ink-mid);
+}
+.feed-note .btn-row > .btn.ghost:hover,
+.feed-note .btn-row > button.ghost:hover { border-color: var(--ink-mid); }
 
 /* ---- a difference between two branches --------------------------------- *
  *
@@ -24376,6 +24480,30 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
             padding: var(--s3) var(--s4); }
 
 /* ---- the transfer note form -------------------------------------------- */
+
+/* A COLUMN THE WIDTH OF WHAT IS IN IT.
+   Rendered and measured before this existed: the lines table gave its four
+   columns a quarter each, so the last one was 270px of white holding a
+   single 13px X, and the description - the only column anybody reads - was
+   squeezed to the same width as a stock code. */
+/* 4.5rem, not 3.5: a `.dt` cell carries var(--s3) of padding each side,
+   so a 3.5rem column left 56px for a 32px button in 32px of padding and
+   the button was clipped. Measured, not estimated. */
+.col-bin { width: 4.5rem; }
+
+/* WIDE ENOUGH FOR WHAT IT SAYS WHEN THERE IS NOTHING TO SAY.
+   `col-code` is 7rem, which fits a stock code and cuts "no code on file"
+   to "no code on f...". A truncated account of missing data is worse than
+   the dash we do not use: it reads as a code somebody could go and look
+   up. Measured at 1180px - this is the width at which the sentence fits. */
+.tn-lines .col-code, .tn-hits .col-code { width: 9.5rem; }
+
+/* The search results, while they are on screen. A card of their own rather
+   than a list hanging off the field, so the row can be the target and the
+   cursor can be seen - the same list the receiving screen uses, because a
+   hand picking a medicine does not change between the two screens. */
+.tn-hits { margin-bottom: var(--s4); overflow: hidden; }
+
 .tn-form { padding: var(--s4); margin-bottom: var(--s4);
            display: flex; flex-direction: column; gap: var(--s3); }
 .tn-form h2 { margin: 0; font-size: var(--t-md); }
@@ -26618,35 +26746,30 @@ textarea.qd-in {
 
 /* What has already gone out. Three facts a row: what, who it concerns,
    and when - the third being the one somebody scans down. */
-.wl-past-row {
-  display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s2);
-  align-items: baseline;
-  /* IT IS A BUTTON NOW, so it has to be told not to look like one: a row
-     that opens a script is still a row of a list, and twelve buttons
-     each with their own edge is a different screen. */
-  width: 100%; text-align: left; font: inherit; cursor: pointer;
-  /* AND IT IS NOT A CONTROL, SO IT DOES NOT STAND AT A CONTROL'S HEIGHT.
-     `button, .btn` sets `height: var(--control)` - 40px - and this is a
-     <button> because the whole row opens a script. That one inherited
-     line was the entire difference between a waiting card at 56 and a
-     history card at 96: the row inside it was being held at 40 for a
-     single line of text.
+/* THE ROW IS A <div> THAT CARRIES `.wl-row` TOO, SO IT IS THE CARD.
+   ------------------------------------------------------------------
+   Everything that stood here was written when this element was a
+   <button>: width, text-align, font, cursor, and a block of declarations
+   undoing the global button geometry - `height: auto; min-height: 0;
+   padding: 0; background: none; border: 0; color: inherit`.
 
-     The same trap as the register card, where the base button's
-     `justify-content: center` centred a name that the stylesheet said
-     was left-aligned. A global button style is written for controls, and
-     every list row built out of one has to take its geometry back. */
-  height: auto; min-height: 0; padding: 0; background: none; border: 0;
-  /* AND THE INK, WHICH IS THE HALF THAT IS EASY TO FORGET. The base rule
-     is `background: var(--accent); color: var(--accent-ink)` - the two go
-     together. Taking the fill away and leaving the colour put a near-white
-     name on a white card: measurable as perfectly aligned, and unreadable.
-     Found by looking at it, not by measuring it. */
-  color: inherit;
-}
-/* The row is a container again; the part that OPENS the script is the
-   button inside it, so the two corrections beside it are not nested in
-   a control - which is both invalid and unclickable. */
+   The markup then changed. The row became a container with the opener
+   (`.wl-past-open`) as a button INSIDE it, so none of that undoing had a
+   button left to undo - but it still applied, to the card. `padding: 0`
+   took the card's inset away, `background: none` and `border: 0` took the
+   card away altogether, and the correction icon ended up hard against the
+   panel's edge. Reported from the live app as "the default items no
+   longer have inner padding, and I'm no longer seeing the action button
+   icons", and reproduced here at `padding: 8px 0px`.
+
+   WHY THE CHECK DID NOT CATCH IT: the fixture built
+   `<div class="wl-row"><button class="wl-past-row">` - two elements -
+   where the component builds `<div class="wl-row wl-past-row">`, one. It
+   measured a shape the product does not have and passed. The fixture now
+   carries the component's own markup.
+
+   So this rule keeps only what a container needs. `.wl-row` supplies the
+   card, as it does for every other row on the rail. */
 .wl-past-row { display: block; cursor: default; }
 .wl-past-open {
   display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s2);
@@ -27943,9 +28066,14 @@ tbody[aria-busy="true"] td {
 
 /* The patient picker. A list, not a lucky guess. */
 .pick-patients-bar { margin-bottom: var(--s3); }
-.pick-patients-find { display: flex; align-items: center; gap: var(--s2);
-                      flex: 1; min-width: 0; }
-.pick-patients-views { margin-bottom: 0; margin-left: auto; }
+/* The chips keep to the end of the rail and never squeeze the search below
+   the floor it sets for itself: past that they wrap under it, which is what
+   the rail does everywhere else. */
+.pick-patients-views { margin-bottom: 0; margin-left: auto; flex: 0 0 auto; }
+/* A LIST OF PEOPLE IS A LIST, NOT A STRIP. `modal-wide` at 44rem left the
+   name and the way to reach them sharing about 340px between them, with a
+   search and four views above fighting over the same line. */
+.pick-patients .pick-patients-list { max-height: 52vh; }
 .pick-patients-list { max-height: 48vh; overflow: auto;
                       border: 1px solid var(--line);
                       border-radius: var(--r-sm); }
