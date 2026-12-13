@@ -3079,6 +3079,37 @@ class SupplierInvoice(Base, TenantMixin):
     notes = Column(Text, default="")
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
 
+    # WHICH SHOP WAS BILLED, WHERE ONE SHOP WAS.
+    #
+    # The SUPPLIER has no branch and must not grow one: the same wholesaler
+    # delivers to all three Care Xpress shops, and a supplier that belonged to
+    # Chinamano would vanish from Lobengula's list the moment Lobengula
+    # ordered from them. What belongs to a place is the BILL.
+    #
+    # NULL IS THE GROUP, and that is the common case rather than a leftover:
+    # a wholesaler's monthly statement, an insurance premium, an accountant's
+    # fee, and every invoice recorded before this column existed. The filter
+    # in `branch_scope` keeps NULL rows for exactly that reason, so nothing
+    # disappears from a screen on the day this ships - which matters on the
+    # pharmacies that never asked for branch creditors at all.
+    #
+    # The LEDGER ENTRY behind an invoice still carries no branch, and that is
+    # not an oversight to tidy up later. See `payables._post`: the goods were
+    # already debited to the branch that received them, so booking the
+    # creditor at a branch too would put the same purchase in two places.
+    # This column says who was billed. It does not move any money.
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True, index=True)
+
+    #: NULL HERE MEANS THE GROUP, SO THE BOOT BACKFILL MUST LEAVE IT ALONE.
+    #:
+    #: `branches.ensure_backfilled` finds every model with a `branch_id` by
+    #: `hasattr` and stamps all its NULLs with the default branch at startup.
+    #: That is right for stock on a shelf, where a row belonging to no shop is
+    #: stock that has vanished - and exactly wrong here, where it would brand
+    #: every group-wide invoice as Central Avenue's on the first boot after
+    #: this ships, silently and with no way back to what was true.
+    __branch_optional__ = True
+
     supplier = relationship("Supplier")
     order = relationship("PurchaseOrder")
     items = relationship("SupplierInvoiceItem", back_populates="invoice",
@@ -5296,7 +5327,26 @@ class Driver(Base, TenantMixin):
 
     #: A staff driver has a login; a contracted one does not.
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    #: WHICH SHOP THIS DRIVER WORKS OUT OF, OR ALL OF THEM.
+    #:
+    #: NULL is "the whole group", and for a driver it is the ORDINARY answer,
+    #: not a leftover. A shop with three branches in one city runs one set of
+    #: runners between them: the man on the motorbike collects from Central
+    #: in the morning and drops at Chinamano after lunch, and a waybill raised
+    #: at either shop has to be able to name him. `branch_scope`'s filter
+    #: keeps NULL rows at every branch, so one row serves all three - which is
+    #: also the only version of this that stays true when somebody adds a
+    #: fourth shop.
     branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True, index=True)
+
+    #: SO THE BOOT BACKFILL LEAVES THAT NULL ALONE.
+    #:
+    #: `branches.ensure_backfilled` stamps every NULL `branch_id` it can find
+    #: with the default branch at startup. For a driver that would take the
+    #: group's runners and quietly make them Central Avenue's on the first
+    #: restart - the other two shops' delivery pages would empty overnight,
+    #: with nothing said and no record of what the rows used to be.
+    __branch_optional__ = True
 
     #: motorbike | car | van | bicycle | on_foot
     vehicle_type = Column(String(20), default="motorbike")

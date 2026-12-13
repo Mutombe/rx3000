@@ -10027,6 +10027,16 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 /* The strip's radius less its padding, so a band's corner nests inside the
    strip's instead of being clipped flat by `overflow: hidden`. */
 .wc-bands > * { border-radius: calc(var(--r-md) - 2px); }
+
+/* WHY THE RECONCILIATION IS NOT ON THIS SCREEN RIGHT NOW.
+   Sits where the warning bar sits when the view is the whole group, so one
+   slot carries one answer: either the two figures disagree and here is by how
+   much, or they cannot be compared and here is why. Quiet, because nothing is
+   wrong - the question simply is not askable one shop at a time. A warning
+   bar here would teach the reader to ignore warning bars. */
+.wc-group-note {
+  margin: 0 0 var(--s3); max-width: 60ch;
+}
 @media (max-width: 1100px) {
   .wc-bands {
     grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -26829,6 +26839,41 @@ textarea.qd-in {
   border-radius: var(--r-sm);
 }
 .wl-past-foot .icon-btn > svg { flex: 0 0 auto; }
+
+/* REPRINT THE DELIVERY LABEL. A chip, not a third bare glyph.
+   ------------------------------------------------------------------
+   It stands beside two icon buttons that UNDO things - reverse a claim,
+   take a hand-over back - and an unlabelled third one on that row reads
+   as a third way to undo something. On a dispensing record that is a
+   press nobody risks, so the control would be drawn and never used.
+   The word is what separates it from its neighbours.
+
+   Built out of `.wl-tag` rather than `.btn` for the geometry: the foot
+   is one 18px line and the house button is 30px, so a real button here
+   would set the card's height and every history card in the rail would
+   grow to suit a control most of them do not have. Same height as the
+   tags it sits with, same radius as the icon buttons it sits beside.
+
+   It is NOT given the money colour the claim tag wears. A delivery is
+   not a payment, and two chips in the same colour on one row would read
+   as one fact in two halves. */
+.wl-past-deliver {
+  display: inline-flex; align-items: center; gap: 3px;
+  height: 1.125rem; min-height: 0; padding: 0 var(--s1);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink-soft);
+  font-size: var(--t-xs); line-height: 1; font-weight: 500;
+  white-space: nowrap; cursor: pointer;
+}
+.wl-past-deliver > svg { flex: 0 0 auto; }
+.wl-past-deliver:hover:not(:disabled) {
+  border-color: var(--accent); color: var(--accent);
+  background: var(--accent-soft);
+}
+/* BusyButton dims itself while the press is in flight; this keeps the
+   chip from also shrinking, which on an 18px line reads as the row
+   twitching rather than as a control working. */
+.wl-past-deliver:disabled { opacity: .6; cursor: default; }
 
 /* What has already gone out. Three facts a row: what, who it concerns,
    and when - the third being the one somebody scans down. */

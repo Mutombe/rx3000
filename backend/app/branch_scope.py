@@ -263,6 +263,22 @@ def branch_scoped_models() -> list[type]:
         # pharmacy is unaffected, and so is every row written before the
         # column existed.
         "CreditAccount",
+        # WHO ONE SHOP WAS BILLED BY.
+        #
+        # The twin of the line above, and it arrived for the same reason: 46
+        # opening balances keyed off Chinamano's own age analysis were showing
+        # at Central Avenue and Lobengula, because a bill had no place at all.
+        #
+        # The invoice is scoped and the SUPPLIER is not, on purpose. One
+        # wholesaler delivers to every shop in the group, so a supplier that
+        # belonged to a branch would disappear from the next branch that
+        # ordered from them. `payables.ageing` builds its supplier list out of
+        # the invoices it can see, so scoping the bill is all this takes.
+        #
+        # NULL is the group and the filter above keeps it: a monthly
+        # statement, a premium, an accountant's fee, and every row written
+        # before the column existed.
+        "SupplierInvoice",
     ]
     #
     # Three tables carry `branch_id` and are deliberately absent:

@@ -39,6 +39,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from .. import branch_scope
 from ..config import settings
 from ..models import (
     Account, JournalEntry, Product, PurchaseOrder, PurchaseOrderItem, Supplier,
@@ -530,6 +531,28 @@ def ageing(db: Session, *, asof: date | None = None) -> dict:
     except ledger.LedgerError:
         control = 0.0
 
+    # ONE SHOP'S INVOICES DO NOT RECONCILE TO THE GROUP'S CONTROL ACCOUNT.
+    #
+    # The creditors control account carries no branch, deliberately - see
+    # `_post`: the goods were already debited to the branch that received
+    # them, so booking the creditor at a branch too would put the same
+    # purchase in two places. That decision stands, and it means the figure
+    # above is ALWAYS the group's.
+    #
+    # The list beside it is not, now that a bill knows which shop it billed.
+    # Subtracting one from the other once somebody picks a branch produces a
+    # difference equal to every other shop's creditors, and the screen's
+    # warning then states, in the pharmacy's own words, that the shortfall is
+    # "stock received and posted with no invoice recorded against it". That
+    # is a fraud hunt raised by arithmetic nobody asked for.
+    #
+    # So the check is ANSWERED rather than removed: when the view is narrowed
+    # the comparison does not apply, and the screen says why instead of
+    # showing a figure that cannot mean anything. The whole-group view, where
+    # both sides count the same thing, still carries the check that finds what
+    # nothing else can.
+    narrowed = branch_scope.visible_branch_ids() is not None
+
     return {
         "as_at": asof,
         "bands": band_labels,
@@ -545,8 +568,14 @@ def ageing(db: Session, *, asof: date | None = None) -> dict:
         # approved yet, so the ledger is holding the order's cost while this
         # list holds what was billed.
         "control_balance": control,
-        "difference": round(control - round(grand, 2), 2),
+        "difference": 0.0 if narrowed else round(control - round(grand, 2), 2),
         "awaiting_approval": round(unapproved, 2),
+        # Said to the screen rather than worked out there, because the reason
+        # the comparison is off lives here, beside the control account it is
+        # about. A client that ignores this gets a difference of nought and a
+        # quiet screen, which is the safe way round: the failure mode of
+        # forgetting it is a check not offered, not a false accusation.
+        "control_is_group_wide": narrowed,
     }
 
 

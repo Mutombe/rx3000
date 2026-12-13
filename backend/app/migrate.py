@@ -227,6 +227,21 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     # the day this ships, which matters on fifteen other pharmacies that never
     # asked for branch debtors at all.
     "credit_accounts": {"branch_id": "INTEGER"},
+    # WHICH SHOP A BILL WAS SENT TO.
+    #
+    # 46 opening balances keyed off "Care Xpress Chinamano" were showing at
+    # Central Avenue and Lobengula as well, because a supplier invoice had no
+    # place at all. The SUPPLIER deliberately does not get this column: one
+    # wholesaler delivers to all three shops, and a supplier that belonged to
+    # Chinamano would disappear from the next shop that ordered from them.
+    #
+    # NULL is the group, exactly as for a journal entry and a debtor, and
+    # here it is the ordinary case rather than a leftover: a wholesaler's
+    # monthly statement, an insurance premium, an accountant's fee. Note that
+    # `SupplierInvoice` carries `__branch_optional__` for that reason - the
+    # boot backfill would otherwise brand every one of them Central Avenue's
+    # on the first start after this lands.
+    "supplier_invoices": {"branch_id": "INTEGER"},
     # Till PINs. Nullable throughout: every user that existed before this has no
     # PIN, and the password path has to keep working for them rather than
     # locking them out of a prompt they have always answered with a password.

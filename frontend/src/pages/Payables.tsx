@@ -63,6 +63,11 @@ interface Ageing {
   as_at: string; bands: string[]; totals: Record<string, number>;
   total: number; queried: number; suppliers: AgeSupplier[];
   control_balance: number; difference: number; awaiting_approval: number;
+  /* Set when the top bar has narrowed the page to some of the shops. The
+     creditors control account carries no branch and never will, so it is
+     always the group's figure - which cannot be subtracted from one shop's
+     invoices. The server says so rather than the screen guessing. */
+  control_is_group_wide?: boolean;
 }
 interface MatchLine {
   description: string; billed_quantity: number; received_quantity: number;
@@ -433,7 +438,8 @@ export default function Payables() {
           one: a delivery raised the creditor at the order's cost and its
           invoice has not been approved yet. Leading with an accusation
           sends somebody hunting a fraud that is really a queue. */}
-      {ageing && Math.abs(ageing.difference) > 0.005 && (
+      {ageing && !ageing.control_is_group_wide
+        && Math.abs(ageing.difference) > 0.005 && (
         <div className="alert warn">
           <Warning size={16} weight="fill" />
           <span>
@@ -448,6 +454,20 @@ export default function Payables() {
                   and posted with no invoice recorded against it.</>}
           </span>
         </div>
+      )}
+
+      {/* THE CHECK IS ABSENT HERE, AND SAYING SO IS THE POINT.
+          Without this line a branch view simply has no reconciliation on it,
+          which reads exactly like a reconciliation that passed. One quiet
+          sentence, not a warning: nothing is wrong, the question just is not
+          answerable one shop at a time, and it names where it IS answerable
+          rather than leaving somebody to find that out. */}
+      {ageing && ageing.control_is_group_wide && (
+        <p className="muted small wc-group-note">
+          These are one branch's bills. The creditors control account is kept
+          for the group as a whole, so the two cannot be compared here - switch
+          the top bar to every branch to check them against each other.
+        </p>
       )}
 
       <div className="card">

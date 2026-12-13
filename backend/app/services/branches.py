@@ -133,6 +133,21 @@ def ensure_backfilled(db: Session) -> int:
         model = mapper.class_
         if not hasattr(model, "branch_id"):
             continue
+        # A TABLE WHERE "NO BRANCH" IS AN ANSWER, NOT A GAP.
+        #
+        # The sweep above deliberately asks the models rather than keeping a
+        # list, because a list is a thing somebody forgets to add to. The cost
+        # of that is this: a model whose NULL means "the group" gets branded
+        # with the default branch the first time the server boots after the
+        # column lands, and nothing on any screen looks wrong afterwards.
+        #
+        # So a model says so itself, next to its own column, where whoever
+        # adds the column is already reading. `SupplierInvoice` is the first:
+        # a wholesaler's statement, an insurance premium and every invoice
+        # recorded before the column existed are the group's, not Central
+        # Avenue's.
+        if getattr(model, "__branch_optional__", False):
+            continue
         rows = db.query(model).filter(model.branch_id.is_(None)).count()
         if rows:
             db.query(model).filter(model.branch_id.is_(None)).update(
