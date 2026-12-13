@@ -1,33 +1,18 @@
 # What is new
 
-## The register's drug cards
+## The register cards line up
 
-A card is a thing you scan a wall of, so what it owes is the few words
-that tell one apart from the next. It was carrying a small form instead —
-two labelled rows, **On hand** and **Entries**, each with its own line.
+The medicine's name was **centred** while the line of facts beneath it was
+left-aligned — so every name began wherever its own length left it, and no
+two cards in the grid agreed on where anything started.
 
-Now every card is **two rows and the same height**: the medicine, and one
-line beneath it reading
+The stylesheet said `text-align: left`. The cause was that the name sits
+inside a button, and every button in this product is a flex row that
+centres what it holds — which `text-align` has no effect on at all. It
+read as left-aligned in the code and was centred on the screen.
 
-> `DAT0601` · **2,269 held** · 4 entries, 26 Nov 2026
+Now the name and the facts under it begin at the same place on every card,
+and every card is the same height.
 
-The stock code is there because it is what people say out loud. The
-figures hold their width and only the sentence about entries shortens, so
-the line never becomes two and a grid of cards never stands at two
-heights.
-
-The tick and the download sit together on the right, away from the words,
-and the loading placeholder is the same two rows — so nothing moves when
-the register arrives.
-
-## Search where the dates were
-
-The top of the register is now a **search**, by medicine name or stock
-code. A register is opened to find one substance, and that list runs to
-hundreds of cards, so the first control after the schedule should be the
-one that gets you to a page.
-
-**The date range has not gone** — it has moved onto the page it belongs
-to. Narrowing a list of drugs by date answers a question nobody asks of
-an index; narrowing one drug's register to a month is what an inspection
-actually asks for.
+> Measured rather than eyeballed: the page is rendered in a browser and the
+> two left edges compared on each card, so this cannot quietly come back.

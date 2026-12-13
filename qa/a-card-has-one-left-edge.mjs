@@ -78,6 +78,20 @@ if (meta && /white-space:\s*nowrap/.test(meta) && /overflow:\s*hidden/.test(meta
   no(".reg-drug-meta can wrap, so cards will stand at different heights");
 }
 
+// AND THE NAME IS NOT CENTRED BY THE BUTTON IT SITS IN. The base rule is
+// `button, .btn { display: inline-flex; justify-content: center }`, which
+// centres a button's only child no matter what text-align says - so the
+// card read as left-aligned in the stylesheet and was centred on screen.
+// Checked as the two things that actually decide it.
+const open = rule(".reg-drug-open");
+if (open && /display:\s*block/.test(open)) {
+  ok(".reg-drug-open is a block, so the base button's centring cannot apply");
+} else if (open && /justify-content:\s*(flex-)?start/.test(open)) {
+  ok(".reg-drug-open overrides the base button's centring");
+} else {
+  no(".reg-drug-open inherits `justify-content: center` and will centre the name");
+}
+
 if (wrong) {
   console.log(`\nFAIL a card does not read down one edge (${wrong} wrong)`);
   process.exit(1);

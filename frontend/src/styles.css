@@ -26665,8 +26665,18 @@ textarea.qd-in {
   grid-column: 2; grid-row: 1 / span 2;
   display: flex; align-items: center; gap: 2px;
 }
+/* display: block, AND THAT IS THE WHOLE FIX. The base rule is
+   `button, .btn { display: inline-flex; justify-content: center }`, so
+   this button was a flex container centring its only child - and
+   `text-align: left` does nothing to a flex item's position. Every
+   medicine name therefore started wherever its own length left it, while
+   the line of facts underneath began at the card's left edge: two
+   different starting points per card, and a different pair on every card
+   in the grid. It read as left-aligned in the stylesheet and was centred
+   on the screen. */
 .reg-drug-open {
-  grid-column: 1; grid-row: 1; min-width: 0; text-align: left;
+  display: block; justify-content: flex-start;
+  grid-column: 1; grid-row: 1; min-width: 0; width: 100%; text-align: left;
   padding: 0; height: auto; min-height: 0; background: none; border: 0;
   cursor: pointer; font: inherit;
 }
