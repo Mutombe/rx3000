@@ -742,6 +742,89 @@ def deliveries_on_the_road(db: Session = Depends(get_db)):
     return delivery_svc.on_the_road(db)
 
 
+@router.get("/deliveries/label")
+def delivery_label(sale_id: int = 0, prescription_id: int = 0,
+                   db: Session = Depends(get_db),
+                   _: User = Depends(get_current_user)):
+    """What goes on the sticker for a bag that has already been driven out.
+
+    WHY A LABEL IS REPRINTED AT ALL. The first one is printed when the bag is
+    made up, and it is the one thing in a delivery that routinely does not
+    survive: it comes off in the rain, it is stuck to the bag somebody already
+    sent back, or the roll was out of paper and nobody noticed until the
+    driver was at the door. A dispenser looking at the script in the history
+    is holding the only record of where it was going.
+
+    THE WAYBILL'S ADDRESS, NOT THE PATIENT'S. A delivery goes where the
+    patient ASKED it to go that day - a workplace, a relative's house, a gate
+    on the main road - and the address on the patient record is where they
+    live. Reprinting a label from the patient record would send the second bag
+    somewhere the first one never went, which is worse than no label.
+    The patient's details are the fallback, and only for a waybill that never
+    recorded its own.
+
+    Answers `found: false` rather than 404 for a script that was not driven
+    out. A 404 is a thing that went wrong; a script collected at the counter
+    is not one, and the screen asks this question about rows it already knows
+    are deliveries.
+    """
+    query = db.query(Waybill).options(joinedload(Waybill.patient))
+    if sale_id:
+        query = query.filter(Waybill.sale_id == sale_id)
+    elif prescription_id:
+        query = query.filter(Waybill.prescription_id == prescription_id)
+    else:
+        raise HTTPException(400, "Name the sale or the script.")
+    # The LATEST, where a bag went out twice: a redelivery after a failed
+    # attempt is a second waybill, and the label wanted is the live one.
+    waybill = query.order_by(desc(Waybill.created_at)).first()
+    if waybill is None:
+        return {"found": False}
+
+    patient = waybill.patient
+    name = (waybill.recipient or "").strip()
+    if not patient and waybill.patient_id:
+        patient = db.get(Patient, waybill.patient_id)
+    if not name and patient:
+        name = f"{patient.first_name or ''} {patient.last_name or ''}".strip()
+
+    rx_number = ""
+    if waybill.prescription_id:
+        rx = db.get(Prescription, waybill.prescription_id)
+        rx_number = (rx.rx_number or "") if rx else ""
+    if not rx_number and waybill.sale_id:
+        sale = db.get(Sale, waybill.sale_id)
+        rx_number = (sale.sale_number or "") if sale else ""
+
+    items = 0
+    if waybill.sale_id:
+        items = (db.query(func.count(SaleItem.id))
+                 .filter(SaleItem.sale_id == waybill.sale_id).scalar()) or 0
+
+    made_up_by = ""
+    if waybill.created_by_id:
+        who = db.get(User, waybill.created_by_id)
+        made_up_by = (who.full_name or who.username) if who else ""
+
+    return {
+        "found": True,
+        "waybill_id": waybill.id,
+        "waybill_number": waybill.waybill_number or "",
+        "status": waybill.status or "",
+        "patient_name": name,
+        # Both fall back to the patient only where the waybill recorded none -
+        # see the note above about the second bag going somewhere else.
+        "address": (waybill.address or "").strip()
+                   or ((patient.address or "") if patient else ""),
+        "phone": (waybill.phone or "").strip()
+                 or ((patient.phone or "") if patient else ""),
+        "rx_number": rx_number,
+        "items": int(items),
+        "dispensed_by": made_up_by,
+        "when": waybill.created_at.isoformat() if waybill.created_at else "",
+    }
+
+
 # ---------------------------------------------------------------------------
 # Drivers
 # ---------------------------------------------------------------------------

@@ -74,9 +74,10 @@ import { api, errorText } from "../api";
 import { useToast } from "./Toast";
 import { ArrowClockwise, ArrowsClockwise, ArrowUUpLeft, CaretLeft,
          CaretRight, DotsThreeVertical, MagnifyingGlass, Phone,
-         ShieldCheck, Trash, XCircle } from "@phosphor-icons/react";
+         ShieldCheck, Trash, Truck, XCircle } from "@phosphor-icons/react";
 import BusyButton from "./BusyButton";
 import { takeItBack } from "./TakeItBack";
+import { printDeliveryLabel } from "./DeliveryLabel";
 import RepeatValue from "./RepeatValue";
 import { DRAFT_SCRIPT_PLURAL } from "../terms";
 import { Block, Figure, GhostRows } from "./Skeleton";
@@ -192,6 +193,12 @@ type PastLine = {
   claim_number: string;
   claim_status: string;
   scheme_name: string;
+  /** HOW IT REACHED THEM: counter, will_call or delivery. Derived by
+   *  `supply_facts.supply_of` from a waybill against the same sale, so it
+   *  is the server's answer and not a guess from the row. Optional because
+   *  an older API does not send it, and a missing field must read as "not a
+   *  delivery" rather than drawing a control that cannot work. */
+  supply_type?: string;
 };
 
 /** A SCRIPT, which is what a dispenser thinks in.
@@ -227,6 +234,12 @@ type PastScript = {
   last_dispensing_id: number;
   last_product: string;
   lines: number;
+  /** WAS ANY OF IT DRIVEN OUT. A script dispensed over two visits can be
+   *  half collected and half delivered; the bag that went in a car is the
+   *  one with a label to reprint, so one delivered line makes the script a
+   *  delivery. The opposite rule would hide the control on exactly the
+   *  script somebody is looking for. */
+  delivered: boolean;
 };
 
 /** The lines as the scripts they were dispensed from, newest first. */
@@ -264,6 +277,7 @@ function intoScripts(lines: PastLine[]): PastScript[] {
         seen.sale_id = line.sale_id;
         seen.sale_number = line.sale_number;
       }
+      if (line.supply_type === "delivery") seen.delivered = true;
       seen.lines += 1;
       continue;
     }
@@ -282,6 +296,7 @@ function intoScripts(lines: PastLine[]): PastScript[] {
       last_dispensing_id: line.id,
       last_product: line.product,
       lines: 1,
+      delivered: line.supply_type === "delivery",
     });
   }
   return [...by.values()].sort((a, b) => (a.when < b.when ? 1 : -1));
@@ -1008,6 +1023,37 @@ export default function DispensaryWorklist({
                 <span className="wl-tag is-quiet">{rx.lines} lines</span>
               )}
               <span className="wl-past-spacer" />
+              {/* THE LABEL AGAIN, FOR A BAG THAT WENT OUT IN A CAR.
+                  Named rather than an icon alone: the two controls beside it
+                  undo things, and a third unlabelled glyph on a row about a
+                  dispensing somebody is already nervous about is a press
+                  nobody risks. "Delivery" says what it is about and the
+                  tooltip says what pressing it does.
+
+                  Drawn only where the server called this a delivery - from a
+                  waybill against the sale, not from a guess - so the control
+                  is absent rather than present-and-failing on a script that
+                  was collected at the counter.
+
+                  It does NOT re-open the console. A reprint is one press and
+                  a piece of paper; making a dispenser load the whole script
+                  to get a sticker is the work this is removing. */}
+              {rx.delivered && (
+                <BusyButton type="button" className="wl-past-deliver"
+                            title={`Print the delivery label for ${
+                              rx.rx_number || "this script"} again`
+                              + ". It prints the address the bag was sent to,"
+                              + " which is not always the patient's own."}
+                            onClick={async () => {
+                              await printDeliveryLabel(
+                                { sale_id: rx.sale_id,
+                                  prescription_id: rx.prescription_id },
+                                toast);
+                            }}>
+                  <Truck size={13} weight="bold" />
+                  <span>Delivery</span>
+                </BusyButton>
+              )}
               {rx.claim_id ? (
                 <button type="button" className="icon-btn is-reverse"
                         onClick={() => takeItBack({

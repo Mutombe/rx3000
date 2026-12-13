@@ -50,6 +50,7 @@ const card = (who, when, meds, rx, scheme) => `
     <span class="wl-tag is-claim">${scheme}</span>
     <span class="wl-tag is-quiet">3 lines</span>
     <span class="wl-past-spacer"></span>
+    <button type="button" class="wl-past-deliver"><svg width="13" height="13"><circle cx="6" cy="6" r="5" fill="currentColor"/></svg><span>Delivery</span></button>
     <button type="button" class="icon-btn is-reverse"><svg width="13" height="13"><circle cx="6" cy="6" r="5" fill="currentColor"/></svg></button>
   </div>
 </div>`;
@@ -77,10 +78,14 @@ const cards = await p.evaluate(() => [...document.querySelectorAll(".wl-row")].m
   const r = el.getBoundingClientRect();
   const foot = el.querySelector(".wl-past-foot").getBoundingClientRect();
   const icon = el.querySelector(".icon-btn").getBoundingClientRect();
+  const chip = el.querySelector(".wl-past-deliver");
+  const chipBox = chip ? chip.getBoundingClientRect() : null;
   return {
     n: i + 1, card: Math.round(r.height), needs: el.scrollHeight,
     below: Math.round(foot.bottom - r.bottom),
     iconBelow: Math.round(icon.bottom - r.bottom),
+    chipBelow: chipBox ? Math.round(chipBox.bottom - r.bottom) : 0,
+    chipH: chipBox ? Math.round(chipBox.height) : 0,
     scrolls: el.closest(".wl-list").scrollHeight > el.closest(".wl-list").clientHeight,
   };
 }));
@@ -97,6 +102,12 @@ for (const c of cards) {
     faults.push(`card ${c.n} is ${c.card}px tall and its contents need ${c.needs}px`);
   if (c.below > 0)
     faults.push(`card ${c.n}: the foot ends ${c.below}px below the card`);
+  if (c.chipBelow > 0)
+    faults.push(`card ${c.n}: the Delivery chip is ${c.chipBelow}px below the card`);
+  if (c.chipH > 20)
+    faults.push(`card ${c.n}: the Delivery chip is ${c.chipH}px tall, so it sets `
+              + "the foot's height and every card in the rail grows to suit a "
+              + "control most of them do not have");
   if (c.iconBelow > 0)
     faults.push(`card ${c.n}: the reverse / not-dispensed control is ${c.iconBelow}px `
               + "below the card, so it cannot be seen or pressed");
