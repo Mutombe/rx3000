@@ -1,0 +1,278 @@
+[
+ {
+  "id": 14,
+  "supplier": "AICHE INVESTMENTS",
+  "number": "OPENING-CHINAMANO-AI-current",
+  "total": 582.9
+ },
+ {
+  "id": 15,
+  "supplier": "AICHE INVESTMENTS",
+  "number": "OPENING-CHINAMANO-AI-d30",
+  "total": 1128.05
+ },
+ {
+  "id": 16,
+  "supplier": "AICHE INVESTMENTS",
+  "number": "OPENING-CHINAMANO-AI-d90",
+  "total": 18.21
+ },
+ {
+  "id": 17,
+  "supplier": "ARAVAS PHARMACEUTICALS",
+  "number": "OPENING-CHINAMANO-998-d30",
+  "total": 837.0
+ },
+ {
+  "id": 18,
+  "supplier": "BIOPHARM SURGICALS",
+  "number": "OPENING-CHINAMANO-CAR201-d120",
+  "total": 100.02
+ },
+ {
+  "id": 19,
+  "supplier": "CARE XPRESS NRZ",
+  "number": "OPENING-CHINAMANO-02-d120",
+  "total": 11.43
+ },
+ {
+  "id": 20,
+  "supplier": "CHERUB MINI MART",
+  "number": "OPENING-CHINAMANO-0733878712-d120",
+  "total": 96.08
+ },
+ {
+  "id": 21,
+  "supplier": "DOWNTOWN",
+  "number": "OPENING-CHINAMANO-4695-current",
+  "total": 1275.47
+ },
+ {
+  "id": 22,
+  "supplier": "DOWNTOWN",
+  "number": "OPENING-CHINAMANO-4695-d30",
+  "total": 2736.75
+ },
+ {
+  "id": 23,
+  "supplier": "DOWNTOWN",
+  "number": "OPENING-CHINAMANO-4695-d60",
+  "total": 110.4
+ },
+ {
+  "id": 24,
+  "supplier": "DOWNTOWN",
+  "number": "OPENING-CHINAMANO-4695-d90",
+  "total": 199.61
+ },
+ {
+  "id": 25,
+  "supplier": "DOWNTOWN",
+  "number": "OPENING-CHINAMANO-4695-d120",
+  "total": 698.49
+ },
+ {
+  "id": 26,
+  "supplier": "FLANCON INVESTMENTS",
+  "number": "OPENING-CHINAMANO-FI01-d120",
+  "total": 440.0
+ },
+ {
+  "id": 27,
+  "supplier": "JEMESIN ENTERPRISES",
+  "number": "OPENING-CHINAMANO-7890-d60",
+  "total": 55.0
+ },
+ {
+  "id": 28,
+  "supplier": "KING GEORGE PHARMACY",
+  "number": "OPENING-CHINAMANO-KGP32-d120",
+  "total": 778.07
+ },
+ {
+  "id": 29,
+  "supplier": "LARYSCOPE",
+  "number": "OPENING-CHINAMANO-03-d90",
+  "total": 45.0
+ },
+ {
+  "id": 30,
+  "supplier": "LARYSCOPE",
+  "number": "OPENING-CHINAMANO-03-d120",
+  "total": 645.0
+ },
+ {
+  "id": 31,
+  "supplier": "MICHAEL GELFAND",
+  "number": "OPENING-CHINAMANO-2003-d30",
+  "total": 2.0
+ },
+ {
+  "id": 32,
+  "supplier": "MOREPHARMA WHOLESALE (PTY) LTD",
+  "number": "OPENING-CHINAMANO-SEC75-1-current",
+  "total": 18582.72
+ },
+ {
+  "id": 33,
+  "supplier": "MULLER & PHIPPS (PVT) LTD",
+  "number": "OPENING-CHINAMANO-MP01CA15-d30",
+  "total": 3912.3
+ },
+ {
+  "id": 34,
+  "supplier": "MULLER & PHIPPS (PVT) LTD",
+  "number": "OPENING-CHINAMANO-MP01CA15-d60",
+  "total": 2347.38
+ },
+ {
+  "id": 35,
+  "supplier": "MULLER & PHIPPS (PVT) LTD",
+  "number": "OPENING-CHINAMANO-MP01CA15-d90",
+  "total": 1564.92
+ },
+ {
+  "id": 36,
+  "supplier": "MULLER & PHIPPS (PVT) LTD",
+  "number": "OPENING-CHINAMANO-MP01CA15-d120",
+  "total": 5477.22
+ },
+ {
+  "id": 37,
+  "supplier": "NEOMED PHARMACEUTICALS",
+  "number": "OPENING-CHINAMANO-NEOMED-current",
+  "total": 144.0
+ },
+ {
+  "id": 38,
+  "supplier": "NEW AVAKASH",
+  "number": "OPENING-CHINAMANO-FCA_C0119-current",
+  "total": 70.97
+ },
+ {
+  "id": 39,
+  "supplier": "NEW AVAKASH",
+  "number": "OPENING-CHINAMANO-FCA_C0119-d60",
+  "total": 1151.5
+ },
+ {
+  "id": 40,
+  "supplier": "NEW AVAKASH",
+  "number": "OPENING-CHINAMANO-FCA_C0119-d90",
+  "total": 228.0
+ },
+ {
+  "id": 41,
+  "supplier": "NEW AVAKASH",
+  "number": "OPENING-CHINAMANO-FCA_C0119-d120",
+  "total": 297.03
+ },
+ {
+  "id": 42,
+  "supplier": "ONE MINUTE PHARMACE",
+  "number": "OPENING-CHINAMANO-f6c9-current",
+  "total": 221.0
+ },
+ {
+  "id": 43,
+  "supplier": "PCD",
+  "number": "OPENING-CHINAMANO-01-current",
+  "total": 3200.0
+ },
+ {
+  "id": 44,
+  "supplier": "PCD",
+  "number": "OPENING-CHINAMANO-01-d30",
+  "total": 1550.0
+ },
+ {
+  "id": 45,
+  "supplier": "PCD",
+  "number": "OPENING-CHINAMANO-01-d90",
+  "total": 715.48
+ },
+ {
+  "id": 46,
+  "supplier": "PCD",
+  "number": "OPENING-CHINAMANO-01-d120",
+  "total": 519.84
+ },
+ {
+  "id": 47,
+  "supplier": "PLANET PHARMACEUTIICALS",
+  "number": "OPENING-CHINAMANO-PPC-d120",
+  "total": 684.3
+ },
+ {
+  "id": 48,
+  "supplier": "SANACARE PHARMACY",
+  "number": "OPENING-CHINAMANO-115623-d60",
+  "total": 8.96
+ },
+ {
+  "id": 49,
+  "supplier": "SCILLATION PVT LIMITED",
+  "number": "OPENING-CHINAMANO-grfdtgfhjj-d120",
+  "total": 1085.1
+ },
+ {
+  "id": 50,
+  "supplier": "SH PHARMACEUTICALS",
+  "number": "OPENING-CHINAMANO-SH-d120",
+  "total": 65.0
+ },
+ {
+  "id": 51,
+  "supplier": "SKY PHARMACEUTICALS",
+  "number": "OPENING-CHINAMANO-89-d120",
+  "total": 282.5
+ },
+ {
+  "id": 52,
+  "supplier": "SOUTHERN PHARMACEUTICALS",
+  "number": "OPENING-CHINAMANO-sp01-d120",
+  "total": 55.0
+ },
+ {
+  "id": 53,
+  "supplier": "THE COLD CHAIN (PVT) LTD",
+  "number": "OPENING-CHINAMANO-fca vcaroi-d60",
+  "total": 180.0
+ },
+ {
+  "id": 54,
+  "supplier": "TRINITY PHAR",
+  "number": "OPENING-CHINAMANO-TRIN-current",
+  "total": 5.0
+ },
+ {
+  "id": 55,
+  "supplier": "TRINITY PHAR",
+  "number": "OPENING-CHINAMANO-TRIN-d90",
+  "total": 30.0
+ },
+ {
+  "id": 56,
+  "supplier": "TRINITY PHAR",
+  "number": "OPENING-CHINAMANO-TRIN-d120",
+  "total": 210.0
+ },
+ {
+  "id": 57,
+  "supplier": "VARICHEM PHARMACEUTICALS",
+  "number": "OPENING-CHINAMANO-CSCE04-d120",
+  "total": 1017.32
+ },
+ {
+  "id": 58,
+  "supplier": "VARUN BEVERAGES",
+  "number": "OPENING-CHINAMANO-0097722620-current",
+  "total": 290.08
+ },
+ {
+  "id": 59,
+  "supplier": "WMT PHARMACEUTICALS",
+  "number": "OPENING-CHINAMANO-wmt-d120",
+  "total": 450.0
+ }
+]
