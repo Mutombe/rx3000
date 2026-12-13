@@ -1465,6 +1465,64 @@ def beneficiary(db: Session, patient: Patient, funder: Funder,
     return {key: person.get(key) for key in FROM_THE_FUNDER if person.get(key)}
 
 
+def _split_evenly(amount: float, shares: list[float]) -> list[float]:
+    """Divide what the funder is asked for between a line's ingredients.
+
+    THE SUM IS THE POINT. Billing a combination as its two ingredients must
+    ask the funder for exactly what billing the combination would have - to
+    the cent, every time. Anything else is a way to change a claim total by
+    typing, which is overclaiming however accidental, and it would be
+    invisible: the screen would show the parent's price and the wire would
+    carry something else.
+
+    So the figures a dispenser types are treated as PROPORTIONS and scaled
+    onto the parent's amount, rather than being sent as they stand. Typing
+    nothing sensible - all nought, or a negative - splits evenly rather than
+    refusing, because a refusal here lands at the moment of claiming and the
+    even split is both defensible and visible on the result.
+
+    The rounding remainder goes on the LARGEST share, where it is
+    proportionally smallest; spreading a cent across small lines is how a
+    0.01 appears on a line the pharmacist did not price.
+    """
+    n = len(shares)
+    if not n:
+        return []
+    clean = [max(float(x or 0.0), 0.0) for x in shares]
+    whole = sum(clean)
+    if whole <= 0.005:
+        clean = [1.0] * n
+        whole = float(n)
+    out = [round(amount * part / whole, 2) for part in clean]
+    drift = round(amount - sum(out), 2)
+    if abs(drift) >= 0.005:
+        biggest = max(range(n), key=lambda i: out[i])
+        out[biggest] = round(out[biggest] + drift, 2)
+    return out
+
+
+def components_for(db: Session, claimable: list) -> dict:
+    """The ingredients each script line is billed as, where it is billed as any.
+
+    Asked for the whole basket in one query rather than a line at a time, for
+    the reason `scheme_codes.for_products` is: this runs while somebody is
+    waiting at a counter.
+    """
+    from ..models import ClaimComponent
+
+    ids = [getattr(item, "prescription_item_id", None) for item in claimable]
+    ids = [int(x) for x in ids if x]
+    if not ids:
+        return {}
+    rows = (db.query(ClaimComponent)
+            .filter(ClaimComponent.prescription_item_id.in_(ids))
+            .order_by(ClaimComponent.position, ClaimComponent.id).all())
+    out: dict = {}
+    for row in rows:
+        out.setdefault(row.prescription_item_id, []).append(row)
+    return out
+
+
 def lines(db: Session, sale: Sale, patient: Patient, claimable: list) -> list:
     """The claim lines, each with what this funder calls the medicine.
 
@@ -1477,15 +1535,74 @@ def lines(db: Session, sale: Sale, patient: Patient, claimable: list) -> list:
     """
     from . import claims_engine
 
-    codes = scheme_codes.for_products(
-        db, patient.medical_aid_id,
-        [item.product_id for item in claimable if item.product_id])
+    # A LINE MAY BE BILLED AS ITS INGREDIENTS INSTEAD OF ITSELF.
+    #
+    # A combination product the funder has no code for, sent as the two
+    # medicines it is made of, which the funder DOES have codes for. The
+    # patient is handed one box and one box leaves the shelf; only the claim
+    # is in two parts. See `models.ClaimComponent`.
+    parts = components_for(db, claimable)
+
+    # The codes wanted are the ones that will actually be SENT: the parent's
+    # where a line goes as itself, the ingredients' where it does not. Asking
+    # for the parent's code on a line that is billed as its ingredients is a
+    # lookup whose answer is thrown away - and the reason the line is being
+    # split is usually that the parent has no code at this funder at all.
+    wanted: list[int] = []
+    for item in claimable:
+        mine = parts.get(getattr(item, "prescription_item_id", None) or 0)
+        if mine:
+            wanted.extend(c.product_id for c in mine if c.product_id)
+        elif item.product_id:
+            wanted.append(item.product_id)
+    codes = scheme_codes.for_products(db, patient.medical_aid_id, wanted)
 
     out = []
-    for number, item in enumerate(claimable, start=1):
+    number = 0
+    for item in claimable:
         script = getattr(item, "prescription_item", None)
         amount = claims_engine.asked_for(item)
         quantity = float(item.quantity or 0) or 1.0
+
+        mine = parts.get(getattr(item, "prescription_item_id", None) or 0)
+        if mine:
+            # THE SCRIPT LINE'S OWN FACTS GO ON EVERY INGREDIENT. The
+            # diagnosis, the days of supply and the directions belong to what
+            # was prescribed, and the funder adjudicates each line against
+            # them; sending them on one ingredient and not the other is two
+            # lines the funder reads as different treatments.
+            shares = _split_evenly(amount, [c.amount for c in mine])
+            for part, money in zip(mine, shares):
+                number += 1
+                each = float(part.quantity or 0) or quantity
+                out.append({
+                    "line_number": number,
+                    "service_date": (sale.created_at.date() if sale.created_at
+                                     else datetime.utcnow().date()),
+                    "tariff_code": "",
+                    "nappi_code": (codes.get(part.product_id) or {}).get("code", ""),
+                    "description": (part.product.name if part.product else ""),
+                    "quantity": each,
+                    "unit_price": round(money / each, 4) if each else money,
+                    "total_price": money,
+                    "supply_days": int(getattr(script, "supply_days", 0) or 0),
+                    "icd10_code": (getattr(script, "icd10_code", "") or "").strip(),
+                    "directions": (getattr(script, "dosage_instructions", "")
+                                   or "").strip(),
+                    # WHAT WAS ACTUALLY HANDED OVER. Never sent - see
+                    # `nexus_claim._consumable`, which builds the wire record
+                    # from named keys - but the capture result is built from
+                    # this same payload and is the last place the dispensed
+                    # basket exists once the console has cleared. Without it a
+                    # basket copied off the claim result comes back as the
+                    # ingredients, and the next dispenser hands over two
+                    # medicines instead of the one on the script.
+                    "billed_for": item.description or "",
+                    "billed_for_product_id": item.product_id,
+                })
+            continue
+
+        number += 1
         out.append({
             "line_number": number,
             "service_date": (sale.created_at.date() if sale.created_at

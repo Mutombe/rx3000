@@ -372,6 +372,93 @@ def set_scheme_code(medical_aid_id: int, product_id: int,
 # Setting a price by hand
 # ---------------------------------------------------------------------------
 
+@router.get("/script-lines/{item_id}/components")
+def read_components(item_id: int, db: Session = Depends(get_db),
+                    _: User = Depends(get_current_user)):
+    """The ingredients this script line is billed to the funder as.
+
+    Empty for almost every line, and that is the normal answer rather than a
+    missing one: a line is billed as itself unless somebody has said otherwise.
+    """
+    from ..models import ClaimComponent
+
+    rows = (db.query(ClaimComponent)
+            .filter(ClaimComponent.prescription_item_id == item_id)
+            .order_by(ClaimComponent.position, ClaimComponent.id).all())
+    return {"item_id": item_id,
+            "components": [{
+                "id": r.id,
+                "product_id": r.product_id,
+                "name": r.product.name if r.product else "",
+                "quantity": float(r.quantity or 0),
+                "amount": round(float(r.amount or 0), 2),
+            } for r in rows]}
+
+
+@router.put("/script-lines/{item_id}/components")
+def set_components(item_id: int, components: list[dict] = Body(default=[]),
+                   db: Session = Depends(get_db),
+                   user: User = Depends(get_current_user)):
+    """Say what this line is billed as, or stop billing it as anything else.
+
+    REPLACES THE SET RATHER THAN PATCHING IT. The dispenser is answering one
+    question - "what does this go to the funder as" - and a per-row API for it
+    would let a half-applied edit leave a line billed as one ingredient of
+    two, which asks the funder for the whole price of the box under the name
+    of half of it. An empty list is how a line goes back to being billed as
+    itself, so there is no second endpoint to delete one.
+
+    THE MONEY IS NOT CHECKED HERE, AND THAT IS DELIBERATE. What is stored is a
+    proportion; `claim_switch._split_evenly` scales it onto the line's own
+    claimable amount when the claim is built, so no combination of figures
+    typed here can change what the funder is asked for. Refusing a total here
+    would be a rule that LOOKS like the safety and is not - the safety is that
+    the sum cannot matter - and it would stop a dispenser typing the two
+    prices they can actually see on the shelf.
+    """
+    from ..models import ClaimComponent, PrescriptionItem
+
+    line = db.get(PrescriptionItem, item_id)
+    if line is None:
+        raise HTTPException(404, "No such script line.")
+
+    wanted = []
+    for position, row in enumerate(components, start=1):
+        product_id = int(row.get("product_id") or 0)
+        if not product_id:
+            raise HTTPException(400, "Every ingredient needs a medicine.")
+        if db.get(Product, product_id) is None:
+            raise HTTPException(400, "No such medicine.")
+        if product_id == line.product_id:
+            # A line billed as itself plus something else would send the
+            # parent's code - the code the funder does not have, which is the
+            # reason the line is being split - and double the description.
+            raise HTTPException(
+                400, "A medicine cannot be one of its own ingredients.")
+        wanted.append((product_id, float(row.get("quantity") or 0),
+                       round(float(row.get("amount") or 0), 2), position))
+
+    if len({p for p, _, _, _ in wanted}) != len(wanted):
+        raise HTTPException(400, "The same medicine is listed twice.")
+
+    (db.query(ClaimComponent)
+       .filter(ClaimComponent.prescription_item_id == item_id)
+       .delete(synchronize_session=False))
+    for product_id, quantity, amount, position in wanted:
+        db.add(ClaimComponent(
+            prescription_item_id=item_id, product_id=product_id,
+            quantity=quantity, amount=amount, position=position,
+            created_by_id=user.id))
+    db.commit()
+
+    audit.note(db, user,
+               (f"billed script line {item_id} as {len(wanted)} ingredient(s)"
+                if wanted else
+                f"billed script line {item_id} as itself again"),
+               path=f"/api/script-lines/{item_id}/components")
+    return read_components(item_id, db, user)
+
+
 @router.post("/claim-override")
 def set_a_claim(product_id: int = Body(...),
                 now: float = Body(...),

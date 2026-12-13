@@ -4936,6 +4936,69 @@ class PriceOverride(Base, TenantMixin):
         return round((self.now or 0.0) - (self.was or 0.0), 4)
 
 
+class ClaimComponent(Base, TenantMixin):
+    """What the funder is billed INSTEAD of one dispensed medicine.
+
+    A combination product is one box with two active ingredients - AMLOTEL is
+    amlodipine and telmisartan in one tablet - and a medical aid that has no
+    code for the combination very often has a code for each ingredient. With
+    no code the line is refused and the whole price falls on the patient; sent
+    as its two ingredients it is paid. The pharmacist already knows this and
+    has been doing it by telephone.
+
+    WHAT THIS IS NOT. It is not a kit, not a recipe, and not a second
+    dispensing. The patient is handed ONE box of AMLOTEL, one box leaves the
+    shelf, and the sale, the stock movement, the register and the label all
+    say AMLOTEL. These rows exist on the claim and nowhere else. That is the
+    whole point and it is also the thing most likely to be broken later by
+    somebody reasonably assuming a component is a product being supplied:
+
+      * no component is ever a `SaleItem`, so no component moves stock;
+      * no component is ever a `Dispensing`, so none reaches the register,
+        the label, the patient's history or a repeat;
+      * and the money is a SPLIT of the parent line, never an addition to it
+        - see `claim_switch.lines`, which normalises the split so that
+        billing by components and billing the parent ask the funder for the
+        same figure to the cent. A component that could change the claim
+        total would be a way to overclaim by typing, which is fraud however
+        accidental.
+
+    HUNG OFF THE SCRIPT LINE, where every other per-line billing decision
+    already lives - `no_claim`, `not_dispensed`, `claim_override`. A dispenser
+    deciding how a line is billed is doing one kind of thing, and keeping
+    those together is what lets `claims_engine._line_flags` stay the one place
+    that reads them.
+
+    THE COMPONENT IS A CATALOGUE PRODUCT, not free text, because the code has
+    to come from somewhere. `SchemeProductCode` already holds what each funder
+    calls each product and already learns from a dispenser correcting one at
+    the counter. A component that was a typed string would need a second,
+    parallel code book that learns nothing.
+    """
+    __tablename__ = "claim_components"
+    id = Column(Integer, primary_key=True)
+    #: The script line this stands in for on the claim.
+    prescription_item_id = Column(
+        Integer, ForeignKey("prescription_items.id"), nullable=False, index=True)
+    #: The ingredient, as a product this pharmacy stocks or at least lists.
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
+    #: How much of the ingredient the funder is told about. Independent of the
+    #: parent's quantity: 30 tablets of a combination is 30 of each, but a
+    #: pharmacist splitting a pack differently must be able to say so.
+    quantity = Column(Float, default=0.0)
+    #: This component's share of what the funder is asked for, in the shop's
+    #: own currency. Normalised at send time against the parent line, so the
+    #: figure here is a PROPORTION in practice rather than a promise.
+    amount = Column(Float, default=0.0)
+    #: The order they are listed and sent in. A claim read back by a human
+    #: beside the script should run in the same order as the script.
+    position = Column(Integer, default=0)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    created_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    product = relationship("Product")
+
+
 class SchemeProductCode(Base, TenantMixin):
     """What one funder calls this medicine.
 
