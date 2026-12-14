@@ -4381,6 +4381,73 @@ class BranchStockLevel(Base, TenantMixin):
     set_by = relationship("User")
 
 
+class ProductMonth(Base, TenantMixin):
+    """What one line did in one month at one branch, as history.
+
+    WHY THIS IS NOT `StockMovement`, AND MUST NEVER BE READ AS IF IT WERE.
+
+    `StockMovement` is the system's own record: every row of it was written
+    because something physically happened while we were watching. Usage
+    reports, margins and stock valuations are built on it, and they are
+    trustworthy precisely because nothing may be put there that did not
+    happen here.
+
+    This table is the opposite kind of fact. It is a MONTHLY TOTAL carried
+    over from the system a shop used before us - one number for a whole month,
+    with no movements under it, no batches, no sale and no person. Chinamano
+    came to us with a year of trade behind it and nothing in our movement log,
+    so every demand figure for that year reads zero: not "we do not know", but
+    a confident nought. Reordering off that buys the wrong things.
+
+    Writing those months into `StockMovement` would have been the easy answer
+    and the wrong one. Twelve fabricated rows per line is a year of movements
+    nobody made, indistinguishable from real ones the moment they are stored,
+    and every report that trusts the movement log would quietly stop being
+    about what happened.
+
+    So it is a second table with a different name and a narrower audience:
+    reordering and forecasting may read it, and nothing that values stock or
+    reports margin may. `imported_from` says where a row came from, and is
+    never blank on a row we did not compute ourselves.
+
+    ONE ROW PER LINE PER BRANCH PER MONTH. `month` is the first day of that
+    month, as a date, because a month is a period and a date is the only way
+    to sort and compare one without parsing a string.
+    """
+    __tablename__ = "product_months"
+    __table_args__ = (
+        # Loading the same export twice is the ordinary accident here - a
+        # report is re-run, somebody re-sends it, the loader is pointed at the
+        # new copy. Without this the second load doubles a year of demand and
+        # every figure above it stays plausible.
+        UniqueConstraint("branch_id", "product_id", "month",
+                         name="uq_product_month"),
+    )
+    id = Column(Integer, primary_key=True)
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=False, index=True)
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=False, index=True)
+    #: The first day of the month this row is about.
+    month = Column(Date, nullable=False, index=True)
+    #: UNITS, not packs. Their export gives both and they disagree with each
+    #: other by the pack size; see the memory this repository keeps about two
+    #: of their files meaning different things by `Qty`. The loader converts
+    #: once, here, so nothing downstream has to know which file it came from.
+    quantity_used = Column(Float, default=0.0)
+    quantity_purchased = Column(Float, default=0.0)
+    #: As the old system held them that month, per PACK, in the base currency.
+    #: Nullable rather than zero: a line nobody priced that month has no price,
+    #: and a zero would read as free.
+    cost_price = Column(Float, nullable=True)
+    retail_price = Column(Float, nullable=True)
+    #: Where this row came from. Blank only on a row we computed ourselves,
+    #: which is why a reader can tell carried-over history from our own.
+    imported_from = Column(String(80), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    branch = relationship("Branch")
+    product = relationship("Product")
+
+
 class HiddenProduct(Base, TenantMixin):
     """A line one branch has taken off its searches, and why.
 
