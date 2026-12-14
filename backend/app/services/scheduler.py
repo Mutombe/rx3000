@@ -234,15 +234,49 @@ def send_pending_messages() -> int:
     sent = 0
     try:
         for _ in each_pharmacy(db):
+            # ONLY MESSAGES WHOSE PATIENT THIS PHARMACY CAN ACTUALLY READ.
+            #
+            # Without the join, a message stamped with one pharmacy whose
+            # patient belongs to another comes back, and `message.patient` -
+            # a scoped load - is None. That threw `None.phone` out of
+            # `deliver`, past the commit and out of the job, so NOTHING was
+            # sent and nothing was marked: the same rows were at the front of
+            # the queue again five minutes later, for ten weeks.
+            #
+            # On production every one of the 76,798 pending messages is
+            # stamped to a pharmacy abandoned in September while its patients
+            # sit in five others. The join leaves those where they are rather
+            # than marking three months of real reminders failed on the
+            # strength of a bad stamp - that is a stamp to put right, and a
+            # decision about whether ten-week-old reminders should still go
+            # out at all, not something a five-minute job should settle.
             pending = (
                 db.query(Message)
+                .join(Patient, Patient.id == Message.patient_id)
                 .filter(Message.status == "pending",
                         Message.scheduled_for <= datetime.utcnow())
                 .limit(50)
                 .all()
             )
             for message in pending:
-                messaging.deliver(message)
+                # ONE BAD MESSAGE MUST NOT STOP THE QUEUE BEHIND IT.
+                #
+                # This ran `deliver` bare. A single message whose patient had
+                # gone raised out of the loop, past the commit, and out of the
+                # job - so nothing was marked sent, nothing was committed, and
+                # the same message threw again five minutes later. The queue
+                # stood still, every five minutes, for as long as that one row
+                # was at the front of it.
+                #
+                # The failure goes on the row, which is where somebody can see
+                # it, and the batch carries on.
+                try:
+                    messaging.deliver(message)
+                except Exception as exc:                      # noqa: BLE001
+                    log.exception("message %s could not be delivered",
+                                  message.id)
+                    message.status = "failed"
+                    message.detail = f"{type(exc).__name__}: {exc}"[:190]
                 if message.status == "sent":
                     sent += 1
             db.commit()

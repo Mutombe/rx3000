@@ -70,6 +70,20 @@ def _send_sms(phone: str, body: str) -> tuple[bool, str]:
 def deliver(message: Message) -> None:
     """Attempt delivery of a Message row and update its status in place."""
     patient = message.patient
+    # NO PATIENT HERE IS NOT NO PATIENT. `message.patient` is a scoped load:
+    # it returns None both when the row is gone AND when the patient belongs to
+    # a different pharmacy from the one this message is stamped with. On
+    # production that is the second case 74,719 times over, so "failed, patient
+    # gone" would be a wrong verdict written over three months of real
+    # reminders.
+    #
+    # So it refuses to guess. The caller decides, and the scheduler no longer
+    # picks up a message it cannot read - see services/scheduler.py.
+    if patient is None:
+        raise ValueError(
+            f"message {message.id} is stamped pharmacy "
+            f"{message.pharmacy_id} and its patient cannot be read there; "
+            f"this is a tenant stamp to put right, not a delivery to retry")
     if message.channel == "email":
         if not patient.email:
             message.status, message.detail = "failed", "patient has no email address"
