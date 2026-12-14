@@ -25338,12 +25338,18 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 
 /* The carton in hand. Name and facts to the left, the way out on the
    right, on one row with one baseline. */
+/* THE CARTON IN HAND, AND THE WAY BACK OUT OF IT, BESIDE IT.
+   `justify-content: space-between` put the bin against the far edge of a
+   1,100px panel - a thousand pixels from the medicine name it undoes, and
+   nearer to nothing at all. The comment in the component says the way out
+   belongs beside the thing it discards; this is the rule that was not keeping
+   that promise. */
 .rcv-picked {
-  display: flex; align-items: flex-start; justify-content: space-between;
+  display: flex; align-items: flex-start;
   gap: var(--s3); margin: var(--s2) 0 var(--s4);
   padding-bottom: var(--s3); border-bottom: 1px solid var(--line);
 }
-.rcv-picked-what { min-width: 0; }
+.rcv-picked-what { min-width: 0; flex: 0 1 auto; }
 .rcv-picked h4 {
   margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap;
@@ -28537,42 +28543,79 @@ tbody[aria-busy="true"] td {
    is white paper and a tinted card would read as the paper having changed
    colour. */
 .sl-card.is-edited { border-left: 3px solid var(--accent, var(--brand)); }
-.sl-paper { flex: 0 0 auto; }
-.sl-paper iframe {
-  width: 54mm; height: 34mm; border: 0; display: block;
-  background: #fff; border-radius: 2px;
+/* THE PAPER IS THE EDITOR, so it is magnified.
+   At its own size the sticker's body text is 6pt, which is about eight pixels
+   on a screen - legible as a picture of a label and not something anybody can
+   put a caret in. The magnification is a transform and never a zoom or a
+   bigger font: a transform changes the pixels and not the layout, so the
+   sticker inside still lays out at exactly the roll's millimetres and the
+   overflow measurement still answers for the real paper. Scale it any other way
+   and the preview stops being the print, which is the one thing this pane must
+   not do.
+
+   THE MILLIMETRES COME FROM THE COMPONENT, not from here. They used to be
+   written in this file as 54 by 34 while the roll was 58 by 42, so the preview
+   squeezed and clipped a sticker that has room on the paper. `sticker()` is
+   where the shop's own setting lives and the component reads it. */
+.sl-paper {
+  --sl-zoom: 1.35;
+  flex: 0 0 auto;
+  overflow: hidden; border-radius: 2px;
 }
-.sl-fields { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.sl-paper iframe {
+  border: 0; display: block; background: #fff;
+  transform: scale(var(--sl-zoom)); transform-origin: top left;
+}
+.sl-fields {
+  display: flex; flex-direction: column; gap: var(--s1); min-width: 0;
+  min-height: calc(34mm * 1.35);
+}
 .sl-name {
   display: flex; align-items: baseline; gap: var(--s2);
   font-size: var(--t-sm); overflow-wrap: anywhere;
 }
 .sl-name .muted { margin-left: auto; flex: 0 0 auto; font-size: var(--t-xs); }
-.sl-text { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
-.sl-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sl-field > span { font-size: var(--t-xs); color: var(--ink-soft); }
-/* COMPACT ON PURPOSE. A sticker is a few words; a box the size of a letter
-   invites a paragraph that will not fit on 54mm of paper. */
-.sl-field textarea {
-  resize: vertical; min-height: 2rem; height: 2.1rem;
-  font-size: var(--t-sm); padding: 3px 6px; line-height: 1.3;
+.sl-how { margin: 0; }
+/* WHAT THIS STICKER DOES NOT SAY. An empty spot is not on the paper - a label
+   with no warnings prints no warning band - so there is nothing there to click,
+   and these are the way in. Quiet, because on most labels most of them are
+   lines nobody wants. */
+/* WHICH LINES ARE A PERSON'S AND NOT THE RECORD'S. The sticker shows the
+   words; it cannot show whose they are, and that is the question asked in the
+   second before pressing print. Each one puts itself back without disturbing
+   the others. */
+.sl-changed { display: flex; flex-wrap: wrap; gap: 4px; }
+.sl-undo-one {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 6px; border: 1px solid var(--brand); border-radius: 999px;
+  background: none; cursor: pointer;
+  font: inherit; font-size: var(--t-xs); color: var(--brand);
 }
-.sl-qty { flex-direction: row; align-items: center; gap: var(--s2); }
-.sl-qty input { width: 5rem; }
+.sl-undo-one:hover { background: var(--brand); color: var(--on-brand, #fff); }
+.sl-undo-one:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.sl-add { display: flex; flex-wrap: wrap; gap: 4px; }
+.sl-add-one {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 6px; border: 1px dashed var(--line-strong, var(--line));
+  border-radius: 999px; background: none; cursor: pointer;
+  font: inherit; font-size: var(--t-xs); color: var(--ink-soft);
+}
+.sl-add-one:hover { border-style: solid; color: var(--ink); }
+.sl-add-one:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+/* PAST THE EDGE. The sticker clips, and a clipped label does not look broken -
+   it looks finished with the bottom missing, which is the worst way for a
+   dispensing label to fail. Said in words on the card rather than left to be
+   noticed on the roll. */
+.sl-spill { margin: 0; color: var(--warn-ink, var(--ink)); }
 .sl-card-actions {
   display: flex; align-items: center; gap: var(--s2); justify-content: flex-end;
-  margin-top: 2px;
+  margin-top: auto; padding-top: 2px;
 }
-/* The quantity is on this row but belongs to the LEFT of it: it is a field,
-   and the buttons are acts. */
-.sl-card-actions .sl-qty { margin-right: auto; }
-.sl-said { font-size: var(--t-xs); margin: var(--s2) 0 0; }
 @media (max-width: 720px) {
   .sl-card { grid-template-columns: minmax(0, 1fr); }
-  /* Narrow, the two texts stack again: half of a phone-width column is not
-     enough to read a line of directions in. */
-  .sl-text { grid-template-columns: minmax(0, 1fr); }
-  .sl-paper iframe { width: 100%; max-width: 54mm; }
+  /* The magnification goes, because a magnified sticker does not fit beside
+     anything on a phone and the card has the full width to itself there. */
+  .sl-paper { --sl-zoom: 1; }
 }
 </style>
 <style>body{margin:0;background:var(--bg,#eceef1);padding:18px;font-family:system-ui,sans-serif}
@@ -28600,105 +28643,1418 @@ tbody[aria-busy="true"] td {
         <div class="sl-list">
           
 <div class="sl-card">
-  <div class="sl-paper">
-    <iframe title="Label 1" srcdoc="<body style='margin:0;background:#fff'></body>"></iframe>
+  <div class="sl-paper" style="width:calc(58mm * var(--sl-zoom));
+       height:calc(42mm * var(--sl-zoom))">
+    <iframe title="Label 1: AMOXICILLIN"
+            style="width:58mm;height:42mm"
+            srcdoc="&lt;!doctype html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;
+  /* The printed sticker, modelled on a real one.
+     Kept in step with the preview in styles.css on purpose: a preview that does
+     not match what the printer produces is worse than no preview, because
+     somebody signs off on the screen and the roll disagrees.
+
+     Millimetres throughout. A thermal label is a physical object and points
+     drift between browsers; millimetres do not.
+
+     ---
+
+     **Everything now fits, and none of it is dropped.**
+
+     An earlier version of this file cut batch, expiry, the prescriber and the
+     price because forty-two real labels all overflowed — the worst needed 79mm
+     of a 42mm sticker. That was the right call against that layout. It was the
+     wrong conclusion about the label: a dispensed sticker from any Zimbabwean
+     counter carries all of it, on the same size of paper.
+
+     The room came from the layout, not from the paper:
+
+       * the patient's name was a bold heading of its own, costing a full line
+         at 8.4pt. It sits inside the audit block now, which is where a
+         dispenser looks for it, with the time it was handed over on the line
+         under it rather than butted against it.
+       * the directions were 9.6pt bold with 1.2mm padding and two rules. Real
+         labels set them in condensed monospace, which fits about a third more
+         characters per line and is what a patient reads at arm's length.
+       * one rule instead of two, and the footer's rule removed.
+
+     What it must carry, and why each is not optional:
+
+       batch + expiry   a recall starts with a batch number, and the only copy
+                        the patient has is this sticker
+       who dispensed    the pharmacist is accountable for the hand-over
+       when             to the second, because two dispensings of the same item
+                        on one day are told apart by nothing else
+       prescriber       who to telephone about the script
+       Rx no + item     which item of how many, so four boxes can be checked
+       branch           the shop that handed it over, with its address, its
+                        telephone number and its code — on a chain this is not
+                        head office, and it is the number the patient rings
+
+     qa/label-fits.mjs measures the real markup at the real size and fails on a
+     single pixel of overflow, so this cannot quietly drift back. */
+  /* THE STICKER DECIDES THE PAGE, NOT THIS FILE.
+
+     It said a fixed 58mm by 42mm, which is one roll. Print that onto a sticker of
+     any other size and Chrome centres the small page inside the big one, so the
+     label came out with a band of white above the medicine and another below
+     the telephone — a third of the sticker spent on nothing, and the text
+     shrunk to fit the part that was left.
+
+     Size auto takes whatever paper the printer says it has, and the label fills
+     it. A pharmacy that changes its roll changes nothing here. */
+  @page { size: auto; margin: 0; }
+  body { margin: 0; color: #111; font-family: Arial, Helvetica, sans-serif; }
+
+  /* THE BOX, AND WHAT IT COST.
+     *
+     * A dispensing label beside a competitor's: same information, ours with
+     * more of it, and theirs read as a document because it sat in a ruled box
+     * with air around the words. Ours began at the edge of the paper.
+     *
+     * This label clips rather than overflows - overflow hidden on a fixed
+     * height - and it had nothing to spare, so the border is paid for out of
+     * the padding rather than added to it: 1.3mm of padding and no border
+     * becomes 1.1mm of padding and 0.2mm of border, which is the same
+     * millimetre of paper doing a more useful job. Side padding comes down
+     * too, because a border already says where the label ends and 2mm of
+     * white inside a line is a wider gutter than the line needs. */
+  .label {
+    width: 100%; height: 100vh; padding: 1.1mm 1.5mm; box-sizing: border-box;
+    border: 0.2mm solid #111; border-radius: 0.5mm;
+    display: flex; flex-direction: column;
+    font-size: 6pt; line-height: 1.16;
+    page-break-after: always; overflow: hidden;
+  }
+  .label:last-child { page-break-after: auto; }
+
+  /* The medicine, with what it cost at the right. One line, truncated rather
+     than wrapped: a second line here costs the directions a line, and a
+     medicine is recognised from its first half. */
+  .med {
+    flex: 0 0 auto;
+    display: flex; align-items: baseline; gap: 1.5mm;
+    font-weight: bold; font-size: 6.6pt; line-height: 1.06;
+  }
+  /* The medicine's name, in full, wrapping onto as many lines as it needs.
+     It was clipped with an ellipsis on one line, which printed
+     &quot;SODIUM CHLORIDE 0.9% 1000M&quot; on a real label — the strength losing its last
+     letter, and 1000M is not a unit. This is the line a patient reads to know
+     what is in the box, so it is the last thing on the sticker allowed to be
+     shortened, and break-word so a name longer than the sticker breaks rather
+     than running off the edge. */
+  .med .name {
+    flex: 1 1 auto; min-width: 0;
+    white-space: normal; overflow-wrap: break-word; word-break: break-word;
+    line-height: 1.15;
+  }
+  .med { align-items: flex-start; }
+  .med .price { flex: 0 0 auto; font-size: 6.8pt; }
+
+  /* The line the sticker exists for, and the only one allowed to grow.
+     Monospace because that is what a dispensing label uses and because it fits
+     more per line than Arial at the same legibility. */
+  /* Allowed to GROW, which is not the same as allowed to claim the slack.
+     With flex-grow it took every spare millimetre on the sticker, so a short
+     direction line left a hole between itself and the batch number, and the
+     same rule printed onto a sheet of A4 by somebody who picked the wrong
+     printer spread one label over 216mm with the pharmacy name stranded at the
+     foot of the page. It still shrinks and clips when the directions are long,
+     which is the case this guards. The slack now collects below the barcode,
+     where it reads as the edge of the sticker rather than as a mistake. */
+  /* AND NEVER THE THING THAT GIVES WAY.
+     *
+     * A flex-shrink of 1 made this the only child of a fixed-height column that
+     * could shrink, so on a full label it did - all the way. Measured on a real
+     * one: the directions box came out 1.5px tall, which is the padding and
+     * none of the words. The sticker looked finished. It said the medicine, the
+     * batch, the patient, the shop and the telephone, and it did not say what to
+     * take. There was still a millimetre and a half of slack on the label; the
+     * crush was the flex rule, not the paper.
+     *
+     * So nothing above the audit block shrinks now, and the audit block - seven
+     * lines of small print, each of which somebody can also read off the
+     * system - gives way
+     * instead. Losing &quot;Prof# AH-11204&quot; off the bottom of a sticker is a cost.
+     * Losing &quot;ONE CAPSULE THREE TIMES A DAY&quot; is a patient taking it wrong. */
+  .dose {
+    flex: 0 0 auto; min-height: 0; overflow: hidden;
+    margin-top: 0.5mm; padding-bottom: 0.4mm;
+    font-family: &quot;Courier New&quot;, monospace;
+    font-size: 6.6pt; font-weight: bold; line-height: 1.13;
+    text-transform: uppercase;
+  }
+
+  /* Printed on a monochrome thermal head the tint renders as a light stipple,
+     which still reads as a band rather than as another paragraph. */
+  .warn {
+    flex: 0 0 auto;
+    margin-top: 0.6mm; padding: 0.5mm 1mm;
+    background: #f3efe4; border-left: 0.5mm solid #a8873f;
+    font-size: 5.4pt; font-weight: bold; line-height: 1.15; color: #4a3c17;
+    text-transform: uppercase;
+    max-height: 4.4mm; overflow: hidden;
+  }
+
+  /* The audit block. Five short lines, each one thing somebody has to be able
+     to read off the box without opening the system. */
+  /* NO SECTION RULES HERE, AND THE THERMAL LABEL HAS THEM.
+     *
+     * Not an oversight. labelPdf lays its label out in the best dressing it
+     * can afford and drops the rules, then the box, when the content needs
+     * the millimetres - it measures, so it can. This renderer is CSS on a
+     * fixed height that clips what does not fit, so it cannot measure and
+     * cannot fall back: a rule added here is a rule taken out of the bottom
+     * of the barcode on a busy script, silently. Adding them cost 5px of
+     * overflow when tried, which is the foot of the label.
+     *
+     * So the browser label gets the box, which is free, and not the rules,
+     * which are not. */
+  /* THE ONE BLOCK ALLOWED TO GIVE WAY on a label with more on it than 34mm
+     holds - see the paragraph above .dose for why it is this one and not
+     that one. It shrinks and clips from the bottom, so the batch and the
+     patient, which are first, survive. */
+  .audit {
+    flex: 0 1 auto; min-height: 0; overflow: hidden;
+    margin-top: 0.5mm;
+    font-size: 5.5pt; line-height: 1.16; color: #111;
+  }
+  .audit div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .audit .who { font-weight: bold; }
+  .audit .when { color: #333; }
+
+  /* The shop that handed it over. Bold name, then address and telephone: a
+     patient holding a box and a question needs these on the sticker, not in a
+     system somebody else can log into. */
+  .foot {
+    flex: 0 0 auto; margin-top: 0.5mm;
+    font-size: 5.5pt; line-height: 1.14; color: #111;
+  }
+  .sched {
+    flex: 0 0 auto; align-self: center; margin-left: 1mm; padding: 0 0.7mm;
+    border: 0.25mm solid #111; border-radius: 0.6mm;
+    font-size: 5.6pt; font-weight: bold; vertical-align: 0.4mm;
+  }
+  .foot b {
+    display: block; font-size: 6.4pt; font-weight: bold;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .foot div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The shop, then the street, then the number. The name carries the weight of
+     a heading without being bigger than the telephone line, which is the one
+     thing read in a hurry. The street is allowed to wrap onto a second line
+     rather than lose its town to an ellipsis. */
+  /* The bars sit on the floor of the sticker, below everything, and never
+     shrink with the rest: a barcode narrower than about 0.19mm a module stops
+     being readable, and one that cannot be scanned is worse than none because
+     it looks like it works. */
+  .barcode {
+    flex: 0 0 auto; margin-top: 0.4mm; display: flex; justify-content: center;
+  }
+  .barcode .bars { display: block; }
+  .foot-who { font-weight: bold; font-size: 5.8pt; }
+  .foot-where {
+    font-size: 5.3pt; color: #333;
+    white-space: normal; overflow: visible; text-overflow: clip;
+  }
+.label { page-break-after: auto; margin: 0 auto 3mm; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); background: #fff; }body { background: transparent; padding: 2mm 0; }
+  /* THE FRAME IS THE STICKER, with nothing round it.
+     Stacked for looking at, the labels get a margin and the page gets padding
+     so their edges show. Typed on, there is one label in the frame and that
+     padding pushed 8px of a 129px sticker out of the bottom of it - the
+     barcode and the shop's telephone, gone from the preview and present on the
+     print, which is the one thing this document may not do. */
+  html, body { margin: 0; padding: 0; }
+  .label { margin: 0; }
+
+  [data-spot] { cursor: text; border-radius: 0.3mm; }
+  [data-spot]:hover { background: #fff6cc; }
+  [data-spot]:focus {
+    outline: 0.25mm solid #2f6feb; outline-offset: 0.15mm;
+    background: #fff;
+  }
+  /* WHAT BELONGS HERE, in a spot with nothing in it. A sticker whose
+     manufacturer has been rubbed out is otherwise a gap nobody can find
+     again. */
+  [data-spot]:empty::before {
+    content: attr(data-says);
+    color: #9aa0a6; font-weight: normal; text-transform: none;
+  }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+      &lt;div class=&quot;label&quot;&gt;
+        
+        &lt;div class=&quot;med&quot;&gt;
+          &lt;span class=&quot;name&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;name&quot; data-says=&quot;Medicine&quot;&gt;AMOXICILLIN 500MG CAPS&lt;/span&gt;
+          
+          &lt;span class=&quot;sched&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;sched&quot; data-says=&quot;Schedule&quot;&gt;PP&lt;/span&gt;
+          &lt;span class=&quot;price&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;qty&quot; data-says=&quot;Quantity&quot;&gt;21 tablets&lt;/span&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;dose&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;dose&quot; data-says=&quot;Directions&quot;&gt;ONE CAPSULE THREE TIMES A DAY&lt;/div&gt;
+        &lt;div class=&quot;warn&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;warn&quot; data-says=&quot;Warnings&quot;&gt;Finish the course.&lt;/div&gt;
+        &lt;div class=&quot;audit&quot;&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;batch&quot; data-says=&quot;Batch and expiry&quot;&gt;Batch. VX-4471  Exp. 31/03/2028&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;mfr&quot; data-says=&quot;Manufacturer&quot;&gt;Mfr. Varichem Pharmaceuticals&lt;/div&gt;
+          
+          &lt;div class=&quot;who&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;patient&quot; data-says=&quot;Patient&quot;&gt;Tanaka Moyo&lt;/div&gt;
+          &lt;div class=&quot;when&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;when&quot; data-says=&quot;Dispensed at&quot;&gt;13 Dec 26 14:22:09&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;by&quot; data-says=&quot;Dispensed by&quot;&gt;Dispensed by. K Deshe&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;doc&quot; data-says=&quot;Prescriber&quot;&gt;Doc. Dr S Chigumba&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;ref&quot; data-says=&quot;Script reference&quot;&gt;RxNo. RX261200481  Item. 1 of 5  Prof# AH-11204  [CX-CHI]&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;foot&quot;&gt;
+          
+          &lt;div class=&quot;foot-who&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;shop&quot; data-says=&quot;Pharmacy&quot;&gt;Care Xpress Chinamano&lt;/div&gt;
+          &lt;div class=&quot;foot-where&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;where&quot; data-says=&quot;Address&quot;&gt;Cnr Chinamano &amp;amp; Fifth, Harare&lt;/div&gt;
+          &lt;b contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;tel&quot; data-says=&quot;Telephone&quot;&gt;Tel: +263 242 700 456&lt;/b&gt;
+        &lt;/div&gt;
+        
+        &lt;div class=&quot;barcode&quot;&gt;&lt;svg class=&quot;bars&quot; viewBox=&quot;0 0 54 3.4&quot; width=&quot;54mm&quot; height=&quot;3.4mm&quot; preserveAspectRatio=&quot;none&quot; shape-rendering=&quot;crispEdges&quot; fill=&quot;#000&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;3.068&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;3.989&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;4.909&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;6.443&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;7.977&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;8.591&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;9.818&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;11.659&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;12.273&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;13.193&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;14.420&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;15.955&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;16.568&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;17.795&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;19.023&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;19.943&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;20.864&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;22.398&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;23.318&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;24.545&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;26.080&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;26.693&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;27.614&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;28.841&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;30.068&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;30.989&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;32.216&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;33.443&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;34.670&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;35.591&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;36.818&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;38.045&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;38.966&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;40.193&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;41.114&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;42.648&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;43.568&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;44.489&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;45.716&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;46.943&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;48.477&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;49.705&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;50.318&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;
+      &lt;/div&gt;&lt;/body&gt;&lt;/html&gt;"></iframe>
   </div>
   <div class="sl-fields">
-    <div class="sl-name"><b class="tone-medicine">AMOXICILLIN 500MG CAPS</b>
+    <div class="sl-name"><b class="tone-medicine">AMOXICILLIN</b>
       <span class="muted">1 of 5</span></div>
-    <div class="sl-text">
-      <label class="sl-field"><span>Directions</span>
-        <textarea rows="2">ONE CAPSULE THREE TIMES A DAY</textarea></label>
-      <label class="sl-field"><span>Warnings</span>
-        <textarea rows="2">Finish the course.</textarea></label>
+    <p class="sl-how muted small">Click any line on the sticker and type.</p>
+    
+    <div class="sl-add">
+      
     </div>
+    
     <div class="sl-card-actions">
-      <label class="sl-field sl-qty"><span>Quantity</span>
-        <input type="number" value="21"></label>
       
       <button class="btn sm">Print this one</button>
     </div>
   </div>
 </div>
 <div class="sl-card is-edited">
-  <div class="sl-paper">
-    <iframe title="Label 2" srcdoc="<body style='margin:0;background:#fff'></body>"></iframe>
+  <div class="sl-paper" style="width:calc(58mm * var(--sl-zoom));
+       height:calc(42mm * var(--sl-zoom))">
+    <iframe title="Label 2: METFORMIN"
+            style="width:58mm;height:42mm"
+            srcdoc="&lt;!doctype html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;
+  /* The printed sticker, modelled on a real one.
+     Kept in step with the preview in styles.css on purpose: a preview that does
+     not match what the printer produces is worse than no preview, because
+     somebody signs off on the screen and the roll disagrees.
+
+     Millimetres throughout. A thermal label is a physical object and points
+     drift between browsers; millimetres do not.
+
+     ---
+
+     **Everything now fits, and none of it is dropped.**
+
+     An earlier version of this file cut batch, expiry, the prescriber and the
+     price because forty-two real labels all overflowed — the worst needed 79mm
+     of a 42mm sticker. That was the right call against that layout. It was the
+     wrong conclusion about the label: a dispensed sticker from any Zimbabwean
+     counter carries all of it, on the same size of paper.
+
+     The room came from the layout, not from the paper:
+
+       * the patient's name was a bold heading of its own, costing a full line
+         at 8.4pt. It sits inside the audit block now, which is where a
+         dispenser looks for it, with the time it was handed over on the line
+         under it rather than butted against it.
+       * the directions were 9.6pt bold with 1.2mm padding and two rules. Real
+         labels set them in condensed monospace, which fits about a third more
+         characters per line and is what a patient reads at arm's length.
+       * one rule instead of two, and the footer's rule removed.
+
+     What it must carry, and why each is not optional:
+
+       batch + expiry   a recall starts with a batch number, and the only copy
+                        the patient has is this sticker
+       who dispensed    the pharmacist is accountable for the hand-over
+       when             to the second, because two dispensings of the same item
+                        on one day are told apart by nothing else
+       prescriber       who to telephone about the script
+       Rx no + item     which item of how many, so four boxes can be checked
+       branch           the shop that handed it over, with its address, its
+                        telephone number and its code — on a chain this is not
+                        head office, and it is the number the patient rings
+
+     qa/label-fits.mjs measures the real markup at the real size and fails on a
+     single pixel of overflow, so this cannot quietly drift back. */
+  /* THE STICKER DECIDES THE PAGE, NOT THIS FILE.
+
+     It said a fixed 58mm by 42mm, which is one roll. Print that onto a sticker of
+     any other size and Chrome centres the small page inside the big one, so the
+     label came out with a band of white above the medicine and another below
+     the telephone — a third of the sticker spent on nothing, and the text
+     shrunk to fit the part that was left.
+
+     Size auto takes whatever paper the printer says it has, and the label fills
+     it. A pharmacy that changes its roll changes nothing here. */
+  @page { size: auto; margin: 0; }
+  body { margin: 0; color: #111; font-family: Arial, Helvetica, sans-serif; }
+
+  /* THE BOX, AND WHAT IT COST.
+     *
+     * A dispensing label beside a competitor's: same information, ours with
+     * more of it, and theirs read as a document because it sat in a ruled box
+     * with air around the words. Ours began at the edge of the paper.
+     *
+     * This label clips rather than overflows - overflow hidden on a fixed
+     * height - and it had nothing to spare, so the border is paid for out of
+     * the padding rather than added to it: 1.3mm of padding and no border
+     * becomes 1.1mm of padding and 0.2mm of border, which is the same
+     * millimetre of paper doing a more useful job. Side padding comes down
+     * too, because a border already says where the label ends and 2mm of
+     * white inside a line is a wider gutter than the line needs. */
+  .label {
+    width: 100%; height: 100vh; padding: 1.1mm 1.5mm; box-sizing: border-box;
+    border: 0.2mm solid #111; border-radius: 0.5mm;
+    display: flex; flex-direction: column;
+    font-size: 6pt; line-height: 1.16;
+    page-break-after: always; overflow: hidden;
+  }
+  .label:last-child { page-break-after: auto; }
+
+  /* The medicine, with what it cost at the right. One line, truncated rather
+     than wrapped: a second line here costs the directions a line, and a
+     medicine is recognised from its first half. */
+  .med {
+    flex: 0 0 auto;
+    display: flex; align-items: baseline; gap: 1.5mm;
+    font-weight: bold; font-size: 6.6pt; line-height: 1.06;
+  }
+  /* The medicine's name, in full, wrapping onto as many lines as it needs.
+     It was clipped with an ellipsis on one line, which printed
+     &quot;SODIUM CHLORIDE 0.9% 1000M&quot; on a real label — the strength losing its last
+     letter, and 1000M is not a unit. This is the line a patient reads to know
+     what is in the box, so it is the last thing on the sticker allowed to be
+     shortened, and break-word so a name longer than the sticker breaks rather
+     than running off the edge. */
+  .med .name {
+    flex: 1 1 auto; min-width: 0;
+    white-space: normal; overflow-wrap: break-word; word-break: break-word;
+    line-height: 1.15;
+  }
+  .med { align-items: flex-start; }
+  .med .price { flex: 0 0 auto; font-size: 6.8pt; }
+
+  /* The line the sticker exists for, and the only one allowed to grow.
+     Monospace because that is what a dispensing label uses and because it fits
+     more per line than Arial at the same legibility. */
+  /* Allowed to GROW, which is not the same as allowed to claim the slack.
+     With flex-grow it took every spare millimetre on the sticker, so a short
+     direction line left a hole between itself and the batch number, and the
+     same rule printed onto a sheet of A4 by somebody who picked the wrong
+     printer spread one label over 216mm with the pharmacy name stranded at the
+     foot of the page. It still shrinks and clips when the directions are long,
+     which is the case this guards. The slack now collects below the barcode,
+     where it reads as the edge of the sticker rather than as a mistake. */
+  /* AND NEVER THE THING THAT GIVES WAY.
+     *
+     * A flex-shrink of 1 made this the only child of a fixed-height column that
+     * could shrink, so on a full label it did - all the way. Measured on a real
+     * one: the directions box came out 1.5px tall, which is the padding and
+     * none of the words. The sticker looked finished. It said the medicine, the
+     * batch, the patient, the shop and the telephone, and it did not say what to
+     * take. There was still a millimetre and a half of slack on the label; the
+     * crush was the flex rule, not the paper.
+     *
+     * So nothing above the audit block shrinks now, and the audit block - seven
+     * lines of small print, each of which somebody can also read off the
+     * system - gives way
+     * instead. Losing &quot;Prof# AH-11204&quot; off the bottom of a sticker is a cost.
+     * Losing &quot;ONE CAPSULE THREE TIMES A DAY&quot; is a patient taking it wrong. */
+  .dose {
+    flex: 0 0 auto; min-height: 0; overflow: hidden;
+    margin-top: 0.5mm; padding-bottom: 0.4mm;
+    font-family: &quot;Courier New&quot;, monospace;
+    font-size: 6.6pt; font-weight: bold; line-height: 1.13;
+    text-transform: uppercase;
+  }
+
+  /* Printed on a monochrome thermal head the tint renders as a light stipple,
+     which still reads as a band rather than as another paragraph. */
+  .warn {
+    flex: 0 0 auto;
+    margin-top: 0.6mm; padding: 0.5mm 1mm;
+    background: #f3efe4; border-left: 0.5mm solid #a8873f;
+    font-size: 5.4pt; font-weight: bold; line-height: 1.15; color: #4a3c17;
+    text-transform: uppercase;
+    max-height: 4.4mm; overflow: hidden;
+  }
+
+  /* The audit block. Five short lines, each one thing somebody has to be able
+     to read off the box without opening the system. */
+  /* NO SECTION RULES HERE, AND THE THERMAL LABEL HAS THEM.
+     *
+     * Not an oversight. labelPdf lays its label out in the best dressing it
+     * can afford and drops the rules, then the box, when the content needs
+     * the millimetres - it measures, so it can. This renderer is CSS on a
+     * fixed height that clips what does not fit, so it cannot measure and
+     * cannot fall back: a rule added here is a rule taken out of the bottom
+     * of the barcode on a busy script, silently. Adding them cost 5px of
+     * overflow when tried, which is the foot of the label.
+     *
+     * So the browser label gets the box, which is free, and not the rules,
+     * which are not. */
+  /* THE ONE BLOCK ALLOWED TO GIVE WAY on a label with more on it than 34mm
+     holds - see the paragraph above .dose for why it is this one and not
+     that one. It shrinks and clips from the bottom, so the batch and the
+     patient, which are first, survive. */
+  .audit {
+    flex: 0 1 auto; min-height: 0; overflow: hidden;
+    margin-top: 0.5mm;
+    font-size: 5.5pt; line-height: 1.16; color: #111;
+  }
+  .audit div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .audit .who { font-weight: bold; }
+  .audit .when { color: #333; }
+
+  /* The shop that handed it over. Bold name, then address and telephone: a
+     patient holding a box and a question needs these on the sticker, not in a
+     system somebody else can log into. */
+  .foot {
+    flex: 0 0 auto; margin-top: 0.5mm;
+    font-size: 5.5pt; line-height: 1.14; color: #111;
+  }
+  .sched {
+    flex: 0 0 auto; align-self: center; margin-left: 1mm; padding: 0 0.7mm;
+    border: 0.25mm solid #111; border-radius: 0.6mm;
+    font-size: 5.6pt; font-weight: bold; vertical-align: 0.4mm;
+  }
+  .foot b {
+    display: block; font-size: 6.4pt; font-weight: bold;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .foot div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The shop, then the street, then the number. The name carries the weight of
+     a heading without being bigger than the telephone line, which is the one
+     thing read in a hurry. The street is allowed to wrap onto a second line
+     rather than lose its town to an ellipsis. */
+  /* The bars sit on the floor of the sticker, below everything, and never
+     shrink with the rest: a barcode narrower than about 0.19mm a module stops
+     being readable, and one that cannot be scanned is worse than none because
+     it looks like it works. */
+  .barcode {
+    flex: 0 0 auto; margin-top: 0.4mm; display: flex; justify-content: center;
+  }
+  .barcode .bars { display: block; }
+  .foot-who { font-weight: bold; font-size: 5.8pt; }
+  .foot-where {
+    font-size: 5.3pt; color: #333;
+    white-space: normal; overflow: visible; text-overflow: clip;
+  }
+.label { page-break-after: auto; margin: 0 auto 3mm; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); background: #fff; }body { background: transparent; padding: 2mm 0; }
+  /* THE FRAME IS THE STICKER, with nothing round it.
+     Stacked for looking at, the labels get a margin and the page gets padding
+     so their edges show. Typed on, there is one label in the frame and that
+     padding pushed 8px of a 129px sticker out of the bottom of it - the
+     barcode and the shop's telephone, gone from the preview and present on the
+     print, which is the one thing this document may not do. */
+  html, body { margin: 0; padding: 0; }
+  .label { margin: 0; }
+
+  [data-spot] { cursor: text; border-radius: 0.3mm; }
+  [data-spot]:hover { background: #fff6cc; }
+  [data-spot]:focus {
+    outline: 0.25mm solid #2f6feb; outline-offset: 0.15mm;
+    background: #fff;
+  }
+  /* WHAT BELONGS HERE, in a spot with nothing in it. A sticker whose
+     manufacturer has been rubbed out is otherwise a gap nobody can find
+     again. */
+  [data-spot]:empty::before {
+    content: attr(data-says);
+    color: #9aa0a6; font-weight: normal; text-transform: none;
+  }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+      &lt;div class=&quot;label&quot;&gt;
+        
+        &lt;div class=&quot;med&quot;&gt;
+          &lt;span class=&quot;name&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;name&quot; data-says=&quot;Medicine&quot;&gt;METFORMIN 850MG TABS&lt;/span&gt;
+          
+          &lt;span class=&quot;sched&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;sched&quot; data-says=&quot;Schedule&quot;&gt;PP&lt;/span&gt;
+          &lt;span class=&quot;price&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;qty&quot; data-says=&quot;Quantity&quot;&gt;60 tablets&lt;/span&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;dose&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;dose&quot; data-says=&quot;Directions&quot;&gt;ONE TABLET TWICE A DAY WITH FOOD&lt;/div&gt;
+        &lt;div class=&quot;warn&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;warn&quot; data-says=&quot;Warnings&quot;&gt;May cause stomach upset.&lt;/div&gt;
+        &lt;div class=&quot;audit&quot;&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;batch&quot; data-says=&quot;Batch and expiry&quot;&gt;Batch. VX-4471  Exp. 31/03/2028&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;mfr&quot; data-says=&quot;Manufacturer&quot;&gt;Mfr. Varichem Pharmaceuticals&lt;/div&gt;
+          
+          &lt;div class=&quot;who&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;patient&quot; data-says=&quot;Patient&quot;&gt;Tanaka Moyo&lt;/div&gt;
+          &lt;div class=&quot;when&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;when&quot; data-says=&quot;Dispensed at&quot;&gt;13 Dec 26 14:22:09&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;by&quot; data-says=&quot;Dispensed by&quot;&gt;Dispensed by. K Deshe&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;doc&quot; data-says=&quot;Prescriber&quot;&gt;Doc. Dr S Chigumba&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;ref&quot; data-says=&quot;Script reference&quot;&gt;RxNo. RX261200481  Item. 2 of 5  Prof# AH-11204  [CX-CHI]&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;foot&quot;&gt;
+          
+          &lt;div class=&quot;foot-who&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;shop&quot; data-says=&quot;Pharmacy&quot;&gt;Care Xpress Chinamano&lt;/div&gt;
+          &lt;div class=&quot;foot-where&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;where&quot; data-says=&quot;Address&quot;&gt;Cnr Chinamano &amp;amp; Fifth, Harare&lt;/div&gt;
+          &lt;b contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;tel&quot; data-says=&quot;Telephone&quot;&gt;Tel: +263 242 700 456&lt;/b&gt;
+        &lt;/div&gt;
+        
+        &lt;div class=&quot;barcode&quot;&gt;&lt;svg class=&quot;bars&quot; viewBox=&quot;0 0 54 3.4&quot; width=&quot;54mm&quot; height=&quot;3.4mm&quot; preserveAspectRatio=&quot;none&quot; shape-rendering=&quot;crispEdges&quot; fill=&quot;#000&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;3.068&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;3.989&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;4.909&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;6.443&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;7.977&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;8.591&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;9.818&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;11.659&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;12.273&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;13.193&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;14.420&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;15.955&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;16.568&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;17.795&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;19.023&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;19.943&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;20.864&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;22.398&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;23.318&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;24.545&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;26.080&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;26.693&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;27.614&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;28.841&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;30.068&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;30.989&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;32.216&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;33.443&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;34.670&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;35.591&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;36.818&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;38.045&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;38.966&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;40.193&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;41.114&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;42.648&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;43.568&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;44.489&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;45.716&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;46.943&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;48.477&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;49.705&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;50.318&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;
+      &lt;/div&gt;&lt;/body&gt;&lt;/html&gt;"></iframe>
   </div>
   <div class="sl-fields">
-    <div class="sl-name"><b class="tone-medicine">METFORMIN 850MG TABS</b>
+    <div class="sl-name"><b class="tone-medicine">METFORMIN</b>
       <span class="muted">2 of 5</span></div>
-    <div class="sl-text">
-      <label class="sl-field"><span>Directions</span>
-        <textarea rows="2">ONE TABLET TWICE A DAY WITH FOOD</textarea></label>
-      <label class="sl-field"><span>Warnings</span>
-        <textarea rows="2">May cause stomach upset.</textarea></label>
+    <p class="sl-how muted small">The record is unchanged. Only this sticker reads differently.</p>
+    <div class="sl-changed">
+      <button class="sl-undo-one">Directions &#8634;</button>
+      <button class="sl-undo-one">Telephone &#8634;</button></div>
+    <div class="sl-add">
+      
     </div>
+    
     <div class="sl-card-actions">
-      <label class="sl-field sl-qty"><span>Quantity</span>
-        <input type="number" value="60"></label>
       <button class="btn ghost sm">Put it back</button>
       <button class="btn sm">Print this one</button>
     </div>
   </div>
 </div>
 <div class="sl-card">
-  <div class="sl-paper">
-    <iframe title="Label 3" srcdoc="<body style='margin:0;background:#fff'></body>"></iframe>
+  <div class="sl-paper" style="width:calc(58mm * var(--sl-zoom));
+       height:calc(42mm * var(--sl-zoom))">
+    <iframe title="Label 3: AMLODIPINE"
+            style="width:58mm;height:42mm"
+            srcdoc="&lt;!doctype html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;
+  /* The printed sticker, modelled on a real one.
+     Kept in step with the preview in styles.css on purpose: a preview that does
+     not match what the printer produces is worse than no preview, because
+     somebody signs off on the screen and the roll disagrees.
+
+     Millimetres throughout. A thermal label is a physical object and points
+     drift between browsers; millimetres do not.
+
+     ---
+
+     **Everything now fits, and none of it is dropped.**
+
+     An earlier version of this file cut batch, expiry, the prescriber and the
+     price because forty-two real labels all overflowed — the worst needed 79mm
+     of a 42mm sticker. That was the right call against that layout. It was the
+     wrong conclusion about the label: a dispensed sticker from any Zimbabwean
+     counter carries all of it, on the same size of paper.
+
+     The room came from the layout, not from the paper:
+
+       * the patient's name was a bold heading of its own, costing a full line
+         at 8.4pt. It sits inside the audit block now, which is where a
+         dispenser looks for it, with the time it was handed over on the line
+         under it rather than butted against it.
+       * the directions were 9.6pt bold with 1.2mm padding and two rules. Real
+         labels set them in condensed monospace, which fits about a third more
+         characters per line and is what a patient reads at arm's length.
+       * one rule instead of two, and the footer's rule removed.
+
+     What it must carry, and why each is not optional:
+
+       batch + expiry   a recall starts with a batch number, and the only copy
+                        the patient has is this sticker
+       who dispensed    the pharmacist is accountable for the hand-over
+       when             to the second, because two dispensings of the same item
+                        on one day are told apart by nothing else
+       prescriber       who to telephone about the script
+       Rx no + item     which item of how many, so four boxes can be checked
+       branch           the shop that handed it over, with its address, its
+                        telephone number and its code — on a chain this is not
+                        head office, and it is the number the patient rings
+
+     qa/label-fits.mjs measures the real markup at the real size and fails on a
+     single pixel of overflow, so this cannot quietly drift back. */
+  /* THE STICKER DECIDES THE PAGE, NOT THIS FILE.
+
+     It said a fixed 58mm by 42mm, which is one roll. Print that onto a sticker of
+     any other size and Chrome centres the small page inside the big one, so the
+     label came out with a band of white above the medicine and another below
+     the telephone — a third of the sticker spent on nothing, and the text
+     shrunk to fit the part that was left.
+
+     Size auto takes whatever paper the printer says it has, and the label fills
+     it. A pharmacy that changes its roll changes nothing here. */
+  @page { size: auto; margin: 0; }
+  body { margin: 0; color: #111; font-family: Arial, Helvetica, sans-serif; }
+
+  /* THE BOX, AND WHAT IT COST.
+     *
+     * A dispensing label beside a competitor's: same information, ours with
+     * more of it, and theirs read as a document because it sat in a ruled box
+     * with air around the words. Ours began at the edge of the paper.
+     *
+     * This label clips rather than overflows - overflow hidden on a fixed
+     * height - and it had nothing to spare, so the border is paid for out of
+     * the padding rather than added to it: 1.3mm of padding and no border
+     * becomes 1.1mm of padding and 0.2mm of border, which is the same
+     * millimetre of paper doing a more useful job. Side padding comes down
+     * too, because a border already says where the label ends and 2mm of
+     * white inside a line is a wider gutter than the line needs. */
+  .label {
+    width: 100%; height: 100vh; padding: 1.1mm 1.5mm; box-sizing: border-box;
+    border: 0.2mm solid #111; border-radius: 0.5mm;
+    display: flex; flex-direction: column;
+    font-size: 6pt; line-height: 1.16;
+    page-break-after: always; overflow: hidden;
+  }
+  .label:last-child { page-break-after: auto; }
+
+  /* The medicine, with what it cost at the right. One line, truncated rather
+     than wrapped: a second line here costs the directions a line, and a
+     medicine is recognised from its first half. */
+  .med {
+    flex: 0 0 auto;
+    display: flex; align-items: baseline; gap: 1.5mm;
+    font-weight: bold; font-size: 6.6pt; line-height: 1.06;
+  }
+  /* The medicine's name, in full, wrapping onto as many lines as it needs.
+     It was clipped with an ellipsis on one line, which printed
+     &quot;SODIUM CHLORIDE 0.9% 1000M&quot; on a real label — the strength losing its last
+     letter, and 1000M is not a unit. This is the line a patient reads to know
+     what is in the box, so it is the last thing on the sticker allowed to be
+     shortened, and break-word so a name longer than the sticker breaks rather
+     than running off the edge. */
+  .med .name {
+    flex: 1 1 auto; min-width: 0;
+    white-space: normal; overflow-wrap: break-word; word-break: break-word;
+    line-height: 1.15;
+  }
+  .med { align-items: flex-start; }
+  .med .price { flex: 0 0 auto; font-size: 6.8pt; }
+
+  /* The line the sticker exists for, and the only one allowed to grow.
+     Monospace because that is what a dispensing label uses and because it fits
+     more per line than Arial at the same legibility. */
+  /* Allowed to GROW, which is not the same as allowed to claim the slack.
+     With flex-grow it took every spare millimetre on the sticker, so a short
+     direction line left a hole between itself and the batch number, and the
+     same rule printed onto a sheet of A4 by somebody who picked the wrong
+     printer spread one label over 216mm with the pharmacy name stranded at the
+     foot of the page. It still shrinks and clips when the directions are long,
+     which is the case this guards. The slack now collects below the barcode,
+     where it reads as the edge of the sticker rather than as a mistake. */
+  /* AND NEVER THE THING THAT GIVES WAY.
+     *
+     * A flex-shrink of 1 made this the only child of a fixed-height column that
+     * could shrink, so on a full label it did - all the way. Measured on a real
+     * one: the directions box came out 1.5px tall, which is the padding and
+     * none of the words. The sticker looked finished. It said the medicine, the
+     * batch, the patient, the shop and the telephone, and it did not say what to
+     * take. There was still a millimetre and a half of slack on the label; the
+     * crush was the flex rule, not the paper.
+     *
+     * So nothing above the audit block shrinks now, and the audit block - seven
+     * lines of small print, each of which somebody can also read off the
+     * system - gives way
+     * instead. Losing &quot;Prof# AH-11204&quot; off the bottom of a sticker is a cost.
+     * Losing &quot;ONE CAPSULE THREE TIMES A DAY&quot; is a patient taking it wrong. */
+  .dose {
+    flex: 0 0 auto; min-height: 0; overflow: hidden;
+    margin-top: 0.5mm; padding-bottom: 0.4mm;
+    font-family: &quot;Courier New&quot;, monospace;
+    font-size: 6.6pt; font-weight: bold; line-height: 1.13;
+    text-transform: uppercase;
+  }
+
+  /* Printed on a monochrome thermal head the tint renders as a light stipple,
+     which still reads as a band rather than as another paragraph. */
+  .warn {
+    flex: 0 0 auto;
+    margin-top: 0.6mm; padding: 0.5mm 1mm;
+    background: #f3efe4; border-left: 0.5mm solid #a8873f;
+    font-size: 5.4pt; font-weight: bold; line-height: 1.15; color: #4a3c17;
+    text-transform: uppercase;
+    max-height: 4.4mm; overflow: hidden;
+  }
+
+  /* The audit block. Five short lines, each one thing somebody has to be able
+     to read off the box without opening the system. */
+  /* NO SECTION RULES HERE, AND THE THERMAL LABEL HAS THEM.
+     *
+     * Not an oversight. labelPdf lays its label out in the best dressing it
+     * can afford and drops the rules, then the box, when the content needs
+     * the millimetres - it measures, so it can. This renderer is CSS on a
+     * fixed height that clips what does not fit, so it cannot measure and
+     * cannot fall back: a rule added here is a rule taken out of the bottom
+     * of the barcode on a busy script, silently. Adding them cost 5px of
+     * overflow when tried, which is the foot of the label.
+     *
+     * So the browser label gets the box, which is free, and not the rules,
+     * which are not. */
+  /* THE ONE BLOCK ALLOWED TO GIVE WAY on a label with more on it than 34mm
+     holds - see the paragraph above .dose for why it is this one and not
+     that one. It shrinks and clips from the bottom, so the batch and the
+     patient, which are first, survive. */
+  .audit {
+    flex: 0 1 auto; min-height: 0; overflow: hidden;
+    margin-top: 0.5mm;
+    font-size: 5.5pt; line-height: 1.16; color: #111;
+  }
+  .audit div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .audit .who { font-weight: bold; }
+  .audit .when { color: #333; }
+
+  /* The shop that handed it over. Bold name, then address and telephone: a
+     patient holding a box and a question needs these on the sticker, not in a
+     system somebody else can log into. */
+  .foot {
+    flex: 0 0 auto; margin-top: 0.5mm;
+    font-size: 5.5pt; line-height: 1.14; color: #111;
+  }
+  .sched {
+    flex: 0 0 auto; align-self: center; margin-left: 1mm; padding: 0 0.7mm;
+    border: 0.25mm solid #111; border-radius: 0.6mm;
+    font-size: 5.6pt; font-weight: bold; vertical-align: 0.4mm;
+  }
+  .foot b {
+    display: block; font-size: 6.4pt; font-weight: bold;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .foot div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The shop, then the street, then the number. The name carries the weight of
+     a heading without being bigger than the telephone line, which is the one
+     thing read in a hurry. The street is allowed to wrap onto a second line
+     rather than lose its town to an ellipsis. */
+  /* The bars sit on the floor of the sticker, below everything, and never
+     shrink with the rest: a barcode narrower than about 0.19mm a module stops
+     being readable, and one that cannot be scanned is worse than none because
+     it looks like it works. */
+  .barcode {
+    flex: 0 0 auto; margin-top: 0.4mm; display: flex; justify-content: center;
+  }
+  .barcode .bars { display: block; }
+  .foot-who { font-weight: bold; font-size: 5.8pt; }
+  .foot-where {
+    font-size: 5.3pt; color: #333;
+    white-space: normal; overflow: visible; text-overflow: clip;
+  }
+.label { page-break-after: auto; margin: 0 auto 3mm; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); background: #fff; }body { background: transparent; padding: 2mm 0; }
+  /* THE FRAME IS THE STICKER, with nothing round it.
+     Stacked for looking at, the labels get a margin and the page gets padding
+     so their edges show. Typed on, there is one label in the frame and that
+     padding pushed 8px of a 129px sticker out of the bottom of it - the
+     barcode and the shop's telephone, gone from the preview and present on the
+     print, which is the one thing this document may not do. */
+  html, body { margin: 0; padding: 0; }
+  .label { margin: 0; }
+
+  [data-spot] { cursor: text; border-radius: 0.3mm; }
+  [data-spot]:hover { background: #fff6cc; }
+  [data-spot]:focus {
+    outline: 0.25mm solid #2f6feb; outline-offset: 0.15mm;
+    background: #fff;
+  }
+  /* WHAT BELONGS HERE, in a spot with nothing in it. A sticker whose
+     manufacturer has been rubbed out is otherwise a gap nobody can find
+     again. */
+  [data-spot]:empty::before {
+    content: attr(data-says);
+    color: #9aa0a6; font-weight: normal; text-transform: none;
+  }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+      &lt;div class=&quot;label&quot;&gt;
+        
+        &lt;div class=&quot;med&quot;&gt;
+          &lt;span class=&quot;name&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;name&quot; data-says=&quot;Medicine&quot;&gt;AMLODIPINE 5MG TABS&lt;/span&gt;
+          
+          &lt;span class=&quot;sched&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;sched&quot; data-says=&quot;Schedule&quot;&gt;PP&lt;/span&gt;
+          &lt;span class=&quot;price&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;qty&quot; data-says=&quot;Quantity&quot;&gt;30 tablets&lt;/span&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;dose&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;dose&quot; data-says=&quot;Directions&quot;&gt;ONE TABLET EVERY MORNING&lt;/div&gt;
+        
+        &lt;div class=&quot;audit&quot;&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;batch&quot; data-says=&quot;Batch and expiry&quot;&gt;Batch. VX-4471  Exp. 31/03/2028&lt;/div&gt;
+          
+          
+          &lt;div class=&quot;who&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;patient&quot; data-says=&quot;Patient&quot;&gt;Tanaka Moyo&lt;/div&gt;
+          &lt;div class=&quot;when&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;when&quot; data-says=&quot;Dispensed at&quot;&gt;13 Dec 26 14:22:09&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;by&quot; data-says=&quot;Dispensed by&quot;&gt;Dispensed by. K Deshe&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;doc&quot; data-says=&quot;Prescriber&quot;&gt;Doc. Dr S Chigumba&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;ref&quot; data-says=&quot;Script reference&quot;&gt;RxNo. RX261200481  Item. 3 of 5  Prof# AH-11204  [CX-CHI]&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;foot&quot;&gt;
+          
+          &lt;div class=&quot;foot-who&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;shop&quot; data-says=&quot;Pharmacy&quot;&gt;Care Xpress Chinamano&lt;/div&gt;
+          &lt;div class=&quot;foot-where&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;where&quot; data-says=&quot;Address&quot;&gt;Cnr Chinamano &amp;amp; Fifth, Harare&lt;/div&gt;
+          &lt;b contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;tel&quot; data-says=&quot;Telephone&quot;&gt;Tel: +263 242 700 456&lt;/b&gt;
+        &lt;/div&gt;
+        
+        &lt;div class=&quot;barcode&quot;&gt;&lt;svg class=&quot;bars&quot; viewBox=&quot;0 0 54 3.4&quot; width=&quot;54mm&quot; height=&quot;3.4mm&quot; preserveAspectRatio=&quot;none&quot; shape-rendering=&quot;crispEdges&quot; fill=&quot;#000&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;3.068&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;3.989&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;4.909&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;6.443&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;7.977&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;8.591&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;9.818&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;11.659&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;12.273&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;13.193&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;14.420&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;15.955&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;16.568&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;17.795&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;19.023&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;19.943&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;20.864&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;22.398&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;23.318&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;24.545&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;26.080&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;26.693&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;27.614&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;28.841&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;30.068&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;30.989&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;32.216&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;33.443&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;34.670&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;35.591&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;36.818&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;38.045&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;38.966&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;40.193&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;41.114&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;42.648&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;43.568&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;44.489&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;45.716&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;46.943&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;48.477&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;49.705&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;50.318&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;
+      &lt;/div&gt;&lt;/body&gt;&lt;/html&gt;"></iframe>
   </div>
   <div class="sl-fields">
-    <div class="sl-name"><b class="tone-medicine">AMLODIPINE 5MG TABS</b>
+    <div class="sl-name"><b class="tone-medicine">AMLODIPINE</b>
       <span class="muted">3 of 5</span></div>
-    <div class="sl-text">
-      <label class="sl-field"><span>Directions</span>
-        <textarea rows="2">ONE TABLET EVERY MORNING</textarea></label>
-      <label class="sl-field"><span>Warnings</span>
-        <textarea rows="2"></textarea></label>
+    <p class="sl-how muted small">Click any line on the sticker and type.</p>
+    
+    <div class="sl-add">
+      <button class="sl-add-one">+ Manufacturer</button><button class="sl-add-one">+ Warnings</button>
     </div>
+    
     <div class="sl-card-actions">
-      <label class="sl-field sl-qty"><span>Quantity</span>
-        <input type="number" value="30"></label>
       
       <button class="btn sm">Print this one</button>
     </div>
   </div>
 </div>
 <div class="sl-card">
-  <div class="sl-paper">
-    <iframe title="Label 4" srcdoc="<body style='margin:0;background:#fff'></body>"></iframe>
+  <div class="sl-paper" style="width:calc(58mm * var(--sl-zoom));
+       height:calc(42mm * var(--sl-zoom))">
+    <iframe title="Label 4: ATORVASTATIN"
+            style="width:58mm;height:42mm"
+            srcdoc="&lt;!doctype html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;
+  /* The printed sticker, modelled on a real one.
+     Kept in step with the preview in styles.css on purpose: a preview that does
+     not match what the printer produces is worse than no preview, because
+     somebody signs off on the screen and the roll disagrees.
+
+     Millimetres throughout. A thermal label is a physical object and points
+     drift between browsers; millimetres do not.
+
+     ---
+
+     **Everything now fits, and none of it is dropped.**
+
+     An earlier version of this file cut batch, expiry, the prescriber and the
+     price because forty-two real labels all overflowed — the worst needed 79mm
+     of a 42mm sticker. That was the right call against that layout. It was the
+     wrong conclusion about the label: a dispensed sticker from any Zimbabwean
+     counter carries all of it, on the same size of paper.
+
+     The room came from the layout, not from the paper:
+
+       * the patient's name was a bold heading of its own, costing a full line
+         at 8.4pt. It sits inside the audit block now, which is where a
+         dispenser looks for it, with the time it was handed over on the line
+         under it rather than butted against it.
+       * the directions were 9.6pt bold with 1.2mm padding and two rules. Real
+         labels set them in condensed monospace, which fits about a third more
+         characters per line and is what a patient reads at arm's length.
+       * one rule instead of two, and the footer's rule removed.
+
+     What it must carry, and why each is not optional:
+
+       batch + expiry   a recall starts with a batch number, and the only copy
+                        the patient has is this sticker
+       who dispensed    the pharmacist is accountable for the hand-over
+       when             to the second, because two dispensings of the same item
+                        on one day are told apart by nothing else
+       prescriber       who to telephone about the script
+       Rx no + item     which item of how many, so four boxes can be checked
+       branch           the shop that handed it over, with its address, its
+                        telephone number and its code — on a chain this is not
+                        head office, and it is the number the patient rings
+
+     qa/label-fits.mjs measures the real markup at the real size and fails on a
+     single pixel of overflow, so this cannot quietly drift back. */
+  /* THE STICKER DECIDES THE PAGE, NOT THIS FILE.
+
+     It said a fixed 58mm by 42mm, which is one roll. Print that onto a sticker of
+     any other size and Chrome centres the small page inside the big one, so the
+     label came out with a band of white above the medicine and another below
+     the telephone — a third of the sticker spent on nothing, and the text
+     shrunk to fit the part that was left.
+
+     Size auto takes whatever paper the printer says it has, and the label fills
+     it. A pharmacy that changes its roll changes nothing here. */
+  @page { size: auto; margin: 0; }
+  body { margin: 0; color: #111; font-family: Arial, Helvetica, sans-serif; }
+
+  /* THE BOX, AND WHAT IT COST.
+     *
+     * A dispensing label beside a competitor's: same information, ours with
+     * more of it, and theirs read as a document because it sat in a ruled box
+     * with air around the words. Ours began at the edge of the paper.
+     *
+     * This label clips rather than overflows - overflow hidden on a fixed
+     * height - and it had nothing to spare, so the border is paid for out of
+     * the padding rather than added to it: 1.3mm of padding and no border
+     * becomes 1.1mm of padding and 0.2mm of border, which is the same
+     * millimetre of paper doing a more useful job. Side padding comes down
+     * too, because a border already says where the label ends and 2mm of
+     * white inside a line is a wider gutter than the line needs. */
+  .label {
+    width: 100%; height: 100vh; padding: 1.1mm 1.5mm; box-sizing: border-box;
+    border: 0.2mm solid #111; border-radius: 0.5mm;
+    display: flex; flex-direction: column;
+    font-size: 6pt; line-height: 1.16;
+    page-break-after: always; overflow: hidden;
+  }
+  .label:last-child { page-break-after: auto; }
+
+  /* The medicine, with what it cost at the right. One line, truncated rather
+     than wrapped: a second line here costs the directions a line, and a
+     medicine is recognised from its first half. */
+  .med {
+    flex: 0 0 auto;
+    display: flex; align-items: baseline; gap: 1.5mm;
+    font-weight: bold; font-size: 6.6pt; line-height: 1.06;
+  }
+  /* The medicine's name, in full, wrapping onto as many lines as it needs.
+     It was clipped with an ellipsis on one line, which printed
+     &quot;SODIUM CHLORIDE 0.9% 1000M&quot; on a real label — the strength losing its last
+     letter, and 1000M is not a unit. This is the line a patient reads to know
+     what is in the box, so it is the last thing on the sticker allowed to be
+     shortened, and break-word so a name longer than the sticker breaks rather
+     than running off the edge. */
+  .med .name {
+    flex: 1 1 auto; min-width: 0;
+    white-space: normal; overflow-wrap: break-word; word-break: break-word;
+    line-height: 1.15;
+  }
+  .med { align-items: flex-start; }
+  .med .price { flex: 0 0 auto; font-size: 6.8pt; }
+
+  /* The line the sticker exists for, and the only one allowed to grow.
+     Monospace because that is what a dispensing label uses and because it fits
+     more per line than Arial at the same legibility. */
+  /* Allowed to GROW, which is not the same as allowed to claim the slack.
+     With flex-grow it took every spare millimetre on the sticker, so a short
+     direction line left a hole between itself and the batch number, and the
+     same rule printed onto a sheet of A4 by somebody who picked the wrong
+     printer spread one label over 216mm with the pharmacy name stranded at the
+     foot of the page. It still shrinks and clips when the directions are long,
+     which is the case this guards. The slack now collects below the barcode,
+     where it reads as the edge of the sticker rather than as a mistake. */
+  /* AND NEVER THE THING THAT GIVES WAY.
+     *
+     * A flex-shrink of 1 made this the only child of a fixed-height column that
+     * could shrink, so on a full label it did - all the way. Measured on a real
+     * one: the directions box came out 1.5px tall, which is the padding and
+     * none of the words. The sticker looked finished. It said the medicine, the
+     * batch, the patient, the shop and the telephone, and it did not say what to
+     * take. There was still a millimetre and a half of slack on the label; the
+     * crush was the flex rule, not the paper.
+     *
+     * So nothing above the audit block shrinks now, and the audit block - seven
+     * lines of small print, each of which somebody can also read off the
+     * system - gives way
+     * instead. Losing &quot;Prof# AH-11204&quot; off the bottom of a sticker is a cost.
+     * Losing &quot;ONE CAPSULE THREE TIMES A DAY&quot; is a patient taking it wrong. */
+  .dose {
+    flex: 0 0 auto; min-height: 0; overflow: hidden;
+    margin-top: 0.5mm; padding-bottom: 0.4mm;
+    font-family: &quot;Courier New&quot;, monospace;
+    font-size: 6.6pt; font-weight: bold; line-height: 1.13;
+    text-transform: uppercase;
+  }
+
+  /* Printed on a monochrome thermal head the tint renders as a light stipple,
+     which still reads as a band rather than as another paragraph. */
+  .warn {
+    flex: 0 0 auto;
+    margin-top: 0.6mm; padding: 0.5mm 1mm;
+    background: #f3efe4; border-left: 0.5mm solid #a8873f;
+    font-size: 5.4pt; font-weight: bold; line-height: 1.15; color: #4a3c17;
+    text-transform: uppercase;
+    max-height: 4.4mm; overflow: hidden;
+  }
+
+  /* The audit block. Five short lines, each one thing somebody has to be able
+     to read off the box without opening the system. */
+  /* NO SECTION RULES HERE, AND THE THERMAL LABEL HAS THEM.
+     *
+     * Not an oversight. labelPdf lays its label out in the best dressing it
+     * can afford and drops the rules, then the box, when the content needs
+     * the millimetres - it measures, so it can. This renderer is CSS on a
+     * fixed height that clips what does not fit, so it cannot measure and
+     * cannot fall back: a rule added here is a rule taken out of the bottom
+     * of the barcode on a busy script, silently. Adding them cost 5px of
+     * overflow when tried, which is the foot of the label.
+     *
+     * So the browser label gets the box, which is free, and not the rules,
+     * which are not. */
+  /* THE ONE BLOCK ALLOWED TO GIVE WAY on a label with more on it than 34mm
+     holds - see the paragraph above .dose for why it is this one and not
+     that one. It shrinks and clips from the bottom, so the batch and the
+     patient, which are first, survive. */
+  .audit {
+    flex: 0 1 auto; min-height: 0; overflow: hidden;
+    margin-top: 0.5mm;
+    font-size: 5.5pt; line-height: 1.16; color: #111;
+  }
+  .audit div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .audit .who { font-weight: bold; }
+  .audit .when { color: #333; }
+
+  /* The shop that handed it over. Bold name, then address and telephone: a
+     patient holding a box and a question needs these on the sticker, not in a
+     system somebody else can log into. */
+  .foot {
+    flex: 0 0 auto; margin-top: 0.5mm;
+    font-size: 5.5pt; line-height: 1.14; color: #111;
+  }
+  .sched {
+    flex: 0 0 auto; align-self: center; margin-left: 1mm; padding: 0 0.7mm;
+    border: 0.25mm solid #111; border-radius: 0.6mm;
+    font-size: 5.6pt; font-weight: bold; vertical-align: 0.4mm;
+  }
+  .foot b {
+    display: block; font-size: 6.4pt; font-weight: bold;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .foot div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The shop, then the street, then the number. The name carries the weight of
+     a heading without being bigger than the telephone line, which is the one
+     thing read in a hurry. The street is allowed to wrap onto a second line
+     rather than lose its town to an ellipsis. */
+  /* The bars sit on the floor of the sticker, below everything, and never
+     shrink with the rest: a barcode narrower than about 0.19mm a module stops
+     being readable, and one that cannot be scanned is worse than none because
+     it looks like it works. */
+  .barcode {
+    flex: 0 0 auto; margin-top: 0.4mm; display: flex; justify-content: center;
+  }
+  .barcode .bars { display: block; }
+  .foot-who { font-weight: bold; font-size: 5.8pt; }
+  .foot-where {
+    font-size: 5.3pt; color: #333;
+    white-space: normal; overflow: visible; text-overflow: clip;
+  }
+.label { page-break-after: auto; margin: 0 auto 3mm; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); background: #fff; }body { background: transparent; padding: 2mm 0; }
+  /* THE FRAME IS THE STICKER, with nothing round it.
+     Stacked for looking at, the labels get a margin and the page gets padding
+     so their edges show. Typed on, there is one label in the frame and that
+     padding pushed 8px of a 129px sticker out of the bottom of it - the
+     barcode and the shop's telephone, gone from the preview and present on the
+     print, which is the one thing this document may not do. */
+  html, body { margin: 0; padding: 0; }
+  .label { margin: 0; }
+
+  [data-spot] { cursor: text; border-radius: 0.3mm; }
+  [data-spot]:hover { background: #fff6cc; }
+  [data-spot]:focus {
+    outline: 0.25mm solid #2f6feb; outline-offset: 0.15mm;
+    background: #fff;
+  }
+  /* WHAT BELONGS HERE, in a spot with nothing in it. A sticker whose
+     manufacturer has been rubbed out is otherwise a gap nobody can find
+     again. */
+  [data-spot]:empty::before {
+    content: attr(data-says);
+    color: #9aa0a6; font-weight: normal; text-transform: none;
+  }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+      &lt;div class=&quot;label&quot;&gt;
+        
+        &lt;div class=&quot;med&quot;&gt;
+          &lt;span class=&quot;name&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;name&quot; data-says=&quot;Medicine&quot;&gt;ATORVASTATIN 20MG TABS&lt;/span&gt;
+          
+          &lt;span class=&quot;sched&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;sched&quot; data-says=&quot;Schedule&quot;&gt;PP&lt;/span&gt;
+          &lt;span class=&quot;price&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;qty&quot; data-says=&quot;Quantity&quot;&gt;30 tablets&lt;/span&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;dose&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;dose&quot; data-says=&quot;Directions&quot;&gt;ONE TABLET AT NIGHT&lt;/div&gt;
+        &lt;div class=&quot;warn&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;warn&quot; data-says=&quot;Warnings&quot;&gt;Avoid grapefruit.&lt;/div&gt;
+        &lt;div class=&quot;audit&quot;&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;batch&quot; data-says=&quot;Batch and expiry&quot;&gt;Batch. VX-4471  Exp. 31/03/2028&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;mfr&quot; data-says=&quot;Manufacturer&quot;&gt;Mfr. Varichem Pharmaceuticals&lt;/div&gt;
+          
+          &lt;div class=&quot;who&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;patient&quot; data-says=&quot;Patient&quot;&gt;Tanaka Moyo&lt;/div&gt;
+          &lt;div class=&quot;when&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;when&quot; data-says=&quot;Dispensed at&quot;&gt;13 Dec 26 14:22:09&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;by&quot; data-says=&quot;Dispensed by&quot;&gt;Dispensed by. K Deshe&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;doc&quot; data-says=&quot;Prescriber&quot;&gt;Doc. Dr S Chigumba&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;ref&quot; data-says=&quot;Script reference&quot;&gt;RxNo. RX261200481  Item. 4 of 5  Prof# AH-11204  [CX-CHI]&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;foot&quot;&gt;
+          
+          &lt;div class=&quot;foot-who&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;shop&quot; data-says=&quot;Pharmacy&quot;&gt;Care Xpress Chinamano&lt;/div&gt;
+          &lt;div class=&quot;foot-where&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;where&quot; data-says=&quot;Address&quot;&gt;Cnr Chinamano &amp;amp; Fifth, Harare&lt;/div&gt;
+          &lt;b contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;tel&quot; data-says=&quot;Telephone&quot;&gt;Tel: +263 242 700 456&lt;/b&gt;
+        &lt;/div&gt;
+        
+        &lt;div class=&quot;barcode&quot;&gt;&lt;svg class=&quot;bars&quot; viewBox=&quot;0 0 54 3.4&quot; width=&quot;54mm&quot; height=&quot;3.4mm&quot; preserveAspectRatio=&quot;none&quot; shape-rendering=&quot;crispEdges&quot; fill=&quot;#000&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;3.068&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;3.989&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;4.909&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;6.443&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;7.977&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;8.591&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;9.818&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;11.659&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;12.273&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;13.193&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;14.420&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;15.955&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;16.568&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;17.795&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;19.023&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;19.943&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;20.864&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;22.398&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;23.318&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;24.545&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;26.080&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;26.693&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;27.614&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;28.841&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;30.068&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;30.989&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;32.216&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;33.443&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;34.670&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;35.591&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;36.818&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;38.045&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;38.966&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;40.193&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;41.114&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;42.648&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;43.568&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;44.489&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;45.716&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;46.943&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;48.477&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;49.705&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;50.318&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;
+      &lt;/div&gt;&lt;/body&gt;&lt;/html&gt;"></iframe>
   </div>
   <div class="sl-fields">
-    <div class="sl-name"><b class="tone-medicine">ATORVASTATIN 20MG TABS</b>
+    <div class="sl-name"><b class="tone-medicine">ATORVASTATIN</b>
       <span class="muted">4 of 5</span></div>
-    <div class="sl-text">
-      <label class="sl-field"><span>Directions</span>
-        <textarea rows="2">ONE TABLET AT NIGHT</textarea></label>
-      <label class="sl-field"><span>Warnings</span>
-        <textarea rows="2">Avoid grapefruit.</textarea></label>
+    <p class="sl-how muted small">Click any line on the sticker and type.</p>
+    
+    <div class="sl-add">
+      
     </div>
+    <p class="sl-spill small">More words than the sticker holds.
+       What is past the edge will not print.</p>
     <div class="sl-card-actions">
-      <label class="sl-field sl-qty"><span>Quantity</span>
-        <input type="number" value="30"></label>
       
       <button class="btn sm">Print this one</button>
     </div>
   </div>
 </div>
 <div class="sl-card">
-  <div class="sl-paper">
-    <iframe title="Label 5" srcdoc="<body style='margin:0;background:#fff'></body>"></iframe>
+  <div class="sl-paper" style="width:calc(58mm * var(--sl-zoom));
+       height:calc(42mm * var(--sl-zoom))">
+    <iframe title="Label 5: LOSARTAN"
+            style="width:58mm;height:42mm"
+            srcdoc="&lt;!doctype html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;
+  /* The printed sticker, modelled on a real one.
+     Kept in step with the preview in styles.css on purpose: a preview that does
+     not match what the printer produces is worse than no preview, because
+     somebody signs off on the screen and the roll disagrees.
+
+     Millimetres throughout. A thermal label is a physical object and points
+     drift between browsers; millimetres do not.
+
+     ---
+
+     **Everything now fits, and none of it is dropped.**
+
+     An earlier version of this file cut batch, expiry, the prescriber and the
+     price because forty-two real labels all overflowed — the worst needed 79mm
+     of a 42mm sticker. That was the right call against that layout. It was the
+     wrong conclusion about the label: a dispensed sticker from any Zimbabwean
+     counter carries all of it, on the same size of paper.
+
+     The room came from the layout, not from the paper:
+
+       * the patient's name was a bold heading of its own, costing a full line
+         at 8.4pt. It sits inside the audit block now, which is where a
+         dispenser looks for it, with the time it was handed over on the line
+         under it rather than butted against it.
+       * the directions were 9.6pt bold with 1.2mm padding and two rules. Real
+         labels set them in condensed monospace, which fits about a third more
+         characters per line and is what a patient reads at arm's length.
+       * one rule instead of two, and the footer's rule removed.
+
+     What it must carry, and why each is not optional:
+
+       batch + expiry   a recall starts with a batch number, and the only copy
+                        the patient has is this sticker
+       who dispensed    the pharmacist is accountable for the hand-over
+       when             to the second, because two dispensings of the same item
+                        on one day are told apart by nothing else
+       prescriber       who to telephone about the script
+       Rx no + item     which item of how many, so four boxes can be checked
+       branch           the shop that handed it over, with its address, its
+                        telephone number and its code — on a chain this is not
+                        head office, and it is the number the patient rings
+
+     qa/label-fits.mjs measures the real markup at the real size and fails on a
+     single pixel of overflow, so this cannot quietly drift back. */
+  /* THE STICKER DECIDES THE PAGE, NOT THIS FILE.
+
+     It said a fixed 58mm by 42mm, which is one roll. Print that onto a sticker of
+     any other size and Chrome centres the small page inside the big one, so the
+     label came out with a band of white above the medicine and another below
+     the telephone — a third of the sticker spent on nothing, and the text
+     shrunk to fit the part that was left.
+
+     Size auto takes whatever paper the printer says it has, and the label fills
+     it. A pharmacy that changes its roll changes nothing here. */
+  @page { size: auto; margin: 0; }
+  body { margin: 0; color: #111; font-family: Arial, Helvetica, sans-serif; }
+
+  /* THE BOX, AND WHAT IT COST.
+     *
+     * A dispensing label beside a competitor's: same information, ours with
+     * more of it, and theirs read as a document because it sat in a ruled box
+     * with air around the words. Ours began at the edge of the paper.
+     *
+     * This label clips rather than overflows - overflow hidden on a fixed
+     * height - and it had nothing to spare, so the border is paid for out of
+     * the padding rather than added to it: 1.3mm of padding and no border
+     * becomes 1.1mm of padding and 0.2mm of border, which is the same
+     * millimetre of paper doing a more useful job. Side padding comes down
+     * too, because a border already says where the label ends and 2mm of
+     * white inside a line is a wider gutter than the line needs. */
+  .label {
+    width: 100%; height: 100vh; padding: 1.1mm 1.5mm; box-sizing: border-box;
+    border: 0.2mm solid #111; border-radius: 0.5mm;
+    display: flex; flex-direction: column;
+    font-size: 6pt; line-height: 1.16;
+    page-break-after: always; overflow: hidden;
+  }
+  .label:last-child { page-break-after: auto; }
+
+  /* The medicine, with what it cost at the right. One line, truncated rather
+     than wrapped: a second line here costs the directions a line, and a
+     medicine is recognised from its first half. */
+  .med {
+    flex: 0 0 auto;
+    display: flex; align-items: baseline; gap: 1.5mm;
+    font-weight: bold; font-size: 6.6pt; line-height: 1.06;
+  }
+  /* The medicine's name, in full, wrapping onto as many lines as it needs.
+     It was clipped with an ellipsis on one line, which printed
+     &quot;SODIUM CHLORIDE 0.9% 1000M&quot; on a real label — the strength losing its last
+     letter, and 1000M is not a unit. This is the line a patient reads to know
+     what is in the box, so it is the last thing on the sticker allowed to be
+     shortened, and break-word so a name longer than the sticker breaks rather
+     than running off the edge. */
+  .med .name {
+    flex: 1 1 auto; min-width: 0;
+    white-space: normal; overflow-wrap: break-word; word-break: break-word;
+    line-height: 1.15;
+  }
+  .med { align-items: flex-start; }
+  .med .price { flex: 0 0 auto; font-size: 6.8pt; }
+
+  /* The line the sticker exists for, and the only one allowed to grow.
+     Monospace because that is what a dispensing label uses and because it fits
+     more per line than Arial at the same legibility. */
+  /* Allowed to GROW, which is not the same as allowed to claim the slack.
+     With flex-grow it took every spare millimetre on the sticker, so a short
+     direction line left a hole between itself and the batch number, and the
+     same rule printed onto a sheet of A4 by somebody who picked the wrong
+     printer spread one label over 216mm with the pharmacy name stranded at the
+     foot of the page. It still shrinks and clips when the directions are long,
+     which is the case this guards. The slack now collects below the barcode,
+     where it reads as the edge of the sticker rather than as a mistake. */
+  /* AND NEVER THE THING THAT GIVES WAY.
+     *
+     * A flex-shrink of 1 made this the only child of a fixed-height column that
+     * could shrink, so on a full label it did - all the way. Measured on a real
+     * one: the directions box came out 1.5px tall, which is the padding and
+     * none of the words. The sticker looked finished. It said the medicine, the
+     * batch, the patient, the shop and the telephone, and it did not say what to
+     * take. There was still a millimetre and a half of slack on the label; the
+     * crush was the flex rule, not the paper.
+     *
+     * So nothing above the audit block shrinks now, and the audit block - seven
+     * lines of small print, each of which somebody can also read off the
+     * system - gives way
+     * instead. Losing &quot;Prof# AH-11204&quot; off the bottom of a sticker is a cost.
+     * Losing &quot;ONE CAPSULE THREE TIMES A DAY&quot; is a patient taking it wrong. */
+  .dose {
+    flex: 0 0 auto; min-height: 0; overflow: hidden;
+    margin-top: 0.5mm; padding-bottom: 0.4mm;
+    font-family: &quot;Courier New&quot;, monospace;
+    font-size: 6.6pt; font-weight: bold; line-height: 1.13;
+    text-transform: uppercase;
+  }
+
+  /* Printed on a monochrome thermal head the tint renders as a light stipple,
+     which still reads as a band rather than as another paragraph. */
+  .warn {
+    flex: 0 0 auto;
+    margin-top: 0.6mm; padding: 0.5mm 1mm;
+    background: #f3efe4; border-left: 0.5mm solid #a8873f;
+    font-size: 5.4pt; font-weight: bold; line-height: 1.15; color: #4a3c17;
+    text-transform: uppercase;
+    max-height: 4.4mm; overflow: hidden;
+  }
+
+  /* The audit block. Five short lines, each one thing somebody has to be able
+     to read off the box without opening the system. */
+  /* NO SECTION RULES HERE, AND THE THERMAL LABEL HAS THEM.
+     *
+     * Not an oversight. labelPdf lays its label out in the best dressing it
+     * can afford and drops the rules, then the box, when the content needs
+     * the millimetres - it measures, so it can. This renderer is CSS on a
+     * fixed height that clips what does not fit, so it cannot measure and
+     * cannot fall back: a rule added here is a rule taken out of the bottom
+     * of the barcode on a busy script, silently. Adding them cost 5px of
+     * overflow when tried, which is the foot of the label.
+     *
+     * So the browser label gets the box, which is free, and not the rules,
+     * which are not. */
+  /* THE ONE BLOCK ALLOWED TO GIVE WAY on a label with more on it than 34mm
+     holds - see the paragraph above .dose for why it is this one and not
+     that one. It shrinks and clips from the bottom, so the batch and the
+     patient, which are first, survive. */
+  .audit {
+    flex: 0 1 auto; min-height: 0; overflow: hidden;
+    margin-top: 0.5mm;
+    font-size: 5.5pt; line-height: 1.16; color: #111;
+  }
+  .audit div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .audit .who { font-weight: bold; }
+  .audit .when { color: #333; }
+
+  /* The shop that handed it over. Bold name, then address and telephone: a
+     patient holding a box and a question needs these on the sticker, not in a
+     system somebody else can log into. */
+  .foot {
+    flex: 0 0 auto; margin-top: 0.5mm;
+    font-size: 5.5pt; line-height: 1.14; color: #111;
+  }
+  .sched {
+    flex: 0 0 auto; align-self: center; margin-left: 1mm; padding: 0 0.7mm;
+    border: 0.25mm solid #111; border-radius: 0.6mm;
+    font-size: 5.6pt; font-weight: bold; vertical-align: 0.4mm;
+  }
+  .foot b {
+    display: block; font-size: 6.4pt; font-weight: bold;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .foot div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The shop, then the street, then the number. The name carries the weight of
+     a heading without being bigger than the telephone line, which is the one
+     thing read in a hurry. The street is allowed to wrap onto a second line
+     rather than lose its town to an ellipsis. */
+  /* The bars sit on the floor of the sticker, below everything, and never
+     shrink with the rest: a barcode narrower than about 0.19mm a module stops
+     being readable, and one that cannot be scanned is worse than none because
+     it looks like it works. */
+  .barcode {
+    flex: 0 0 auto; margin-top: 0.4mm; display: flex; justify-content: center;
+  }
+  .barcode .bars { display: block; }
+  .foot-who { font-weight: bold; font-size: 5.8pt; }
+  .foot-where {
+    font-size: 5.3pt; color: #333;
+    white-space: normal; overflow: visible; text-overflow: clip;
+  }
+.label { page-break-after: auto; margin: 0 auto 3mm; box-shadow: 0 0 0 1px rgba(0,0,0,0.25); background: #fff; }body { background: transparent; padding: 2mm 0; }
+  /* THE FRAME IS THE STICKER, with nothing round it.
+     Stacked for looking at, the labels get a margin and the page gets padding
+     so their edges show. Typed on, there is one label in the frame and that
+     padding pushed 8px of a 129px sticker out of the bottom of it - the
+     barcode and the shop's telephone, gone from the preview and present on the
+     print, which is the one thing this document may not do. */
+  html, body { margin: 0; padding: 0; }
+  .label { margin: 0; }
+
+  [data-spot] { cursor: text; border-radius: 0.3mm; }
+  [data-spot]:hover { background: #fff6cc; }
+  [data-spot]:focus {
+    outline: 0.25mm solid #2f6feb; outline-offset: 0.15mm;
+    background: #fff;
+  }
+  /* WHAT BELONGS HERE, in a spot with nothing in it. A sticker whose
+     manufacturer has been rubbed out is otherwise a gap nobody can find
+     again. */
+  [data-spot]:empty::before {
+    content: attr(data-says);
+    color: #9aa0a6; font-weight: normal; text-transform: none;
+  }
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+      &lt;div class=&quot;label&quot;&gt;
+        
+        &lt;div class=&quot;med&quot;&gt;
+          &lt;span class=&quot;name&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;name&quot; data-says=&quot;Medicine&quot;&gt;LOSARTAN 50MG TABS&lt;/span&gt;
+          
+          &lt;span class=&quot;sched&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;sched&quot; data-says=&quot;Schedule&quot;&gt;PP&lt;/span&gt;
+          &lt;span class=&quot;price&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;qty&quot; data-says=&quot;Quantity&quot;&gt;30 tablets&lt;/span&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;dose&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;dose&quot; data-says=&quot;Directions&quot;&gt;ONE TABLET DAILY&lt;/div&gt;
+        
+        &lt;div class=&quot;audit&quot;&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;batch&quot; data-says=&quot;Batch and expiry&quot;&gt;Batch. VX-4471  Exp. 31/03/2028&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;mfr&quot; data-says=&quot;Manufacturer&quot;&gt;Mfr. Varichem Pharmaceuticals&lt;/div&gt;
+          
+          &lt;div class=&quot;who&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;patient&quot; data-says=&quot;Patient&quot;&gt;Tanaka Moyo&lt;/div&gt;
+          &lt;div class=&quot;when&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;when&quot; data-says=&quot;Dispensed at&quot;&gt;13 Dec 26 14:22:09&lt;/div&gt;
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;by&quot; data-says=&quot;Dispensed by&quot;&gt;Dispensed by. K Deshe&lt;/div&gt;
+          
+          &lt;div contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;ref&quot; data-says=&quot;Script reference&quot;&gt;RxNo. RX261200481  Item. 5 of 5  Prof# AH-11204  [CX-CHI]&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;foot&quot;&gt;
+          
+          &lt;div class=&quot;foot-who&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;shop&quot; data-says=&quot;Pharmacy&quot;&gt;Care Xpress Chinamano&lt;/div&gt;
+          &lt;div class=&quot;foot-where&quot; contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;where&quot; data-says=&quot;Address&quot;&gt;Cnr Chinamano &amp;amp; Fifth, Harare&lt;/div&gt;
+          &lt;b contenteditable=&quot;plaintext-only&quot; tabindex=&quot;0&quot; data-spot=&quot;tel&quot; data-says=&quot;Telephone&quot;&gt;Tel: +263 242 700 456&lt;/b&gt;
+        &lt;/div&gt;
+        
+        &lt;div class=&quot;barcode&quot;&gt;&lt;svg class=&quot;bars&quot; viewBox=&quot;0 0 54 3.4&quot; width=&quot;54mm&quot; height=&quot;3.4mm&quot; preserveAspectRatio=&quot;none&quot; shape-rendering=&quot;crispEdges&quot; fill=&quot;#000&quot; aria-hidden=&quot;true&quot;&gt;&lt;rect x=&quot;3.068&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;3.989&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;4.909&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;6.443&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;7.977&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;8.591&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;9.818&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;11.659&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;12.273&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;13.193&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;14.420&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;15.955&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;16.568&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;17.795&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;19.023&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;19.943&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;20.864&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;22.398&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;23.318&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;24.545&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;26.080&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;26.693&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;27.614&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;28.841&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;30.068&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;30.989&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;32.216&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;33.443&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;34.670&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;35.591&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;36.818&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;38.045&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;38.966&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;40.193&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;41.114&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;42.648&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;43.568&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;44.489&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;45.716&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;46.943&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;48.477&quot; y=&quot;0&quot; width=&quot;0.920&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;49.705&quot; y=&quot;0&quot; width=&quot;0.307&quot; height=&quot;3.4&quot;/&gt;&lt;rect x=&quot;50.318&quot; y=&quot;0&quot; width=&quot;0.614&quot; height=&quot;3.4&quot;/&gt;&lt;/svg&gt;&lt;/div&gt;
+      &lt;/div&gt;&lt;/body&gt;&lt;/html&gt;"></iframe>
   </div>
   <div class="sl-fields">
-    <div class="sl-name"><b class="tone-medicine">LOSARTAN 50MG TABS</b>
+    <div class="sl-name"><b class="tone-medicine">LOSARTAN</b>
       <span class="muted">5 of 5</span></div>
-    <div class="sl-text">
-      <label class="sl-field"><span>Directions</span>
-        <textarea rows="2">ONE TABLET DAILY</textarea></label>
-      <label class="sl-field"><span>Warnings</span>
-        <textarea rows="2"></textarea></label>
+    <p class="sl-how muted small">Click any line on the sticker and type.</p>
+    
+    <div class="sl-add">
+      <button class="sl-add-one">+ Prescriber</button><button class="sl-add-one">+ Warnings</button>
     </div>
+    
     <div class="sl-card-actions">
-      <label class="sl-field sl-qty"><span>Quantity</span>
-        <input type="number" value="30"></label>
       
       <button class="btn sm">Print this one</button>
     </div>

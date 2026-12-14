@@ -11,7 +11,7 @@ import { billingMix, customerTenders, howItWasPaid, inAnotherCurrency, isDispens
   from "./howPaid";
 import { Label, Sale } from "./types";
 import { Said, money } from "./api";
-import { splitPrintable } from "./print";
+import { spoken, splitPrintable } from "./print";
 import { handedOver } from "./formulation";
 
 const AGENT = "http://127.0.0.1:9110";
@@ -795,7 +795,7 @@ export function labelLines(l: Label, width = 32): Line[] {
   // line a patient reads to know what is in the box, and 1000M is not a unit.
   // Long names wrap; a word longer than the roll is broken rather than clipped,
   // because there is no shorter true answer.
-  const wholeName = `${l.product_name} ${l.strength ?? ""}`.trim();
+  const wholeName = spoken(l, "name", `${l.product_name} ${l.strength ?? ""}`.trim());
   const nameRows = wrap(wholeName, width).flatMap((row) =>
     row.length <= width
       ? [row]
@@ -809,30 +809,31 @@ export function labelLines(l: Label, width = 32): Line[] {
   // is where money belongs; this label says what to take.
   // `dosage_form` is a classification, never a counting noun - see
   // formulation.handedOver, which is why this is not built here.
-  const qty = handedOver(l);
+  const qty = spoken(l, "qty", l.quantity ? handedOver(l) : "");
   if (qty) lines.push({ text: qty });
 
   // Half width, because double-height glyphs are also double-wide.
-  for (const row of wrap((l.dosage_instructions || "As directed").toUpperCase(),
-                         Math.floor(width / 2))) {
+  const dose = spoken(l, "dose", l.dosage_instructions || "As directed");
+  for (const row of wrap(dose.toUpperCase(), Math.floor(width / 2))) {
     lines.push({ text: row, bold: true, double: true });
   }
 
-  if (l.warnings) {
+  const warn = spoken(l, "warn", l.warnings || "");
+  if (warn) {
     lines.push({ text: "-".repeat(width) });
-    for (const row of wrap(l.warnings.toUpperCase(), width)) {
+    for (const row of wrap(warn.toUpperCase(), width)) {
       lines.push({ text: row, bold: true });
     }
   }
 
   lines.push({ text: "-".repeat(width) });
-  const batch = [
+  const batch = spoken(l, "batch", [
     // See print.ts: the words where the number would be, never a blank line.
     l.batch_number ? `Batch. ${l.batch_number}`
                    : (l.batch_note ? l.batch_note : ""),
     l.expiry_date ? `Exp. ${new Date(l.expiry_date).toLocaleDateString("en-GB")}`
                   : (l.expiry_note ? l.expiry_note : ""),
-  ].filter(Boolean).join("  ");
+  ].filter(Boolean).join("  "));
   if (batch) lines.push({ text: batch.slice(0, width) });
 
   /* NOT EVERY STICKER HAS A PATIENT. A prepack made out of a drum goes on a
@@ -840,18 +841,21 @@ export function labelLines(l: Label, width = 32): Line[] {
      unconditional push put a blank bold line where the name would be, which
      on a 42mm sticker reads as a name that failed to print. The sheet printer
      in `print.ts` has always guarded this; the roll did not. */
-  if (l.patient_name) {
-    lines.push({ text: l.patient_name.slice(0, width), bold: true });
-  }
-  lines.push({ text: new Date(l.dispensed_at).toLocaleString("en-GB", { hour12: false }) });
-  if (l.dispensed_by) lines.push({ text: `Disp by. ${l.dispensed_by}`.slice(0, width) });
-  if (l.doctor_name) lines.push({ text: `Doc. ${l.doctor_name}`.slice(0, width) });
+  const who = spoken(l, "patient", l.patient_name || "");
+  if (who) lines.push({ text: who.slice(0, width), bold: true });
+  const when = spoken(l, "when",
+    new Date(l.dispensed_at).toLocaleString("en-GB", { hour12: false }));
+  if (when) lines.push({ text: when });
+  const by = spoken(l, "by", l.dispensed_by ? `Disp by. ${l.dispensed_by}` : "");
+  if (by) lines.push({ text: by.slice(0, width) });
+  const doc = spoken(l, "doc", l.doctor_name ? `Doc. ${l.doctor_name}` : "");
+  if (doc) lines.push({ text: doc.slice(0, width) });
 
-  const ref = [
+  const ref = spoken(l, "ref", [
     l.rx_number ? `Rx. ${l.rx_number}` : "",
     l.item_count > 1 ? `${l.item_number}/${l.item_count}` : "",
     l.branch_code ? `[${l.branch_code}]` : "",
-  ].filter(Boolean).join(" ");
+  ].filter(Boolean).join(" "));
   if (ref) lines.push({ text: ref.slice(0, width) });
 
   // Whose pharmacy dispensed it, then how to reach them.
@@ -862,14 +866,15 @@ export function labelLines(l: Label, width = 32): Line[] {
   // box nobody can query or return. Shop, street, then the number in bold,
   // because that is the order the questions come in.
   lines.push({ text: "-".repeat(width) });
-  const who = l.branch_name || l.pharmacy_name;
-  const where = l.branch_address || l.pharmacy_address;
-  if (who) lines.push({ text: who.slice(0, width), bold: true });
+  const shop = spoken(l, "shop", l.branch_name || l.pharmacy_name || "");
+  const where = spoken(l, "where", l.branch_address || l.pharmacy_address || "");
+  if (shop) lines.push({ text: shop.slice(0, width), bold: true });
   // The street wraps rather than losing its town to a slice: "114 Samora Machel
   // Avenue, Harare" cut at 32 characters loses the one word that places it.
   if (where) for (const row of wrap(where, width)) lines.push({ text: row });
   const phone = l.branch_phone || l.pharmacy_phone;
-  if (phone) lines.push({ text: `Tel: ${phone}`.slice(0, width), bold: true });
+  const tel = spoken(l, "tel", phone ? `Tel: ${phone}` : "");
+  if (tel) lines.push({ text: tel.slice(0, width), bold: true });
 
   return lines;
 }

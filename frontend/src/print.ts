@@ -1,4 +1,4 @@
-import { Label, Sale } from "./types";
+import { Label, LabelSpot, Sale } from "./types";
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import { billingMix, customerTenders, howItWasPaid, inAnotherCurrency, isDispensing, roundedBy, schemePaid, scriptCharge, shopAddress, tenderWords, worthBreakingDown }
   from "./howPaid";
@@ -505,6 +505,7 @@ const LABEL_CSS = `
      than wrapped: a second line here costs the directions a line, and a
      medicine is recognised from its first half. */
   .med {
+    flex: 0 0 auto;
     display: flex; align-items: baseline; gap: 1.5mm;
     font-weight: bold; font-size: 6.6pt; line-height: 1.06;
   }
@@ -534,8 +535,23 @@ const LABEL_CSS = `
      foot of the page. It still shrinks and clips when the directions are long,
      which is the case this guards. The slack now collects below the barcode,
      where it reads as the edge of the sticker rather than as a mistake. */
+  /* AND NEVER THE THING THAT GIVES WAY.
+     *
+     * A flex-shrink of 1 made this the only child of a fixed-height column that
+     * could shrink, so on a full label it did - all the way. Measured on a real
+     * one: the directions box came out 1.5px tall, which is the padding and
+     * none of the words. The sticker looked finished. It said the medicine, the
+     * batch, the patient, the shop and the telephone, and it did not say what to
+     * take. There was still a millimetre and a half of slack on the label; the
+     * crush was the flex rule, not the paper.
+     *
+     * So nothing above the audit block shrinks now, and the audit block - seven
+     * lines of small print, each of which somebody can also read off the
+     * system - gives way
+     * instead. Losing "Prof# AH-11204" off the bottom of a sticker is a cost.
+     * Losing "ONE CAPSULE THREE TIMES A DAY" is a patient taking it wrong. */
   .dose {
-    flex: 0 1 auto; min-height: 0; overflow: hidden;
+    flex: 0 0 auto; min-height: 0; overflow: hidden;
     margin-top: 0.5mm; padding-bottom: 0.4mm;
     font-family: "Courier New", monospace;
     font-size: 6.6pt; font-weight: bold; line-height: 1.13;
@@ -567,8 +583,13 @@ const LABEL_CSS = `
      *
      * So the browser label gets the box, which is free, and not the rules,
      * which are not. */
+  /* THE ONE BLOCK ALLOWED TO GIVE WAY on a label with more on it than 34mm
+     holds - see the paragraph above .dose for why it is this one and not
+     that one. It shrinks and clips from the bottom, so the batch and the
+     patient, which are first, survive. */
   .audit {
-    flex: 0 0 auto; margin-top: 0.5mm;
+    flex: 0 1 auto; min-height: 0; overflow: hidden;
+    margin-top: 0.5mm;
     font-size: 5.5pt; line-height: 1.16; color: #111;
   }
   .audit div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -661,52 +682,127 @@ function shortDate(iso: string | null): string {
     { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-export function labelSheetHtml(labels: Label[], copies = 1): string {
+/** Every spot on a sticker, in the order they print, and what each is called
+ *  when it is empty and somebody has to be told what belongs there.
+ *
+ *  Exported because the label editor draws this list: the spots a sticker is
+ *  made of are a fact of the sticker, not of the screen that edits it, and two
+ *  lists would drift the first time a line was added here.
+ */
+export const LABEL_SPOTS: ReadonlyArray<{ key: LabelSpot; says: string }> = [
+  { key: "name", says: "Medicine" },
+  { key: "sched", says: "Schedule" },
+  { key: "qty", says: "Quantity" },
+  { key: "dose", says: "Directions" },
+  { key: "warn", says: "Warnings" },
+  { key: "batch", says: "Batch and expiry" },
+  { key: "mfr", says: "Manufacturer" },
+  { key: "patient", says: "Patient" },
+  { key: "when", says: "Dispensed at" },
+  { key: "by", says: "Dispensed by" },
+  { key: "doc", says: "Prescriber" },
+  { key: "ref", says: "Script reference" },
+  { key: "shop", says: "Pharmacy" },
+  { key: "where", says: "Address" },
+  { key: "tel", says: "Telephone" },
+];
+
+/** The three spots that are on every sticker ever printed, empty or not.
+ *
+ *  The medicine, what is in the box, and what to do with it. An empty one of
+ *  these is a hole in the sticker that somebody has to be able to see and fill;
+ *  an empty anything-else is a line that simply is not on this label.
+ *
+ *  Exported so the editor offers "add words here" for exactly the spots that
+ *  are not drawn - two lists of which spots always appear would disagree the
+ *  first time one moved. */
+export const ALWAYS_DRAWN: ReadonlyArray<LabelSpot> = ["name", "qty", "dose"];
+
+const SPOT_SAYS: Record<LabelSpot, string> =
+  Object.fromEntries(LABEL_SPOTS.map((s) => [s.key, s.says])) as
+    Record<LabelSpot, string>;
+
+/** What this sticker says at this spot: what somebody typed over it, or what
+ *  the record draws there.
+ *
+ *  `undefined` and `""` ARE DIFFERENT, deliberately. Nothing typed means the
+ *  record draws the line. An empty string is somebody having rubbed the line
+ *  out, which takes it off the sticker — and a pharmacist deleting the
+ *  manufacturer from a label must not have it reappear on the print.
+ */
+export function spoken(l: Label, spot: LabelSpot, drawn: string): string {
+  const over = l.said?.[spot];
+  return over === undefined ? drawn : String(over);
+}
+
+/** The markup for a sheet of labels.
+ *
+ *  `show` names spots to draw even when they are empty, so the editor can put
+ *  a warning band on a sticker that has never had one. Nothing else asks for
+ *  it: an empty spot is off the sticker, because a label with no warnings must
+ *  not print an empty band, and the height it would take is height the
+ *  directions need.
+ */
+export function labelSheetHtml(labels: Label[], copies = 1,
+                               opts: { show?: Iterable<LabelSpot> } = {}): string {
   const sheet = Array.from({ length: Math.max(1, copies) }, () => labels).flat();
+  // The medicine, what is in the box and the directions are on every sticker
+  // ever printed, empty or not. Seeded rather than special-cased below so that
+  // "which spots can vanish" is one list in one place.
+  const show = new Set<LabelSpot>([...ALWAYS_DRAWN, ...(opts.show || [])]);
   const body = sheet
     .map((l) => {
-      // Batch and expiry together, or neither. "Batch: — Exp: —" is a line of
+      /** One spot of the sticker, as markup.
+       *
+       *  The data attributes are the whole of what makes this editable: the
+       *  editor finds `[data-spot]` in the rendered sticker, lets somebody type
+       *  into it, and hands what they typed back as `said[spot]`. They cost the
+       *  print nothing - a thermal head does not read attributes - which is why
+       *  the editable sticker and the printed one can stay ONE document.
+       */
+      const spot = (key: LabelSpot, drawn: string,
+                    tag = "div", cls = ""): string => {
+        const text = spoken(l, key, drawn);
+        if (!text && !show.has(key)) return "";
+        return `<${tag}${cls ? ` class="${cls}"` : ""} data-spot="${key}"`
+             + ` data-says="${esc(SPOT_SAYS[key])}">${esc(text)}</${tag}>`;
+      };
+
+      // Batch and expiry together, or neither. "Batch: - Exp: -" is a line of
       // punctuation that costs the directions a line and tells nobody anything;
       // stock received before batches were recorded genuinely has neither.
+      //
+      // Built RAW and escaped once, by `spot`. It used to escape each half and
+      // join the results, which cannot be typed over: an override is one line
+      // of text, and a half-escaped composite has no single place to put it.
       const batchLine = [
         // The words where the number would be. A sticker with no batch line at
         // all reads as a box nobody checked the batch on; "Batch not recorded"
         // says the record is missing, which is the true and different thing.
-        l.batch_number ? `Batch. ${esc(l.batch_number)}`
-                       : (l.batch_note ? esc(l.batch_note) : ""),
-        l.expiry_date ? `Exp. ${esc(shortDate(l.expiry_date))}`
-                      : (l.expiry_note ? esc(l.expiry_note) : ""),
+        l.batch_number ? `Batch. ${l.batch_number}` : (l.batch_note || ""),
+        l.expiry_date ? `Exp. ${shortDate(l.expiry_date)}` : (l.expiry_note || ""),
       ].filter(Boolean).join("  ");
 
       // Who made it, on its own line: sharing with the batch cost both of them
-      // their ends — "Batch: VX-4471 Exp: 31/03/2028 Mfr: Varichem Pharm…" —
+      // their ends - "Batch: VX-4471 Exp: 31/03/2028 Mfr: Varichem Pharm..." -
       // and a manufacturer truncated to a syllable answers nobody's question.
-      const madeBy = l.manufacturer ? `Mfr. ${esc(l.manufacturer)}` : "";
-
-      // The patient on their own line, and when it was handed over under it.
-      //
-      // They shared a line to save one. What that actually produced was
-      // "Samuel Matoveru 17 Sept 26 14:22:09", where the name runs straight
-      // into a date with nothing between them but a gap — and the name is the
-      // one thing on the sticker somebody checks before handing the bag over.
-      const whoLine = esc(l.patient_name);
-      const whenLine = esc(stamp(l.dispensed_at));
+      const madeBy = l.manufacturer ? `Mfr. ${l.manufacturer}` : "";
 
       // Which item of how many, so a patient carrying four boxes can tell
       // whether one is missing.
       const refLine = [
-        l.rx_number ? `RxNo. ${esc(l.rx_number)}` : "",
+        l.rx_number ? `RxNo. ${l.rx_number}` : "",
         l.item_count > 1 ? `Item. ${l.item_number} of ${l.item_count}` : "",
-        l.doctor_practice_no ? `Prof# ${esc(l.doctor_practice_no)}` : "",
-        l.branch_code ? `[${esc(l.branch_code)}]` : "",
+        l.doctor_practice_no ? `Prof# ${l.doctor_practice_no}` : "",
+        l.branch_code ? `[${l.branch_code}]` : "",
       ].filter(Boolean).join("  ");
 
       // How much is in the box, and not what it cost. A price on a sticker that
       // goes into somebody's bag tells the patient nothing they need and tells
       // anybody who sees it what they paid. Money belongs on the receipt.
-      const qty = l.quantity
-        ? esc(handedOver(l))
-        : "";
+      const qty = l.quantity ? handedOver(l) : "";
+
+      const phone = l.branch_phone || l.pharmacy_phone;
 
       return `
       <div class="label">
@@ -715,26 +811,33 @@ export function labelSheetHtml(labels: Label[], copies = 1): string {
               off, and the schedule is the one word on the line that must not
               be. */ ""}
         <div class="med">
-          <span class="name">${esc(l.product_name)} ${esc(l.strength)}</span>
+          ${spot("name", `${l.product_name} ${l.strength ?? ""}`.trim(),
+                 "span", "name")}
           ${/* The classification the law here uses, not the internal ordinal.
                 This printed "S4" on a box handed over in Harare, where a
-                schedule 4 medicine is a PP — a South African classification on
+                schedule 4 medicine is a PP - a South African classification on
                 a Zimbabwean pharmacy's own sticker. Falls back to the old form
                 only for a label built before the code existed. */ ""}
-          ${l.schedule
-            ? `<span class="sched">${esc(l.schedule_code || `S${l.schedule}`)}</span>` : ""}
-          <span class="price">${qty}</span>
+          ${spot("sched", l.schedule ? (l.schedule_code || `S${l.schedule}`) : "",
+                 "span", "sched")}
+          ${spot("qty", qty, "span", "price")}
         </div>
-        <div class="dose">${esc(l.dosage_instructions)}</div>
-        ${l.warnings ? `<div class="warn">${esc(l.warnings)}</div>` : ""}
+        ${spot("dose", l.dosage_instructions || "", "div", "dose")}
+        ${spot("warn", l.warnings || "", "div", "warn")}
         <div class="audit">
-          ${batchLine ? `<div>${batchLine}</div>` : ""}
-          ${madeBy ? `<div>${madeBy}</div>` : ""}
-          ${whoLine ? `<div class="who">${whoLine}</div>` : ""}
-          ${whenLine ? `<div class="when">${whenLine}</div>` : ""}
-          ${l.dispensed_by ? `<div>Dispensed by. ${esc(l.dispensed_by)}</div>` : ""}
-          ${l.doctor_name ? `<div>Doc. ${esc(l.doctor_name)}</div>` : ""}
-          ${refLine ? `<div>${refLine}</div>` : ""}
+          ${spot("batch", batchLine)}
+          ${spot("mfr", madeBy)}
+          ${/* The patient on their own line, and when it was handed over under
+                it. They shared a line to save one. What that produced was
+                "Samuel Matoveru 17 Sept 26 14:22:09", where the name runs
+                straight into a date with nothing between them but a gap - and
+                the name is the one thing on the sticker somebody checks before
+                handing the bag over. */ ""}
+          ${spot("patient", l.patient_name || "", "div", "who")}
+          ${spot("when", stamp(l.dispensed_at), "div", "when")}
+          ${spot("by", l.dispensed_by ? `Dispensed by. ${l.dispensed_by}` : "")}
+          ${spot("doc", l.doctor_name ? `Doc. ${l.doctor_name}` : "")}
+          ${spot("ref", refLine)}
         </div>
         <div class="foot">
           ${/* WHOSE PHARMACY DISPENSED THIS, then how to reach them.
@@ -744,22 +847,22 @@ export function labelSheetHtml(labels: Label[], copies = 1): string {
                 A bag is not what a patient still has at ten at night, and a box
                 that cannot say where it came from is a box nobody can query or
                 return. The shop that handed it over goes first, its street
-                under it, and the number to ring in bold beneath both — read in
+                under it, and the number to ring in bold beneath both - read in
                 that order because that is the order the questions come in.
 
                 The branch's own details where it has them, the pharmacy's where
                 it does not, so a single-shop pharmacy that never filled in a
                 branch record still prints something true. */ ""}
-          ${(l.branch_name || l.pharmacy_name)
-            ? `<div class="foot-who">${esc(l.branch_name || l.pharmacy_name)}</div>` : ""}
-          ${(l.branch_address || l.pharmacy_address)
-            ? `<div class="foot-where">${esc(l.branch_address || l.pharmacy_address)}</div>` : ""}
-          ${(l.branch_phone || l.pharmacy_phone)
-            ? `<b>Tel: ${esc(l.branch_phone || l.pharmacy_phone)}</b>` : ""}
+          ${spot("shop", l.branch_name || l.pharmacy_name || "", "div", "foot-who")}
+          ${spot("where", l.branch_address || l.pharmacy_address || "",
+                 "div", "foot-where")}
+          ${spot("tel", phone ? `Tel: ${phone}` : "", "b")}
         </div>
         ${/* The script's own number, as bars, along the bottom. MCAZ expects a
               dispensed script to carry one. Not escaped because it is not text:
-              it is markup this file built from the number itself. */ ""}
+              it is markup this file built from the number itself. Not a spot:
+              bars are not words, and a barcode somebody can retype is a barcode
+              that can name another script. */ ""}
         ${l.rx_number ? `<div class="barcode">${barcodeSvg(l.rx_number)}</div>` : ""}
       </div>`;
     })
@@ -799,7 +902,23 @@ export function barcodeSvg(text: string, wideMm = 54, tallMm = 3.4): string {
  *  apart at the first change, which is a preview that lies, and somebody signs
  *  off on the screen while the printer disagrees.
  */
-export function labelPreviewDoc(labels: Label[]): string {
+export function labelPreviewDoc(
+  labels: Label[],
+  opts: { editable?: boolean; show?: Iterable<LabelSpot> } = {},
+): string {
+  const sheet = labelSheetHtml(labels, 1, { show: opts.show })
+    .replace(/^<style>[\s\S]*?<\/style>/, "");
+  // TYPED ON THE PAPER ITSELF, not into a form beside it.
+  //
+  // The attribute is added here and never in `labelSheetHtml`, so it cannot
+  // reach a printer: a sticker on a roll is not editable, and a print path that
+  // carried the attribute would be a path where the two documents differ again.
+  // The regex rewrites markup THIS FILE wrote a line ago, on an attribute this
+  // file spells - it is not parsing HTML it was handed.
+  const paper = opts.editable
+    ? sheet.replace(/ data-spot="/g,
+                    ' contenteditable="plaintext-only" tabindex="0" data-spot="')
+    : sheet;
   return `<!doctype html><html><head><meta charset="utf-8">` +
     `<style>${LABEL_CSS}` +
     // Stacked with a gap so the edges of each sticker are visible on screen.
@@ -807,10 +926,42 @@ export function labelPreviewDoc(labels: Label[]): string {
     `.label { page-break-after: auto; margin: 0 auto 3mm; ` +
     `box-shadow: 0 0 0 1px rgba(0,0,0,0.25); background: #fff; }` +
     `body { background: transparent; padding: 2mm 0; }` +
-    `</style></head><body>` +
-    labelSheetHtml(labels).replace(/^<style>[\s\S]*?<\/style>/, "") +
-    `</body></html>`;
+    (opts.editable ? EDITABLE_CSS : "") +
+    `</style></head><body>${paper}</body></html>`;
 }
+
+/** What marks a spot as somewhere you can type, ON SCREEN ONLY.
+ *
+ *  Every rule here is cosmetic and none of it changes a box's size, which is
+ *  the property that lets the editable sticker stay the printed sticker: an
+ *  outline draws outside the box, a background paints inside it, and the
+ *  placeholder only ever appears in a spot that is empty - where, by
+ *  definition, nothing is being pushed out of the way.
+ */
+const EDITABLE_CSS = `
+  /* THE FRAME IS THE STICKER, with nothing round it.
+     Stacked for looking at, the labels get a margin and the page gets padding
+     so their edges show. Typed on, there is one label in the frame and that
+     padding pushed 8px of a 129px sticker out of the bottom of it - the
+     barcode and the shop's telephone, gone from the preview and present on the
+     print, which is the one thing this document may not do. */
+  html, body { margin: 0; padding: 0; }
+  .label { margin: 0; }
+
+  [data-spot] { cursor: text; border-radius: 0.3mm; }
+  [data-spot]:hover { background: #fff6cc; }
+  [data-spot]:focus {
+    outline: 0.25mm solid #2f6feb; outline-offset: 0.15mm;
+    background: #fff;
+  }
+  /* WHAT BELONGS HERE, in a spot with nothing in it. A sticker whose
+     manufacturer has been rubbed out is otherwise a gap nobody can find
+     again. */
+  [data-spot]:empty::before {
+    content: attr(data-says);
+    color: #9aa0a6; font-weight: normal; text-transform: none;
+  }
+`;
 
 /** Why this label may not print, or "" when it may.
  *

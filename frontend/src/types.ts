@@ -534,6 +534,18 @@ export interface Backup {
   problem: string;
 }
 
+/** One place on a dispensing sticker that says one thing.
+ *
+ *  Here and not in print.ts because it is a fact of the LABEL, not of the
+ *  renderer: the roll, the sheet and the editor all name the same fifteen
+ *  places, and a sixteenth added in one of them has to be added in the type
+ *  first. See `LABEL_SPOTS` in print.ts for what each one is called.
+ */
+export type LabelSpot =
+  | "name" | "sched" | "qty" | "dose" | "warn"
+  | "batch" | "mfr" | "patient" | "when" | "by" | "doc" | "ref"
+  | "shop" | "where" | "tel";
+
 export interface Label {
   patient_name: string;
   patient_id_number: string;
@@ -586,6 +598,27 @@ export interface Label {
    *  hand. "Batch not recorded", said on the sticker rather than left off. */
   batch_note?: string;
   expiry_note?: string;
+  /** WHAT SOMEBODY TYPED OVER THIS STICKER, spot by spot.
+   *
+   *  A pharmacist rewording "1 tds" into "ONE TABLET THREE TIMES A DAY AFTER
+   *  FOOD", or correcting a shop telephone that changed last month, types onto
+   *  the paper and what they typed is kept here - not back onto the fields it
+   *  was drawn from. Two reasons, and both matter:
+   *
+   *  1. SEVERAL SPOTS ARE NOT ONE FIELD. "Batch. VX-4471  Exp. 31/03/2028" is
+   *     two columns and a pair of words this product chose. Taking a typed line
+   *     back apart into columns is where a what-you-see-is-what-you-get editor
+   *     starts guessing, and a guess about a batch number is a guess about
+   *     which boxes a recall takes off the shelf.
+   *  2. THE RECORD IS NOT WHAT THE STICKER SAYS. Nothing here is ever written
+   *     to the dispensing. The sticker can be made to read differently from the
+   *     record - that is the point of being able to correct one - and the
+   *     record stays the thing that is true.
+   *
+   *  Never sent to the server and never stored: it lives for as long as the
+   *  dialog is open, and the reprint is recorded as having had its text
+   *  edited. */
+  said?: Partial<Record<LabelSpot, string>>;
 }
 
 export interface SchedulePolicy {

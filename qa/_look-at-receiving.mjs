@@ -1,150 +1,136 @@
-/** The receiving screen beside the transfer screen it is meant to match.
+/** The receiving screen, as it really draws, beside the transfer screen.
  *
- * Both are "raise a document from nothing" pages, and they are drawn from the
- * real class vocabulary of their own files: `ReceiveStock.tsx` uses Panel /
- * FormRow / Field, which render `.card` + `.card-head` + `.form-row` +
- * `.field.span-N`; `RaiseTransferNote.tsx` uses `.card.tn-form` with the same
- * `.form-row` and `.field` inside it.
+ * WHY THIS NO LONGER RECONSTRUCTS THE PAGE.
  *
- * Rendered side by side because the complaint is comparative - one looks
- * professionally made and the other does not - and a single screen cannot
- * answer a comparative question.
+ * It used to build both screens out of their own files' class vocabulary and
+ * measure the two. Every number came back identical - 16px of card padding,
+ * 12px radius, a 12-column row, 40px fields, 12px labels - and the conclusion
+ * drawn from that was that the two pages already matched. They did not. What
+ * the reconstruction could not show was everything a page is besides its
+ * primitives: a head with no icon, a count chip that was an empty grey pill
+ * from the moment the screen opened, four fields at four different widths, the
+ * one button buried inside the form's own card, a bin a thousand pixels from
+ * the thing it undoes, and nothing at all below the fold.
+ *
+ * So this drives the running app. It needs the dev stack, exactly as
+ * qa/label-fits.mjs does:
+ *
+ *   backend:  python -E -m uvicorn app.main:app --port 8177   (from backend/)
+ *   frontend: VITE_API_BASE=http://127.0.0.1:8177 npx vite build && \
+ *             npx vite preview --port 5180                    (from frontend/)
  */
 import { chromium } from "file:///C:/Users/PC/AppData/Roaming/npm/node_modules/openclaw/node_modules/playwright-core/index.mjs";
-import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CSS = readFileSync(join(ROOT, "frontend/src/styles.css"), "utf8");
-
-const field = (label, span, value, hint) => `
-  <div class="field span-${span}">
-    <label>${label}</label>
-    <input value="${value}">
-    ${hint ? `<div class="hint">${hint}</div>` : ""}
-  </div>`;
-
-/* RECEIVING, as ReceiveStock.tsx draws it. */
-const receiving = `
-<div class="page">
-  <div class="page-head">
-    <div><h1>Receive Stock</h1>
-    <p class="muted">A delivery that arrived without a purchase order behind it.</p></div>
-    <div class="page-count"><b>1,240.50</b> booked</div>
-  </div>
-
-  <div class="card">
-    <div class="card-head"><h3>The delivery</h3></div>
-    <div class="form-row">
-      ${field("Supplier", 4, "Zimbabwe Pharmaceuticals")}
-      ${field("Their invoice number", 3, "INV-88214")}
-      ${field("What the invoice totals", 3, "1240.50", "Correctable while the delivery is open.")}
-      ${field("Delivery note", 2, "DN-5512")}
-    </div>
-    <button class="btn primary">Start this delivery</button>
-  </div>
-
-  <div class="card">
-    <div class="card-head"><h3>What came off the van</h3></div>
-    <div class="form-row">
-      ${field("Scan or search", 6, "amoxi")}
-      ${field("Batch", 3, "A24X9")}
-      ${field("Expiry", 3, "2028-04-30")}
-    </div>
-    <table class="dt">
-      <thead><tr><th class="col-code">Code</th><th class="col-med">Medicine</th>
-        <th class="num col-count">Packs</th><th class="num col-money">Cost</th>
-        <th class="num col-money">Line</th><th></th></tr></thead>
-      <tbody>
-        <tr><td class="mono">711234</td><td class="col-med"><span class="tone-medicine">AMOXICILLIN 500MG CAPS 100S</span></td>
-          <td class="num">12</td><td class="num">8.40</td><td class="num">100.80</td>
-          <td><button class="btn ghost icon-only">×</button></td></tr>
-        <tr><td class="mono">713000</td><td class="col-med"><span class="tone-medicine">METFORMIN 850MG TABS 60S</span></td>
-          <td class="num">20</td><td class="num">3.15</td><td class="num">63.00</td>
-          <td><button class="btn ghost icon-only">×</button></td></tr>
-      </tbody>
-    </table>
-  </div>
-</div>`;
-
-/* THE TRANSFER NOTE, as RaiseTransferNote.tsx draws it. */
-const transfer = `
-<div class="page">
-  <div class="page-head">
-    <div><h1>Raise a transfer note</h1>
-    <p class="muted">Stock leaving one shop for another.</p></div>
-  </div>
-
-  <div class="card tn-form">
-    <div class="form-row three">
-      ${field("From", 4, "Care Xpress Central Ave")}
-      ${field("To", 4, "Care Xpress Chinamano")}
-      ${field("Reference", 4, "TN-0412")}
-    </div>
-    <div class="field span-12">
-      <label>Add a product</label>
-      <input value="amoxi" placeholder="Search by name or stock code">
-    </div>
-  </div>
-
-  <div class="card">
-    <table class="dt tn-lines">
-      <thead><tr><th class="col-code">Stock code</th><th>Medicine</th>
-        <th class="num col-count">Packs</th><th></th></tr></thead>
-      <tbody>
-        <tr><td class="mono">711234</td><td><span class="tone-medicine">AMOXICILLIN 500MG CAPS 100S</span></td>
-          <td class="num">12</td><td><button class="icon-btn is-danger">×</button></td></tr>
-        <tr><td class="mono">713000</td><td><span class="tone-medicine">METFORMIN 850MG TABS 60S</span></td>
-          <td class="num">20</td><td><button class="icon-btn is-danger">×</button></td></tr>
-      </tbody>
-    </table>
-  </div>
-</div>`;
-
-const html = `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style>
-<style>body{margin:0;background:var(--bg,#eceef1);font-family:system-ui,sans-serif}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:18px;align-items:start}
-.pair > div{background:var(--bg,#eceef1)}
-.tag{font:600 12px system-ui;color:#556;padding:0 0 6px}</style>
-</head><body><div class="pair">
-  <div><div class="tag">RECEIVING</div>${receiving}</div>
-  <div><div class="tag">TRANSFER NOTE (the reference)</div>${transfer}</div>
-</div></body></html>`;
-
-const out = join(ROOT, "qa", "_receiving.html");
-writeFileSync(out, html);
+const UI = "http://localhost:5180";
 
 const browser = await chromium.launch({
   executablePath: "C:/Users/PC/AppData/Local/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-win64/chrome-headless-shell.exe",
 });
-const page = await browser.newPage({ viewport: { width: 1500, height: 900 } });
-await page.goto("file:///" + out.replace(/\\/g, "/"));
+const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
+const broke = [];
+page.on("pageerror", (e) => broke.push(String(e).slice(0, 160)));
 
-const m = await page.evaluate(() => {
-  const look = (root) => {
-    const scope = document.querySelectorAll(".pair > div")[root];
-    const card = scope.querySelector(".card");
-    const cs = getComputedStyle(card);
-    const fields = [...scope.querySelectorAll(".field")];
-    const row = scope.querySelector(".form-row");
-    return {
-      cardPadding: cs.padding,
-      cardRadius: cs.borderTopLeftRadius,
-      cardShadow: cs.boxShadow === "none" ? "none" : "yes",
-      cardBorder: cs.borderTopWidth,
-      rowColumns: row ? getComputedStyle(row).gridTemplateColumns.split(" ").length : 0,
-      rowDisplay: row ? getComputedStyle(row).display : "",
-      fieldHeights: [...new Set(fields.map((f) =>
-        Math.round(f.querySelector("input").getBoundingClientRect().height)))],
-      labelSize: fields.length
-        ? getComputedStyle(fields[0].querySelector("label")).fontSize : "",
-    };
-  };
-  return { receiving: look(0), transfer: look(1) };
+await page.goto(`${UI}/login`);
+await page.waitForTimeout(1400);
+const boxes = await page.locator("input").all();
+await boxes[0].fill("kdeshe");
+await boxes[1].fill("rx5000staff");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(2800);
+
+/** The assistant dock floats over the bottom right of every screen. It is not
+ *  this page and it covers the foot of it. */
+const clear = () => page.evaluate(() => {
+  for (const el of document.querySelectorAll("div")) {
+    if (el.className && /asst|assistant/i.test(String(el.className))
+        && el.getBoundingClientRect().width > 300) { el.style.display = "none"; }
+  }
 });
-console.log(JSON.stringify(m, null, 1));
 
-await page.screenshot({ path: join(ROOT, "qa", "_receiving.png"), fullPage: false });
+await page.goto(`${UI}/receive`);
+await page.waitForTimeout(2400);
+await clear();
+
+const arrival = await page.evaluate(() => {
+  const head = document.querySelector(".page-head, .page > :first-child");
+  const h1 = document.querySelector("h1");
+  const cards = [...document.querySelectorAll(".card")];
+  const row = document.querySelector(".form-row");
+  const fields = row ? [...row.querySelectorAll(":scope > .field")] : [];
+  // A `Figure` that has not resolved renders `.skel`. On arrival nothing is
+  // booked, so a skeleton in the head is one waiting on an ACT, not on a
+  // server - which is a permanent grey box beside the title.
+  const skeletonsInHead = head ? head.querySelectorAll(".skel").length : 0;
+  return {
+    titleHasIcon: !!h1?.querySelector("svg"),
+    skeletonsInHead,
+    cards: cards.length,
+    hasFoot: !!document.querySelector(".sheet-foot"),
+    footIsLast: cards.length > 0
+      && !!cards[cards.length - 1]?.classList.contains("sheet-foot"),
+    fieldWidths: fields.map((f) => Math.round(f.getBoundingClientRect().width)),
+    primaryButtons: document.querySelectorAll(".btn.primary").length,
+    tallestCardBottom: Math.round(Math.max(0,
+      ...cards.map((c) => c.getBoundingClientRect().bottom))),
+  };
+});
+
+await page.screenshot({ path: join(ROOT, "qa", "_real_receive.png"),
+                        fullPage: true });
+
+/* --- and the page it is meant to read like ------------------------------- */
+await page.goto(`${UI}/branches/transfers/new`);
+await page.waitForTimeout(2200);
+await clear();
+const reference = await page.evaluate(() => {
+  const h1 = document.querySelector("h1");
+  const cards = [...document.querySelectorAll(".card")];
+  return {
+    titleHasIcon: !!h1?.querySelector("svg"),
+    cards: cards.length,
+    hasFoot: !!document.querySelector(".sheet-foot"),
+    footIsLast: !!cards[cards.length - 1]?.classList.contains("sheet-foot"),
+  };
+});
+
+console.log(JSON.stringify({ arrival, reference, broke }, null, 1));
+
+const bad = [];
+if (broke.length) bad.push(`the page threw: ${broke[0]}`);
+
+if (!arrival.titleHasIcon)
+  bad.push("the receiving title has no icon, and the page it is meant to read "
+    + "like does");
+if (arrival.skeletonsInHead > 0)
+  bad.push(`${arrival.skeletonsInHead} skeleton(s) in the head on a screen `
+    + "where nothing has been asked for yet - a grey box waiting on an act "
+    + "rather than on a server reads as a component that failed");
+if (!arrival.hasFoot || !arrival.footIsLast)
+  bad.push("the one act on the screen is not in a foot of its own, so a "
+    + "primary button reads as belonging to the form row above it");
+if (!reference.hasFoot)
+  bad.push("the reference page has lost its foot card, so this harness is "
+    + "measuring against something that has itself changed shape");
+
+/* EVEN WIDTHS. Four questions of one kind, in one row. They were 4 / 3 / 3 / 2
+   of a twelve-column grid, with a hint under the third making that column
+   taller than its neighbours as well. */
+const w = arrival.fieldWidths;
+if (w.length >= 4) {
+  const spread = Math.max(...w) - Math.min(...w);
+  if (spread > 8)
+    bad.push(`the delivery row's fields are ${w.join(" / ")}px - ${spread}px `
+      + "between the widest and the narrowest, with nothing on the screen "
+      + "saying why");
+}
+
+if (bad.length) {
+  bad.forEach((b) => console.log("  BAD: " + b));
+  await browser.close();
+  process.exit(1);
+}
 await browser.close();
-console.log("shot: " + join(ROOT, "qa", "_receiving.png"));
+console.log("shot: " + join(ROOT, "qa", "_real_receive.png"));

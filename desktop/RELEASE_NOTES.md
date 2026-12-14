@@ -1,44 +1,75 @@
 # What is new
 
-## A drawer at your own shop is yours to close
+## Correct a label by typing on the label
 
-**A till operator could not commit their cash-up.** The screen said a cashier
-may not do this, and that counting the drawer was a sign-off rather than a
-cash-up.
+The Labels tab of the alter dialog used to show a picture of the sticker with
+three boxes under it — directions, warnings, quantity. Those three were the
+only things on a label you could change, and the sticker was something you
+looked at rather than something you worked on.
 
-Their own drawer they could always close. What they were refused was the
-drawer the till's money was actually in, which a colleague had opened earlier
-in the day.
+**Now the sticker is what you type on.** Click any line of it — the medicine,
+the directions, the warnings, the batch and expiry, the patient, the time it
+was handed over, who dispensed it, the prescriber, the script reference, the
+shop, its address, its telephone — and type. What you type is what the printer
+is handed, because the thing on screen is the same document that goes to the
+roll, not a drawing of it.
 
-That rule had a cost nobody could see. One shop was running **five open
-drawers on one physical till**, one of them standing for nineteen days,
-because the person on duty could not close the drawer in front of them and
-opened another instead. A till holds one drawer; the system thought it held
-five, and every figure drawn off those shifts was wrong for three weeks.
+Three things go with that:
 
-So a drawer at the shop you work in is now yours to count. Another branch's
-still needs a manager or an accountant.
+1. **A line that is not on the sticker can be put there.** A medicine with no
+   warning has no warning band to click, so the card beside it offers one. The
+   paper stays exactly what the printer will produce until you ask for a line.
+2. **Each changed line is named, and each puts itself back on its own.** The
+   sticker shows the words; it cannot show which are yours and which are the
+   record's, and that is the question asked in the second before printing.
+3. **It says when words will not fit.** The sticker clips, and a clipped label
+   does not look broken — it looks finished with the bottom missing.
 
-## And the count says who closed it
+**Nothing typed on a label is written to the record.** The sticker can be made
+to read differently from the dispensing — that is what correcting one means —
+and the dispensing stays the thing that is true. The reprint is recorded as
+having had its text edited.
 
-Where a drawer was counted by somebody other than the person who opened it,
-the shift list now says so under their name. That was always recorded, and it
-already reached the printed cash-up slip and the shift's own page — it was
-missing from the one screen you scan to see the day's drawers.
+## The label preview was on the wrong paper
 
-The screen also tells you, before you press the button, when your name is
-about to go on another person's drawer.
+It was drawn at 54 × 34mm while the roll is 58 × 42. Four millimetres the
+wrong way on a label is not cosmetic: on the smaller canvas the sticker
+squeezed and clipped things that have room on the real paper, so the preview
+showed a fault the printer does not have. It now draws on the roll the shop
+has set, and magnified, because 6pt type is not something anybody can put a
+caret in.
 
-Nothing else about a cash-up changed. The count is still blind, a drawer can
-still only be counted once, and a drawer out by real money still goes to a
-manager before it closes.
+**And the directions can no longer be the thing that gives way.** They were
+the only line of a full sticker allowed to shrink, so on a small roll they
+shrank — all the way, to a box with the padding and none of the words. The
+label still said the medicine, the batch, the patient, the shop and the
+telephone, and did not say what to take. The small print at the foot gives way
+now instead. Measured across every label on file, on both roll sizes.
 
-## Two things in the dispensary console
+## Receiving reads like the rest of the product
 
-**The grey line beside a split medicine has square corners.** It was being
-rounded at the bottom by the rule that rounds an open row, and looked like it
-belonged to the row rather than to the ingredients.
+The screen opened on a strip of form over an empty page, with a grey empty
+pill beside the title where a figure would go, four fields at four different
+widths, and the one button buried under the form row.
 
-**A medicine billed as its ingredients now starts where the code box starts.**
-It was leaving an empty box where a code would have been, on the one line that
-never has one.
+- The title has its icon, and the standing explanation is behind it rather
+  than printed above the thing you came for.
+- The chip beside it appears when there is a delivery to count, and the
+  delivery's own number sits above the title while one is open.
+- Four questions about the delivery, in one row, at one width. The carton's
+  own eight fields are two rows of four: what it cost, then what is true of
+  this particular lot.
+- The one act sits in a foot of its own with the sentence saying what is still
+  needed beside it.
+- The bin that discards a carton sits beside the carton's name instead of a
+  thousand pixels away at the far edge of the panel.
+
+**Deliveries nobody has signed for are listed when you arrive.** A delivery
+stays open until it is signed, and nothing on the screen used to say that one
+was — so a second receipt gets opened against the same van, and the invoice
+then agrees with neither. Carrying on with one you already opened no longer
+shows an empty table over a totals strip that says otherwise.
+
+**And you are not asked to sign for an empty delivery.** "Sign for this
+delivery" used to sit over a difference of the whole invoice before a single
+carton had been scanned.

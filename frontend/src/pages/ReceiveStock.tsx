@@ -47,6 +47,7 @@ import {
   Barcode,
   Check,
   Invoice,
+  Package,
   Plus,
   Trash,
   Warning,
@@ -76,6 +77,18 @@ interface Opened {
 interface Supplier {
   id: number;
   name: string;
+}
+
+/** A delivery somebody started and nobody signed for. */
+interface StillOpen {
+  id: number;
+  grv_number: string;
+  supplier: string;
+  invoice_number: string;
+  goods_total: number;
+  lines: number;
+  received_at: string;
+  received_by: string;
 }
 
 interface Found {
@@ -216,6 +229,7 @@ export default function ReceiveStock() {
     active: !!receiptId && !!picked,
   });
   const [adding, setAdding] = useState(false);
+  const [stillOpen, setStillOpen] = useState<StillOpen[] | null>(null);
   const scanBox = useRef<HTMLInputElement>(null);
 
   /* The categories, once, from the jurisdiction pack.
@@ -238,6 +252,27 @@ export default function ReceiveStock() {
       .then((rows) => setSuppliers(rows ?? []))
       .catch(() => setSuppliers([]));
   }, []);
+
+  /* WHAT IS ALREADY OPEN, asked on arrival.
+   *
+   *  A delivery stays open until somebody signs for it, and nothing on this
+   *  screen used to say that one was. Starting a second against the same van
+   *  is a receipt with half the cartons on it and another with the rest, and
+   *  the invoice then agrees with neither. It is also the screen's own first
+   *  question - "did yesterday's get finished?" - which it answered by showing
+   *  an empty form.
+   *
+   *  Quiet, because the page works without it: a shop that cannot read this
+   *  list can still book a delivery in, and an error here must not stand in
+   *  front of somebody with a van at the door. */
+  useEffect(() => {
+    if (receiptId) return;
+    let live = true;
+    api.quiet<{ receipts?: StillOpen[] }>("/api/goods-receipts?status=open")
+      .then((got) => { if (live) setStillOpen(got?.receipts ?? []); })
+      .catch(() => { if (live) setStillOpen([]); });
+    return () => { live = false; };
+  }, [receiptId]);
 
   //: Search as it is typed, and a scanned barcode arrives as a whole string
   //: followed by Enter — which `submitScan` takes, so a scan never waits for
@@ -591,20 +626,74 @@ export default function ReceiveStock() {
 
   return (
     <div className="page">
+      {/* THE HEAD, AND THE PILL THAT USED TO SIT IN IT.
+          A count chip read "booked" beside an empty grey box from the moment
+          the page opened, because `Figure` is a skeleton until its value
+          arrives and nothing is booked until somebody starts a delivery. A
+          skeleton belongs where a value is on its way (scoped-loading-is-the-
+          rule); this one was waiting for an act, not for a server, so on an
+          untouched screen it read as a component that had failed. It appears
+          now when there is a delivery to count. */}
       <PageHead
-        title="Receive Stock"
-        sub="A delivery that arrived without a purchase order behind it."
-        count={<><Figure ready={!!standing} w="9ch">
-          {standing ? money(booked) : null}
-        </Figure> booked</>}
+        {...(receiptId && standing ? { eyebrow: standing.grv_number } : {})}
+        title={<><Package size={22} weight="duotone" /> Receive Stock</>}
+        hint={"A delivery that arrived without a purchase order behind it. "
+          + "Open one, scan the cartons onto it, and sign for it against the "
+          + "supplier's own invoice total."}
+        count={receiptId
+          ? <><Figure ready={!!standing} w="9ch">
+              {standing ? money(booked) : null}
+            </Figure> booked</>
+          : undefined}
       />
+
+      {/* WHAT SOMEBODY ELSE LEFT OPEN, READ BEFORE A NEW ONE IS STARTED.
+          Above the form rather than below it, because that is the order it
+          matters in: a delivery nobody signed for is stock on the books that
+          no invoice has been checked against, and the mistake it prevents -
+          opening a second receipt against the same van - is made by filling
+          in the form underneath. It also leaves the foot where the transfer
+          note keeps it, which is last. */}
+      {!receiptId && !!stillOpen?.length && (
+        <Panel title="Deliveries nobody has signed for"
+          hint={"A delivery stays open until it is signed. Choosing the same "
+            + "supplier above carries on the one you opened rather than "
+            + "starting a second - for eight hours, and only the person who "
+            + "opened it. Two receipts against one invoice agree with "
+            + "neither."}>
+          <table className="dt">
+            <thead><tr>
+              <Th className="col-code">Delivery</Th>
+              <Th>Supplier</Th>
+              <Th className="col-code">Invoice</Th>
+              <Th className="num col-count">Lines</Th>
+              <Th className="num col-money">Booked</Th>
+              <Th>Opened by</Th>
+            </tr></thead>
+            <tbody>
+              {stillOpen.map((r) => (
+                <tr key={r.id}>
+                  <td className="mono">{r.grv_number}</td>
+                  <td>{r.supplier || "no supplier on it"}</td>
+                  <td className="mono">
+                    {r.invoice_number || "no invoice number yet"}
+                  </td>
+                  <td className="num">{r.lines}</td>
+                  <td className="num">{money(r.goods_total)}</td>
+                  <td>{r.received_by || "not recorded"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+      )}
 
       <Panel title="The delivery"
         hint={"Key the invoice total before the first carton. Everything after "
           + "it is checked against that figure while the person who brought "
           + "it is still here."}>
         <FormRow>
-          <Field label="Supplier" span={4} required>
+          <Field label="Supplier" span={3} required>
             <Select
               value={supplierId}
               onChange={setSupplierId}
@@ -629,22 +718,43 @@ export default function ReceiveStock() {
               onBlur={pushTotal}
               placeholder="0.00" />
           </Field>
-          <Field label="Delivery note" span={2}>
+          {/* FOUR EVEN QUARTERS. They were 4 / 3 / 3 / 2, which draws four
+              boxes of four different widths with no reason on the screen for
+              any of them, and the hint under the third made that column taller
+              than its neighbours as well. Four questions of the same kind, in
+              one row, at one width - which is what the transfer note does and
+              what makes it read as designed rather than assembled. */}
+          <Field label="Delivery note" span={3}>
             <input value={deliveryNote} disabled={!!receiptId}
               onChange={(e) => setDeliveryNote(e.target.value)}
               placeholder="The driver's" />
           </Field>
         </FormRow>
-        {!receiptId ? (
+      </Panel>
+
+      {/* THE ACT AT THE FOOT, WITH WHAT IS STILL MISSING BESIDE IT.
+          It sat inside the card, under the fields, where a primary button
+          reads as belonging to the row above it rather than to the screen.
+          The transfer note puts the same pair - the sentence saying what is
+          still needed, and the one button - in a foot of its own, and that is
+          the shape being matched. */}
+      {!receiptId && (
+        <div className="card sheet-foot">
+          <p className="muted">
+            {!supplierId
+              ? "Say who delivered, and the delivery opens."
+              : invoiceTotal.trim() === ""
+                ? "Their invoice total is best keyed before the first carton, "
+                  + "while the driver is still here - but it can be keyed "
+                  + "later."
+                : "Ready. Every carton scanned after this is checked against "
+                  + money(Number(invoiceTotal)) + "."}
+          </p>
           <button className="btn primary" onClick={open} disabled={opening}>
             <Invoice /> {opening ? "Opening…" : "Start this delivery"}
           </button>
-        ) : (
-          <p className="muted">
-            {standing?.grv_number} is open. Scan the cartons.
-          </p>
-        )}
-      </Panel>
+        </div>
+      )}
 
       {receiptId && (
         <Panel title="What came off the van"
@@ -759,7 +869,10 @@ export default function ReceiveStock() {
             </p>
           )}
 
-          {picked && (
+          {picked && (() => {
+            const needsSchedule = !(picked.schedule_code || "").trim();
+            const lotSpan = needsSchedule ? 3 : 4;
+            return (
             <>
               {/* THE CARTON IN HAND, AND THE WAY BACK OUT OF IT.
                   "Not this one" was a word-button at the foot of the
@@ -768,6 +881,10 @@ export default function ReceiveStock() {
                   opposite acts, the same size, side by side. The way out
                   belongs beside the thing it discards, and it is a bin,
                   which needs no reading. */}
+              {/* A FULL ROW EITHER WAY. The schedule is asked only when the
+                  catalogue has none, so the lot row is three fields or four,
+                  and three quarters of a row with a quarter of a hole at the
+                  end is the ragged edge this whole pass is about. */}
               <div className="rcv-picked">
                 <div className="rcv-picked-what">
                   <h4>{picked.name}</h4>
@@ -791,43 +908,53 @@ export default function ReceiveStock() {
                   <Trash size={15} />
                 </button>
               </div>
+              {/* TWO ROWS OF MEANING, NOT ONE ROW OF SIX.
+                  Eight fields at span 2 drew six boxes across the top and two
+                  across a second row with half of it empty, and three of the
+                  six carried a hint, so the first row came out with three tall
+                  columns and three short ones. They are two different
+                  questions: what this carton cost and what it sells for, then
+                  what is true of this particular lot. One row each, in even
+                  quarters, which is the rhythm the transfer note reads in. */}
               <FormRow>
-                <Field label="Packs" span={2} required>
+                <Field label="Packs" span={3} required>
                   <input value={packs} inputMode="numeric" autoFocus
                     onChange={(e) => setPacks(e.target.value)}
                     placeholder="0" />
                 </Field>
-                <Field label="Cost a pack" span={2} required
+                <Field label="Cost a pack" span={3} required
                   hint="As invoiced.">
                   <input value={packCost} inputMode="decimal"
                     onChange={(e) => typedCost(e.target.value)}
                     placeholder="0.00" />
                 </Field>
-                <Field label="Markup %" span={2}
+                <Field label="Markup %" span={3}
                   hint="Fills the price.">
                   <input value={markup} inputMode="decimal"
                     onChange={(e) => typedMarkup(e.target.value)}
                     placeholder="0" />
                 </Field>
-                <Field label="Sells for a pack" span={2}
+                <Field label="Sells for a pack" span={3}
                   hint="Fills the markup.">
                   <input value={packPrice} inputMode="decimal"
                     onChange={(e) => typedPrice(e.target.value)}
                     placeholder="0.00" />
                 </Field>
-                <Field label="Batch" span={2}>
+              </FormRow>
+              <FormRow>
+                <Field label="Batch" span={lotSpan}>
                   <input value={batch}
                     onChange={(e) => setBatch(e.target.value)}
                     placeholder="On the carton" />
                 </Field>
-                <Field label="Expires" span={2}>
+                <Field label="Expires" span={lotSpan}>
                   <DateField value={expiry}
                     onChange={(e) => setExpiry(e.target.value)} />
                 </Field>
                 {/* BESIDE THE BATCH AND THE EXPIRY, because it is the same
                     kind of fact: something true of THIS lot rather than of
                     the delivery or of the catalogue. */}
-                <Field label="Condition" span={2}>
+                <Field label="Condition" span={lotSpan}>
                   <Select
                     value={damaged ? "damaged" : "good"}
                     onChange={(v) => setDamaged(v === "damaged")}
@@ -837,8 +964,8 @@ export default function ReceiveStock() {
                     ]}
                     ariaLabel="The condition this lot arrived in" />
                 </Field>
-                {!(picked.schedule_code || "").trim() && (
-                  <Field label="Schedule" span={4}
+                {needsSchedule && (
+                  <Field label="Schedule" span={3}
                     hint="The catalogue has none for this one.">
                     <Select value={schedule} onChange={setSchedule}
                       options={scheduleChoices} ariaLabel="Schedule" />
@@ -889,15 +1016,26 @@ export default function ReceiveStock() {
                 </button>
               </div>
             </>
-          )}
+            );
+          })()}
         </Panel>
       )}
 
       {receiptId && (
         <Panel title="Booked in so far">
           {lines.length === 0 ? (
-            <p className="muted">Nothing booked in against{" "}
-              {standing?.grv_number} yet.</p>
+            /* CARRIED ON, NOT EMPTY. Choosing a supplier who already has a
+               delivery open re-opens that one - which is the right thing and
+               left this table saying "nothing booked in" over a totals strip
+               reading 1,240.50. The receipt's own count is what is true; the
+               table is only what THIS sitting has added. */
+            <p className="muted">
+              {(standing?.lines ?? 0) > 0
+                ? `${standing?.lines} line(s) are already on `
+                  + `${standing?.grv_number} from earlier. They are counted in `
+                  + "the totals below; anything scanned now is added here."
+                : `Nothing booked in against ${standing?.grv_number} yet.`}
+            </p>
           ) : (
             <table className="dt">
               <thead><tr>
@@ -952,9 +1090,18 @@ export default function ReceiveStock() {
           {standing?.says && <p className={standing.agrees === false
             ? "warn" : "muted"}>{standing.says}</p>}
 
-          {/* The same row, so the two panels' actions line up with each
-              other rather than each sitting however its own siblings left
+          {/* NOT OFFERED UNTIL THERE IS SOMETHING TO SIGN FOR.
+              A fresh delivery showed "Sign for this delivery" over a strip
+              reading "Difference -1,240.50" before a single carton had been
+              scanned - the loudest control on the screen, pointed at an empty
+              receipt, next to a figure that looks like a fault. Signing there
+              books nothing in and closes the delivery against the whole
+              invoice.
+
+              The same row otherwise, so the two panels' actions line up with
+              each other rather than each sitting however its own siblings left
               it. */}
+          {(lines.length > 0 || (standing?.lines ?? 0) > 0) && (
           <div className="btn-row rcv-actions">
             <button className="btn primary" onClick={() => signOff(false)}>
               <Check /> Sign for this delivery
@@ -968,6 +1115,7 @@ export default function ReceiveStock() {
               </button>
             )}
           </div>
+          )}
         </Panel>
       )}
 

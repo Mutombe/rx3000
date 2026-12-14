@@ -100,3 +100,8 @@ parked_patient.json.done
 
 # Built by esbuild so the picker test can import the helper. Regenerated.
 qa/browser/.sl.mjs
+
+# esbuild bundles the label harnesses make of print.ts, so they can call
+# the renderer that prints rather than draw a second one. Rebuilt on demand.
+qa/_print.mjs
+qa/_print.iife.js
