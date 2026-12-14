@@ -105,3 +105,7 @@ qa/browser/.sl.mjs
 # the renderer that prints rather than draw a second one. Rebuilt on demand.
 qa/_print.mjs
 qa/_print.iife.js
+
+# The record of what one import run wrote, so --undo can take it back.
+# A run record, not source: it is true of one database at one moment.
+backend/chinamano_scripts_loaded.json
