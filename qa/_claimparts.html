@@ -13750,7 +13750,18 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* The row's own control, once the line actually has ingredients. It is the
    only time the state is worth seeing from across the table. */
 .disp-dense .rx-icon.is-split { color: var(--accent); }
-.disp-dense .rx-item.is-open > *:not(.rx-item-head):last-child {
+/* THE WELL'S OWN BOTTOM, AND THE PANEL IS NOT IT.
+   This rounds and pads the bottom of an open row's sunk well. `.rx-parts` is
+   the last child whenever a line is billed as its ingredients, so it took the
+   well's bottom corners - and a 2px rule that curves at the end reads as a
+   shape somebody drew rather than an edge, which is exactly what it was
+   reported as.
+
+   The panel was already exempt from this rule's two siblings, the well's
+   padding-left and its background. This was the third and it was missed,
+   which is why setting `border-radius: 0` on the panel itself did not fix it:
+   this selector is more specific and wins. Guarded now, by computed style. */
+.disp-dense .rx-item.is-open > *:not(.rx-item-head):not(.rx-parts):last-child {
   padding-bottom: var(--s3); border-radius: 0 0 var(--r-sm) var(--r-sm);
   margin-bottom: var(--s2);
 }
@@ -28423,6 +28434,11 @@ tbody[aria-busy="true"] td {
 .fin-code-list > li.is-viaparts {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
+
+/* Who counted a drawer, where that is not whose drawer it is. Sits under the
+   owner rather than in a column of its own: it is true of a minority of rows,
+   and a column that is empty on most of them reads as missing data. */
+.sh-counted-by { display: block; margin-top: 2px; }
 </style>
 <style>body{margin:0;background:var(--bg,#eceef1);padding:20px}
 .wrap{width:560px;background:var(--surface,#fff);border-radius:10px;padding:16px}</style>

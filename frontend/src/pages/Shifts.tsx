@@ -4,7 +4,7 @@ import { useToast } from "../components/Toast";
 import ModalClose from "../components/ModalClose";
 import TillReading from "../components/TillReading";
 import RowLink, { RowActions } from "../components/RowLink";
-import { ListNumbers, Warning } from "@phosphor-icons/react";
+import { CaretDown, ListNumbers, Warning } from "@phosphor-icons/react";
 import PettyCash from "../components/PettyCash";
 import CashUp from "../components/CashUp";
 import OpenDrawer from "../components/OpenDrawer";
@@ -114,6 +114,13 @@ export default function Shifts() {
      be the first. */
   const [takingsUnknown, setTakingsUnknown] = useState(false);
   const [standing, setStanding] = useState<Standing | null>(null);
+  /** WHETHER THE LIST OF STANDING DRAWERS IS OPEN. Closed to start.
+   *
+   *  The sentence already carries the two facts somebody acts on - how many
+   *  there are and how old the oldest is - so the list under it is detail
+   *  for whoever is going to do something about it today. Left open it put
+   *  five rows between the warning and the takings it is warning about. */
+  const [standingOpen, setStandingOpen] = useState(false);
   const toast = useToast();
   const openDocument = useOpenDocument();
   const [busy, setBusy] = useState(false);
@@ -281,7 +288,23 @@ export default function Shifts() {
         <div className="st-note is-bad st-standing">
           <Warning size={16} weight="fill" />
           <span className="st-standing-says">
-            {standing.says}
+            {/* THE SENTENCE IS THE HANDLE, where there is a list to open.
+                A separate "show them" control beside it would be a second
+                thing to aim at saying the same thing as the first.
+
+                The hint stays OUTSIDE this button rather than inside it. A
+                button within a button is not openable by keyboard and the
+                outer one swallows the click - the same fault that took five
+                attempts to find when a row was eating the field inside it. */}
+            {standing.drawers.length > 1 ? (
+              <button type="button" className="st-standing-toggle"
+                      aria-expanded={standingOpen}
+                      aria-controls="st-standing-list"
+                      onClick={() => setStandingOpen((was) => !was)}>
+                {standing.says}
+                <CaretDown size={11} weight="bold" aria-hidden="true" />
+              </button>
+            ) : standing.says}
             {standing.says_why && <InfoHint label="Why this matters">
               {standing.says_why}
             </InfoHint>}
@@ -303,8 +326,8 @@ export default function Shifts() {
       )}
       {/* Several of them: each named on its own row, because one sentence
           cannot carry four tills and the names are what somebody acts on. */}
-      {!!standing && standing.drawers.length > 1 && (
-        <div className="st-standing-list">
+      {!!standing && standing.drawers.length > 1 && standingOpen && (
+        <div className="st-standing-list" id="st-standing-list">
           {standing.drawers.map((d) => (
             <div className="st-standing-row" key={d.id}>
               <span>
