@@ -413,9 +413,20 @@ def the_fund_they_answer_on(db: Session, *, funder_code: str,
     try:
         said = nexus_member.read(reply, suffix=(suffix or "").strip())
     except Exception:                                          # noqa: BLE001
-        # They answered and hold nobody on it under this administrator. That
-        # is a real answer and it is the one the caller already has.
-        return ""
+        # THEY ANSWERED ABOUT ONE FUND, NOT ABOUT THE ADMINISTRATOR.
+        #
+        # This read "they hold nobody on it, which is the answer the caller
+        # already has" - and that was true only while their platform really
+        # did resolve the fund itself. It does not: it picks one of the
+        # administrator's funds, differently from session to session. So a
+        # blank here means "nobody on whichever fund they happened to pick",
+        # which is not an answer about the membership at all.
+        return _each_fund_by_name(
+            db, funder_code=funder_code,
+            administrator=administrator or funder_code,
+            policy=policy, suffix=(suffix or "").strip(),
+            national=(national or "").strip(), practice=practice,
+            deadline=started + gateway.LOOKUP_TIMEOUT_SECONDS)
 
     theirs = str(said.get("fund_code") or "").strip().upper()
     if not theirs:
@@ -423,3 +434,134 @@ def the_fund_they_answer_on(db: Session, *, funder_code: str,
     log.info("NH263 put membership on fund %s at %s", theirs,
              administrator or funder_code)
     return theirs
+
+
+def _each_fund_by_name(db: Session, *, funder_code: str, administrator: str,
+                       policy: str, suffix: str, national: str,
+                       practice: str, deadline: float) -> str:
+    """Ask each of one administrator's funds BY NAME, and stop at the holder.
+
+    WHY THIS EXISTS, AND WHY "ONE CALL, NOT FOUR" WAS NOT ENOUGH.
+
+    The call above asks with the administrator and no fund code, because their
+    platform is documented to resolve the fund itself. Measured against their
+    PRODUCTION service on 14 December 2026, FLIMAS membership a membership this pharmacy holds under
+    01, asked that way sixteen times in one afternoon:
+
+        FMFUZW  thirteen times   no beneficiary at all
+        FLMUZW  twice            the patient on our record, ACTIVE
+        FLMSZW  once             the patient on our record, TERMINATED
+
+    It does not resolve the fund. It picks one, and it picks a different one
+    from one session to the next - so the same card, the same minute, answered
+    "unknown", "active" and "terminated". A counter was told their patient had
+    no beneficiary on a membership the funder holds and calls ACTIVE.
+
+    Asked with each fund code NAMED, the same three calls answer the same way
+    every time. So the lottery is the fallback's problem, not the fallback's
+    method: name them.
+
+    THE ADMINISTRATOR-ONLY CALL STILL GOES FIRST. It is one round trip and it
+    is usually right, and where it answers nothing here runs at all. This only
+    opens when it came back with nothing, which is the case that used to end
+    as a refusal.
+
+    BOUNDED BY THE CLOCK, not by a count. There is a patient at the counter,
+    and a complete answer nobody waits for is worth less than the partial one
+    already in hand - the same rule that stops the suffix walk.
+
+    AND IT DOES NOT STOP AT THE FIRST FUND THAT HOLDS THEM.
+
+    A person can be on two of one administrator's funds, and the same
+    membership a membership this pharmacy holds is exactly that: FLMSZW holds the patient on our record
+    TERMINATED and FLMUZW holds him ACTIVE. Taking the first hit in register
+    order reported TERMINATED about a patient whose funder will pay - which is
+    the counter turning away somebody with cover. So a fund that holds them IN
+    FORCE wins, and a fund that merely holds them is kept only as the answer of
+    last resort.
+    """
+    family = [f for f in nexus_funders.FUNDS
+              if (f[2] or "").upper() == funder_code]
+    if len(family) < 2:
+        return ""
+    try:
+        creds = nexus.Credentials()
+        creds.require(nexus.Credentials.FOR_LOOKUP)
+    except Exception:                                          # noqa: BLE001
+        return ""
+    #: A fund that holds this person but will not pay for them. Kept rather
+    #: than returned, so an ACTIVE fund later in the register still wins.
+    held_but_not_in_force = ""
+    for name, _currency, _funder, _submission, fund in family:
+        if time.monotonic() >= deadline:
+            log.info("fund walk for %s stopped on the clock", administrator
+                     or funder_code)
+            return ""
+        code = (fund or "").strip().upper()
+        if not code:
+            continue
+        try:
+            body = nexus_member.request(
+                {"policy_number": policy,
+                 "dependent_code": (suffix or "").strip(),
+                 "national_id": (national or "").strip()},
+                practice_number=practice,
+                funder_code=funder_code,
+                #: NAMED, which is the whole point of this function.
+                fund_code=code,
+                system_identifier=creds.nexus_system_identifier,
+                auth_key=creds.nexus_auth_key,
+                test_indicator=nexus.test_indicator(),
+            )
+        except Exception:                                      # noqa: BLE001
+            continue
+        txn = gateway.new_transaction_id()
+        started = time.monotonic()
+        try:
+            reply = nexus_member.ask(body,
+                                     timeout=gateway.LOOKUP_TIMEOUT_SECONDS)
+        except Exception as exc:                               # noqa: BLE001
+            try:
+                gateway.record(db, transaction_id=txn, kind="eligibility",
+                               funder_id=f"NX_{code}", switch_id="HEALTH_263",
+                               request=body,
+                               response=getattr(exc, "body", None)
+                               or {"said": str(exc)},
+                               status="FAILED",
+                               error_code=getattr(exc, "code", "") or "",
+                               http_status=0, started=started)
+                db.commit()
+            except Exception:                                  # noqa: BLE001
+                db.rollback()
+            continue
+        try:
+            gateway.record(db, transaction_id=txn, kind="eligibility",
+                           funder_id=f"NX_{code}", switch_id="HEALTH_263",
+                           request=body, response=reply, status="PROCESSED",
+                           error_code="", http_status=200, started=started)
+            db.commit()
+        except Exception:                                      # noqa: BLE001
+            db.rollback()
+        try:
+            said = nexus_member.read(reply, suffix=(suffix or "").strip())
+        except Exception:                                      # noqa: BLE001
+            continue
+        # THE FUND IS THE ONE WE NAMED, not the one echoed back. Their reply
+        # carries the fund we sent, so reading it off the answer would only
+        # tell us what we just said - see `a-lookup-echoes-the-fund-we-sent`.
+        standing = str(said.get("standing") or "").strip().upper()
+        log.info("NH263 hold this membership on %s (%s) as %s, found by "
+                 "naming each of %s's funds", code, name, standing or "?",
+                 administrator or funder_code)
+        if standing == "ACTIVE":
+            return code
+        # Held, but not in force. Keep it and carry on: another of their funds
+        # may hold the same person with cover, and that is the one a dispenser
+        # needs. Only if nothing better turns up does this become the answer.
+        if not held_but_not_in_force:
+            held_but_not_in_force = code
+    if held_but_not_in_force:
+        log.info("no fund of %s holds this membership in force; reporting %s, "
+                 "which holds it", administrator or funder_code,
+                 held_but_not_in_force)
+    return held_but_not_in_force

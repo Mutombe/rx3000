@@ -104,8 +104,20 @@ if pathlib.Path(_CREDS).exists():
         if name.startswith("NEXUS") and value and not os.environ.get(name):
             os.environ[name] = value
 os.environ.setdefault("NEXUS_SOFTWARE_IDENTIFIER", "RX5000")
-#: A question, never a filing.
-os.environ["NEXUS_LIVE_CLAIMS"] = "0"
+#: A QUESTION, NEVER A FILING - BUT THAT IS NOT THE SAME SWITCH.
+#
+# This set `NEXUS_LIVE_CLAIMS=0` to mean "ask, do not file", and that flag also
+# decides the test indicator: 0 sends Y. **Production rejects Y outright**, so
+# this probe could not reach production at all - it asked, was refused, and
+# printed "the service answering has never heard of it", which reads as a
+# verdict about the card. Its own closing line says to run it again once the
+# pharmacy is on the production estate; we have been since 12 November and it
+# still could not be.
+#
+# It asks member lookups and nothing else - no claim is built anywhere in this
+# file - so the indicator follows whatever the pack says, and the pack for
+# production says N. Set it yourself to override.
+os.environ.setdefault("NEXUS_LIVE_CLAIMS", "0")
 
 from sqlalchemy import or_                                    # noqa: E402
 from app import nexus_funders                                 # noqa: E402
@@ -277,8 +289,12 @@ for row in work:
         report.append(entry)
         continue
     except Exception as exc:                                   # noqa: BLE001
+        # SAY WHAT THEY SAID. The class name alone put a refusal, a timeout and
+        # a rejected test indicator in one bucket called "never heard of it",
+        # which reads as a verdict about the patient's card. It is not one.
         entry.update(bucket=UNKNOWN, said=f"{type(exc).__name__}: {exc}"[:160])
-        print(f"{head}  could not be asked: {type(exc).__name__}")
+        print(f"{head}  could not be asked: {type(exc).__name__}: "
+              f"{str(getattr(exc, 'detail', None) or exc)[:90]}")
         found[UNKNOWN].append(entry)
         report.append(entry)
         continue
