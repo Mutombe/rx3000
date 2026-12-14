@@ -71,6 +71,20 @@ interface Line {
  *  "0.00 each" is a claim that it is free, and a medicine nobody has priced
  *  is a different fact from one priced at nothing.
  */
+/** What the catalogue asks for one of this medicine.
+ *
+ *  The starting point when a swap is pending: the medicine coming in has no
+ *  agreed price on this script, so the figure to open the dialog at is what it
+ *  ordinarily sells for. Opening at nought instead showed "$0.00 for 1" and a
+ *  red "below the $5.40 this costs to buy" before the dispenser had typed a
+ *  character - a warning about a decision nobody had made.
+ */
+function catalogueEach(p: { unit_price?: number;
+                            units_per_pack?: number }): number {
+  return (Number(p.unit_price) || 0)
+         / Math.max(1, Number(p.units_per_pack) || 1);
+}
+
 function priceNow(line: Line): number | null {
   if (line.unit_price_override !== null && line.unit_price_override !== undefined) {
     return Number(line.unit_price_override);
@@ -176,7 +190,33 @@ export default function AlterScript({ onClose, onAltered, rxId,
    *  swap field pre-filled with the current medicine reads like a choice
    *  somebody already made. */
   const [swapTo, setSwapTo] = useState<{ id: number; name: string;
-                                         strength?: string } | null>(null);
+                                         strength?: string;
+                                         /* The PACK price and PACK cost,
+                                            despite the names - the same shape
+                                            `Line.product` carries, because
+                                            both come off the catalogue. Held
+                                            so the price dialog can be opened
+                                            against the medicine coming IN. */
+                                         unit_price?: number;
+                                         cost_price?: number;
+                                         units_per_pack?: number } | null>(null);
+  /** A price authorised for the medicine being SWAPPED IN, waiting for the
+   *  swap that makes it applicable.
+   *
+   *  The old behaviour priced whatever the line holds now, so a dispenser
+   *  swapping A for B and setting a price set it on A - the medicine about to
+   *  leave the script - and B went out at the catalogue price. The server
+   *  cannot be told otherwise in that order: `_hand_set_price` refuses "an
+   *  authorisation for a different medicine", and rightly, because that check
+   *  is what stops one code becoming a standing discount.
+   *
+   *  So the authorisation is taken now, against B, and applied the moment the
+   *  swap has happened - inside the same correction, by `save`. The figure
+   *  still never travels from this screen to the line: the line quotes the
+   *  row written behind somebody's code. */
+  const [pendingPrice, setPendingPrice] =
+    useState<{ id: number; each: number; kept?: boolean;
+               productId: number } | null>(null);
   const [swapQ, setSwapQ] = useState("");
   const [swapHits, setSwapHits] = useState<any[]>([]);
   const [dosage, setDosage] = useState("");
@@ -247,6 +287,9 @@ export default function AlterScript({ onClose, onAltered, rxId,
     // A medicine chosen for the PREVIOUS line must not follow the cursor to
     // this one: that is a swap nobody asked for, applied to the wrong row.
     setSwapTo(null); setSwapQ(""); setSwapHits([]);
+    // A price agreed for a medicine that is no longer being swapped in is a
+    // price for nothing. Dropped with the line, exactly as the swap is.
+    setPendingPrice(null);
     setQuantity(String(line.quantity ?? ""));
     setDosage(line.dosage_instructions ?? "");
     setSupplyDays(String(line.supply_days ?? ""));
@@ -359,7 +402,17 @@ export default function AlterScript({ onClose, onAltered, rxId,
   async function setThePrice(asked: { each: number; keep: boolean;
                                       reason: string }) {
     if (!rx || !line || !line.product) return;
-    const before = priceNow(line);
+    // WHICH MEDICINE IS BEING PRICED. The one coming in, where one is, and
+    // not the one on its way off the script.
+    const target = swapTo ?? line.product;
+    const targetId = swapTo ? swapTo.id : line.product_id;
+    // Nothing has been agreed for a medicine that is not on the line yet, so
+    // there is no "before" to compare against - and `0` would read as a price
+    // of nothing rather than as no price at all.
+    // For a swap, what the medicine coming in ordinarily sells for - that is
+    // genuinely the price before this decision, and recording nought there
+    // would put a false "was" on the authorisation.
+    const before = swapTo ? catalogueEach(swapTo) : priceNow(line);
     if (!Number.isFinite(asked.each) || asked.each < 0) {
       toast.warn("A price has to be a number, and not a negative one.");
       return;
@@ -368,43 +421,64 @@ export default function AlterScript({ onClose, onAltered, rxId,
       setPricing(false);
       return;
     }
-    setPriceBusy(true);
-    try {
+    // THE PRESS CLOSES IT, AND THE WORK HAPPENS BEHIND - `a-press-is-the-
+    // decision`, the rule this product already follows everywhere else. The
+    // dialog used to await the whole authorisation and close afterwards, so a
+    // slow link held a trap over the screen; and because the error path never
+    // reached `setPricing(false)`, ANY refusal left it open for ever. That is
+    // what "it's not closing the modal when the action button is clicked"
+    // actually was, once the double-press had been dealt with.
+    //
+    // The step-up prompt is a separate overlay, so asking for the code after
+    // this dialog has gone is not only safe, it is what every other guarded
+    // correction on this screen does.
+    run({
+      shut: () => { setPricing(false); setPriceBusy(false); },
+      failed: "That price could not be set.",
+      work: async () => {
       const said = await guarded<{ id: number; now: number; kept?: boolean;
                                    approved_by?: string }>(
         "script.price_set",
         (token) => api.post("/api/price-override", {
-          product_id: line.product_id,
+          product_id: targetId,
           now: Number(asked.each.toFixed(4)),
           was: before ?? 0,
           quantity: line.quantity,
           reason: asked.reason,
           keep: asked.keep,
         }, token),
-        `${line.product?.name ?? "this line"} · `
+        `${target?.name ?? "this line"} · `
         + `${before === null ? "no price" : money(before)} → `
         + `${money(asked.each)} each`,
       );
       if (said === CANCELLED) return;
+      if (swapTo) {
+        // THE LINE DOES NOT HOLD THIS MEDICINE YET, so the server would refuse
+        // the authorisation as being "for a different medicine" - which is the
+        // check that stops one code becoming a standing discount, and must not
+        // be loosened to let this through. It is applied by `save`, the moment
+        // the swap has put the medicine on the line.
+        setPendingPrice({ id: said.id, each: said.now, kept: said.kept,
+                          productId: swapTo.id });
+        toast.ok(`${target?.name} will go on at ${money(said.now)} each when `
+                 + `the correction is made.`);
+        return;
+      }
       await api.post(
         `/api/prescriptions/${rx.id}/items/${line.id}/price`,
         { price_override_id: said.id });
-      setPricing(false);
       toast.ok(
         said.kept
-          ? `${line.product?.name} is now ${money(said.now)} each on every `
+          ? `${target?.name} is now ${money(said.now)} each on every `
             + `script.`
-          : `${line.product?.name} is ${money(said.now)} each on `
+          : `${target?.name} is ${money(said.now)} each on `
             + `${rx.rx_number}.`);
       // Re-read, so the row above shows the figure the server now holds
       // rather than the one this screen hoped for.
       await openId(rx.id);
       onAltered?.();
-    } catch (err) {
-      toast.error(errorText(err, "That price could not be set."));
-    } finally {
-      setPriceBusy(false);
-    }
+      },
+    });
   }
 
   async function save() {
@@ -426,6 +500,27 @@ export default function AlterScript({ onClose, onAltered, rxId,
           `Alter ${rx.rx_number}`,
         );
         if (result === CANCELLED) return;
+        // THE HELD PRICE, NOW THAT THE LINE HOLDS THE MEDICINE IT WAS FOR.
+        //
+        // After the swap and never before it. If this fails the correction
+        // still stands - the medicine has been swapped - so it says what is
+        // and is not done rather than reporting the whole thing as failed.
+        if (pendingPrice && pendingPrice.productId === (swapTo?.id ?? 0)) {
+          try {
+            await api.post(
+              `/api/prescriptions/${rx.id}/items/${itemId}/price`,
+              { price_override_id: pendingPrice.id });
+            toast.ok(`${rx.rx_number} corrected, at `
+                     + `${money(pendingPrice.each)} each.`);
+          } catch (err) {
+            toast.warn(`${rx.rx_number} was corrected, but the price could `
+                       + `not be put on the line: `
+                       + `${errorText(err, "it was refused")}`);
+          }
+          setPendingPrice(null);
+          onAltered?.();
+          return;
+        }
         toast.ok(`${rx.rx_number} corrected.`);
         onAltered?.();
       },
@@ -657,7 +752,8 @@ export default function AlterScript({ onClose, onAltered, rxId,
                             <span className="muted"> · swapping in</span>
                           </span>
                           <button type="button" className="btn ghost small"
-                                  onClick={() => { setSwapTo(null); setSwapQ(""); }}>
+                                  onClick={() => { setSwapTo(null); setSwapQ("");
+                                                   setPendingPrice(null); }}>
                             Leave it as it is
                           </button>
                         </div>
@@ -699,6 +795,19 @@ export default function AlterScript({ onClose, onAltered, rxId,
                         <span className="field-hint">
                           Any price agreed for the old medicine is cleared with
                           the swap - it was agreed for a different product.
+                          {" "}Change the price below to agree one for
+                          {" "}{swapTo.name}.
+                        </span>
+                      )}
+                      {/* SAID, BECAUSE IT HAS NOT HAPPENED YET. An authorised
+                          price that goes on at Correct it and nowhere else is
+                          invisible between the two presses, and an invisible
+                          agreed price is one somebody authorises twice. */}
+                      {pendingPrice && swapTo
+                        && pendingPrice.productId === swapTo.id && (
+                        <span className="field-hint">
+                          {swapTo.name} goes on at {money(pendingPrice.each)}
+                          {" "}each when you press Correct it.
                         </span>
                       )}
                     </div>
@@ -731,7 +840,23 @@ export default function AlterScript({ onClose, onAltered, rxId,
                       <label>Price</label>
                       <div className="alter-price-row">
                         <span>
-                          {priceNow(line) === null
+                          {/* THE MEDICINE COMING IN, WHERE ONE IS. With a swap
+                              chosen this row went on quoting the outgoing
+                              medicine's agreed price - $4.50 beside a line
+                              about to become a different medicine entirely -
+                              which is the same mistake the dialog above it
+                              made, one line higher up. Nothing is agreed for
+                              the incoming medicine yet, so what is true is
+                              what the catalogue asks for it. */}
+                          {swapTo
+                            ? <>
+                                <b>{money(catalogueEach(swapTo))}</b> each
+                                {" "}<span className="muted small">
+                                  · what the catalogue asks for {swapTo.name};
+                                  nothing is agreed for it on this script yet
+                                </span>
+                              </>
+                            : priceNow(line) === null
                             ? "Nothing is recorded for this medicine's price."
                             : <>
                                 <b>{money(priceNow(line)!)}</b> each
@@ -814,21 +939,29 @@ export default function AlterScript({ onClose, onAltered, rxId,
           been typed into it - a quantity half corrected, a reason written -
           because setting a price is a step inside the errand, not a different
           errand. */}
-      {pricing && line && line.product && (
+      {/* AGAINST THE MEDICINE COMING IN, where one is. A dispenser who has
+          chosen a replacement and then presses "Change the price" means the
+          replacement - the old medicine is on its way off the script and its
+          price is cleared with the swap. This dialog showed the old one's
+          name and its shelf price, so the figure typed against it was
+          reasoned about the wrong medicine entirely. */}
+      {pricing && line && (swapTo || line.product) && (() => {
+        const target = swapTo ?? line.product!;
+        const pack = Math.max(1, Number(target.units_per_pack) || 1);
+        return (
         <SetThePrice
-          name={line.product.name}
-          strength={line.product.strength}
+          name={target.name}
+          strength={target.strength}
           quantity={line.quantity}
-          shelf={(Number(line.product.unit_price) || 0)
-                 / Math.max(1, Number(line.product.units_per_pack) || 1)}
-          cost={(Number(line.product.cost_price) || 0)
-                / Math.max(1, Number(line.product.units_per_pack) || 1)}
-          current={priceNow(line) ?? 0}
+          shelf={(Number(target.unit_price) || 0) / pack}
+          cost={(Number(target.cost_price) || 0) / pack}
+          current={swapTo ? catalogueEach(swapTo) : (priceNow(line) ?? 0)}
           busy={priceBusy}
           onCancel={() => setPricing(false)}
           onSet={setThePrice}
         />
-      )}
+        );
+      })()}
     </div>
   );
 }

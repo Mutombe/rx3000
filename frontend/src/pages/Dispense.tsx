@@ -342,6 +342,17 @@ interface DraftItem {
    *  draft replaces its items and issues new ids.
    */
   item_id?: number;
+  /** The medicine the script's own line held, where this row has since been
+   *  changed to a different one.
+   *
+   *  THE TABLE'S RECORD OF ITS OWN ALTERATION. Changing the medicine on a row
+   *  that came from a finished script is an alteration OF THAT SCRIPT, and
+   *  without this the screen had no way to say so: the only thing that
+   *  noticed was Finish, which refused the whole dispensing because the
+   *  medicine on screen was not on the script. Stamped by `swapProduct` and
+   *  only on a row that names a server line - a row typed from scratch has
+   *  nothing to be altered from. */
+  alteredFrom?: { id: number; name: string };
   /** This line came off a photograph and nobody has touched it yet.
    *
    *  Marked so the row can say so. A line read off a script by a camera and a
@@ -3873,6 +3884,17 @@ export default function Dispense() {
     const wasPriced = cur.price;
     setItems(items.map((x, j) => (j === idx
       ? { ...x, product: p,
+          // WHAT THE SCRIPT SAID, kept so the screen can say it is being
+          // altered rather than leaving Finish to discover it. Only where the
+          // row names a server line, and cleared when the swap puts the
+          // original medicine back - that is not an alteration, it is a
+          // change of mind that ended where it started.
+          alteredFrom: x.item_id
+            ? (x.alteredFrom && x.alteredFrom.id === p.id
+                 ? undefined
+                 : x.alteredFrom
+                   ?? { id: cur.product.id, name: cur.product.name })
+            : undefined,
           price: undefined, priceOverrideId: undefined,
           claim: undefined, claimOverrideId: undefined }
       : x)));
@@ -4577,6 +4599,21 @@ export default function Dispense() {
    *  that is not next to the control, are the same fault twice. Only the first
    *  unmet condition is named, in the order somebody would fix them.
    */
+  /** Which lines of the open script this table has changed the medicine on.
+   *
+   *  The whole of the "is this table being altered" question, in one place, so
+   *  the notice above the table and the correction at Dispense cannot disagree
+   *  about it. Empty on every ordinary dispensing, which is nearly all of
+   *  them: a row only carries `alteredFrom` once somebody has swapped the
+   *  medicine on a line that came from a finished script.
+   */
+  const alteringNow = useMemo(
+    () => items
+      .filter((i) => i.item_id && i.alteredFrom
+                     && i.alteredFrom.id !== i.product.id)
+      .map((i) => ({ was: i.alteredFrom!.name, now: i.product.name })),
+    [items]);
+
   const blockedBecause = (): string => {
     // First, because nothing below it matters until it is released.
     if (hold) {
@@ -4585,6 +4622,18 @@ export default function Dispense() {
         + ". A pharmacist or a manager releases it.";
     }
     if (items.length === 0) return "Add a medicine.";
+    // A LINE WITH NO QUANTITY CANNOT GO OUT, and the screen says which one.
+    //
+    // Reachable from the repeats drawer, where a line that never said how many
+    // is the common case. Nothing below checked it: a nought-quantity line was
+    // dispensable, and it dispensed nothing while printing a label and raising
+    // a claim line for nothing. Said here rather than refused at Finish,
+    // because the cell to fix it in is on the screen already.
+    const noCount = items.find((i) => !(Number(i.quantity) > 0));
+    if (noCount) {
+      return `${noCount.product.name} does not say how many. `
+        + `Put the quantity on the line.`;
+    }
     // Asked only where there is a script. A counter sale has no prescriber and
     // needs no patient on file: somebody buying a cough syrup is not
     // registered first, and demanding it was what made the counter its own
@@ -6224,9 +6273,20 @@ export default function Dispense() {
     if (items.some((i) => i.product.id === r.product_id)) return;
     fetchProduct(r.product_id)
       .then((product) => {
+        // A REPEAT THAT NEVER SAID HOW MANY STILL GOES ON THE TABLE.
+        //
+        // 3,643 of the live repeats at the pharmacy carry no quantity at all -
+        // they came over from the previous system that way - so this is the
+        // ordinary case on that drawer, not an edge. It is added at nought and
+        // `blockedBecause` names the medicine until somebody types the number,
+        // which is one keystroke in a cell that is already there.
+        //
+        // NOT `?? 1`, and not the pack size. Either would be this screen
+        // answering a question only the script can answer, and a quantity
+        // invented here goes out on a label and onto a claim.
         setItems((rows) => [...rows, {
           product,
-          quantity: r.quantity,
+          quantity: r.quantity ?? 0,
           dosage_instructions: r.dosage_instructions,
           repeats_allowed: r.repeats_left,
           repeat_interval_days: r.repeat_interval_days,
@@ -6891,7 +6951,9 @@ export default function Dispense() {
       // the original waiting in the queue for ever, which is exactly what used
       // to happen: the worklist never went down however many people you served.
       say(already ? "Reading the script…" : "Writing the script…");
-      const rx = already
+      // `let`, because a table altered at the counter corrects the script
+      // below and this has to be read back afterwards - see the alter walk.
+      let rx = already
         ? await api.get<Prescription>(`/api/prescriptions/${already.id}`)
         : await api.post<Prescription>("/api/prescriptions", {
           patient_id: patient.id, doctor_id: doctorId,
@@ -6982,13 +7044,96 @@ export default function Dispense() {
           + `to another patient. Open it from the worklist if that is the person `
           + `being served.`);
       }
+      // THE TABLE IS ALLOWED TO HAVE BEEN ALTERED, AND THIS IS WHERE IT SAYS SO.
+      //
+      // Matching the screen to the script BY PRODUCT is right for everything
+      // the comment above describes, and wrong for exactly one thing: a
+      // dispenser who opened a script and then changed the medicine on a row.
+      // The row still names the line it came from, the line still names the
+      // old medicine, and by product they have nothing in common - so the
+      // whole dispensing was refused with "none of the lines on screen are on
+      // that script any more", about a script that is open in front of them,
+      // with its own number, which they were in the middle of correcting.
+      //
+      // Nothing has gone out at this point, so there is nothing to put back:
+      // what the script needs is to be told what the dispenser decided. Each
+      // altered row is corrected through `/alter`, the endpoint that exists
+      // for this and that records who and why - so the script keeps its
+      // number, the trail says what changed, and the stock that moves at
+      // Finish is the stock on screen.
+      const lineById = new Map<number, any>(
+        (rx.items ?? []).map((i: any) => [i.id, i]));
+      const altered = items.filter((r) => {
+        const was = r.item_id ? lineById.get(r.item_id) : undefined;
+        return !!was && was.product_id !== r.product.id;
+      });
+      if (altered.length) {
+        for (const row of altered) {
+          const was = lineById.get(row.item_id!);
+          const done = await guarded(
+            "script.alter",
+            (token) => api.post(`/api/prescriptions/${rx.id}/alter`, {
+              item_id: row.item_id,
+              product_id: row.product.id,
+              quantity: Number(row.quantity || 0) || null,
+              dosage_instructions: row.dosage_instructions || null,
+              reason: `Swapped at the counter for ${row.product.name}`,
+            }, token),
+            `${rx.rx_number}: ${was?.product?.name ?? "a line"} → `
+            + `${row.product.name}`,
+          );
+          // CANCELLING THE CODE STOPS THE DISPENSING, AND SAYS SO.
+          //
+          // Without this the loop carried on, the script still held the old
+          // medicine, and the join below failed - so a dispenser who decided
+          // not to authorise the correction was told their medicine "cannot
+          // be added to a script that is already finished", which is about
+          // something else entirely.
+          if (done === CANCELLED) {
+            throw new Said(
+              `${was?.product?.name ?? "That line"} → `
+              + `${row.product.name} was not authorised, so nothing was `
+              + `dispensed. ${rx.rx_number || "The script"} still has `
+              + `${was?.product?.name ?? "the original medicine"} on it.`);
+          }
+        }
+        // AND READ BACK, because `selected` below joins on the script's own
+        // products and the script has just changed under it. Without this the
+        // join still misses and the refusal still fires - on a script that is
+        // now correct.
+        rx = await api.get<Prescription>(`/api/prescriptions/${rx.id}`);
+        adoptIds(rx);
+        // AND THE TABLE IS NO LONGER BEING ALTERED - IT HAS BEEN.
+        //
+        // Cleared here and not left to the console clearing on success,
+        // because a dispensing that fails AFTER this point leaves the screen
+        // up: without this it would go on saying "is being altered" about a
+        // correction that is already written, and pressing Dispense again
+        // would read as though it were going to write it a second time.
+        setItems((rows) => rows.map((r) => (r.alteredFrom
+          ? { ...r, alteredFrom: undefined } : r)));
+      }
+
       const onScreen = new Set(items.map((i) => i.product.id));
       const selected = (rx.items ?? [])
         .filter((i: any) => onScreen.has(i.product_id))
         .map((i: any) => i.id);
       if (!selected.length) {
-        throw new Said("None of the lines on screen are on that script any more. "
-                        + "Reopen it and try again.");
+        // WHAT IS ACTUALLY IN THE WAY, named. "Reopen it and try again" is no
+        // help when the reason is a medicine added to the table that the
+        // script has never held - reopening loses the work and changes
+        // nothing. A swap is corrected above; an addition cannot be, because
+        // there is no way to add a line to a finished script.
+        const added = items.filter((r) => !r.item_id);
+        throw new Said(
+          added.length
+            ? `${added.map((r) => r.product.name).join(", ")} `
+              + `${added.length === 1 ? "is" : "are"} not on `
+              + `${rx.rx_number || "that script"}, and a medicine cannot be `
+              + `added to a script that is already finished. Take it off here `
+              + `and dispense it on its own, or capture a fresh script.`
+            : "None of the lines on screen are on that script any more. "
+              + "Reopen it and try again.");
       }
       // WHICH LINES ARE NOT GOING TO THE AID, keyed exactly as `selected` is.
       //
@@ -11192,6 +11337,31 @@ ${d.action}`}
                       <CaretRight size={12} weight="bold" />
                     </button>
                   )
+                ) : alteringNow.length ? (
+                  /* THE TABLE SAYS IT IS BEING ALTERED, BEFORE DISPENSE DOES.
+                     Asked for directly: "we need a way to know that the state
+                     of the table is altering so that we dont keep getting the
+                     script number's association with lines". Changing the
+                     medicine on a row of an open script IS an alteration of
+                     that script, and it used to be invisible until Finish
+                     refused the whole dispensing with "none of the lines on
+                     screen are on that script any more".
+
+                     BELOW THE BLOCKERS AND ABOVE "Ready", because that is what
+                     it is: nothing is wrong and nothing is held, so it must
+                     not take the slot a hold or a short shelf needs - but
+                     "Ready" on its own would be a half-truth about a script
+                     that is about to be corrected. */
+                  <p className="disp-say">
+                    <PencilSimple size={14} weight="bold" />
+                    <span>
+                      {fromRx?.number ?? "This script"} is being altered:
+                      {" "}{alteringNow.map((a) => `${a.was} \u2192 ${a.now}`)
+                             .join(", ")}. The correction is written onto it,
+                      with your name, when you dispense - the script keeps its
+                      number.
+                    </span>
+                  </p>
                 ) : (
                   <p className="disp-ready">
                     <ShieldCheck size={14} weight="fill" />

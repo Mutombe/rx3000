@@ -614,8 +614,13 @@ export default function StepUp({ action, context = "", onGranted, onCancel }: Pr
             `onComplete` records having already been fixed once. */}
         {needsSecondPerson && (
           <div className="modal-actions">
+            {/* NOT `type="submit"` AS WELL AS `onClick`. This form's
+                `onSubmit` is already `submit`, and `BusyButton` does not
+                preventDefault, so one press called it twice - two codes sent
+                for one authorisation, on the dialog that spends them. The
+                form still handles Enter, which is how most of these are
+                sent. See `a-press-is-one-action`. */}
             <BusyButton
-              type="submit"
               className="btn primary"
               disabled={!ready}
               busyLabel="Checking…"

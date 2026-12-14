@@ -138,7 +138,14 @@ export default function ChooseACode({
           <button type="button" className="btn ghost" onClick={onBack}>
             <ArrowLeft size={14} weight="bold" /> Back
           </button>
-          <BusyButton type="submit" className="btn primary" busyLabel="Setting it…"
+          {/* NOT `type="submit"` WITH AN `onClick`. The form's `onSubmit` is
+              already `make`, and `BusyButton` does not preventDefault - so one
+              press ran `make` AND submitted the form, calling it twice. The
+              same shape broke the price dialog outright, where the second call
+              met the first's authorisation and came back "already used". Here
+              `make`'s own busy flag usually caught it, which is a race, not a
+              defence. The form still handles Enter. */}
+          <BusyButton className="btn primary" busyLabel="Setting it…"
                       disabled={!matched || !password || !makeAs.trim()}
                       onClick={make}>
             Set the code

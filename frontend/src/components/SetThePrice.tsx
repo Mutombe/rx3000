@@ -60,7 +60,13 @@ export default function SetThePrice({
   current: number;
   busy?: boolean;
   onCancel: () => void;
-  onSet: (asked: PriceAsked) => void;
+  /** May return a promise. Where it does, the button holds it and a second
+   *  press does nothing - which is the whole reason it is a `BusyButton`. It
+   *  was typed `=> void`, so an async handler's promise was dropped, the
+   *  button stopped looking busy immediately, and the only thing standing
+   *  between a waiting dispenser and a second authorisation was their
+   *  patience. */
+  onSet: (asked: PriceAsked) => unknown | Promise<unknown>;
 }) {
   const [each, setEach] = useState(current.toFixed(2));
   const [margin, setMargin] = useState(String(marginOf(current, cost) ?? ""));
@@ -312,10 +318,24 @@ export default function SetThePrice({
 
 
         <div className="modal-actions">
-          <BusyButton type="submit" className="btn primary" busyLabel="Authorising…"
+          {/* NOT `type="submit"`, AND THIS IS THE WHOLE BUG.
+              It was a submit button WITH an `onClick`, inside a form whose
+              `onSubmit` also calls `onSet`. `BusyButton` does not
+              preventDefault, so one press ran the handler AND submitted the
+              form: TWO `onSet` calls, two `/api/price-override` posts, two
+              step-up prompts racing each other. One authorisation was written
+              and orphaned, the other came back "already been used", the catch
+              showed a toast - and because the error path never runs
+              `setPricing(false)`, the dialog just sat there. That is
+              "the action button does nothing and the modal will not close".
+              The form's own `onSubmit` still handles Enter. */}
+          <BusyButton className="btn primary" busyLabel="Authorising…"
                       disabled={!valid || !changed}
                       onClick={() => {
-                        if (valid && changed) onSet({ each: asked, keep, reason: reason.trim() });
+                        if (valid && changed) {
+                          return onSet({ each: asked, keep,
+                                         reason: reason.trim() });
+                        }
                       }}>
             {keep ? "Set it, and keep it" : "Set it for this script"}
           </BusyButton>
