@@ -1296,10 +1296,28 @@ def _dispense(
                        f"A fresh prescription is required.",
             )
 
+        # A LINE THAT NEVER SAID HOW MUCH CANNOT BE DISPENSED BLIND.
+        #
+        # Everything below this prices, owes and bills against `item.quantity`,
+        # and 3,642 of CareXpress's live repeats carry none: they were loaded
+        # from the pharmacy's previous system, whose export had no such column.
+        # Each of those three reads it, so a dispenser pressing Finish on one
+        # got a 500 and no sale - the same missing column that was throwing the
+        # repeats page.
+        #
+        # Refused with the way out in it rather than guessed at. A quantity
+        # invented here is a quantity on an invoice and on a claim, and the
+        # alter dialog puts the real one on the line in a few seconds.
+        if item.quantity is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{product.name}: this repeat does not say how many. "
+                       f"Put the quantity on the line, and it can go out.")
+
         # The patient is billed for what the script says; what is actually
         # handed over may be less, and the balance becomes a debt.
         supplied = body.supply.get(item.id, item.quantity)
-        if supplied < 0 or supplied > item.quantity:
+        if supplied is None or supplied < 0 or supplied > item.quantity:
             raise HTTPException(
                 status_code=400,
                 detail=f"{product.name}: cannot supply {supplied} of {item.quantity}.")

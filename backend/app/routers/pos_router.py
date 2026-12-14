@@ -300,11 +300,13 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
     if points_redeemed:
         if not patient:
             raise HTTPException(status_code=400, detail="Loyalty redemption requires a linked patient")
-        if patient.loyalty_points < points_redeemed:
-            raise HTTPException(status_code=400, detail=f"Patient only has {patient.loyalty_points} points")
+        held = patient.loyalty_points or 0
+        if held < points_redeemed:
+            raise HTTPException(status_code=400,
+                                detail=f"Patient only has {held} points")
         redeem_value = min(points_redeemed * LOYALTY_POINT_VALUE, sale.total)
         points_redeemed = int(redeem_value / LOYALTY_POINT_VALUE)
-        patient.loyalty_points -= points_redeemed
+        patient.loyalty_points = held - points_redeemed
         sale.loyalty_points_redeemed = points_redeemed
 
     # What is still owed, not what the sale came to.
@@ -415,7 +417,14 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
         if patient and sale.status != "part_paid":
             earned = int(amount_due * LOYALTY_EARN_RATE)
             sale.loyalty_points_earned = earned
-            patient.loyalty_points += earned
+            # A PATIENT WHO HAS NEVER EARNED A POINT HAS NULL, NOT NOUGHT.
+            # `default=0` on the column is applied by the ORM on insert, so
+            # every patient loaded by an importer carries NULL - and `None +=
+            # int` threw a 500 on the one press that takes the money. The
+            # cashier could not bill the sale at all. Read it as nought here
+            # and everywhere else below, and the stored value stops being
+            # NULL the first time anything is added to it.
+            patient.loyalty_points = (patient.loyalty_points or 0) + earned
         if sale.status != "part_paid":
             sale.status = "paid"
             stock_at_the_till.bill_the_stock(db, sale, (acting or user).id)
@@ -474,7 +483,7 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
     if patient:
         earned = int(amount_due * LOYALTY_EARN_RATE)
         sale.loyalty_points_earned = earned
-        patient.loyalty_points += earned
+        patient.loyalty_points = (patient.loyalty_points or 0) + earned
 
     sale.status = "paid"
     # BILLED, SO THE SHELF COMES OFF NOW. Does nothing for an ordinary sale,
@@ -2350,7 +2359,9 @@ def void_sale(sale_id: int, request: Request, db: Session = Depends(get_db),
         claims_engine.reverse_claim(db, sale.claim)
     if sale.patient_id:
         patient = db.get(Patient, sale.patient_id)
-        patient.loyalty_points = max(0, patient.loyalty_points - sale.loyalty_points_earned + sale.loyalty_points_redeemed)
+        patient.loyalty_points = max(0, (patient.loyalty_points or 0)
+                                     - (sale.loyalty_points_earned or 0)
+                                     + (sale.loyalty_points_redeemed or 0))
     sale.status = "void"
     db.commit()
     # ONE STATEMENT INSTEAD OF A REFRESH AND THE LAZY LOADS BEHIND IT.

@@ -26,7 +26,8 @@ from ..models import (
     PrescriptionItem, Product, PurchaseOrder, PurchaseOrderItem, Sale, Shift,
     StockBatch, StockMovement, Supplier, SupplierInvoice, SupplierPayment, User,
 )
-from ..services import counselling, funder_calls, payables, supplier_record
+from ..services import (counselling, funder_calls, payables, repeat_supply,
+                        supplier_record)
 
 router = APIRouter(prefix="/api", tags=["detail"],
                    dependencies=[Depends(get_current_user)])
@@ -982,6 +983,7 @@ def repeat_detail(item_id: int, db: Session = Depends(get_db)):
               .filter((StockBatch.expiry_date.is_(None))
                       | (StockBatch.expiry_date >= date.today()))
               .scalar() or 0)
+    _supply, _supply_says = repeat_supply.judge(on_hand, item.quantity)
 
     due = item.next_repeat_date
     overdue_days = (date.today() - due).days if due and due < date.today() else 0
@@ -1027,8 +1029,12 @@ def repeat_detail(item_id: int, db: Session = Depends(get_db)):
         "value_remaining": round(per_fill * max(0, allowed - used), 2),
         "value_filled": round(per_fill * used, 2),
         # ---- can we supply it ---------------------------------------------
+        # `on_hand >= (item.quantity or 0)` answered "yes" for every repeat
+        # loaded without a quantity, because nothing is always enough. The
+        # third answer - cannot be judged - is in services/repeat_supply.
         "on_hand": on_hand,
-        "can_supply": on_hand >= (item.quantity or 0),
+        "can_supply": _supply,
+        "supply_says": _supply_says,
         # ---- how the patient has actually run it ---------------------------
         "average_gap_days": average_gap,
         "keeping_up": (None if average_gap is None or not item.repeat_interval_days

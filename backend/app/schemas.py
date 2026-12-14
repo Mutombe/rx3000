@@ -1807,7 +1807,20 @@ class BackupOut(BaseModel):
 
 
 # ---------- labels ----------
-class LabelOut(BaseModel):
+# `ORM`, NOT `BaseModel`, AND THIS IS WHY.
+#
+# Every `str = ""` below is fed from a column that may be NULL, and a default
+# only applies when the key is MISSING - an explicit None still fails
+# validation. A patient with no identity number on file therefore 500'd the
+# whole labels call, so NOTHING on that script could be printed at all: not the
+# line with the blank, not the other three. The counter saw a fault mark and a
+# queue, which is how this was reported.
+#
+# `ORM` already turns a NULL scalar into empty text and leaves `Optional`
+# fields alone, so this fixes the field that fired AND the dozen beside it
+# that had not yet met a null. Fixing `patient_id_number` on its own would
+# have been waiting for the next one.
+class LabelOut(ORM):
     patient_name: str
     patient_id_number: str = ""
     rx_number: str

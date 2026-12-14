@@ -152,7 +152,7 @@ def send_campaign(
         body = (campaign.body
                 .replace("{first_name}", patient.first_name)
                 .replace("{last_name}", patient.last_name)
-                .replace("{points}", str(patient.loyalty_points))
+                .replace("{points}", str(patient.loyalty_points or 0))
                 # The {pharmacy} token is the one a campaign writer puts
                 # in precisely so the patient sees the shop's own name. Filled
                 # from the environment it said the same thing to every

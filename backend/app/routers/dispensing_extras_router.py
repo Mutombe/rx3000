@@ -8,7 +8,7 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, func
+from sqlalchemy import and_, case, desc, func
 from sqlalchemy.orm import Session, joinedload
 
 from .. import helpers, schedule_policy
@@ -22,6 +22,7 @@ from ..models import (
     PriceOverride, Product, Sale, SaleItem, Shift, StockMovement, Supplier,
     User, Waybill,
 )
+from ..services import repeat_supply
 from ..services import supply_facts
 from ..importers import drug_code_book
 from ..services import (code_proposals, pricing, branches, churn,
@@ -2659,7 +2660,11 @@ def patient_repeats(patient_id: int, db: Session = Depends(get_db)):
         if days < 0:
             continue
         on_shelf = int(usable.get(product.id, 0) or 0)
-        can_supply = on_shelf >= (item.quantity or 0)
+        # `on_shelf >= (item.quantity or 0)` was the same fault wearing a
+        # different face: nothing is always enough, so every repeat with no
+        # quantity on file reported as ready to supply. A crash is loud; this
+        # was silent, and it is the number the counter acts on.
+        can_supply, supply_says = repeat_supply.judge(on_shelf, item.quantity)
         value += worth
         if days > 0:
             overdue_value += worth
@@ -2683,6 +2688,7 @@ def patient_repeats(patient_id: int, db: Session = Depends(get_db)):
             # loss the pharmacy causes itself, and the counter is where it is
             # noticed in time to order rather than a month later in a report.
             "can_supply": can_supply,
+            "supply_says": supply_says,
             #: Unexpired units in the batches at hand, not the product's own
             #: count — the two disagree, and this is the one dispensing obeys.
             "on_hand": on_shelf,
@@ -2694,7 +2700,8 @@ def patient_repeats(patient_id: int, db: Session = Depends(get_db)):
         "value": round(value, 2),
         "overdue": sum(1 for r in out if r["days_overdue"] > 0),
         "overdue_value": round(overdue_value, 2),
-        "cannot_supply": sum(1 for r in out if not r["can_supply"]),
+        "cannot_supply": sum(1 for r in out if r["can_supply"] is False),
+        "quantity_unknown": sum(1 for r in out if r["can_supply"] is None),
         "items": out,
     }
 
@@ -2708,42 +2715,109 @@ def repeats_call_sheet(within_days: int = 14, overdue_only: bool = False,
     the same time: a patient who has not collected is a patient not taking their
     medicine. Knowing who is due is worth more than any marketing campaign,
     because these are people who have already chosen the pharmacy.
+
+    TWO QUERIES, AND WHY NOT ONE.
+
+    This fetched `limit * 2` rows, summed THOSE, and said in a comment that the
+    totals were "over everything due, not over the page". They were not: at
+    CareXpress 3,789 repeats are due and it read four hundred, so the repeat
+    book reported as worth a tenth of itself and the overdue value as nought.
+
+    Reading all 3,789 with their patients and products fixes the figures and
+    costs six seconds, which is not a page. So the page is one query for the
+    rows somebody can actually see, and the totals are one aggregate over
+    everything due - which the database answers without sending any of it.
     """
     from ..models import PrescriptionItem
 
     today = date.today()
     horizon = today + __import__("datetime").timedelta(days=max(0, within_days))
-    # Every relation this loop reads, fetched with the rows rather than one at a
-    # time. It was 486 queries for 200 people — the prescription per line, the
-    # patient per prescription, the product per line, which is half a second on
-    # SQLite and the better part of a minute against a hosted database, and is
-    # the whole reason this page felt broken.
-    rows = (db.query(PrescriptionItem)
-            .options(
-                joinedload(PrescriptionItem.prescription)
-                .joinedload(Prescription.patient),
-                joinedload(PrescriptionItem.product),
-            )
-            .filter(PrescriptionItem.next_repeat_date.isnot(None),
-                    PrescriptionItem.next_repeat_date <= horizon,
-                    PrescriptionItem.repeats_used < PrescriptionItem.repeats_allowed)
-            .order_by(PrescriptionItem.next_repeat_date)
-            .limit(limit * 2).all())
 
-    out = []
+    def due_lines(q):
+        """The repeats this page is about, however they are being counted.
+
+        The draft filter is in SQL and not in the loop, because the totals are
+        now counted by the database and the two must select the same rows or
+        the figures above the list stop describing the list."""
+        q = q.filter(PrescriptionItem.next_repeat_date.isnot(None),
+                     PrescriptionItem.next_repeat_date <= horizon,
+                     PrescriptionItem.repeats_used
+                     < PrescriptionItem.repeats_allowed,
+                     Prescription.status != "draft")
+        if overdue_only:
+            q = q.filter(PrescriptionItem.next_repeat_date < today)
+        return q
+
+    # ---- the figures, over everything due -------------------------------
+    #
+    # A unit's price is the pack price over the pack size, exactly as
+    # `Product.per_unit` computes it. `case` rather than `greatest`, which is
+    # Postgres only and this also runs on SQLite.
+    pack = case((Product.units_per_pack > 1, Product.units_per_pack), else_=1)
+    worth = (func.coalesce(PrescriptionItem.quantity, 0)
+             * func.coalesce(Product.unit_price, 0.0) / pack)
+    shelf = func.coalesce(Product.quantity_on_hand, 0)
+    #: Short on the shelf. A line that never said how much is NOT short - see
+    #: services/repeat_supply - so it is counted on its own below.
+    short = and_(PrescriptionItem.quantity.isnot(None), shelf < PrescriptionItem.quantity)
+    overdue_now = PrescriptionItem.next_repeat_date < today
+
+    totals = due_lines(
+        db.query(
+            func.count(PrescriptionItem.id),
+            func.sum(case((overdue_now, 1), else_=0)),
+            func.coalesce(func.sum(worth), 0.0),
+            func.coalesce(func.sum(case((overdue_now, worth), else_=0.0)), 0.0),
+            func.sum(case((short, 1), else_=0)),
+            func.sum(case((PrescriptionItem.quantity.is_(None), 1), else_=0)),
+            func.coalesce(func.sum(case((short, worth), else_=0.0)), 0.0),
+        )
+        .join(Prescription, Prescription.id == PrescriptionItem.prescription_id)
+        .outerjoin(Product, Product.id == PrescriptionItem.product_id)
+    ).one()
+    (total_due, overdue_count, due_value, overdue_value,
+     cannot_supply, quantity_unknown, blocked_value) = totals
+
+    # ---- and the page, which is the part anybody reads ------------------
+    #
+    # Every relation this loop reads, fetched with the rows rather than one at
+    # a time. It was 486 queries for 200 people - the prescription per line,
+    # the patient per prescription, the product per line, which is half a
+    # second on SQLite and the better part of a minute against a hosted
+    # database, and was the whole reason this page felt broken.
+    #
+    # Ordered by the date alone, which IS "overdue first, then soonest": every
+    # date before today sorts before every date after it.
+    rows = due_lines(
+        db.query(PrescriptionItem)
+        .join(Prescription, Prescription.id == PrescriptionItem.prescription_id)
+        .options(
+            joinedload(PrescriptionItem.prescription)
+            .joinedload(Prescription.patient),
+            joinedload(PrescriptionItem.product),
+        )
+    ).order_by(PrescriptionItem.next_repeat_date).limit(limit).all()
+
+    shown = []
     for item in rows:
         rx = item.prescription
-        if not rx or rx.status == "draft":
-            continue
         due = item.next_repeat_date
         overdue = due < today
-        if overdue_only and not overdue:
-            continue
-        patient = rx.patient
-        out.append({
-            "prescription_id": rx.id, "rx_number": rx.rx_number,
+        patient = rx.patient if rx else None
+        # A LINE THAT NEVER SAID HOW MUCH IS NOT A LINE WE CANNOT FILL.
+        # This was `product.quantity_on_hand >= item.quantity` with no guard,
+        # and 3,642 of the 3,789 lines this page picks up at CareXpress carry
+        # no quantity - they were loaded from the old system, whose export had
+        # no such column. So the page threw on its first row and never drew at
+        # all. See services/repeat_supply.
+        supply, supply_says = repeat_supply.judge(
+            item.product.quantity_on_hand if item.product else 0,
+            item.quantity)
+        shown.append({
+            "prescription_id": rx.id if rx else None,
+            "rx_number": rx.rx_number if rx else "",
             "item_id": item.id,
-            "patient_id": rx.patient_id,
+            "patient_id": rx.patient_id if rx else None,
             "patient_name": (f"{patient.first_name} {patient.last_name}".strip()
                              if patient else ""),
             "patient_phone": patient.phone if patient else "",
@@ -2758,8 +2832,8 @@ def repeats_call_sheet(within_days: int = 14, overdue_only: bool = False,
             "days_overdue": (today - due).days if overdue else 0,
             "overdue": overdue,
             "in_stock": item.product.quantity_on_hand if item.product else 0,
-            "can_supply": bool(item.product
-                               and item.product.quantity_on_hand >= item.quantity),
+            "can_supply": supply,
+            "supply_says": supply_says,
             # What this one repeat is worth if the patient comes in for it.
             # A call sheet without it is a list of names; with it, it is a list
             # of names in the order worth telephoning.
@@ -2768,32 +2842,26 @@ def repeats_call_sheet(within_days: int = 14, overdue_only: bool = False,
             "cost": round(item.product.unit_cost() * (item.quantity or 0), 2)
                     if item.product else 0.0,
         })
-    # Overdue first, then soonest: the order somebody would telephone in.
-    out.sort(key=lambda r: (not r["overdue"], r["due_on"]))
-    shown = out[:limit]
 
-    # What is on the table, and what is already slipping off it. These are the
-    # two numbers an owner asks for: what the repeat book is worth this
-    # fortnight, and how much of it is late enough that somebody else may
-    # already have filled it.
-    due_value = round(sum(r["value"] for r in out), 2)
-    overdue_value = round(sum(r["value"] for r in out if r["overdue"]), 2)
-    blocked_value = round(sum(r["value"] for r in out if not r["can_supply"]), 2)
     return {
         "as_at": today,
         "within_days": within_days,
         "count": len(shown),
-        "overdue": sum(1 for r in out if r["overdue"]),
-        # Totals are over everything due, not over the page. A figure that
-        # silently means "the first two hundred" is the wrong-answer bug this
-        # project has removed from eleven other endpoints.
-        "total_due": len(out),
-        "due_value": due_value,
-        "overdue_value": overdue_value,
+        "overdue": int(overdue_count or 0),
+        # Totals are over everything due, not over the page - and now they
+        # really are: they are counted by the database over the same rows the
+        # page is drawn from, rather than summed out of the first four hundred.
+        "total_due": int(total_due or 0),
+        "due_value": round(float(due_value or 0.0), 2),
+        "overdue_value": round(float(overdue_value or 0.0), 2),
         # Repeats we could not fill today even if the patient walked in. This
         # is the one on the list the pharmacy loses by its own doing.
-        "cannot_supply": sum(1 for r in out if not r["can_supply"]),
-        "blocked_value": blocked_value,
+        "cannot_supply": int(cannot_supply or 0),
+        # SAID, NOT HIDDEN. These are repeats the page cannot judge at all,
+        # and a screen that quietly leaves them out of both sides is a screen
+        # whose two numbers do not add up to its own list.
+        "quantity_unknown": int(quantity_unknown or 0),
+        "blocked_value": round(float(blocked_value or 0.0), 2),
         "items": shown,
     }
 

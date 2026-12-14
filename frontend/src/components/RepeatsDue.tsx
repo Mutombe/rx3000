@@ -23,12 +23,18 @@ import { overdueTone } from "../tone";
 
 export interface DueRepeat {
   item_id: number; prescription_id: number; rx_number: string;
-  product_id: number; product: string; quantity: number;
+  /** Null on a repeat the pharmacy brought over from its previous system:
+      that export had no quantity column. */
+  product_id: number; product: string; quantity: number | null;
   dosage_instructions: string; icd10_code: string;
   repeats_allowed: number; repeats_used: number; repeats_left: number;
   repeat_interval_days: number;
   due: string; days_overdue: number; value: number;
-  can_supply: boolean; on_hand: number;
+  /** True holds it, false does not, **null means the line never said how
+      much** - so there is nothing to hold the shelf up against. This was
+      `on_hand >= (quantity or 0)` on the server, and nothing is always
+      enough, so every one of those lines said it could be supplied. */
+  can_supply: boolean | null; supply_says: string; on_hand: number;
 }
 interface Payload {
   patient_id: number; due: number; value: number;
@@ -188,7 +194,14 @@ export default function RepeatsDue({ patientId, onAdd, alreadyOn, variant = "lis
                 remaining={r.value * (r.repeats_left ?? 0)}
                 used={(r.repeats_allowed ?? 0) - (r.repeats_left ?? 0)}
                 allowed={r.repeats_allowed} />
-              {!r.can_supply && (
+              {r.can_supply === null ? (
+                // Not a warning: nobody has lost anything, the line simply
+                // never recorded how much. Saying nothing here would leave it
+                // looking exactly like a line that is ready to go out.
+                <span className="badge" title={r.supply_says}>
+                  Does not say how many
+                </span>
+              ) : r.can_supply === false && (
                 // Stock can be negative when more has gone out than the system
                 // knew it had. "only -7 on hand" is arithmetic showing through;
                 // what a dispenser needs to read is that there is none.

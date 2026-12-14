@@ -37,12 +37,16 @@ interface Detail {
   prescription: { id: number; number: string; date: string;
                   doctor: string; doctor_id: number | null } | null;
   directions: string; icd10_code: string;
-  quantity: number; supply_days: number; interval_days: number;
+  /** Null on a repeat brought over from the pharmacy's previous system,
+      whose export had no quantity column. */
+  quantity: number | null; supply_days: number | null; interval_days: number;
   auto_refill: boolean;
   allowed: number; used: number; left: number; exhausted: boolean;
   next_due: string | null; overdue_days: number;
   value_per_fill: number; value_remaining: number; value_filled: number;
-  on_hand: number; can_supply: boolean;
+  /** True holds it, false does not, **null means the line never said how
+      much**, so the shelf cannot be held up against it. */
+  on_hand: number; can_supply: boolean | null; supply_says: string;
   average_gap_days: number | null; keeping_up: boolean | null;
   fills: { id: number; quantity: number; dispensed_at: string;
            collected_at: string | null; by: string; is_repeat: boolean }[];
@@ -126,6 +130,16 @@ export default function RepeatDetail() {
               Dispense {money(r.value_per_fill)}
             </button>
           )}
+          {/* NOT A WALL, AND NOT THE SAME BUTTON. The dispensary refuses a
+              line with no quantity on it - it prices, owes and bills against
+              that number - so the press goes to the same screen and the label
+              says what has to be put right there. */}
+          {!r.exhausted && r.can_supply === null && r.prescription && (
+            <button className="btn"
+              onClick={() => navigate(`/dispense?rx=${r.prescription!.id}`)}>
+              <Pill size={14} weight="bold" /> Say how many
+            </button>
+          )}
           {r.patient.phone && (r.overdue_days > 0 || dueSoon) && (
             <BusyButton className="btn secondary" onClick={remind}
                         busyLabel="Sending…"><Bell size={14} weight="bold" /> 
@@ -166,9 +180,14 @@ export default function RepeatDetail() {
           // dispensing does not obey — reading that said "none on hand" for a
           // medicine with 267 usable units.
           hint: <Figure ready={!!r} w="16ch">
-            {r && (r.can_supply ? "enough to fill it" : `${r.quantity} needed`)}
+            {r && (r.can_supply === null
+                     ? "the line does not say how many"
+                     : r.can_supply ? "enough to fill it"
+                     : `${r.quantity} needed`)}
           </Figure>,
-          tone: r && !r.can_supply ? "bad" : undefined },
+          // `!r.can_supply` painted every brought-over repeat red, which
+          // says the pharmacy cannot fill it. Nobody knows that yet.
+          tone: r && r.can_supply === false ? "bad" : undefined },
         ...(r && r.average_gap_days !== null ? [{
           label: "Actually collected every",
           value: `${r.average_gap_days} days`,
@@ -225,12 +244,23 @@ export default function RepeatDetail() {
               can be filled again.
             </div>
           )}
-          {!r.exhausted && !r.can_supply && (
+          {!r.exhausted && r.can_supply === false && (
             <div className="alert warn">
               <Warning size={16} weight="fill" />{" "}
               {r.on_hand} in unexpired stock against {r.quantity} needed. This
               cannot be filled today. Order it before the patient arrives
               rather than after.
+            </div>
+          )}
+          {/* The line itself is incomplete, which is a different thing from
+              the shelf being short, and it is fixable here and now. */}
+          {!r.exhausted && r.can_supply === null && (
+            <div className="alert">
+              <Warning size={16} weight="fill" />{" "}
+              This repeat does not say how many, so nothing can tell whether
+              the {r.on_hand} in unexpired stock covers it - and it cannot be
+              dispensed until it does. It came over from the pharmacy's
+              previous system, whose export carried no quantity.
             </div>
           )}
         </>

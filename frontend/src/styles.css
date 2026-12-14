@@ -10152,6 +10152,11 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
 .wl-stat.wc-waiting   { border-color: var(--line-strong); background: var(--surface-sunk); }
 .wl-stat.wc-stale     { border-color: var(--warn-line);   background: var(--warn-soft); }
 .wl-stat.wc-abandoned { border-color: var(--danger-line); background: var(--danger-soft); }
+/* NOT KNOWN IS NOT BAD. A tile counting the lines nothing can judge must not
+   borrow the warning hue: the pharmacy has not lost that money and nobody
+   needs to act on it this morning. It is the sunk surface, which is this
+   product's way of saying "this is a fact about the data, not about today". */
+.wl-stat.wc-unknown   { border-color: var(--line-strong); background: var(--surface-sunk); }
 .wl-stat.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 
 /* --- consent, per channel ------------------------------------------------- */

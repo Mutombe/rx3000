@@ -42,10 +42,18 @@ import InfoHint from "../components/InfoHint";
 interface DueItem {
   prescription_id: number; rx_number: string; item_id: number;
   patient_id: number; patient_name: string; patient_phone: string;
-  product_id: number; product: string; quantity: number; supply_days: number;
+  product_id: number; product: string;
+  /** Null on a repeat loaded from a pharmacy's previous system: the export
+      had no quantity column. Most of this pharmacy's repeat book is like
+      this, so it is a state to draw, not an edge case. */
+  quantity: number | null; supply_days: number | null;
   repeats_used: number; repeats_allowed: number; repeats_left: number;
   due_on: string; days_overdue: number; overdue: boolean;
-  in_stock: number; can_supply: boolean;
+  in_stock: number;
+  /** THREE ANSWERS, NOT TWO. True holds it, false does not, and **null means
+      the line never said how much**, so the shelf cannot be held up against
+      it at all. Treating null as false invents a shortage. */
+  can_supply: boolean | null; supply_says: string;
   /** What this one repeat is worth if the patient comes in for it. */
   value: number; cost: number;
 }
@@ -54,6 +62,9 @@ interface Due {
   /** Totals over everything due, not over the page shown. */
   total_due: number; due_value: number; overdue_value: number;
   cannot_supply: number; blocked_value: number;
+  /** Repeats due that cannot be judged against the shelf, because the line
+      does not say how many. Counted apart from `cannot_supply` on purpose. */
+  quantity_unknown: number;
 }
 
 interface Quote {
@@ -356,6 +367,19 @@ export default function Repeats() {
               </b>
               <span>Repeats due</span>
             </div>
+            {/* SAID, NOT FOLDED INTO EITHER SIDE.
+                These are repeats whose line never recorded a quantity, so
+                nothing can tell whether the shelf covers them. Counting them
+                as "cannot be filled" invents a shortage and a blocked value
+                somebody would act on; counting them as fillable invents
+                stock. The tile only appears when there are any, and it is the
+                one that explains why the figures to its left look small. */}
+            {(due?.quantity_unknown ?? 0) > 0 && (
+              <div className="wl-stat wc-unknown">
+                <b>{due?.quantity_unknown}</b>
+                <span>do not say how many</span>
+              </div>
+            )}
           </div>
 
           <div className="dt-filters">
@@ -432,7 +456,7 @@ export default function Repeats() {
                          serve them, which is the same loss for a different
                          reason. Read down the edge without reading the rows. */
                       className={`row-${
-                        !i.can_supply ? "danger"
+                        i.can_supply === false ? "danger"
                           : overdueTone(i.days_overdue,
                                         GRACE, LAPSED)}`}>
                       <SelectRow checked={picked.has(i.item_id)}
@@ -447,8 +471,14 @@ export default function Repeats() {
                         <div className="rp-what-cell">
                           <EntityLink kind="product" id={i.product_id}>{i.product}</EntityLink>
                         </div>
+                        {/* It read "null · null days" on every repeat the
+                            pharmacy brought over, because neither figure came
+                            across. Say which one is missing, in words. */}
                         <div className="muted small">
-                          {i.quantity} · {i.supply_days} days
+                          {i.quantity === null
+                            ? "Does not say how many"
+                            : `${i.quantity}${i.supply_days
+                                 ? ` · ${i.supply_days} days` : ""}`}
                         </div>
                       </td>
                       <td>
@@ -485,8 +515,27 @@ export default function Repeats() {
                             Remind in different places, and a column of
                             actions that does not line up reads as broken. */}
                         <span className="act-primary">
-                          {i.can_supply ? (
+                          {i.can_supply === null ? (
+                            /* NOT A WALL. The line cannot be dispensed until
+                               somebody puts the quantity on it - the
+                               dispensary refuses it, because it prices, owes
+                               and bills against that number. So the press
+                               goes to the same screen as Dispense, and the
+                               label says what has to happen there first
+                               rather than leaving a badge that reads as a
+                               line nobody can do anything about. */
+                            <button className="btn sm"
+                                    title={i.supply_says}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      navigate(`/dispense?rx=${i.prescription_id}`
+                                               + `&item=${i.item_id}`);
+                                    }}>
+                              Say how many
+                            </button>
+                          ) : i.can_supply ? (
                             <button className="btn primary sm"
+                                    title={i.supply_says}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       navigate(`/dispense?rx=${i.prescription_id}`
@@ -496,7 +545,9 @@ export default function Repeats() {
                               <span className="btn-count">{i.quantity}</span>
                             </button>
                           ) : (
-                            <span className="badge warn">No stock</span>
+                            <span className="badge warn" title={i.supply_says}>
+                              No stock
+                            </span>
                           )}
                         </span>
                         {/* "Alter this script" used to live here, opening
