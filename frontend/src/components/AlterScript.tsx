@@ -41,6 +41,7 @@ import { useToast } from "./Toast";
 import InfoHint from "./InfoHint";
 import { useAsk } from "./Confirm";
 import { REMOVAL_REASONS } from "../reversal";
+import ScriptLabels from "./ScriptLabels";
 
 interface Line {
   id: number; product_id: number; quantity: number;
@@ -146,6 +147,18 @@ export default function AlterScript({ onClose, onAltered, rxId,
   rxId?: number;
 }) {
   const only = !!rxId;
+  /** WHICH HALF OF THE ERRAND IS IN FRONT OF SOMEBODY.
+   *
+   *  "The lines" is the record - what was prescribed, how much, at what
+   *  price. "The labels" is what goes on the box. They are edited in the same
+   *  sitting and almost never at the same moment, which is why this is a
+   *  switch and not two panes side by side: a dialog showing both at once
+   *  would be two dense screens competing for the same attention, and the
+   *  lines would lose because the labels are the ones with pictures.
+   *
+   *  Lines first, because the record is the thing that is wrong when somebody
+   *  opens this dialog. */
+  const [pane, setPane] = useState<"lines" | "labels">("lines");
   const [term, setTerm] = useState("");
   const [hits, setHits] = useState<Found[]>([]);
   const [looking, setLooking] = useState(false);
@@ -540,7 +553,36 @@ export default function AlterScript({ onClose, onAltered, rxId,
                   <span className="muted">
                     {rx.patient ? ` · ${rx.patient.first_name} ${rx.patient.last_name}` : ""}
                   </span>
+                  {/* THE SWITCH SITS ON THE SCRIPT'S OWN LINE, not above it.
+                      Both halves are about this one script, so a second row
+                      naming nothing would be a bar for the sake of a bar. */}
+                  {/* `.seg` IS THE PRODUCT'S SEGMENTED CONTROL and it already
+                      exists. A switch drawn specially for this dialog would be
+                      a second one to keep in step with the first, and the one
+                      that falls behind is always the rarer. */}
+                  <div className="seg alt-switch" role="tablist"
+                       aria-label="The script or its labels">
+                    <button type="button" role="tab" id="alt-tab-lines"
+                            aria-selected={pane === "lines"}
+                            aria-controls="alt-pane-lines"
+                            className={pane === "lines" ? "on" : ""}
+                            onClick={() => setPane("lines")}>Lines</button>
+                    <button type="button" role="tab" id="alt-tab-labels"
+                            aria-selected={pane === "labels"}
+                            aria-controls="alt-pane-labels"
+                            className={pane === "labels" ? "on" : ""}
+                            onClick={() => setPane("labels")}>Labels</button>
+                  </div>
                 </div>
+
+                {pane === "labels" ? (
+                  <div className="alt-pane" id="alt-pane-labels" role="tabpanel"
+                       aria-labelledby="alt-tab-labels">
+                    <ScriptLabels rxId={rx.id} />
+                  </div>
+                ) : (
+                <div className="alt-pane" id="alt-pane-lines" role="tabpanel"
+                     aria-labelledby="alt-tab-lines">
 
                 {/* The lines as rows rather than a dropdown. A dropdown hides
                     which of them can be corrected behind a click, and that is
@@ -733,12 +775,21 @@ export default function AlterScript({ onClose, onAltered, rxId,
                     </div>
                   </>
                 )}
+                </div>
+                )}
               </>
             )}
           </div>
           )}
         </div>
 
+        {/* THE CORRECT BUTTON BELONGS TO THE LINES, so it is not drawn over
+            the labels. A primary action that does nothing to what is on
+            screen is worse than no action: somebody presses it, the dialog
+            reports a correction, and the sticker they were looking at is
+            unchanged. The labels print from their own buttons, where the
+            thing being printed is. */}
+        {pane === "lines" && (
         <div className="modal-actions">
           {/* ITS OWN ACT, on the far side of the row. Correcting a line and
               taking it off are different kinds of thing, and the one that
@@ -756,6 +807,7 @@ export default function AlterScript({ onClose, onAltered, rxId,
             Correct it
           </BusyButton>
         </div>
+        )}
         {prompt}
       </div>
       {/* OVER THIS ONE, not instead of it. The alter modal keeps whatever has

@@ -28464,6 +28464,116 @@ tbody[aria-busy="true"] td {
 .st-standing-toggle:focus-visible {
   outline: 2px solid var(--focus, currentColor); outline-offset: 2px;
 }
+
+/* THE ALTER DIALOG'S LINES/LABELS SWITCH.
+ *
+ * `.seg` does the drawing; this only places it. It sits on the script's own
+ * line rather than on a row of its own, so the two halves of the errand are
+ * offered beside the thing they are both about. */
+.alt-chosen { display: flex; align-items: center; gap: var(--s2); }
+.alt-chosen .alt-switch { margin-left: auto; flex: 0 0 auto; }
+.alt-pane { min-width: 0; }
+
+/* ONE SCRIPT'S LABELS, A CARD EACH.
+ *
+ * The sticker on the left is the real renderer in an iframe, so its size is
+ * the label's true size in millimetres and must not be stretched to fit a
+ * column; the fields take the rest. */
+/* THE LIST IS THE SCROLLER, NOT THE PANE ABOVE IT.
+ *
+ * `.alt-work` scrolls, which is right for the Lines half - one column of
+ * rows. Left alone it was right for the labels too, and wrong in the way that
+ * matters: the Print all bar sat inside the thing that scrolled, so by the
+ * third sticker the control for printing the set had gone off the top.
+ *
+ * Opened on one script the dialog is `height: auto`, so there was also no
+ * height for a list to fill. Both are fixed here, keyed on the labels
+ * actually being present rather than on a flag the component has to
+ * remember to pass. */
+/* TALLER FOR THE LABELS THAN FOR THE LINES, because the two halves are not
+   the same shape. A line is one row; a label is a sticker beside its text and
+   cannot be shorter than the sticker, which is 34mm of real paper. At the
+   lines' own height exactly one and a third cards fitted, which is a list
+   somebody has to explore rather than read. */
+.alt-split.alt-one:has(.sl-wrap) {
+  height: min(38rem, 80vh);
+  /* AND THE CAP ABOVE IT, which `height` alone cannot beat. `.alt-one` sets
+     `max-height: min(30rem, 62vh)` and that kept winning silently: the rule
+     below applied, the dialog did not grow, and the list stayed exactly as
+     tall as it had been. */
+  max-height: min(38rem, 80vh);
+}
+.alt-work:has(.sl-wrap) {
+  overflow: hidden; display: flex; flex-direction: column;
+}
+.alt-work:has(.sl-wrap) > .alt-pane {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+}
+.sl-wrap { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.sl-bar {
+  display: flex; align-items: center; gap: var(--s3);
+  padding-bottom: var(--s2); margin-bottom: var(--s2);
+  border-bottom: 1px solid var(--line);
+}
+.sl-count { font-size: var(--t-sm); color: var(--ink); }
+.sl-copies {
+  margin-left: auto; display: flex; align-items: center; gap: var(--s2);
+  font-size: var(--t-sm); color: var(--ink-soft);
+}
+.sl-copies input { width: 3.5rem; }
+/* SCROLLS, because a script can carry a dozen medicines and each takes a
+   sticker. The bar above stays put: "print all" is about the whole set. */
+.sl-list {
+  display: flex; flex-direction: column; gap: var(--s3);
+  overflow-y: auto; min-height: 0; padding-right: 2px;
+}
+.sl-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3);
+  align-items: start;
+  padding: var(--s2) var(--s3); border: 1px solid var(--line);
+  border-radius: var(--r-sm); background: var(--surface);
+}
+/* EDITED, SAID QUIETLY. A left edge rather than a tint: the sticker beside it
+   is white paper and a tinted card would read as the paper having changed
+   colour. */
+.sl-card.is-edited { border-left: 3px solid var(--accent, var(--brand)); }
+.sl-paper { flex: 0 0 auto; }
+.sl-paper iframe {
+  width: 54mm; height: 34mm; border: 0; display: block;
+  background: #fff; border-radius: 2px;
+}
+.sl-fields { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.sl-name {
+  display: flex; align-items: baseline; gap: var(--s2);
+  font-size: var(--t-sm); overflow-wrap: anywhere;
+}
+.sl-name .muted { margin-left: auto; flex: 0 0 auto; font-size: var(--t-xs); }
+.sl-text { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.sl-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sl-field > span { font-size: var(--t-xs); color: var(--ink-soft); }
+/* COMPACT ON PURPOSE. A sticker is a few words; a box the size of a letter
+   invites a paragraph that will not fit on 54mm of paper. */
+.sl-field textarea {
+  resize: vertical; min-height: 2rem; height: 2.1rem;
+  font-size: var(--t-sm); padding: 3px 6px; line-height: 1.3;
+}
+.sl-qty { flex-direction: row; align-items: center; gap: var(--s2); }
+.sl-qty input { width: 5rem; }
+.sl-card-actions {
+  display: flex; align-items: center; gap: var(--s2); justify-content: flex-end;
+  margin-top: 2px;
+}
+/* The quantity is on this row but belongs to the LEFT of it: it is a field,
+   and the buttons are acts. */
+.sl-card-actions .sl-qty { margin-right: auto; }
+.sl-said { font-size: var(--t-xs); margin: var(--s2) 0 0; }
+@media (max-width: 720px) {
+  .sl-card { grid-template-columns: minmax(0, 1fr); }
+  /* Narrow, the two texts stack again: half of a phone-width column is not
+     enough to read a line of directions in. */
+  .sl-text { grid-template-columns: minmax(0, 1fr); }
+  .sl-paper iframe { width: 100%; max-width: 54mm; }
+}
 </style>
 <style>body{margin:0;background:var(--bg,#eceef1);padding:20px;font-family:system-ui,sans-serif}
 .wrap{width:760px}
