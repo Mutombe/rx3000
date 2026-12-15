@@ -1,74 +1,64 @@
 # What is new
 
-## The till now takes a release by itself
+## A payment is only a payment if it is in the right money
 
-Until this version, updating a till took five acts by whoever was standing at
-it: notice the chip in the top bar, open it, press **Download**, wait for six
-megabytes, then press **Install and restart**. Mid-shift, with somebody at the
-counter, for something that does nothing for the customer in front of them.
+A medical aid pays a claim in the money of the **fund** the claim went to, not
+in the money we asked in. Most of them run two or more funds — one in US
+dollars, one in ZiG — and their statement quotes **our own figure back in
+their currency**. So a claim raised as USD 45.00 and settled by the scheme as
+ZWG 45.00 arrives on their advice as claimed 45.00, paid 45.00.
 
-Nobody did it, and that was the right decision every single time it was put to
-them. The result was that one branch's tills ran several releases behind
-another's — same product, same installer, different month.
+Nothing in those numbers is wrong. Nothing in them is right either. There is
+no shortfall to notice, no odd ratio, no gap — the figures match perfectly and
+the pharmacy has been paid about a dollar twenty-nine for a forty-five dollar
+script.
 
-The rule behind that design is kept, because it is correct: **nothing installs
-itself in the middle of a day.** A till restarting during a sale is worse than
-a till running last month's version. What was wrong was applying that rule to
-the one moment when there cannot be a sale — **launch**, where nothing is on
-screen and nobody has even signed in yet.
+Until this version the system read that as **paid in full** and marked the
+claim settled. The money owing disappeared off the outstanding list, so nobody
+chased it.
 
-So now:
+Now a payment in a currency the claim was not raised in is its own thing:
 
-- The update is **fetched without being asked**. Bytes onto a disk interrupt
-  nobody, and the install — whenever it happens — is then instant instead of a
-  wait somebody stands through.
-- If the window opened in the last few minutes, it **installs and restarts
-  itself**, before the day has started.
-- After that it waits in the top bar to be asked, exactly as it always did.
-  Mid-morning, nothing restarts on its own.
+- It is **not treated as paid**. The claim stays open and keeps showing as
+  money still to come in.
+- It is **not treated as a shortfall** either, because the scheme did pay. It
+  stays out of the chase-up list.
+- It **cannot be billed to the patient or written off**. Both are refused
+  outright, with the reason. Billing it charges somebody for medicine their
+  scheme already paid for; writing it off gives away money already received.
+- The scheme's own figure is kept exactly as they sent it, so when the rate is
+  agreed with them there is no argument about what the statement said.
 
-**One thing has to be done by hand, once.** A till that is already behind
-cannot fix itself with this, because the code that does it is in the release it
-has not taken. Each of those tills needs updating once from the top bar or the
-installer. After that, they keep themselves current and this is the last time
-anybody thinks about it.
+The advice screen says all of this in words at the top, and every figure on
+that page is now shown in **the currency the scheme actually paid in** — it
+used to put a dollar sign in front of a ZiG payment, in the largest type on
+the page.
 
-## And it now says which version it is running
+## A statement that does not say what money it is in is no longer assumed
 
-Nothing in this product had ever reported that — not a report, not a log, not
-a column anywhere. A till whose update check had been failing silently for
-five releases looked exactly like one that updated this morning, because the
-check is deliberately quiet when there is nothing to say.
+These advices arrive as a PDF or a spreadsheet, and plenty of them never state
+a currency anywhere. The system used to fill that silence in with US dollars —
+and because it then "agreed" with a dollar claim, it settled it.
 
-That is why "which of our tills are behind?" had no answer. It does now: each
-sign-in records the version, **against the shop and the branch**, because that
-question is always asked about one branch rather than the whole estate.
+An advice that does not say now simply says so: **Currency: Not stated**, and
+nothing is settled from it until somebody tells it which money it is. Where
+the document does state one, it is read from the document.
 
-A till on an older version that cannot report it still signs in exactly as
-before.
+## Two warnings that were being written and never shown
 
-## Recording a manual claim no longer asks for a fingerprint
+A claim a scheme is **holding** pending a query is not a claim they have
+refused — it pays as soon as the query is answered. The system has known the
+difference for a while and has been composing the sentence that explains it.
+That sentence was never put on the screen, so a held claim sat in a list that
+gets written off.
 
-Choose **Manual** in Pay and dispense — a claim the medical aid has already
-answered somewhere else, on their portal, over the telephone or on paper — and
-the counter was still being stopped by this:
+Both that warning and the new currency one now appear on the advice itself.
 
-> This scheme verifies members by fingerprint. Take the print, or say it is
-> going without one.
+## Which fund a member is really on
 
-A fingerprint is how a funder verifies the member on a claim we are **sending
-them**: it rides on the message, and a funder that verifies by print refuses a
-claim that arrives without one. A manual claim is not sent. There is no
-message for a print to ride on and nothing for it to prove — the screen is
-writing down a decision that was made days ago.
-
-So the counter was being held up by a sensor, and offered two answers to a
-question that should never have been put. It is no longer asked. The button on
-that path already read **Record** rather than **Dispense**, and still does:
-nothing is being decided here, it is being written down.
-
-## An update that failed to download no longer reports the wrong thing
-
-If the download failed, the install ran anyway, threw on a file that was not
-there, and the till said **"the update could not be installed"** — about a
-download that was what actually failed. It now says which one went wrong.
+Work continues on the underlying problem: most schemes run several funds, and
+which one a patient is on decides both who pays and in what money. Two
+administrators — First Mutual Health and Generation Health — answer the same
+way for every one of their funds, so their own system cannot be asked. For
+those, the statement they send is the only thing that can settle it, which is
+what the change above is for.
