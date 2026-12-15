@@ -25,6 +25,42 @@ class CurrencyError(ValueError):
     """Raised for an unknown currency or a missing rate."""
 
 
+#: Codes that name a currency this country already has under another name.
+#:
+#: Zimbabwe renamed the dollar to the gold in April 2024 and nobody's data
+#: caught up at once. NH263's register writes ZWG; a scheme list imported from
+#: a pharmacy's old system writes ZWL; a remittance PDF writes ZiG. All three
+#: are one currency, and reading them as three is how a correctly linked fund
+#: reads as a mismatch on one screen and as a match on the next.
+RENAMED = {"ZWL": "ZWG", "ZIG": "ZWG"}
+
+
+def tidy_code(code) -> str:
+    """A currency code as the rest of this system spells it.
+
+    ONE PLACE, because this was three. `nexus_funders.suggest` folded ZWL into
+    ZWG so the fund walk matched; `advice_pdf` folded ZWL and ZiG so a
+    remittance parsed; `gateway_router` folded neither, so the routing screen
+    was the only reader that would call a ZWL scheme row pointed at their ZWG
+    fund a currency mismatch - and send somebody to correct a fund that was
+    already right.
+    """
+    c = str(code or "").strip().upper()
+    return RENAMED.get(c, c)
+
+
+def other_money(a, b) -> bool:
+    """Are these two codes different currencies, where both are stated?
+
+    False when either side says nothing: an absent currency is a question, not
+    a disagreement, and treating it as one puts a warning on every row that
+    has simply never been labelled. Four scheme rows at Care Xpress carry no
+    currency at all.
+    """
+    one, two = tidy_code(a), tidy_code(b)
+    return bool(one) and bool(two) and one != two
+
+
 def base_code() -> str:
     return settings.jurisdiction.base_currency.code
 
@@ -93,6 +129,14 @@ def for_a_patient(db: Session, patient) -> str:
     active funds in more than one currency there is no single answer and the
     base currency is used, because sending a claim to a fund nobody chose is
     the fault this exists to prevent.
+
+    SO THE QUESTION IS ASKED IN FOUR PLACES, BEST EVIDENCE FIRST: the fund the
+    funder's own platform named for this membership; the funds this scheme row
+    links, where they agree; the single currency an administrator settles in,
+    read off NH263's published register; and last the scheme row's own label,
+    which beats the base currency because the base currency is a fact about
+    the shelf and not about the patient. Each is a weaker answer than the one
+    before it and a stronger one than a default.
 
     AND ONLY A CURRENCY THIS SHOP CAN PRICE. A dispensing in a currency with
     no rate on record cannot be totalled, VATed, tendered or banked, and an
@@ -175,6 +219,43 @@ def for_a_patient(db: Session, patient) -> str:
         # A register this scheme's name does not appear in, or a scheme with
         # no administrator to find. Nothing is worse off than before.
         pass
+
+    # AND LAST, THE ROW'S OWN LABEL - WHICH IS EVIDENCE, AND WAS BEING THROWN
+    # AWAY IN FAVOUR OF A DEFAULT.
+    #
+    # `MedicalAid.currency_code` is the pharmacy's own record of which
+    # currency variant of a scheme a card is on, and everything above is a
+    # better answer than it: the fund the funder named, the fund this row
+    # links, the single money an administrator settles in. Where all three
+    # have nothing to say, the choice is between the label and the base
+    # currency, and the base currency is not a fact about this patient at
+    # all - it is a fact about the shelf. A row labelled ZWG saying nothing
+    # and a row labelled nothing saying nothing were being answered
+    # identically.
+    #
+    # IS THE LABEL WORTH TRUSTING? It is the one thing here that was
+    # measurable, so it was measured, on the live estate on 15 December 2026.
+    # Of 68 fund rows linked to a scheme, 64 agree with that scheme's label
+    # and NONE disagree; the other four carry no label. Wherever the label
+    # can be checked against the fund the claim actually reaches, it is
+    # right. `nexus_funders.load` now reports it when that stops being true.
+    #
+    # WHAT IT CHANGES, which is small and ought to be stated: 30 scheme rows
+    # at Care Xpress link no fund, carrying 320 patients. The register
+    # already settles 137 of them (six PSMAS rows, whose administrator runs
+    # the single ZiG fund PSMAZW). Of the rest, four rows carry a label that
+    # is not the base currency - 37 patients, 34 of them on FMH ZWL MANUAL -
+    # and those move from US dollars to ZiG. Every other row is labelled USD
+    # or not labelled, and nothing moves.
+    #
+    # AND IT IS STILL BELOW THE FUNDER'S WORD, deliberately. Two PSMAS rows
+    # are labelled USD while NH263 publish one PSMAS fund, in ZiG; the
+    # register branch above answers those before this line is reached, and
+    # must keep doing so. The label is the last thing asked, not the first.
+    scheme = getattr(patient, "medical_aid", None)
+    label = tidy_code(getattr(scheme, "currency_code", "") if scheme else "")
+    if label:
+        return _usable(db, label)
     return base
 
 
@@ -306,8 +387,8 @@ def for_a_claim(db: Session, patient) -> tuple[str, float]:
 
     Returns the base currency and a rate of 1.0 whenever there is nothing to
     convert - no scheme, one unsupported currency, several currencies among
-    the active funds, or no rate on record - because `for_a_patient` already
-    collapses all four of those to the base code.
+    the active funds with nothing else to go on, or no rate on record -
+    because `for_a_patient` collapses all of those to the base code.
     """
     base = base_code()
     code = for_a_patient(db, patient)

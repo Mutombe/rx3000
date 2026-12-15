@@ -294,6 +294,20 @@ export default function ClaimsRouting() {
         "/api/gateway/routing/load", {});
       toast.ok(`${out["added"]} of their funds added, `
                + `${out["schemes linked"]} scheme(s) linked by their own code.`);
+      // A LINK THIS RELOAD JUST MADE WHOSE LABEL CONTRADICTS IT.
+      //
+      // The fund decides the money, so the link stands and the claim goes;
+      // what is wrong is the scheme row's own currency, which is what a
+      // dispenser reads on the screen and what narrows the fund walk. Said
+      // here rather than left for somebody to notice in the table, because
+      // this reload is what created it and somebody is standing in front of
+      // it having pressed the button.
+      const odd = (out["labels contradicted"] as string[] | undefined) ?? [];
+      if (odd.length) {
+        toast.warn(odd.length === 1 ? odd[0]
+          : `${odd.length} scheme rows are labelled in a currency their own `
+            + `fund does not settle in. ${odd[0]}`);
+      }
       load();
     } catch (e) {
       toast.error(errorText(e, "Their register could not be loaded."));

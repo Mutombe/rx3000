@@ -253,9 +253,12 @@ def suggest(name: str, currency: str = "", limit: int = 3) -> list[dict]:
     wanted = words(name)
     cur = (currency or "").strip().upper()
     # Their register writes US dollars as USD and Zimbabwe gold as ZWG; a
-    # scheme imported here may say ZWL for the same thing.
-    if cur == "ZWL":
-        cur = "ZWG"
+    # scheme imported here may say ZWL for the same thing. `currency.tidy_code`
+    # is the one place that knows, so this asks it rather than keeping the
+    # third copy of the table.
+    from .services.currency import tidy_code
+
+    cur = tidy_code(cur)
 
     scored = []
     for fund_name, fund_currency, funder, submission, fund in FUNDS:
@@ -321,6 +324,9 @@ def load(db, *, switch_id: str = "HEALTH_263") -> dict:
             with_code.setdefault(code, []).append(scheme)
 
     added = updated = linked = 0
+    # Scheme rows whose own label contradicts the fund they are linked to.
+    # Not a refusal - see below.
+    contradicted: list[str] = []
     for name, currency, funder_code, submission, fund in FUNDS:
         key = funder_id(fund)
         row = held.get(key)
@@ -358,8 +364,25 @@ def load(db, *, switch_id: str = "HEALTH_263") -> dict:
         row.switch_funder_code = funder_code
         row.switch_submission_code = submission
         row.switch_fund_code = fund
-        if not row.currency_code:
-            row.currency_code = currency
+
+        # THE CURRENCY IS THE REGISTER'S TOO, AND IT WAS THE ONE FIELD LEFT OUT.
+        #
+        # `if not row.currency_code` meant a row that already carried a
+        # currency kept it for ever, and `Funder.currency_code` defaults to
+        # "USD" in the model - so any row that existed before it was pointed
+        # at one of their funds holds US dollars whatever fund it became.
+        # `seed.py` creates eight such rows.
+        #
+        # AND THIS COLUMN DECIDES MONEY. `currency.for_a_patient` reads it,
+        # not the register, so a row the register contradicts prices every
+        # claim on that scheme in the wrong currency - silently, and no
+        # reload corrects it, because the reload was the thing not correcting
+        # it. Measured on the live estate on 15 December 2026: 68 rows carry
+        # a fund code the register publishes and 0 of them disagree. That is
+        # a fact that happens to be true, and this is what makes it stay
+        # true. On today's data this line changes nothing, which is the
+        # point.
+        row.currency_code = currency
 
         # Their submission code first, then their fund code: the submission
         # code is what their member lookup and their documents API ask for, so
@@ -377,8 +400,40 @@ def load(db, *, switch_id: str = "HEALTH_263") -> dict:
                 break
             row.medical_aid_id = scheme.id
             linked += 1
+
+            # A LABEL THAT CONTRADICTS THE FUND IS REPORTED, NEVER OBEYED AND
+            # NEVER A REFUSAL.
+            #
+            # `MedicalAid.currency_code` is a label beside the fund, and the
+            # fund decides the money - `currency.for_a_patient` says so and
+            # `claim_switch.decide` matches on `Funder.currency_code`. So a
+            # row labelled ZWG linked to a US dollar fund is not a claim in
+            # the wrong money: it is a screen telling a dispenser something
+            # the claim does not do.
+            #
+            # It is not refused here. Refusing the link holds every claim on
+            # that scheme over a label, which is a wall where a sentence
+            # would do - see `a-hold-is-a-prediction-not-a-rule`. And the
+            # label is not nothing either: `_administrator` passes it to
+            # `suggest`, which filters the candidate funds BY CURRENCY, so a
+            # stale label narrows the fund walk to the wrong half of an
+            # administrator's register.
+            #
+            # Measured on the live estate on 15 December 2026: 64 of 68
+            # linked rows agree with their label, 0 disagree, and 4 carry no
+            # label at all. Nothing was enforcing that. This is what notices
+            # when it stops being true.
+            ours = (scheme.currency_code or "").strip().upper()
+            if ours == "ZWL" or ours == "ZIG":
+                ours = "ZWG"
+            if ours and ours != (currency or "").strip().upper():
+                contradicted.append(
+                    f"{scheme.name} is labelled {ours} and is linked to "
+                    f"{name} ({fund}), which settles in {currency}. The fund "
+                    f"decides the money, so claims on this scheme go in "
+                    f"{currency}; the label is what is wrong.")
             break
 
     db.commit()
     return {"added": added, "already held": updated, "schemes linked": linked,
-            "register": PUBLISHED}
+            "register": PUBLISHED, "labels contradicted": contradicted}

@@ -34,6 +34,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
+from .currency import tidy_code
+
 #: A money figure as this advice writes them: always two decimals, sometimes
 #: negative. Deliberately strict — a quantity like "60" must not be read as a
 #: figure, or every row with a pack size would come out one column shifted.
@@ -63,7 +65,9 @@ LEGEND = re.compile(r"^(\d{1,3})\s+([A-Z][a-z].{6,})$")
 CURRENCY = re.compile(
     r"(?:Currenc(?:y|ies)|Amounts?\s+(?:are\s+)?in|Paid\s+in|Settled\s+in)"
     r"\s*[:\-]?\s*([A-Z]{3})\b", re.I)
-RENAMED = {"ZWL": "ZWG", "ZIG": "ZWG"}
+#: A renamed currency is renamed in ONE place: `currency.tidy_code`, which
+#: this calls below. See its docstring for why three copies of this table was
+#: the fault.
 
 #: Where the payment rows stop and the advice starts totalling itself. Text
 #: after one of these belongs to the statement, never to the row above it.
@@ -156,8 +160,7 @@ def read(text: str) -> Advice:
         if not advice.reference and (m := REF.match(stripped)):
             advice.reference = m.group(1)
         if not advice.currency and (m := CURRENCY.search(stripped)):
-            found = m.group(1).strip().upper()
-            advice.currency = RENAMED.get(found, found)
+            advice.currency = tidy_code(m.group(1))
         if in_legend and (m := LEGEND.match(stripped)):
             advice.reasons[m.group(1)] = m.group(2).strip()
 

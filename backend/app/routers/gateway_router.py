@@ -316,11 +316,17 @@ def claims_routing(db: Session = Depends(get_db)):
                 # currency routes on this screen and refuses at the counter.
                 # It is the exact shape of the First Mutual fault: the scheme
                 # was linked, and every USD sale against it stayed here.
-                "mismatch": bool(
-                    (scheme.currency_code or "").upper()
-                    and (funder.currency_code or "").upper()
-                    and (scheme.currency_code or "").upper()
-                    != (funder.currency_code or "").upper()),
+                # AND ZWL IS ZWG, which this comparison did not know while
+                # every other reader of the column did. `nexus_funders.suggest`
+                # normalises it - "Their register writes US dollars as USD and
+                # Zimbabwe gold as ZWG; a scheme imported here may say ZWL for
+                # the same thing" - so a row labelled ZWL pointed at their ZWG
+                # fund is correctly linked everywhere except on this screen,
+                # which would have called it a mismatch and sent somebody to
+                # fix a fund that was right. No live row says ZWL today; an
+                # imported register is one upload away from saying it again.
+                "mismatch": currency.other_money(scheme.currency_code,
+                                                 funder.currency_code),
                 # AND THE WHOLE VERDICT, FROM THE CODE THAT ACTUALLY DECIDES.
                 #
                 # `mismatch` above is this screen's own reading of one of the
