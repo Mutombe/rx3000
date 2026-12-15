@@ -80,6 +80,7 @@ from __future__ import annotations
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy.orm import Session
 
@@ -313,6 +314,15 @@ def _in_words(scheme, administrator: str, said: dict, fund: dict | None,
             f"about all of them.{warn}")
 
 
+#: Returned by the fund walk when it never got to ask - no credentials, or an
+#: administrator with nothing to choose between. DIFFERENT FROM "", which
+#: means they were asked by name and hold this membership on none of them.
+#: Collapsing the two is what let a failure to ask look like an answer.
+#: Not a control character: `no-control-character-hides-in-source` forbids
+#: one in this repo, and an exclamation mark cannot begin a fund code.
+_COULD_NOT_ASK = "!could-not-ask"
+
+
 def the_fund_they_answer_on(db: Session, *, funder_code: str,
                             administrator: str, policy: str, suffix: str,
                             national: str = "", practice: str = "") -> str:
@@ -357,6 +367,49 @@ def the_fund_they_answer_on(db: Session, *, funder_code: str,
     practice = (practice or "").strip()
     if not (policy and funder_code and practice):
         return ""
+
+    # NAMED FIRST, BECAUSE THE ADMINISTRATOR-ONLY CALL IS A LOTTERY.
+    #
+    # THE FAULT THIS FIXES, reported by the dispensary on 15 December 2026 and
+    # measured against production the day before. Their platform is documented
+    # to resolve the fund when asked with the administrator and no fund code.
+    # It does not. The measurement is in `_each_fund_by_name` below: one
+    # membership, one afternoon, sixteen identical asks, three different
+    # answers - and the fund it names is whichever one it happened to pick.
+    #
+    # That answer was then written into `patients.funder_fund_code`, a column
+    # whose whole meaning is "the fund their own platform named", and
+    # `named_fund` hands it to BOTH the routing and the money. So the fund a
+    # claim went to, and the currency it was denominated in, were decided by a
+    # coin toss. At Care Xpress 404 of 754 patients carrying a discovered fund
+    # had its currency contradict their own scheme: CELLMED USD MANUAL members
+    # claimed in ZiG, FMH USD MANUAL members sent to FIRST MUTUAL HEALTH ZWG.
+    # A dispensary reported it as "we are billing ZWL on USD and USD on ZWL".
+    #
+    # It is also both halves of the other report. A 411 "no beneficiary" whose
+    # body still names the member is this: they were asked about a fund the
+    # member is not on, and answered about that fund. The counter read it as a
+    # verdict on the person.
+    #
+    # THE NAMED WALK WAS ALREADY HERE AND ALREADY RIGHT - "asked with each
+    # fund code NAMED, the same three calls answer the same way every time" -
+    # and it was wired into the failure branch, where it could only help
+    # somebody whose lookup had already failed. Everyone whose lookup WORKED
+    # got the lottery. See `a-fix-that-covers-the-fallback-path-is-not-the-fix`.
+    #
+    # So it runs first. The administrator-only call is kept for the one thing
+    # it can still do honestly: answer when there is nothing to walk.
+    walked = _each_fund_by_name(
+        db, funder_code=funder_code,
+        administrator=administrator or funder_code,
+        policy=policy, suffix=(suffix or "").strip(),
+        national=(national or "").strip(), practice=practice,
+        deadline=time.monotonic() + gateway.LOOKUP_TIMEOUT_SECONDS)
+    if walked != _COULD_NOT_ASK:
+        # Including "": they were asked by fund and hold nobody. The
+        # administrator-only call cannot improve on that, and asking it would
+        # put a fund on the record that nothing confirmed.
+        return walked
 
     try:
         creds = nexus.Credentials()
@@ -421,12 +474,18 @@ def the_fund_they_answer_on(db: Session, *, funder_code: str,
         # administrator's funds, differently from session to session. So a
         # blank here means "nobody on whichever fund they happened to pick",
         # which is not an answer about the membership at all.
-        return _each_fund_by_name(
+        # The walk already ran above and said it could not ask, so there is
+        # nothing to retry here. Mapped rather than returned: the sentinel is
+        # this module's private business and must never reach a caller, who
+        # would write it into `funder_fund_code` and route a claim at a fund
+        # named "!could-not-ask".
+        again = _each_fund_by_name(
             db, funder_code=funder_code,
             administrator=administrator or funder_code,
             policy=policy, suffix=(suffix or "").strip(),
             national=(national or "").strip(), practice=practice,
             deadline=started + gateway.LOOKUP_TIMEOUT_SECONDS)
+        return "" if again == _COULD_NOT_ASK else again
 
     theirs = str(said.get("fund_code") or "").strip().upper()
     if not theirs:
@@ -483,20 +542,26 @@ def _each_fund_by_name(db: Session, *, funder_code: str, administrator: str,
     family = [f for f in nexus_funders.FUNDS
               if (f[2] or "").upper() == funder_code]
     if len(family) < 2:
-        return ""
+        return _COULD_NOT_ASK
     try:
         creds = nexus.Credentials()
         creds.require(nexus.Credentials.FOR_LOOKUP)
     except Exception:                                          # noqa: BLE001
+        return _COULD_NOT_ASK
+
+    # BOUNDED BY THE CLOCK, STILL. Asking together made the walk affordable;
+    # it did not buy the right to start one with the budget already gone.
+    # There is a patient at the counter, and a complete answer nobody waits
+    # for is worth less than the partial one already in hand. Returned as ""
+    # rather than `_COULD_NOT_ASK` deliberately: the time is spent, so the
+    # caller must not go and spend more of it on the administrator-only call.
+    if time.monotonic() >= deadline:
+        log.info("fund walk for %s stopped on the clock before it began",
+                 administrator or funder_code)
         return ""
-    #: A fund that holds this person but will not pay for them. Kept rather
-    #: than returned, so an ACTIVE fund later in the register still wins.
-    held_but_not_in_force = ""
+
+    asks = []
     for name, _currency, _funder, _submission, fund in family:
-        if time.monotonic() >= deadline:
-            log.info("fund walk for %s stopped on the clock", administrator
-                     or funder_code)
-            return ""
         code = (fund or "").strip().upper()
         if not code:
             continue
@@ -515,33 +580,61 @@ def _each_fund_by_name(db: Session, *, funder_code: str, administrator: str,
             )
         except Exception:                                      # noqa: BLE001
             continue
-        txn = gateway.new_transaction_id()
+        asks.append((code, name, body))
+    if not asks:
+        return _COULD_NOT_ASK
+
+    # ALL OF THEM AT ONCE, BECAUSE A COUNTER CANNOT WAIT FOR THEM IN TURN.
+    #
+    # This is what kept the reliable method in a fallback. An enquiry answers
+    # in 0.9s and a refusal takes 2.6-2.8s, and First Mutual alone has 13
+    # funds: asked one after another that is half a minute against a
+    # LOOKUP_CEILING of ten seconds, so the walk would stop on the clock and
+    # report nothing for the largest administrator on the estate. Asked
+    # together it is one round trip of waiting - the slowest of them - and
+    # 13 enquiries is a small number for their platform, not a sweep.
+    #
+    # NO DATABASE WORK INSIDE A THREAD. A Session belongs to one thread, and
+    # `gateway.record` commits. The threads do the HTTP and nothing else; the
+    # recording happens below on the caller's own session, in register order,
+    # so the trail reads the way it always did.
+    spent = max(1.0, deadline - time.monotonic())
+
+    def _put(one):
+        code, name, body = one
         started = time.monotonic()
         try:
-            reply = nexus_member.ask(body,
-                                     timeout=gateway.LOOKUP_TIMEOUT_SECONDS)
+            return code, name, body, nexus_member.ask(
+                body, timeout=gateway.LOOKUP_TIMEOUT_SECONDS), None, started
         except Exception as exc:                               # noqa: BLE001
-            try:
-                gateway.record(db, transaction_id=txn, kind="eligibility",
-                               funder_id=f"NX_{code}", switch_id="HEALTH_263",
-                               request=body,
-                               response=getattr(exc, "body", None)
-                               or {"said": str(exc)},
-                               status="FAILED",
-                               error_code=getattr(exc, "code", "") or "",
-                               http_status=0, started=started)
-                db.commit()
-            except Exception:                                  # noqa: BLE001
-                db.rollback()
-            continue
+            return code, name, body, None, exc, started
+
+    with ThreadPoolExecutor(max_workers=min(len(asks), 8)) as pool:
+        answers = list(pool.map(_put, asks, timeout=spent))
+
+    #: A fund that holds this person but will not pay for them. Kept rather
+    #: than returned, so an ACTIVE fund later in the register still wins.
+    held_but_not_in_force = ""
+    in_force = ""
+    for code, name, body, reply, failed, started in answers:
+        txn = gateway.new_transaction_id()
         try:
-            gateway.record(db, transaction_id=txn, kind="eligibility",
-                           funder_id=f"NX_{code}", switch_id="HEALTH_263",
-                           request=body, response=reply, status="PROCESSED",
-                           error_code="", http_status=200, started=started)
+            gateway.record(
+                db, transaction_id=txn, kind="eligibility",
+                funder_id=f"NX_{code}", switch_id="HEALTH_263",
+                request=body,
+                response=(reply if failed is None
+                          else (getattr(failed, "body", None)
+                                or {"said": str(failed)})),
+                status="PROCESSED" if failed is None else "FAILED",
+                error_code="" if failed is None
+                           else (getattr(failed, "code", "") or ""),
+                http_status=200 if failed is None else 0, started=started)
             db.commit()
         except Exception:                                      # noqa: BLE001
             db.rollback()
+        if failed is not None:
+            continue
         try:
             said = nexus_member.read(reply, suffix=(suffix or "").strip())
         except Exception:                                      # noqa: BLE001
@@ -554,14 +647,22 @@ def _each_fund_by_name(db: Session, *, funder_code: str, administrator: str,
                  "naming each of %s's funds", code, name, standing or "?",
                  administrator or funder_code)
         if standing == "ACTIVE":
-            return code
-        # Held, but not in force. Keep it and carry on: another of their funds
-        # may hold the same person with cover, and that is the one a dispenser
-        # needs. Only if nothing better turns up does this become the answer.
-        if not held_but_not_in_force:
+            # The first in REGISTER order, which is the order this loop runs
+            # in whatever order their platform answered in.
+            if not in_force:
+                in_force = code
+        elif not held_but_not_in_force:
+            # Held, but not in force. Another of their funds may hold the
+            # same person with cover, and that is the one a dispenser needs.
             held_but_not_in_force = code
+    if in_force:
+        return in_force
     if held_but_not_in_force:
         log.info("no fund of %s holds this membership in force; reporting %s, "
                  "which holds it", administrator or funder_code,
                  held_but_not_in_force)
-    return held_but_not_in_force
+        return held_but_not_in_force
+    # ASKED, AND THEY HOLD THIS MEMBERSHIP ON NONE OF THEM. That is an answer,
+    # and a different one from "could not ask" - nothing else is going to
+    # improve on it, least of all a call that picks a fund at random.
+    return ""
