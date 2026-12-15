@@ -612,10 +612,14 @@ def _each_fund_by_name(db: Session, *, funder_code: str, administrator: str,
     with ThreadPoolExecutor(max_workers=min(len(asks), 8)) as pool:
         answers = list(pool.map(_put, asks, timeout=spent))
 
-    #: A fund that holds this person but will not pay for them. Kept rather
-    #: than returned, so an ACTIVE fund later in the register still wins.
-    held_but_not_in_force = ""
-    in_force = ""
+    #: EVERY fund that answered, not the first. Which one wins is decided
+    #: after they have all spoken - see the test below on discrimination.
+    held_but_not_in_force: list[str] = []
+    in_force: list[str] = []
+    #: A fund we did not get a usable answer from - a timeout, a dropped
+    #: connection, a refusal from their gate. NOT a clean "nobody on this
+    #: fund", which IS an answer about that fund.
+    never_answered: list[str] = []
     for code, name, body, reply, failed, started in answers:
         txn = gateway.new_transaction_id()
         try:
@@ -634,6 +638,7 @@ def _each_fund_by_name(db: Session, *, funder_code: str, administrator: str,
         except Exception:                                      # noqa: BLE001
             db.rollback()
         if failed is not None:
+            never_answered.append(code)
             continue
         try:
             said = nexus_member.read(reply, suffix=(suffix or "").strip())
@@ -647,21 +652,67 @@ def _each_fund_by_name(db: Session, *, funder_code: str, administrator: str,
                  "naming each of %s's funds", code, name, standing or "?",
                  administrator or funder_code)
         if standing == "ACTIVE":
-            # The first in REGISTER order, which is the order this loop runs
-            # in whatever order their platform answered in.
-            if not in_force:
-                in_force = code
-        elif not held_but_not_in_force:
+            in_force.append(code)
+        else:
             # Held, but not in force. Another of their funds may hold the
             # same person with cover, and that is the one a dispenser needs.
-            held_but_not_in_force = code
+            held_but_not_in_force.append(code)
+
+    # AN INCOMPLETE WALK NEVER NAMES A FUND.
+    #
+    # The test below counts how many funds hold this member. A fund that
+    # never answered is missing from that count, so the count is wrong, and
+    # the conclusion drawn from it is wrong in the dangerous direction:
+    # measured against their production service, one Cimas membership
+    # answered "-", "CTHUZW", "-" on three consecutive walks, because when
+    # the other holders happened to fail the one that got through looked
+    # like the single discriminating answer.
+    #
+    # So a walk that could not reach every fund of the family reports
+    # nothing, and the pharmacy's own record of the fund stands. Coverage
+    # loses to correctness here: an answer we are not sure of is written into
+    # a column that decides which vault a claim reaches and what money it is
+    # denominated in.
+    if never_answered:
+        log.info("%d of %s's funds did not answer, so this walk cannot say "
+                 "which fund holds the membership", len(never_answered),
+                 administrator or funder_code)
+        return ""
+
+    # AN ANSWER THAT DOES NOT TELL THE FUNDS APART IS NOT AN ANSWER.
+    #
+    # MEASURED AGAINST THEIR PRODUCTION SERVICE, 15 December 2026. First
+    # Mutual has 13 funds. Asked about ONE membership with each fund NAMED,
+    # all thirteen answered ACTIVE - twice over, identically, in 0.7-3.1s
+    # each. Their eligibility endpoint does not discriminate by fund for this
+    # administrator: the membership answers for the whole family.
+    #
+    # So "take the fund that holds them in force" cannot resolve First Mutual,
+    # and taking the first of thirteen in register order is the SAME GUESS the
+    # administrator-only call was making, wearing the authority of a walk.
+    # It picked FMHZW - First Mutual Health, ZiG - for a member of FMH USD
+    # MANUAL, which is the dispensary's report word for word: "a USD FMH
+    # member whom the system matched a ZWG FMH".
+    #
+    # One answer means they told us something. Several means they did not,
+    # and the honest reply is nothing at all - the pharmacy's own record of
+    # the fund then stands, which is what the card says and what the counter
+    # already has on screen. A lookup is allowed to fail to improve on it.
+    if len(in_force) == 1:
+        return in_force[0]
     if in_force:
-        return in_force
-    if held_but_not_in_force:
+        log.info("%s answered ACTIVE on %d of their funds for one membership, "
+                 "so this lookup does not say which fund it is; leaving the "
+                 "pharmacy's own record to stand", administrator or funder_code,
+                 len(in_force))
+        return ""
+    if len(held_but_not_in_force) == 1:
         log.info("no fund of %s holds this membership in force; reporting %s, "
                  "which holds it", administrator or funder_code,
-                 held_but_not_in_force)
-        return held_but_not_in_force
+                 held_but_not_in_force[0])
+        return held_but_not_in_force[0]
+    if held_but_not_in_force:
+        return ""
     # ASKED, AND THEY HOLD THIS MEMBERSHIP ON NONE OF THEM. That is an answer,
     # and a different one from "could not ask" - nothing else is going to
     # improve on it, least of all a call that picks a fund at random.

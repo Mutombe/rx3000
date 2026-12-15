@@ -121,9 +121,72 @@ def _run() -> tuple[str, list]:
     return got, asked
 
 
+def _run_with(holds: dict, fail: set = frozenset()):
+    """Drive the real entry point against a platform of our own choosing."""
+    global HOLDS
+    keep_holds = HOLDS
+    HOLDS = holds
+    asked: list[str] = []
+    request, ask = _platform(asked)
+
+    def flaky(body, timeout=0):
+        if body["fund"] in fail:
+            raise RuntimeError("their gate dropped the connection")
+        return ask(body, timeout=timeout)
+
+    keep = (nexus_member.request, nexus_member.ask, nexus.Credentials,
+            fund_discovery.gateway.record,
+            fund_discovery.gateway.new_transaction_id)
+    nexus_member.request, nexus_member.ask = request, flaky
+    nexus.Credentials = _Creds
+    fund_discovery.gateway.record = lambda *a, **k: None
+    fund_discovery.gateway.new_transaction_id = lambda: "T1"
+    try:
+        return fund_discovery.the_fund_they_answer_on(
+            _NoDb(), funder_code="FLIMAS", administrator="Fidelity Life",
+            policy="a membership this pharmacy holds", suffix="01",
+            national="", practice="270822")
+    finally:
+        (nexus_member.request, nexus_member.ask, nexus.Credentials,
+         fund_discovery.gateway.record,
+         fund_discovery.gateway.new_transaction_id) = keep
+        HOLDS = keep_holds
+
+
 def faults() -> list[str]:
     said: list[str] = []
     got, asked = _run()
+
+    # ---- A LOOKUP THAT CANNOT TELL THE FUNDS APART SAYS NOTHING ---------
+    #
+    # Measured against their production service on 15 December 2026: asked
+    # about ONE membership with each fund NAMED, all thirteen of First
+    # Mutual's funds answered ACTIVE, twice over. Their endpoint does not
+    # discriminate by fund for that administrator. Taking the first of
+    # thirteen in register order is the same guess the administrator-only
+    # call was making, and it picked a ZiG fund for a member of an FMH USD
+    # scheme - the dispensary's report word for word.
+    everywhere = _run_with({"FLMUZW": "A", "FLMSZW": "A", "FMFUZW": "A"})
+    if everywhere:
+        said.append(
+            f"Every fund of the administrator answered ACTIVE and the lookup "
+            f"still named one ({everywhere}). It cannot know which; naming "
+            f"one anyway writes a guess into the column that decides both "
+            f"the vault a claim reaches and the money it is denominated in.")
+
+    # ---- AND NEITHER DOES ONE THAT COULD NOT REACH THEM ALL ------------
+    #
+    # A fund that never answered is missing from the count of holders, so a
+    # walk where the other holders happened to fail makes the one that got
+    # through look like the single discriminating answer. One Cimas
+    # membership answered "-", "CTHUZW", "-" on three consecutive walks.
+    patchy = _run_with({"FLMUZW": "A", "FMFUZW": "A"}, fail={"FMFUZW"})
+    if patchy:
+        said.append(
+            f"A fund of the family never answered and the lookup named one "
+            f"anyway ({patchy}). The count of holders it reasoned from was "
+            f"incomplete, which is how the same card answers differently on "
+            f"two consecutive walks.")
 
     # ---- THE FUNDS ARE NAMED BY THE PATH THAT ACTUALLY RUNS -------------
     if not [f for f in asked if f]:
@@ -187,6 +250,16 @@ PLANTS = [
      "        if standing == \"NOPE\":",
      "the fund that pays not winning",
      "holds this member in force"),
+    ("backend/app/services/fund_discovery.py",
+     "    if len(in_force) == 1:",
+     "    if len(in_force) >= 1:",
+     "naming one when they all answer alike",
+     "still named one"),
+    ("backend/app/services/fund_discovery.py",
+     "    if never_answered:",
+     "    if False:",
+     "naming one from an incomplete walk",
+     "never answered and the lookup named one"),
 ]
 
 
