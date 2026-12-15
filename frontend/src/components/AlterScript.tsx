@@ -29,7 +29,7 @@
  *  have to be right about.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarBlank, MagnifyingGlass, PencilSimple, Trash, Warning, X } from "@phosphor-icons/react";
+import { CalendarBlank, MagnifyingGlass, PencilSimple, Trash, Warning, WarningCircle, X } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
 import SetThePrice from "./SetThePrice";
@@ -217,6 +217,12 @@ export default function AlterScript({ onClose, onAltered, rxId,
   const [pendingPrice, setPendingPrice] =
     useState<{ id: number; each: number; kept?: boolean;
                productId: number } | null>(null);
+  /** The claim a funder is still holding that this correction has made
+   *  untrue, as the server worked it out. Null the rest of the time, which
+   *  is most of it. */
+  const [amend, setAmend] =
+    useState<{ claim_id: number; claim_number: string; funder: string;
+               amount_claimed: number; status: string } | null>(null);
   const [swapQ, setSwapQ] = useState("");
   const [swapHits, setSwapHits] = useState<any[]>([]);
   const [dosage, setDosage] = useState("");
@@ -518,14 +524,33 @@ export default function AlterScript({ onClose, onAltered, rxId,
                        + `${errorText(err, "it was refused")}`);
           }
           setPendingPrice(null);
+          offerTheAmendment(result);
           onAltered?.();
           return;
         }
         toast.ok(`${rx.rx_number} corrected.`);
+        offerTheAmendment(result);
         onAltered?.();
       },
       failed: "That correction could not be made.",
     });
+  }
+
+  /** A funder is holding a claim that no longer describes this dispensing.
+   *
+   *  THE OFFER IS A SCREEN, NOT A TOAST THAT DOES IT FOR THEM. Sending an
+   *  amendment is a message to a medical aid about money, and it is the
+   *  counter's to send, not something a correction should do on its way
+   *  past. The server works out that one is owed and says so; this puts it
+   *  in front of somebody who can act on it.
+   *
+   *  Deliberately nothing at all when no claim is affected. A cash script,
+   *  or a correction to the directions, leaves a funder's record perfectly
+   *  true, and announcing that would be a notice nobody asked for. */
+  function offerTheAmendment(result: any) {
+    const owed = result?.claim_to_amend;
+    if (!owed || !rx) { setAmend(null); return; }
+    setAmend(owed);
   }
 
   const lines: Line[] = (rx?.items ?? []).map((i: Line) => ({
@@ -914,6 +939,52 @@ export default function AlterScript({ onClose, onAltered, rxId,
             reports a correction, and the sticker they were looking at is
             unchanged. The labels print from their own buttons, where the
             thing being printed is. */}
+        {/* THE FUNDER IS HOLDING SOMETHING THAT IS NO LONGER TRUE.
+            Drawn only when the server says so, and it carries the button
+            that puts it right - a notice that only announces a problem
+            sends somebody hunting for the screen that can act on it. */}
+        {amend && rx && (
+          <div className="alt-amend">
+            <WarningCircle size={16} weight="fill" />
+            <div className="alt-amend-say">
+              <b>{amend.funder} is holding claim {amend.claim_number}</b>
+              <span>
+                It describes what this script said before the correction
+                {amend.amount_claimed > 0
+                  ? `, and ${money(amend.amount_claimed)} was claimed on it`
+                  : ""}. Sending an amendment replaces it at the funder,
+                under the same script number.
+              </span>
+            </div>
+            {/* NO `busy` PROP: BusyButton holds the promise this returns
+                and works its own busy state out from it. */}
+            <BusyButton className="btn primary" busyLabel="Sending…"
+                        onClick={async () => {
+                          try {
+                            const out = await guarded<any>(
+                              "script.alter",
+                              (token) => api.post(
+                                `/api/prescriptions/${rx.id}/amend-claim`,
+                                { claim_id: amend.claim_id,
+                                  reason: reason.trim() }, token),
+                              `Amend claim ${amend.claim_number}`);
+                            if (out === CANCELLED) return;
+                            toast.ok(`${amend.funder} has the correction: `
+                                     + `${out?.status || "sent"}.`);
+                            setAmend(null);
+                            onAltered?.();
+                          } catch (err) {
+                            toast.warn(
+                              `The amendment was not accepted: `
+                              + `${errorText(err, "the funder refused it")}`);
+                          }
+                        }}>
+              Send the amendment
+            </BusyButton>
+            <button type="button" className="btn ghost"
+                    onClick={() => setAmend(null)}>Not now</button>
+          </div>
+        )}
         {pane === "lines" && (
         <div className="modal-actions">
           {/* ITS OWN ACT, on the far side of the row. Correcting a line and

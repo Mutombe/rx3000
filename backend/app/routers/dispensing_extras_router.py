@@ -3003,6 +3003,116 @@ def _remove_line(db: Session, rx, item, reason: str, user):
             "by": user.full_name, "note": rx.notes.splitlines()[-1]}
 
 
+#: WHAT A FUNDER WAS TOLD, as opposed to what is ours alone.
+#:
+#: A claim carries the medicine, how much of it, and what it cost. It does not
+#: carry the directions, the days of supply, or - on these funders - a
+#: diagnosis corrected after the fact. Changing one of these three means the
+#: record the funder is holding no longer describes the dispensing; changing
+#: anything else means it still does.
+_TOLD_THE_FUNDER = {"product_id", "quantity", "unit_price_override"}
+
+
+def _claim_to_amend(db: Session, item) -> dict | None:
+    """The claim a funder is still holding for this line, if there is one.
+
+    Reached through the DISPENSING, because a claim belongs to a sale and a
+    sale belongs to a dispensing - the script itself has no claim. Returns
+    what the counter needs to decide, never sends anything: a funder call can
+    take a minute, and an alteration must not sit behind one.
+    """
+    sale_ids = {d.sale_id for d in (item.dispensings or []) if d.sale_id}
+    if not sale_ids:
+        return None
+    claim = (db.query(Claim)
+               .filter(Claim.sale_id.in_(sale_ids),
+                       # HELD BY THE FUNDER, AND ONLY THAT. A rejected claim
+                       # is held by nobody and a reversed one has been given
+                       # back, so neither has anything to correct - offering
+                       # to amend either would file an amendment against a
+                       # claim number the funder no longer recognises.
+                       Claim.status.in_(("APPROVED", "PARTIAL", "DEFERRED",
+                                         "SUBMITTED")),
+                       Claim.reversed_at.is_(None),
+                       Claim.claim_number.isnot(None))
+               .order_by(Claim.id.desc()).first())
+    if claim is None or not (claim.claim_number or "").strip():
+        return None
+    aid = db.get(MedicalAid, claim.medical_aid_id) if claim.medical_aid_id else None
+    return {"claim_id": claim.id, "claim_number": claim.claim_number,
+            "status": claim.status, "sale_id": claim.sale_id,
+            "funder": getattr(aid, "name", "") or "the medical aid",
+            "amount_claimed": float(claim.amount_claimed or 0)}
+
+
+@router.post("/prescriptions/{rx_id}/amend-claim")
+def amend_claim(rx_id: int, claim_id: int = Body(...),
+                reason: str = Body(default=""),
+                db: Session = Depends(get_db),
+                user: User = Depends(get_current_user),
+                _grant=Depends(require_step_up("script.alter"))):
+    """Tell the funder what the script says NOW, under the same claim.
+
+    Their section 6.5: the same endpoint, transaction type AM, and the
+    original claim number carried in `transactionLink`. What goes is the claim
+    as it SHOULD have been - every line that is staying, with the corrected
+    details - because their record format has no way to express a difference.
+
+    WHY AN AMENDMENT RATHER THAN A REVERSAL AND A NEW CLAIM. Reversing leaves
+    two documents at the funder for one dispensing and a window in between
+    where a pharmacy that has handed over medicine is owed nothing for it.
+    One message, linked to the original, leaves one record that is true.
+
+    The script keeps its number throughout. A correction is the same
+    dispensing described properly, and renumbering it would tell the funder a
+    second thing happened.
+    """
+    from ..services import claim_switch
+
+    rx = db.get(Prescription, rx_id)
+    if not rx:
+        raise HTTPException(status_code=404, detail="Prescription not found")
+    claim = db.get(Claim, claim_id)
+    if not claim:
+        raise HTTPException(status_code=404, detail="That claim is not on file.")
+    # THE ORIGINAL NUMBER, READ BEFORE THE SEND. `claim_switch.send` updates
+    # the row in place with whatever comes back, so reading it afterwards can
+    # name the amendment rather than the thing being amended.
+    original = (claim.claim_number or "").strip()
+    if not original:
+        raise HTTPException(
+            status_code=400,
+            detail="That claim has no number from the funder, so there is "
+                   "nothing for an amendment to point at. It was never "
+                   "accepted - send it as a new claim instead.")
+    if claim.reversed_at is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="That claim was reversed, so the funder is not holding it "
+                   "any more and there is nothing to correct.")
+    sale = db.get(Sale, claim.sale_id)
+    patient = db.get(Patient, claim.patient_id)
+    if sale is None or patient is None:
+        raise HTTPException(status_code=400,
+                            detail="The sale behind that claim is not on file.")
+
+    out = claim_switch.send(db, sale, patient, claim, user=user,
+                            correcting=original)
+    if out is None:
+        raise HTTPException(
+            status_code=400,
+            detail="There is no switch configured for that medical aid, so "
+                   "the amendment cannot be sent. The correction is on the "
+                   "script either way.")
+    stamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M")
+    rx.notes = (f"{rx.notes}\n[{stamp}] {user.full_name} sent an amendment "
+                f"for claim {original}: {out.get('status') or 'sent'}."
+                + (f" {reason.strip()}" if reason.strip() else "")).strip()
+    db.commit()
+    return {"amended": True, "amending": original, "rx_number": rx.rx_number,
+            **out}
+
+
 @router.post("/prescriptions/{rx_id}/alter")
 def alter_script(rx_id: int, item_id: int = Body(...),
                  quantity: int | None = Body(default=None),
@@ -3072,17 +3182,20 @@ def alter_script(rx_id: int, item_id: int = Body(...),
     gone = sum((d.quantity or 0) for d in (item.dispensings or []))
     if gone:
         where = (f"{item.product.name}: {gone} already dispensed")
-        if product_id is not None and product_id != item.product_id:
-            # The one that genuinely breaks the register, and the reason the
-            # old blanket rule existed. Kept, and now it is the only thing
-            # this sentence is about.
-            raise HTTPException(
-                status_code=400,
-                detail=f"{where}, so the medicine on this line cannot be "
-                       "changed - the register would no longer match what "
-                       "left the shelf. Reverse the dispensing first, or "
-                       "capture a new script. The directions, the diagnosis "
-                       "and the days of supply can still be corrected.")
+        # THE MEDICINE USED TO BE REFUSED HERE, AND IS NOT ANY MORE.
+        #
+        # The refusal was right about the danger and wrong about the remedy.
+        # Its sentence said the register would stop matching the shelf - true,
+        # and the answer to that is to MOVE THE STOCK, not to refuse. Told to
+        # reverse the dispensing or capture a new script, a counter that has
+        # already handed over the right medicine against the wrong line does
+        # neither: it keeps a script that says something untrue.
+        #
+        # What happens instead is below, beside the swap: the medicine that
+        # was recorded as leaving the shelf goes back on, the one that
+        # actually left comes off, and both are written as movements naming
+        # this script. The register ends up matching the shelf because it has
+        # been corrected, which is what it was protecting all along.
         if remove is True:
             raise HTTPException(
                 status_code=400,
@@ -3115,7 +3228,12 @@ def alter_script(rx_id: int, item_id: int = Body(...),
     # capture, and by whom" had no answer despite the information being there.
     recorded: list[ScriptChange] = []
 
+    #: The fields that were changed, so the claim question below can be asked
+    #: of what was actually touched rather than inferred from the prose.
+    touched: list[str] = []
+
     def record(field: str, old_value, new_value):
+        touched.append(field)
         recorded.append(ScriptChange(
             prescription_id=rx.id,
             prescription_item_id=item.id,
@@ -3135,6 +3253,52 @@ def alter_script(rx_id: int, item_id: int = Body(...),
         was = item.product.name if item.product else f"#{item.product_id}"
         changes.append(f"medicine {was} to {swap_to.name}")
         record("product_id", was, swap_to.name)
+        # THE SHELF IS PUT RIGHT BEFORE THE LINE IS, while `item.product`
+        # still names the medicine that was recorded as going out.
+        #
+        # Only for what has actually gone: `gone` is summed over the
+        # dispensings, so a line dispensed in two parts corrects both, and a
+        # line that has not gone out moves nothing at all.
+        #
+        # A dispensing names its LINE, not a product, so changing the line's
+        # medicine re-attributes every dispensing on it without touching a
+        # dispensing row. That is why only the stock needs saying.
+        if gone and item.product is not None:
+            helpers.move_stock(
+                db, item.product, gone, "adjustment", user.id,
+                reference=rx.rx_number, prescription_id=rx.id,
+                reason_code="script_altered",
+                notes=(f"Back on the shelf: {rx.rx_number} was altered from "
+                       f"{was} to {swap_to.name}. {reason.strip()}"))
+            helpers.move_stock(
+                db, swap_to, -gone, "adjustment", user.id,
+                reference=rx.rx_number, prescription_id=rx.id,
+                reason_code="script_altered",
+                notes=(f"Off the shelf: {rx.rx_number} was altered from "
+                       f"{was} to {swap_to.name}, and this is what left. "
+                       f"{reason.strip()}"))
+            changes.append(f"{gone} returned to {was} and taken from "
+                           f"{swap_to.name}")
+
+            # THE TILL AND THE FUNDER WERE BOTH TOLD THE OLD MEDICINE.
+            #
+            # A sale line names its own product - `SaleItem.product_id` - and
+            # a claim is built from the sale, not from the script. Correcting
+            # only the script leaves a receipt and a funder's record naming a
+            # medicine the patient never received, which is the misstatement
+            # this whole correction exists to end.
+            #
+            # The MEDICINE is corrected here. The MONEY is not: a sale that
+            # has been paid for cannot have its total quietly rewritten, and
+            # one that has not been paid for is re-priced at the till where
+            # somebody can see it happen. `needs_amendment` below is how the
+            # claim half is raised rather than guessed at.
+            for sold in db.query(SaleItem).filter(
+                    SaleItem.prescription_item_id == item.id).all():
+                if sold.product_id != item.product_id:
+                    continue
+                sold.product_id = swap_to.id
+                sold.description = swap_to.name
         item.product_id = product_id
         # A PRICE AGREED FOR THE OTHER MEDICINE IS NOT A PRICE FOR THIS ONE.
         # Left in place, a swap would carry the old item's agreed price onto a
@@ -3175,9 +3339,23 @@ def alter_script(rx_id: int, item_id: int = Body(...),
     rx.notes = (f"{rx.notes}\n[{stamp}] {user.full_name} altered "
                 f"{item.product.name}: {'; '.join(changes)}. "
                 f"Reason: {reason.strip()}").strip()
+
+    # DOES A FUNDER NOW HOLD A CLAIM THAT SAYS SOMETHING UNTRUE?
+    #
+    # The test is WHAT THE FUNDER WAS TOLD, not whether the price moved. A
+    # medicine swapped for another at exactly the same money still leaves
+    # their record naming a drug the patient never received - same amount,
+    # wrong claim, and the one an audit would find. Directions and a
+    # diagnosis typo are ours alone and go nowhere.
+    #
+    # Only a claim the funder is actually HOLDING: a rejected one is held by
+    # nobody, and a reversed one has already been taken back, so neither has
+    # anything to amend.
+    owing = _claim_to_amend(db, item) if _TOLD_THE_FUNDER & set(touched) else None
     db.commit()
     return {"altered": True, "rx_number": rx.rx_number, "changes": changes,
-            "by": user.full_name, "note": rx.notes.splitlines()[-1]}
+            "by": user.full_name, "note": rx.notes.splitlines()[-1],
+            "claim_to_amend": owing}
 
 
 # ---------------------------------------------------------------------------

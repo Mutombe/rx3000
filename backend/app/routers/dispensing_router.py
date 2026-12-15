@@ -26,7 +26,10 @@ from ..models import (
     # in scope, so every call raised NameError. 24 of them on production -
     # the most frequent fault on the system, and the Dispensing history
     # filter bar was simply dead for weeks.
-    MedicalAid,)
+    MedicalAid,
+    # AT THE TOP, for the same reason MedicalAid is. The history row says
+    # whether a script was corrected, which is a question about these rows.
+    ScriptChange,)
 from . import shifts_router
 
 router = APIRouter(prefix="/api/dispensing", tags=["dispensing"], dependencies=[Depends(get_current_user)])
@@ -1692,6 +1695,21 @@ def dispensing_history(
     from ..services import script_documents as _script_docs
     script_paper = _script_docs.counts_for_scripts(db, list(rx_ids))
 
+    # HOW MANY TIMES EACH SCRIPT WAS CORRECTED AFTER CAPTURE.
+    #
+    # The scripts list has carried this for a long time and the dispensary's
+    # own screens never did, so the one place a dispenser looks after handing
+    # medicine over could not say that the script had been changed. A
+    # correction is now a first-class thing that happens at the counter - the
+    # medicine, the shelf and the funder's record all move with it - and a
+    # history that does not show it is a history of something else.
+    #
+    # One query for the page, like the paper counts above it, never one a row.
+    altered_count = dict(
+        db.query(ScriptChange.prescription_id, func.count(ScriptChange.id))
+          .filter(ScriptChange.prescription_id.in_(list(rx_ids) or [0]))
+          .group_by(ScriptChange.prescription_id).all()) if rx_ids else {}
+
     # Which of these were signed for at the door. One query for the page, not
     # one per row: the signature itself is shown on the waybill's own screen,
     # and what a history row needs is only whether there is one.
@@ -1766,6 +1784,11 @@ def dispensing_history(
             # raised a claim has both, they are different numbers, and the
             # screen should never have to guess which it is looking at.
             "script_documents": script_paper.get(rx.id, 0) if rx else 0,
+            # WHETHER THIS SCRIPT WAS CORRECTED, on a claim row and a cash
+            # row alike. The counter asked for it on both: a correction is
+            # the same event whoever is paying, and showing it only where
+            # there is a funder would say it is a claims matter.
+            "alterations": altered_count.get(rx.id, 0) if rx else 0,
             "claim_status": claim.status if claim else "",
             "scheme_pays": round(claim.amount_approved, 2) if claim else 0.0,
             # WHAT THE FUNDER LEFT ON THE PATIENT, which is not the same

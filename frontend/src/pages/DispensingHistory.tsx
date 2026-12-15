@@ -127,6 +127,13 @@ interface Row {
    *  somebody has to act on; nought on a cash sale is nothing at all, so the
    *  screen never reads this without reading `claim_id` beside it. */
   documents: number;
+  /** How many times this script was corrected after it was captured.
+   *
+   *  Shown on every row, claim or cash. A correction is the same event
+   *  whoever is paying, and a dispenser looking back at what went out needs
+   *  to see that the script was changed - the medicine, the shelf and the
+   *  funder's record all move with it. */
+  alterations: number;
   /** And how many are filed against the SCRIPT. The other half of the same
    *  question, and the only half a cash row has: paper on a claim hangs off
    *  `ClaimDocumentLink`, paper on a script off `ScriptDocument`. A script
@@ -1057,6 +1064,18 @@ export default function DispensingHistory() {
                         {r.rx_number || "none"}
                       </EntityLink>
                       {r.is_repeat && <span className="muted small"> · repeat</span>}
+                      {/* THE SAME WORD THE SCRIPTS LIST USES, and the same
+                          badge, so one thing is called one thing in both
+                          places. */}
+                      {r.alterations > 0 && (
+                        <div>
+                          <span className="badge warn">
+                            <PencilSimpleLine size={10} weight="fill" />{" "}
+                            {r.alterations === 1
+                              ? "altered" : `${r.alterations} alterations`}
+                          </span>
+                        </div>
+                      )}
                     </td>
                     <td>
                       <EntityLink kind="patient" id={r.patient_id}>

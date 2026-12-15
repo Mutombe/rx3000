@@ -1288,7 +1288,14 @@ def _dispense(
         # The schedule check twenty lines above already uses `or` for the same
         # pair. This one used `and`, and one row in this database reached
         # six of five because of it.
-        if is_repeat and item.repeats_used >= item.repeats_allowed:
+        # NOT WHEN THE SCRIPT IS BEING CORRECTED. See `DispenseRequest.
+        # altering`: this asks whether a script may go out AGAIN, and a
+        # correction is the same issue put right, not a second one. Every
+        # script worth correcting has a dispensing behind it, so `is_repeat`
+        # is always true here and the rule refused every correction there is -
+        # including a one-off script, where 0 of 0 can never improve.
+        if (is_repeat and not body.altering
+                and item.repeats_used >= item.repeats_allowed):
             raise HTTPException(
                 status_code=400,
                 detail=f"{product.name}: no repeats remaining "

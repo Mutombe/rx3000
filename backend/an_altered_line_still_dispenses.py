@@ -39,10 +39,11 @@ set_current_pharmacy(1)
 db = SessionLocal()
 # A script with NOTHING DISPENSED on it, because that is the case the console
 # is in: the dispenser opened a queued script, changed a medicine on the
-# table, and has not pressed Finish yet. A line that has already gone out
-# cannot have its medicine changed at all - the register would stop matching
-# the shelf - and `/alter` refuses it by name, which is correct and is a
-# different test.
+# table, and has not pressed Finish yet. A line that has already GONE OUT is
+# a different test and has its own probe - `an_altered_script_corrects_the_
+# shelf` - because correcting one has to move stock in both directions. It
+# used to be refused outright; this comment said so, and said the refusal was
+# correct, for as long as it took somebody to read it after the rule changed.
 from app.models import Dispensing                           # noqa: E402
 gone = {d.prescription_item_id for d in db.query(Dispensing).all()}
 rx = line = None

@@ -50,6 +50,15 @@ REASONS: tuple[Reason, ...] = (
            "Goods arrived and the paperwork did not follow them."),
     Reason("returned", "Returned by a patient", False,
            "Goods came back over the counter and went onto the shelf."),
+    # ALWAYS A PAIR, AND THE PAIR NETS TO NOTHING. A script was corrected
+    # after it went out: one medicine goes back on the shelf and the one that
+    # actually left comes off it. Nothing is written off - the stock was
+    # never lost, it was recorded against the wrong product - which is why
+    # this reads as a correction rather than a loss on every report that
+    # counts what a pharmacy is writing off.
+    Reason("script_altered", "A script was corrected", False,
+           "A dispensed script named the wrong medicine. The one recorded "
+           "went back on the shelf and the one that left came off it."),
 )
 
 BY_CODE = {r.code: r for r in REASONS}

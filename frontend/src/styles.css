@@ -14847,7 +14847,10 @@ table.dt.sub th { font-size: var(--t-xs); }
    ======================================================================== */
 .disp-dense .card.sec-go.disp-bar {
   display: flex; flex-direction: row; align-items: center; gap: var(--s3);
-  flex-wrap: nowrap; max-height: none; overflow: visible;
+  /* WRAP, so the sentence has somewhere to go. `nowrap` here was what turned
+     "not enough room" into "no sentence at all": with nothing allowed onto a
+     second line, the only flexible child paid for all of it. */
+  flex-wrap: wrap; max-height: none; overflow: visible;
   padding: 6px var(--s3); margin-top: var(--s2);
   /* THE STRIP DOES NOT SHRINK.
 
@@ -14861,7 +14864,21 @@ table.dt.sub th { font-size: var(--t-xs); }
   min-height: fit-content;
 }
 .disp-status {
-  flex: 1 1 auto; min-width: 0;
+  /* `min-width: 0` ON ITS OWN MEANT "DISAPPEAR RATHER THAN OVERFLOW".
+     Every other thing in this bar is `flex: 0 0 auto` - the delivery box,
+     the initials, Hold, Copy lines, Save for later, Finish - so this slot
+     got whatever was left, and at an ordinary 1500px window that was NOTHING.
+     Measured: width 0, height 18.84, `isVisible()` false. "Ready. Finish, or
+     press F12." has been drawn and invisible, and so was every sentence that
+     ever took this slot.
+
+     A flex child with `min-width: 0` shrinks to zero rather than overflowing,
+     which is exactly why nothing ever looked broken: there was no clipped
+     word and no scrollbar to notice, just an empty strip.
+
+     So: it may shrink, down to a width a sentence can start in, and below
+     that the bar wraps and gives it a line of its own. */
+  flex: 1 1 auto; min-width: 14rem;
   display: flex; align-items: center; gap: var(--s2);
 }
 .disp-status > p {
@@ -18804,7 +18821,10 @@ button.fin-ack { cursor: pointer; }
    and shows the most recently captured scripts before anything is typed,
    because the script being corrected is nearly always one somebody has just
    keyed in and spotted a mistake on. */
-.alt-modal { max-width: 58rem; }
+/* 68rem, not 58. The dialog is tall and the content inside it was not using
+   the width: a script row carries a number, a patient, a prescriber and a
+   date, and all four were being cut short beside empty margin. */
+.alt-modal { max-width: 68rem; }
 /* Two panes of the same height, each scrolling its own content. The list used
    to run to whatever length it liked and the right-hand pane stretched to match
    it, so choosing a script meant looking at a column of rows beside half a
@@ -18812,7 +18832,9 @@ button.fin-ack { cursor: pointer; }
 .alt-split {
   display: grid; grid-template-columns: 19rem 1fr; gap: var(--s4);
   margin-top: var(--s3); align-items: stretch;
-  height: min(26rem, 55vh);
+  /* Taller, because the dialog had the room: 26rem showed six or seven rows
+     of a list somebody is hunting a script in. */
+  height: min(32rem, 66vh);
 }
 /* OPENED ON ONE SCRIPT there is no list, so there is no second column and no
    fixed height to hold a list's place: the dialog is as tall as the lines on
@@ -18828,9 +18850,10 @@ button.fin-ack { cursor: pointer; }
    number by construction and stays the same at every width. A search box run
    out to the full 58rem of the dialog reads as a page rather than a way in,
    so the column is held to a width a script number and a patient's name sit
-   comfortably in. */
+   comfortably in - 46rem, which is that and the prescriber and the date as
+   well, and still short of the dialog's own edge. */
 .alt-split.alt-hunting {
-  grid-template-columns: minmax(0, 34rem);
+  grid-template-columns: minmax(0, 46rem);
   justify-content: center;
   padding-top: var(--s4);
 }
@@ -28622,3 +28645,23 @@ tbody[aria-busy="true"] td {
      anything on a phone and the card has the full width to itself there. */
   .sl-paper { --sl-zoom: 1; }
 }
+
+/* A FUNDER IS HOLDING SOMETHING THAT IS NO LONGER TRUE.
+   Shown inside the alter dialog, under the lines, the moment a correction
+   makes a claim describe the wrong dispensing. It carries its own action:
+   a notice that only announces a problem sends somebody hunting for the
+   screen that can act on it, and we have shipped that mistake before. */
+.alt-amend {
+  display: flex; align-items: center; gap: var(--s3);
+  margin-top: var(--s3); padding: var(--s3);
+  border-radius: var(--r-md);
+  background: var(--warn-soft, rgba(234, 179, 8, .10));
+  color: var(--ink);
+}
+.alt-amend > svg { flex: none; color: var(--warn, #b45309); }
+/* The only part that may shrink: the buttons keep their width so the action
+   never collapses to an ellipsis, and the prose gives way instead. */
+.alt-amend-say { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.alt-amend-say b { font-size: var(--t-md); }
+.alt-amend-say span { font-size: var(--t-sm); color: var(--ink-mid); }
+.alt-amend .btn { flex: none; }

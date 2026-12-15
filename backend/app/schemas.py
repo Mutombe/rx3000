@@ -899,6 +899,23 @@ class DispenseClaim(BaseModel):
 
 class DispenseRequest(BaseModel):
     item_ids: list[int]
+    #: THIS IS A CORRECTION OF A SCRIPT, NOT A FRESH ISSUE OF ONE.
+    #:
+    #: Set by the console when the script was opened through Alter. It changes
+    #: one thing and says why it changes it: the repeats check is a question
+    #: about issuing a script AGAIN, and a correction is not a second issue.
+    #:
+    #: Reported from the counter: "COTRIMOXAZOLE: no repeats remaining (0/0).
+    #: A fresh prescription is required." - said to a dispenser who was
+    #: correcting the medicine on a script that had gone out once. `is_repeat`
+    #: is true there purely because the line has a dispensing behind it, which
+    #: is true of EVERY script anybody could want to correct. The rule was
+    #: answering a question nobody asked and blocking the only people who
+    #: could not get round it.
+    #:
+    #: It does not loosen anything else: the schedule, the hold, the stock and
+    #: the claim are all asked exactly as before.
+    altering: bool = False
     #: Send this bag to the till even though the same script's items are
     #: already sitting there unpaid.
     #:

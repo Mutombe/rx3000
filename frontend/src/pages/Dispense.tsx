@@ -2223,6 +2223,17 @@ export default function Dispense() {
    *  without anything having to remember to reset this. */
   const [shotTaken, setShotTaken] = useState<number | null>(null);
   const [altering, setAltering] = useState(false);
+  /** THE SCRIPT THIS CONSOLE IS CORRECTING, if it is correcting one.
+   *
+   *  Set when a script is opened through Alter, and that is the whole of the
+   *  difference: the console holds the same lines either way, but a
+   *  correction is a second look at an issue that has already happened, not
+   *  a fresh issue of a script.
+   *
+   *  `altering` above is the dialog being open. This outlives it - the dialog
+   *  closes the moment the console is filled, and the correction is only
+   *  beginning at that point. */
+  const [correctingRx, setCorrectingRx] = useState<number | null>(null);
   /** Pricing a basket for somebody deciding, rather than dispensing it.
    *
    *  A quote is the same capture with nothing committed: no stock moves, no
@@ -2340,7 +2351,7 @@ export default function Dispense() {
     // reads as already answered, so nobody is asked for a new one. See
     // `theClaimEventIsOver`.
     theClaimEventIsOver();
-    setFromRx(null); setQuoting(false); aiCheck.reset();
+    setFromRx(null); setCorrectingRx(null); setQuoting(false); aiCheck.reset();
     setFinishing(null); setChecking(null); setEditing(null); setLineChecks({}); setLaneOpen(null);
     setPrintPick({});
     setIdVerified(false); setScriptSighted(false); setPrescriberVerified(false);
@@ -2464,7 +2475,7 @@ export default function Dispense() {
       }
       setCapture(null); setCapturePaper(false);
       setDoneSale(null); setDoneRxId(null);
-      setCapDropped([]); setFromRx(null); setQuoting(false);
+      setCapDropped([]); setFromRx(null); setCorrectingRx(null); setQuoting(false);
       // The checks and any hold belonged to the script that has gone. Line
       // checks are keyed by position, so carrying them would hang the old
       // first line's clinical check on the new first line - a tick nobody
@@ -2606,7 +2617,7 @@ export default function Dispense() {
    *  way of losing work. */
   useEffect(() => {
     if (fromRx?.patientId && patient && fromRx.patientId !== patient.id) {
-      setFromRx(null);
+      setFromRx(null); setCorrectingRx(null);
     }
   }, [patient?.id, fromRx?.patientId]);
   /** Releasing a hold is a decision about why it was placed.
@@ -3881,7 +3892,6 @@ export default function Dispense() {
       toast.warn(`${p.name} is already on this script.`);
       return;
     }
-    const wasPriced = cur.price;
     setItems(items.map((x, j) => (j === idx
       ? { ...x, product: p,
           // WHAT THE SCRIPT SAID, kept so the screen can say it is being
@@ -3898,13 +3908,19 @@ export default function Dispense() {
           price: undefined, priceOverrideId: undefined,
           claim: undefined, claimOverrideId: undefined }
       : x)));
-    if (wasPriced !== undefined) {
-      // The same door the copied-script prices go through, so there is one
-      // place that turns an agreed figure into an authorisation.
-      void authoriseThePastedPrices(
-        [{ product: p, each: wasPriced, quantity: cur.quantity || 1 }],
-        `${cur.product.name} was changed to ${p.name} on the script`);
-    }
+    // THE PRICE FOLLOWS THE MEDICINE. Nothing is re-authorised here.
+    //
+    // A swap used to carry the figure agreed for the OLD medicine onto the
+    // new one, as an authorisation in its own right. It reads as careful and
+    // it is not: a price agreed for one product is a statement about that
+    // product, and putting it on another bills a different medicine at a
+    // number nobody agreed for it. The dispenser who changed the medicine
+    // then had to notice and undo it.
+    //
+    // Clearing `price` above is the whole behaviour: the line falls back to
+    // what the catalogue asks for the medicine that is now on it. Agreeing
+    // something different is still one press away, and nothing stops it -
+    // that is the dispenser's call, not ours.
     setLineChecks((m) => { const next = { ...m }; delete next[cur.product.id]; return next; });
     cellEditRef.current = null;
     setCellEdit(null);
@@ -5445,7 +5461,7 @@ export default function Dispense() {
         }
         setItems(copied);
         if (rx.doctor_id) setDoctorId(rx.doctor_id);
-        setFromRx(null);
+        setFromRx(null); setCorrectingRx(null);
         const number = rx.rx_number || rx.draft_ref || `#${rx.id}`;
         toast.ok(`${copied.length} line${copied.length === 1 ? "" : "s"} copied `
                  + `from ${number}. Choose who it is for.`);
@@ -6623,7 +6639,7 @@ export default function Dispense() {
     setFinishing(null);
     clearScriptDraft();
     refreshNextNumber();
-    setItems([]); aiCheck.reset(); setFromRx(null);
+    setItems([]); aiCheck.reset(); setFromRx(null); setCorrectingRx(null);
     setIdVerified(false); setScriptSighted(false); setPrescriberVerified(false);
     setInitials(myInitials); setIdNumber(""); setComplianceNotes("");
     setCounselPoints([]); setCounselNotes(""); setScanChecks({}); setPackExpiry({});
@@ -7024,8 +7040,6 @@ export default function Dispense() {
       // know why it failed, and the number going back is housekeeping they
       // should never have to think about.
       try {
-      // AND EVERY AUTHORISED PRICE REACHES THE SCRIPT BEFORE STOCK MOVES.
-      await carryTheOverrides(rx, items);
       // WHOSE SCRIPT IT IS, ASKED OF THE SERVER, BEFORE ANY STOCK MOVES.
       //
       // The braces to the effect that releases a script on a patient change.
@@ -7113,6 +7127,20 @@ export default function Dispense() {
         setItems((rows) => rows.map((r) => (r.alteredFrom
           ? { ...r, alteredFrom: undefined } : r)));
       }
+
+      // EVERY AUTHORISED PRICE REACHES THE SCRIPT, AND ONLY NOW.
+      //
+      // THIS USED TO RUN BEFORE THE CORRECTION ABOVE, AND THAT IS THE WHOLE
+      // OF "That price authorisation was given for a different medicine."
+      // A dispenser swaps A for B, agrees a price for B, presses Finish - and
+      // the price was posted to a line the script still said was A. The
+      // server refused it, correctly, and the refusal named a rule the
+      // dispenser had not broken.
+      //
+      // After the swap has been written, the line holds B and the
+      // authorisation is for B. Still before any stock moves, which is the
+      // property this call had to keep.
+      await carryTheOverrides(rx, items);
 
       const onScreen = new Set(items.map((i) => i.product.id));
       const selected = (rx.items ?? [])
@@ -7249,6 +7277,14 @@ export default function Dispense() {
         "stock.batch_override",
         (token) => api.post<Sale>(`/api/prescriptions/${rx.id}/dispense`, {
         item_ids: selected,
+        //: A CORRECTION OF THIS SCRIPT, NOT A SECOND ISSUE OF IT.
+        //:
+        //: Only when the console was filled through Alter AND it is still the
+        //: same script: opening a different one, or clearing the console,
+        //: ends the correction. Sent per dispensing rather than held on the
+        //: server so that nothing can be left in a correcting state by a
+        //: browser that was closed.
+        ...(correctingRx === rx.id ? { altering: true } : {}),
         //: Their answer to "this is already at the till", and only ever true
         //: because somebody was asked and said yes.
         ...(anyway ? { send_anyway: true } : {}),
@@ -11352,14 +11388,52 @@ ${d.action}`}
                      not take the slot a hold or a short shelf needs - but
                      "Ready" on its own would be a half-truth about a script
                      that is about to be corrected. */
-                  <p className="disp-say">
+                  <p className="disp-say"
+                     title={`The correction is written onto `
+                            + `${fromRx?.number ?? "the script"} with your `
+                            + `name when you dispense. It keeps its number, `
+                            + `the medicine coming off goes back on the `
+                            + `shelf and the one going out comes off it.`}>
                     <PencilSimple size={14} weight="bold" />
                     <span>
-                      {fromRx?.number ?? "This script"} is being altered:
+                      Altering {fromRx?.number ?? "this script"}:
                       {" "}{alteringNow.map((a) => `${a.was} \u2192 ${a.now}`)
-                             .join(", ")}. The correction is written onto it,
-                      with your name, when you dispense - the script keeps its
-                      number.
+                             .join(", ")}. Written on when you dispense.
+                    </span>
+                  </p>
+                ) : correctingRx && correctingRx === fromRx?.id ? (
+                  /* OPENED THROUGH ALTER, AND NOTHING CHANGED YET.
+                     The branch above says what is being swapped; this one
+                     says what the console IS, from the moment the script
+                     lands on it. Without it the screen opened through Alter
+                     was indistinguishable from the screen opened to dispense
+                     - same table, same Finish - and the only thing that ever
+                     told the dispenser which one they were on was a refusal.
+
+                     It is also the honest claim: in this state the rules that
+                     exist to stop a script going out a SECOND time are not
+                     being asked, because this is the same issue being put
+                     right. Saying so is the difference between a mode and a
+                     silent exception. */
+                  /* SHORT ON THE LINE, THE REST BEHIND THE ICON.
+                     This slot is one nowrap line that clips with an
+                     ellipsis, so a sentence written for the first visit is a
+                     sentence nobody can read on any visit - measured at an
+                     ordinary window, the explanation ended at "put right
+                     both ways,...". The standing explanation is furniture by
+                     the tenth correction; what is needed every time is which
+                     script and what state the table is in. */
+                  <p className="disp-say"
+                     title={`${fromRx?.number ?? "This script"} was opened `
+                            + `through Alter. Change what is wrong and `
+                            + `dispense: it keeps its number, the shelf is `
+                            + `put right both ways, and anything already `
+                            + `claimed can be corrected with the medical aid `
+                            + `afterwards.`}>
+                    <PencilSimple size={14} weight="bold" />
+                    <span>
+                      Correcting {fromRx?.number ?? "this script"} - it keeps
+                      its number, and the shelf follows.
                     </span>
                   </p>
                 ) : (
@@ -14814,6 +14888,10 @@ ${d.action}`}
         <AlterScript onClose={() => setAltering(false)}
                      onAltered={() => setWorklistNonce((n) => n + 1)}
                      onOpenInConsole={(id, patientId) => {
+                       // IN ALTERING MODE FROM HERE. Chosen through Alter, so
+                       // every refusal that exists to stop a script going out
+                       // a SECOND time is answering the wrong question.
+                       setCorrectingRx(id);
                        void openQueued({ patient_id: patientId,
                                          prescription_id: id, schedule: 0 });
                      }} />
