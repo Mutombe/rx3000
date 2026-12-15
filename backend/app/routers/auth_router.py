@@ -63,6 +63,21 @@ def login(body: schemas.LoginRequest, db: Session = Depends(get_db)):
             detail="This demo has ended. Everything you entered has been kept, "
                    "so ask us for an account and you can carry on from where you stopped.",
         )
+    # WHAT THIS TILL IS RUNNING, ON THE RECORD.
+    #
+    # One row per desktop sign-in, and the only way anybody can answer "which
+    # of our tills are behind". Nothing else in the product knows: the update
+    # check is deliberately silent, so a till that has not taken a release in
+    # months is indistinguishable from one that took it this morning - which
+    # is exactly how one branch ended up several versions behind another with
+    # nobody able to see it.
+    #
+    # Only when a version is sent. A browser has no installer and this would
+    # be a row saying nothing, on every sign-in, for ever.
+    if (body.app_version or "").strip():
+        audit.note(db, user,
+                   f"Signed in on RX5000 {body.app_version.strip()[:24]}",
+                   path="/api/auth/login")
     return schemas.TokenResponse(access_token=auth.create_token(user, db), user=user)
 
 

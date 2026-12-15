@@ -30,6 +30,7 @@ import { landingFor } from "../session";
 import { api, errorText, setToken } from "../api";
 import PinInput from "../components/PinInput";
 import { User } from "../types";
+import { inDesktopApp } from "../hooks/useAppUpdate";
 
 type Panel = "signin" | "reset";
 
@@ -101,11 +102,32 @@ export default function Login() {
     navigate(where, { replace: true });
   }
 
+  /** This application's version, or "" in a browser.
+   *
+   *  Never throws: a sign-in must not fail because the shell could not say
+   *  what it is. An older till that cannot answer sends nothing and signs in
+   *  exactly as before. */
+  async function tillVersion(): Promise<string> {
+    if (!inDesktopApp()) return "";
+    try {
+      const { getVersion } = await import("@tauri-apps/api/app");
+      return (await getVersion()) || "";
+    } catch { return ""; }
+  }
+
   async function submitSignIn(e: FormEvent) {
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      land(await api.post<Auth>("/api/auth/login", { username, password }));
+      land(await api.post<Auth>("/api/auth/login", {
+        username, password,
+        // WHAT THIS TILL IS RUNNING, so somebody can answer "which of ours
+        // are behind". Empty in a browser, which has no installer. Asked for
+        // here rather than sent on every call: a version changes when the
+        // application is replaced, and signing in is the first thing that
+        // happens after that.
+        app_version: await tillVersion(),
+      }));
     } catch (err) {
       setError(errorText(err, "That username and password were not accepted."));
     } finally { setBusy(false); }

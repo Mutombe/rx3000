@@ -97,6 +97,18 @@ class ORM(BaseModel):
 class LoginRequest(BaseModel):
     username: str
     password: str
+    #: WHICH VERSION OF THE TILL APPLICATION THIS IS, where it is one.
+    #:
+    #: Nothing in this product has ever reported it, and the cost of that was
+    #: not theoretical: one shop's tills ran several releases behind another's
+    #: and the question "which of our tills are behind" had no answer anywhere
+    #: - not in a report, not in a log, not in the database. A till whose
+    #: update check had been failing for five releases looked exactly like one
+    #: that was up to date.
+    #:
+    #: Empty from a browser, which has no installer and updates by loading the
+    #: page. Optional, so an older till that does not send it still signs in.
+    app_version: str = ""
 
 
 class TokenResponse(BaseModel):

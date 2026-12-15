@@ -285,6 +285,21 @@ def note(db, actor, summary: str, path: str = "", acting=None) -> None:
             actor_basis="confirmed" if acting is not None
                         and getattr(acting, "id", None) != getattr(actor, "id", None)
                         else "session",
+            # THE ACTOR'S OWN SHOP AND BRANCH, SAID RATHER THAN INHERITED.
+            #
+            # Every other caller runs inside an authenticated request, so the
+            # tenant is in force and the row is stamped for them. A note
+            # written DURING sign-in has no tenant yet - the person is only
+            # just becoming one - and the row landed with no pharmacy at all,
+            # which the tenancy layer warns about in exactly these words:
+            # "These will be invisible to every tenant."
+            #
+            # A note is about its actor, so the actor's shop is what it
+            # belongs to. The branch goes on for the same reason: "which of
+            # our tills are behind" is a question about one branch, and a
+            # row that cannot say which branch cannot answer it.
+            pharmacy_id=getattr(actor, "pharmacy_id", None),
+            branch_id=getattr(actor, "branch_id", None),
         ))
         db.commit()
     except Exception as exc:  # noqa: BLE001

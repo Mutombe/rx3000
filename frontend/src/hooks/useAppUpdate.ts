@@ -6,10 +6,23 @@
  *
  *  THREE RULES, AND THEY ARE ALL ABOUT A COUNTER
  *
- *  **Nothing installs by itself.** A till restarting on its own in the middle
- *  of a sale is worse than a till running last month's version. The update is
- *  fetched and verified in the background and then waits — indefinitely, if
- *  that is what the day is like.
+ *  **Nothing installs by itself IN THE MIDDLE OF A DAY.** A till restarting
+ *  on its own during a sale is worse than a till running last month's
+ *  version. Mid-session the update is fetched, verified, and then waits —
+ *  indefinitely, if that is what the day is like.
+ *
+ *  **But it installs itself AT LAUNCH**, where that reasoning does not apply:
+ *  nothing is on the screen, no bag is on the counter, nobody has even signed
+ *  in. The rule above was written about a sale in progress and was then
+ *  applied to the one moment there cannot be one.
+ *
+ *  THAT IS WHY A SHOP RUNS LAST MONTH'S VERSION. Updating took a till
+ *  operator noticing a chip, opening it, pressing Download, waiting, and
+ *  pressing Install and restart - five acts, mid-shift, for something that
+ *  does nothing for the customer in front of them. They did not do it, which
+ *  is the correct decision every single time it is put to them. One shop's
+ *  tills were several releases behind while another's were current, and
+ *  nothing about that was visible to anybody.
  *
  *  **Nothing blocks.** No modal on launch. The offer lives in the top bar
  *  beside the branch, where somebody notices it between customers rather than
@@ -52,7 +65,8 @@ export interface AppUpdate {
   /** Bytes fetched so far, for the progress line. */
   progress: number;
   /** Fetch and verify it. Safe to call twice. */
-  download: () => Promise<void>;
+  /** Resolves true when the bytes arrived, false when they did not. */
+  download: () => Promise<boolean>;
   /** Install and restart. Only meaningful once ready. */
   install: () => Promise<void>;
   /** Ask again now. */
@@ -89,6 +103,14 @@ export function inDesktopApp(): boolean {
  *  than half a day behind, rare enough to be invisible. */
 const EVERY_MS = 4 * 60 * 60 * 1000;
 
+/** How long after a window opens a restart still costs nobody anything.
+ *
+ *  Three minutes: long enough for the check and a 6MB download on a Zimbabwean
+ *  line, short enough that it cannot reach into somebody's morning. Past it
+ *  the update is on disk and waits to be asked for, which is the old
+ *  behaviour and the right one once the day has started. */
+const QUIET_MS = 3 * 60 * 1000;
+
 export function useAppUpdate(): AppUpdate {
   const [stage, setStage] = useState<UpdateStage>("none");
   const [result, setResult] = useState<CheckResult>("never");
@@ -108,6 +130,10 @@ export function useAppUpdate(): AppUpdate {
    *  on the one that was found rather than looking again. */
   const found = useRef<any>(null);
 
+  /** When this window opened. An update that arrives within a few minutes of
+   *  that is arriving at a till nobody is using yet. */
+  const launched = useRef(Date.now());
+
   const check = useCallback(async () => {
     if (!inDesktopApp()) return;
     try {
@@ -125,6 +151,18 @@ export function useAppUpdate(): AppUpdate {
       setNotes((update.body ?? "").trim());
       setStage("available");
       setResult("offered");
+      // FETCHED WITHOUT BEING ASKED. Bytes onto a disk: nothing restarts,
+      // nothing is interrupted, and the install - whenever it is - is then
+      // instant instead of a wait somebody is standing through.
+      const got = await download();
+      if (!got) return;
+      // AND INSTALLED, IF THIS TILL HAS ONLY JUST OPENED.
+      //
+      // The window is deliberately short. On a good line the download is
+      // seconds and the restart happens before anybody has signed in; on a
+      // bad one it is minutes, by which time somebody is working and this
+      // must not touch them. Then it waits in the top bar as it always did.
+      if (Date.now() - launched.current < QUIET_MS) await install();
     } catch (e: any) {
       // Still silent on screen: a pharmacy on a bad line should not get a
       // banner about something they cannot act on, and the till goes on
@@ -141,9 +179,13 @@ export function useAppUpdate(): AppUpdate {
     }
   }, []);
 
-  const download = useCallback(async () => {
+  /** Whether the bytes actually arrived. Returned rather than inferred from
+   *  the stage: an install run after a failed download throws on a file that
+   *  is not there, and the till would show "the update could not be
+   *  installed" about a download that was what really failed. */
+  const download = useCallback(async (): Promise<boolean> => {
     const update = found.current;
-    if (!update) return;
+    if (!update) return false;
     setStage("fetching");
     setProgress(0);
     try {
@@ -155,9 +197,11 @@ export function useAppUpdate(): AppUpdate {
         }
       });
       setStage("ready");
+      return true;
     } catch (e: any) {
       setError(String(e?.message ?? e ?? "The update could not be downloaded."));
       setStage("failed");
+      return false;
     }
   }, []);
 

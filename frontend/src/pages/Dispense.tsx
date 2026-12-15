@@ -8474,7 +8474,19 @@ export default function Dispense() {
    *  patient was chosen, so nothing here asks a second time and no control
    *  was added to this screen for it. See `services/biometric_mode.py`. */
   const signing = asked.standing?.biometric_mode || null;
-  const needsPrint = claiming && signing?.mode === "sign";
+  /** NOT ON A CLAIM THAT IS ONLY BEING WRITTEN DOWN.
+   *
+   *  A fingerprint is how a funder verifies the member on a claim we are
+   *  SENDING them: it rides on the claim, and a funder that verifies by print
+   *  refuses one that arrives without. A manual claim is not sent. It has
+   *  already been answered somewhere else - on their portal, over the
+   *  telephone, on paper - and this screen is recording what they said. There
+   *  is no message for a print to ride on and nothing for it to prove.
+   *
+   *  So the counter was being stopped by a sensor to record a claim that was
+   *  settled days ago, with "Take the print, or say it is going without one"
+   *  - two answers to a question that should not have been asked. */
+  const needsPrint = claiming && !manualClaim && signing?.mode === "sign";
 
   const splitKey = JSON.stringify(pricedItems) + `|${patient?.id ?? ""}|${JSON.stringify(aidCard)}`;
   useEffect(() => {
