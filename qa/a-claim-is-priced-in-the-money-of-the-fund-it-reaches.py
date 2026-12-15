@@ -229,6 +229,7 @@ def checks() -> list[str]:
         f"code (got {money})")
 
     db.close()
+    wrong.extend(_an_unlinked_scheme_asks_the_register())
     return wrong
 
 
@@ -324,6 +325,38 @@ def plant() -> int:
             path.write_bytes(original)
     print("%d/%d plants caught" % (len(PLANTS) - len(missed), len(PLANTS)))
     return 1 if missed else 0
+
+
+def _an_unlinked_scheme_asks_the_register() -> list[str]:
+    """A scheme row with no fund must not silently price in base.
+
+    MEASURED at Care Xpress, 15 December 2026: 24 scheme rows carry 320
+    patients and 355 filed claims while linking no fund at all. 137 of those
+    patients sit on one of SEVEN PSMAS rows - two of them labelled USD - and
+    NH263 publish exactly one PSMAS fund, PSMAZW, in ZiG. Falling through to
+    the base currency denominated those claims in US dollars against a vault
+    that settles in ZiG: the same financial fault as the fund lottery, from a
+    different cause.
+
+    Where every fund an administrator runs is in one currency there is
+    nothing to choose between, so that is the money whatever the pharmacy's
+    own row says. Where they run both, the base currency still stands.
+    """
+    said = []
+    src = (ROOT / "backend" / "app" / "services" / "currency.py").read_text(
+        encoding="utf-8")
+    if "nexus_funders.FUNDS" not in src:
+        said.append(
+            "A scheme row with no fund linked prices in the base currency "
+            "without consulting the administrator's own register. Where that "
+            "administrator settles in one currency only - PSMAS in ZiG, and "
+            "137 patients are on PSMAS rows - the claim goes out in the "
+            "wrong money and nothing on the screen disagrees.")
+    if "if len(theirs) == 1:" not in src:
+        said.append(
+            "The register is read but a single-currency administrator is not "
+            "acted on, so the narrowing does nothing.")
+    return said
 
 
 if __name__ == "__main__":

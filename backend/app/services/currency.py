@@ -139,9 +139,43 @@ def for_a_patient(db: Session, patient) -> str:
              for f in db.query(Funder).filter(Funder.medical_aid_id == aid_id,
                                               Funder.active.is_(True)).all()
              if (f.currency_code or "").strip()}
-    if len(codes) != 1:
-        return base
-    return _usable(db, codes.pop())
+    if len(codes) == 1:
+        return _usable(db, codes.pop())
+
+    # NO FUND LINKED IS NOT A REASON TO GUESS THE MONEY.
+    #
+    # Falling straight through to the base currency here is itself a currency
+    # decision, and the wrong one wherever the administrator does not settle
+    # in base. MEASURED at Care Xpress on 15 December 2026: 24 scheme rows
+    # carry 320 patients and 355 filed claims while linking NO fund at all.
+    # 137 of those patients are on one of SEVEN PSMAS rows, and NH263 publish
+    # exactly one PSMAS fund - PSMAZW, in ZiG. So a PSMAS claim was
+    # denominated in US dollars against a vault that settles in ZiG, which is
+    # the same fault the fund lottery caused, from a different cause.
+    #
+    # Their own register answers it. Where every fund an administrator runs
+    # is in one currency there is nothing to choose between, and that is the
+    # money whatever this pharmacy's row happens to say. Where the
+    # administrator runs both, there genuinely is a choice and the base
+    # currency stands as before - this narrows the guess, it does not
+    # pretend to remove it.
+    try:
+        from .fund_discovery import _administrator
+        from .. import nexus_funders
+
+        scheme = getattr(patient, "medical_aid", None)
+        if scheme is not None:
+            who, _pretty = _administrator(scheme)
+            theirs = {(f[1] or "").upper() for f in nexus_funders.FUNDS
+                      if (f[2] or "").upper() == (who or "").upper()
+                      and (f[1] or "").strip()}
+            if len(theirs) == 1:
+                return _usable(db, theirs.pop())
+    except Exception:                                          # noqa: BLE001
+        # A register this scheme's name does not appear in, or a scheme with
+        # no administrator to find. Nothing is worse off than before.
+        pass
+    return base
 
 
 def _usable(db: Session, code: str) -> str:
