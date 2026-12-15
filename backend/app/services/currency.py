@@ -200,6 +200,82 @@ def _usable(db: Session, code: str) -> str:
     return code
 
 
+def whose_word_the_money_is(db, patient) -> tuple[bool, str]:
+    """Is the money this claim converts into the FUNDER's answer, or ours?
+
+    WHY ANYBODY NEEDS TELLING. A claim settles in the money of the fund it
+    reaches, so a USD 45.00 script addressed to a ZiG fund leaves as ZWG
+    1,575.00. That is right when the fund is right. The conversion is the
+    largest single act this software performs on a figure - everything on the
+    claim multiplied by thirty-five - and it is performed on whatever fund
+    the claim is routed to.
+
+    MEASURED AT CAREXPRESS, 15 December 2026: of 5,482 insured patients, 442
+    would have a claim CONVERTED today, and the number of those whose fund
+    the funder has actually named is ZERO. Every conversion this pharmacy
+    makes rests on the pharmacy's own record of which scheme the patient is
+    on. 202 of them are FLIMAS MANUAL, an administrator whose platform CAN
+    name the fund and has not been asked for these members.
+
+    So this does not ask whether the fund is wrong. It asks who said it, and
+    returns the sentence for a dispenser when the answer is "we did".
+
+    NOT A HOLD. The claim still goes. A wall here would send a counter
+    looking for a way round, and the figure is usually right - see
+    `a-hold-is-a-prediction-not-a-rule`. What it is not is a figure anybody
+    should meet for the first time on a remittance.
+
+    Silent, deliberately, in three cases where there is nothing to warn
+    about:
+
+      the claim is not converted at all, which is 4,723 of those 5,482;
+      the funder named the fund, so the money is their word and not ours;
+      the administrator runs exactly ONE fund, so there was never a choice
+        to get wrong - thirty PSMAS patients here, whose single fund PSMAZW
+        the register settles without anybody asking.
+
+    Returns (theirs, said). `said` is empty whenever `theirs` is True.
+    """
+    try:
+        code, rate = for_a_claim(db, patient)
+    except Exception:                                          # noqa: BLE001
+        return True, ""
+    if not rate or abs(rate - 1.0) < 1e-9:
+        return True, ""
+
+    # THE COLUMN'S WHOLE MEANING IS "THE FUND THEIR OWN PLATFORM NAMED".
+    # Set, and the money is theirs; `member_standing` also fills it without
+    # asking where an administrator runs one fund, which is just as certain.
+    if str(getattr(patient, "funder_fund_code", "") or "").strip():
+        return True, ""
+
+    scheme = getattr(patient, "medical_aid", None)
+    who = pretty = ""
+    runs = 0
+    try:
+        from .fund_discovery import _administrator
+        from .. import nexus_funders
+
+        if scheme is not None:
+            who, pretty = _administrator(scheme)
+            runs = len({(f[4] or "").upper() for f in nexus_funders.FUNDS
+                        if (f[2] or "").upper() == (who or "").upper()
+                        and (f[4] or "").strip()})
+    except Exception:                                          # noqa: BLE001
+        runs = 0
+    if runs == 1:
+        return True, ""
+
+    name = (pretty or getattr(scheme, "name", "") or "This scheme").strip()
+    many = (f"which of their {runs} funds" if runs > 1 else "which fund")
+    return False, (
+        f"{name} have not told us {many} this membership is on, so this "
+        f"claim is being priced in {code} on the pharmacy's own record of "
+        f"the scheme rather than on their answer. Every figure on it is "
+        f"multiplied by {rate:g}. If this member is in fact on one of their "
+        f"{base_code()} funds, the claim leaves {rate:g} times too large.")
+
+
 def for_a_claim(db: Session, patient) -> tuple[str, float]:
     """The currency a claim for this patient settles in, and the rate to it.
 

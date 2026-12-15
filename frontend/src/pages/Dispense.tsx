@@ -8242,6 +8242,12 @@ export default function Dispense() {
     fund_currency?: string;
     fund_rate?: number;
     base_currency?: string;
+    /** Whether the FUNDER named the fund this claim converts into, or we
+     *  chose it off the pharmacy's own scheme row. False only when the
+     *  claim is converted AND the choice was ours. */
+    money_is_theirs?: boolean;
+    /** What to tell the dispenser when it was ours. Empty otherwise. */
+    money_said?: string;
     /** What the fund the claim REACHES is called, where it is routable.
      *
      *  Not the same as the medical aid row on the patient, and the
@@ -8270,6 +8276,18 @@ export default function Dispense() {
     rate: Number(split?.fund_rate) || 1,
     base: (split?.base_currency || "").toUpperCase(),
   };
+  /** A figure in the FUND's money, spelt the way this product spells one.
+   *
+   *  `money()` puts the symbol hard against the figure, which is right for
+   *  "$4.50" and wrong for a three-letter code: rendered and looked at, it
+   *  came out "ZWG157.50". One helper rather than a space added at each
+   *  call site, because the screen had two already and a third spelling
+   *  would be a third way of writing the same thing - see
+   *  `symmetry-is-a-rule-not-a-polish`.
+   */
+  const inTheirMoney = (n: number) =>
+    money(n, fundMoney.code ? `${fundMoney.code}\u00a0` : undefined);
+
   /** Whether the fund settles in a different money from the till. */
   const twoMonies = !!fundMoney.code && !!fundMoney.base
     && fundMoney.code !== fundMoney.base;
@@ -13614,8 +13632,7 @@ ${d.action}`}
                                   <dt>{schemeName || "Scheme"} paid</dt>
                                   <dd>
                                     <span className="fin-figure is-flat">
-                                      {money(manualMoney.paid,
-                                             fundMoney.code || undefined)}
+                                      {inTheirMoney(manualMoney.paid)}
                                     </span>
                                   </dd>
                                   <dt>Shortfall</dt>
@@ -13669,6 +13686,25 @@ ${d.action}`}
                                         : (split.claimed ?? split.total))}
                                       <CaretDown size={10} weight="bold" aria-hidden="true" />
                                     </button>
+                                    {/* THE FIGURE THAT ACTUALLY LEAVES.
+                                        A claim settles in the money of the
+                                        fund it reaches, and nothing on this
+                                        screen said so unless the claim was
+                                        being typed in by hand. So a USD
+                                        45.00 script went to a ZiG fund as
+                                        ZWG 1,575.00 and the only number the
+                                        dispenser ever saw was 45.00. 442 of
+                                        this pharmacy's insured patients are
+                                        converted like this. */}
+                                    {twoMonies && (
+                                      <small className="fin-manual-rate">
+                                        sent as{"\u00a0"}
+                                        {inTheirMoney(
+                                          (estimated ? (split.scheme_pays ?? 0)
+                                           : (split.claimed ?? split.total ?? 0))
+                                          * (fundMoney.rate || 1))}
+                                      </small>
+                                    )}
                                   </dd>
                                 </>
                               )}
@@ -13854,6 +13890,27 @@ ${d.action}`}
                                 paid - so the sentence contradicts the thing
                                 being done, in red, next to the amounts they
                                 allowed. */}
+                            {/* AND WHOSE WORD THAT CONVERSION IS.
+                                Shown only where the claim is converted AND
+                                the fund was OUR choice rather than the
+                                funder's answer - at this pharmacy that is
+                                442 patients of 5,482, and the number whose
+                                fund the funder actually named is nought.
+                                Not a hold: the claim still goes, and the
+                                figure is usually right. It is here so that
+                                nobody meets it for the first time on a
+                                remittance. */}
+                            {twoMonies && split?.money_is_theirs === false
+                             && split?.money_said && (
+                              <p className="fin-note is-warn is-oneline"
+                                 title={split.money_said}>
+                                <Warning size={13} weight="fill" />
+                                <span>
+                                  <b>This claim is priced on our record, not
+                                  their answer.</b>{" "}{split.money_said}
+                                </span>
+                              </p>
+                            )}
                             {split?.will_reach_funder === false && !manualClaim && (
                               <p className="fin-note is-warn is-oneline"
                                  title={"This claim will not reach a funder. "

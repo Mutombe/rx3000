@@ -362,8 +362,25 @@ def claim_estimate(patient_id: int | None = Body(default=None),
     # The server's answer still decides what is stored; this is only so the
     # screen can show the same thing before it gets there.
     fund_code, fund_rate = "", 1.0
+    money_is_theirs, money_said = True, ""
     if patient is not None and getattr(patient, "medical_aid_id", None):
         fund_code, fund_rate = currency.for_a_claim(db, patient)
+        # AND WHOSE WORD THAT RATE IS.
+        #
+        # The two fields above are enough to DO the conversion and not
+        # enough to judge it. Multiplying a USD 45.00 script into ZWG
+        # 1,575.00 is the largest single act this software performs on a
+        # figure, and it is performed on whichever fund the claim is routed
+        # to - which, for 442 of this pharmacy's 5,482 insured patients, is
+        # a fund the funder has never been asked about and has never named.
+        # Measured the same day: the number of converted claims here resting
+        # on a fund the funder DID name is nought.
+        #
+        # So the console is told who said it. Not to stop the claim - the
+        # figure is usually right - but so that nobody meets it for the
+        # first time on a remittance.
+        money_is_theirs, money_said = currency.whose_word_the_money_is(
+            db, patient)
 
     return out | {
         "will_reach_funder": bool(going.usable) if going is not None else None,
@@ -375,6 +392,13 @@ def claim_estimate(patient_id: int | None = Body(default=None),
         "fund_currency": fund_code,
         "fund_rate": fund_rate,
         "base_currency": currency.base_code(),
+        # True where the funder named this fund, or where their register
+        # leaves no choice. False only where WE chose it and the claim is
+        # converted on that choice.
+        "money_is_theirs": money_is_theirs,
+        # Empty whenever there is nothing to say, which is the overwhelming
+        # majority - a claim at par, a fund they named, a one-fund society.
+        "money_said": money_said,
         # AND WHAT THE FUND IS ACTUALLY CALLED.
         #
         # The console named the claim after the MEDICAL AID ROW on the
