@@ -5399,6 +5399,15 @@ export default function Dispense() {
     (async () => {
       try {
         const rx = await api.get<any>(`/api/prescriptions/${rxId}`);
+        // `?correcting=1` SAYS WHICH KIND OF OPEN THIS IS.
+        //
+        // The same loader serves "dispense this script" and "correct this
+        // script", and the two are not the same screen: a correction is the
+        // issue that already happened put right, so the rules that exist to
+        // stop a second issue must not be asked of it. The alter dialog's
+        // "Open in the console" sends the flag; an ordinary `?rx=` link does
+        // not, and gets the ordinary screen.
+        if (params.get("correcting") === "1") setCorrectingRx(rx.id);
         await openQueued({
           patient_id: rx.patient_id,
           prescription_id: rx.id,
@@ -5411,6 +5420,7 @@ export default function Dispense() {
         const next = new URLSearchParams(params);
         next.delete("rx");
         next.delete("item");
+        next.delete("correcting");
         setParams(next, { replace: true });
       }
     })();

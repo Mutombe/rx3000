@@ -2400,6 +2400,18 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
 .product-pick.is-current:hover { border-color: var(--line); }
 
 .modal-actions .alt-remove { margin-right: auto; }
+/* THE OTHER WAY OF DOING THE SAME ERRAND, beside the one this dialog does.
+   Not `primary` - there is one primary act in a dialog and it is Correct it;
+   not `ghost` either, which is what the destructive and dismissive buttons
+   wear here. A bordered button reads as a real alternative rather than as a
+   way out. */
+.modal-actions .alt-to-console {
+  border: 1px solid var(--line-strong); background: var(--surface);
+  color: var(--ink);
+}
+.modal-actions .alt-to-console:hover:not(:disabled) {
+  border-color: var(--accent, var(--ink));
+}
 
 /* `.sc-actions` AND `.sc-claimform` STOOD HERE AND HAVE BOTH GONE.
    `.sc-claimform` was already dead - nothing in the product had carried it
@@ -18927,6 +18939,36 @@ button.fin-ack { cursor: pointer; }
 .alt-line:hover:not(:disabled) { border-color: var(--line-strong); }
 .alt-line.is-picked { border-color: var(--accent, var(--ink)); box-shadow: inset 0 0 0 1px var(--accent, var(--ink)); }
 .alt-line.is-gone { opacity: .55; cursor: not-allowed; }
+/* THE LINE AND ITS TWO ACTS SHARE A ROW.
+   The row chooses which line is being corrected; the buttons beside it edit
+   that line or take it off. They are siblings of the radio rather than
+   children of it, because a button inside a button is not a thing a browser
+   will give you - the row would have eaten both presses. */
+.alt-line-row { display: flex; align-items: center; gap: var(--s2); }
+.alt-line-row + .alt-line-row { margin-top: var(--s2); }
+.alt-line-row > .alt-line { flex: 1; min-width: 0; }
+.alt-line-act {
+  /* SQUARE, AND THE ROW'S OWN HEIGHT. `height: auto` inside a stretching row
+     made these as tall as the medicine name plus its padding, so two small
+     icons floated in two tall boxes. The row sets the height; these match it
+     and are as wide as they are tall. */
+  flex: 0 0 auto; display: inline-flex; align-items: center;
+  justify-content: center; width: var(--control); padding: 0;
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--surface); color: var(--ink-mid); cursor: pointer;
+}
+.alt-line-act:hover:not(:disabled) {
+  border-color: var(--line-strong); color: var(--ink);
+}
+.alt-line-act:disabled { opacity: .45; cursor: not-allowed; }
+/* RED, AND ONLY THE BIN. Taking a line off is the one correction here that
+   cannot be corrected back, so it is the one thing on the row that looks
+   different. */
+.alt-line-act.is-danger { color: var(--danger, #b91c1c); }
+.alt-line-act.is-danger:hover:not(:disabled) {
+  border-color: var(--danger, #b91c1c);
+  background: var(--danger-soft, rgba(185, 28, 28, .08));
+}
 .alt-line-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .alt-line-qty { font-variant-numeric: tabular-nums; color: var(--ink-mid); }
 .alt-all-gone {
@@ -28665,3 +28707,19 @@ tbody[aria-busy="true"] td {
 .alt-amend-say b { font-size: var(--t-md); }
 .alt-amend-say span { font-size: var(--t-sm); color: var(--ink-mid); }
 .alt-amend .btn { flex: none; }
+
+/* ONE LINE OF A SCRIPT, AND EVERYTHING ABOUT IT.
+   Narrow on purpose: it holds four short fields and a reason that is usually
+   not there. A dialog as wide as the one behind it would read as a second
+   screen rather than as a detail of the row that opened it. */
+.modal.line-edit { max-width: 34rem; }
+/* The price sits in the same row as quantity and days and must not look like
+   a different kind of thing: same height, same border, same everything. Only
+   its hint changes, because only its hint has something to say. */
+.modal.line-edit .field-hint { min-height: 1.1em; }
+/* The figures the row's editor changes, read back on the row. Tabular, so a
+   column of prices lines up on the decimal point rather than wandering. */
+.alt-line-each, .alt-line-days {
+  flex: 0 0 auto; font-size: var(--t-sm); color: var(--ink-mid);
+  font-variant-numeric: tabular-nums;
+}

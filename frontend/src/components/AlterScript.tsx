@@ -29,10 +29,12 @@
  *  have to be right about.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarBlank, MagnifyingGlass, PencilSimple, Trash, Warning, WarningCircle, X } from "@phosphor-icons/react";
+import { useNavigate } from "react-router-dom";
+import { CalendarBlank, MagnifyingGlass, PencilSimple, Table, Trash, Warning, WarningCircle, X } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
 import SetThePrice from "./SetThePrice";
+import LineEdit, { type LineEditValues } from "./LineEdit";
 import { useOptimistic } from "../hooks/useOptimistic";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
@@ -223,6 +225,8 @@ export default function AlterScript({ onClose, onAltered, rxId,
   const [amend, setAmend] =
     useState<{ claim_id: number; claim_number: string; funder: string;
                amount_claimed: number; status: string } | null>(null);
+  /** The line whose own editor is open, if one is. */
+  const [editing, setEditing] = useState<number | null>(null);
   const [swapQ, setSwapQ] = useState("");
   const [swapHits, setSwapHits] = useState<any[]>([]);
   const [dosage, setDosage] = useState("");
@@ -246,6 +250,7 @@ export default function AlterScript({ onClose, onAltered, rxId,
   const [priceBusy, setPriceBusy] = useState(false);
 
   const { guarded, prompt } = useStepUp();
+  const navigate = useNavigate();
   const toast = useToast();
   const run = useOptimistic();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -356,9 +361,20 @@ export default function AlterScript({ onClose, onAltered, rxId,
   /** Take the line off the script. Its own act, with its own confirmation:
    *  removal is the one correction here that cannot be undone by correcting
    *  it back, so it does not share a button with the edits. */
-  async function removeLine() {
-    if (!rx || !itemId || !line) return;
-    const name = line.product?.name ?? `#${line.product_id}`;
+  /** `which` IS PASSED, NEVER READ BACK OFF THE SELECTION.
+   *
+   *  The row's bin selects the line and asks in the same press, and React
+   *  has not applied the selection by the time this runs - so reading
+   *  `itemId` here would take off whichever line happened to be chosen
+   *  before. The footer's button passes the selected id; the row's passes
+   *  its own. Nothing is inferred. */
+  async function removeLine(which?: number) {
+    const id = which ?? itemId;
+    const target = id
+      ? (rx?.items ?? []).find((i: Line) => i.id === id) as Line | undefined
+      : undefined;
+    if (!rx || !id || !target) return;
+    const name = target.product?.name ?? `#${target.product_id}`;
     const go = await askFor({
       title: `Take ${name} off ${rx.rx_number}?`,
       body: "The line goes from the script. What has been dispensed, billed "
@@ -383,7 +399,7 @@ export default function AlterScript({ onClose, onAltered, rxId,
         const result = await guarded(
           "script.alter",
           (token) => api.post(`/api/prescriptions/${rx.id}/alter`, {
-            item_id: itemId, remove: true, reason: go.value.trim(),
+            item_id: id, remove: true, reason: go.value.trim(),
           }, token),
           `Remove a line from ${rx.rx_number}`,
         );
@@ -487,11 +503,17 @@ export default function AlterScript({ onClose, onAltered, rxId,
     });
   }
 
+  /** A price agreed in the row's editor that has not come back yet. */
+  const priceInFlight = useRef<Promise<void> | null>(null);
+
   async function save() {
     if (!rx || !itemId) return;
     run({
       shut: onClose,
       work: async () => {
+        // ANY PRICE STILL BEING AGREED LANDS FIRST, so the correction below
+        // carries it rather than racing it.
+        if (priceInFlight.current) await priceInFlight.current;
 
         const result = await guarded(
           "script.alter",
@@ -511,7 +533,12 @@ export default function AlterScript({ onClose, onAltered, rxId,
         // After the swap and never before it. If this fails the correction
         // still stands - the medicine has been swapped - so it says what is
         // and is not done rather than reporting the whole thing as failed.
-        if (pendingPrice && pendingPrice.productId === (swapTo?.id ?? 0)) {
+        // THE MEDICINE THE LINE WILL HOLD, which is the incoming one where
+        // a swap was chosen and the line's own where none was. It used to
+        // compare against `swapTo?.id ?? 0`, so a price agreed in the row's
+        // editor with no swap could never match and was silently dropped.
+        if (pendingPrice
+            && pendingPrice.productId === (swapTo?.id ?? line?.product_id)) {
           try {
             await api.post(
               `/api/prescriptions/${rx.id}/items/${itemId}/price`,
@@ -534,6 +561,59 @@ export default function AlterScript({ onClose, onAltered, rxId,
       },
       failed: "That correction could not be made.",
     });
+  }
+
+  /** What the row's editor saved, taken into the correction.
+   *
+   *  THE TEXT FIELDS ARE JUST STATE; the price is an authorisation, so it is
+   *  taken here and HELD rather than applied. Held for both cases now - with
+   *  a swap because the line does not hold that medicine yet, and without one
+   *  because "Save it for the correction" has to mean what it says: nothing
+   *  this dialog shows is written until Correct it is pressed.
+   */
+  function keepTheEdit(v: LineEditValues) {
+    setQuantity(v.quantity);
+    setSupplyDays(v.supplyDays);
+    setDosage(v.dosage);
+    setEditing(null);
+    if (!v.priceEach.trim() || !rx || !line) return;
+    // THE AUTHORISATION IS KEPT, NOT JUST STARTED.
+    //
+    // The editor closes on the press, as every decision in this product
+    // does, and the code is asked for behind it. "Correct it" could then be
+    // pressed while that is still in the air, and the price would be
+    // authorised against a line that had already been corrected without it -
+    // agreed, recorded, and applied to nothing. `save` waits on this.
+    const target = swapTo ?? line.product;
+    const targetId = swapTo ? swapTo.id : line.product_id;
+    const before = swapTo ? catalogueEach(swapTo) : priceNow(line);
+    const each = Number(v.priceEach);
+    priceInFlight.current = (async () => {
+      try {
+        const said = await guarded<{ id: number; now: number; kept?: boolean }>(
+          "script.price_set",
+          (token) => api.post("/api/price-override", {
+            product_id: targetId,
+            now: Number(each.toFixed(4)),
+            was: before ?? 0,
+            quantity: line.quantity,
+            reason: v.priceReason,
+            keep: false,
+          }, token),
+          `${target?.name ?? "this line"} · `
+          + `${before === null ? "no price" : money(before)} \u2192 `
+          + `${money(each)} each`,
+        );
+        if (said === CANCELLED) return;
+        setPendingPrice({ id: said.id, each: said.now, kept: said.kept,
+                          productId: targetId });
+      } catch (err) {
+        toast.warn(`That price was not agreed: `
+                   + `${errorText(err, "it was refused")}`);
+      } finally {
+        priceInFlight.current = null;
+      }
+    })();
   }
 
   /** A funder is holding a claim that no longer describes this dispensing.
@@ -714,9 +794,16 @@ export default function AlterScript({ onClose, onAltered, rxId,
                        patient has the sum of them, not "2". */
                     const out = (i.dispensings ?? [])
                       .reduce((n, d) => n + (d.quantity ?? 0), 0);
+                    /* THE LINE AND ITS TWO ACTS, on one row.
+                       The row itself still chooses which line is being
+                       corrected; the two buttons beside it are their own
+                       controls, so they sit OUTSIDE the radio rather than
+                       inside it - a button nested in a button is not a thing
+                       a browser can do, and the row would have swallowed
+                       both presses. */
                     return (
-                      <button type="button" key={i.id}
-                              role="radio" aria-checked={itemId === i.id}
+                      <div className="alt-line-row" key={i.id}>
+                      <button type="button"
                               /* A DISPENSED LINE IS STILL SELECTABLE.
                                  It used to be disabled outright, so the one
                                  correction people actually need on a line
@@ -740,10 +827,50 @@ export default function AlterScript({ onClose, onAltered, rxId,
                           {i.product?.strength ? ` ${i.product.strength}` : ""}
                         </span>
                         <span className="alt-line-qty">×{i.quantity}</span>
+                        {/* WHAT THE PENCIL CHANGES, ON THE ROW IT CHANGES IT
+                            ON. The numbers moved into the editor, and a list
+                            that then showed only a name would make somebody
+                            open four dialogs to find the line they meant. */}
+                        {priceNow(i) !== null && (
+                          <span className="alt-line-each">
+                            {money(priceNow(i)!)} each
+                          </span>
+                        )}
+                        {i.supply_days ? (
+                          <span className="alt-line-days">
+                            {i.supply_days}d
+                          </span>
+                        ) : null}
                         {out > 0 && (
                           <span className="badge muted">{out} dispensed</span>
                         )}
                       </button>
+                      {/* EDIT. Opens the one line's own editor: how many,
+                          how long, what the label says and what it costs,
+                          together, instead of four fields that belong to
+                          whichever row happens to be chosen. It picks the
+                          line first, because a correction is sent for one
+                          line and the editor must be about the line whose
+                          button was pressed. */}
+                      <button type="button" className="alt-line-act"
+                              disabled={opening}
+                              title={`Edit ${i.product?.name ?? "this line"}`}
+                              aria-label={`Edit ${i.product?.name ?? "this line"}`}
+                              onClick={() => { setItemId(i.id); setEditing(i.id); }}>
+                        <PencilSimple size={14} weight="bold" />
+                      </button>
+                      {/* AND TAKE IT OFF. Red, and on the far side, because
+                          it is the one correction here that cannot be
+                          corrected back. It asks for its own reason. */}
+                      <button type="button" className="alt-line-act is-danger"
+                              disabled={opening}
+                              title={`Take ${i.product?.name ?? "this line"} off the script`}
+                              aria-label={`Take ${i.product?.name ?? "this line"} off the script`}
+                              onClick={() => { setItemId(i.id);
+                                               void removeLine(i.id); }}>
+                        <Trash size={14} weight="bold" />
+                      </button>
+                      </div>
                     );
                   })}
                   {lines.length === 0 && (
@@ -837,22 +964,16 @@ export default function AlterScript({ onClose, onAltered, rxId,
                       )}
                     </div>
 
-                    <div className="form-row">
-                      <div className="field span-3">
-                        <label>Quantity</label>
-                        <input type="number" min={1} value={quantity}
-                               onChange={(e) => setQuantity(e.target.value)} />
-                      </div>
-                      <div className="field span-3">
-                        <label>Supply days</label>
-                        <input type="number" min={1} value={supplyDays}
-                               onChange={(e) => setSupplyDays(e.target.value)} />
-                      </div>
-                      <div className="field span-6">
-                        <label>Directions</label>
-                        <input value={dosage} onChange={(e) => setDosage(e.target.value)} />
-                      </div>
-                    </div>
+                    {/* THE FOUR FIELDS HAVE MOVED ONTO THE ROW THEY DESCRIBE.
+                        They stood here, under the list, belonging to whichever
+                        line happened to be chosen - which reads as a guess the
+                        moment a script has more than one line, and gave the
+                        row itself nothing to say for itself. The pencil on
+                        each row opens them, against that row's medicine.
+
+                        What is still here is what is NOT about one line's
+                        numbers: which medicine the line is for, and why any of
+                        this is being changed. */}
 
                     {/* THE PRICE, WHICH THIS MODAL COULD NOT TOUCH.
                         It could correct the medicine, the quantity, the
@@ -943,6 +1064,28 @@ export default function AlterScript({ onClose, onAltered, rxId,
             Drawn only when the server says so, and it carries the button
             that puts it right - a notice that only announces a problem
             sends somebody hunting for the screen that can act on it. */}
+        {/* THE ROW'S OWN EDITOR. Mounted against the line that was pressed
+            and against the medicine that line will HOLD - the incoming one
+            where a swap has been chosen, so the figures being typed are
+            about the medicine the patient is going to get. */}
+        {editing !== null && line && (
+          <LineEdit
+            medicine={swapTo
+              ? `${swapTo.name}${swapTo.strength ? ` ${swapTo.strength}` : ""}`
+              : `${line.product?.name ?? `#${line.product_id}`}`
+                + `${line.product?.strength ? ` ${line.product.strength}` : ""}`}
+            priceNow={swapTo ? catalogueEach(swapTo) : priceNow(line)}
+            priceSaid={swapTo
+              ? `What the catalogue asks for ${swapTo.name}. Nothing is `
+                + `agreed for it on this script yet.`
+              : line.unit_price_override !== null
+                && line.unit_price_override !== undefined
+                ? `Agreed on ${rx?.rx_number ?? "this script"}.`
+                : "What the catalogue asks for it."}
+            initial={{ quantity, supplyDays, dosage }}
+            onSave={keepTheEdit}
+            onClose={() => setEditing(null)} />
+        )}
         {amend && rx && (
           <div className="alt-amend">
             <WarningCircle size={16} weight="fill" />
@@ -994,8 +1137,27 @@ export default function AlterScript({ onClose, onAltered, rxId,
               it asks for its own. */}
           {line && (
             <button type="button" className="btn ghost alt-remove"
-                    onClick={removeLine}>
+                    onClick={() => removeLine()}>
               <Trash size={14} weight="bold" /> Take this line off
+            </button>
+          )}
+          {/* THE SAME SCRIPT, ON THE COUNTER'S OWN TABLE.
+              Asked for: this dialog corrects one line at a time, which is
+              right for a typo and wrong for a script that needs three things
+              changed and then handing over. The console does all of it on
+              one table and dispenses at the end, so the choice belongs here,
+              beside the other way of doing it.
+
+              It carries `correcting`, so the console opens knowing what kind
+              of visit this is rather than meeting the dispenser with the
+              refusals that exist to stop a second issue. */}
+          {rx && (
+            <button type="button" className="btn alt-to-console"
+                    onClick={() => {
+                      navigate(`/dispense?rx=${rx.id}&correcting=1`);
+                      onClose();
+                    }}>
+              <Table size={14} weight="bold" /> Open in the console
             </button>
           )}
           <BusyButton className="btn primary" disabled={!ready} onClick={save}
