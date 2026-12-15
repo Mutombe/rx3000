@@ -1158,6 +1158,19 @@ async def import_advice_pdf(file: UploadFile = File(...),
             remittance_number=advice.reference or file.filename or "advice",
             payment_reference=advice.payment_reference,
             payment_date=advice.payment_date,
+            # WHAT MONEY IT IS PAYING IN, carried rather than assumed.
+            #
+            # This passed no currency at all, so `era.import_advice` took its
+            # default of "USD" and every advice read out of a PDF asserted
+            # dollars about a document nobody had read a currency out of. On
+            # a ZiG advice that is not a label error: `era._which_money` was
+            # then comparing USD to USD, finding agreement, and SETTLING the
+            # claim - crediting a dollar figure for a ZiG payment and
+            # reporting a shortfall as collected.
+            #
+            # Empty where the advice does not say, which `era` now treats as
+            # a question rather than as agreement.
+            currency_code=advice.currency,
             lines=advice.lines, source="upload",
             notes=f"Read from {file.filename}")
     except era.RemittanceError as exc:
@@ -1213,7 +1226,10 @@ async def import_advice_excel(file: UploadFile = File(...),
                 # a missing one, but the day it was received is a real fact
                 # and a better one than nothing.
                 payment_date=date.today(),
-                currency_code=sheet.currency or "USD",
+                # NOT `or "USD"`. A sheet that names no currency and is not
+                # itself named for one has not told us, and saying dollars on
+                # its behalf is how a ZiG schedule settles dollar claims.
+                currency_code=sheet.currency,
                 lines=sheet.lines, source="upload",
                 notes=f"Read from {file.filename}, sheet {sheet.name}")
         except era.RemittanceError as exc:

@@ -2974,7 +2974,12 @@ class RemittanceImport(BaseModel):
     remittance_number: str
     payment_reference: str = ""
     payment_date: Optional[date] = None
-    currency_code: str = "USD"
+    #: EMPTY, NOT "USD". A caller that does not say what money a payment is in
+    #: has not said, and `era._which_money` treats an unstated currency as a
+    #: question. Defaulting to the commonest currency here made every advice
+    #: assert dollars and disarmed the guard that withholds settlement across
+    #: a currency boundary.
+    currency_code: str = ""
     notes: str = ""
     lines: list[RemittanceLineIn]
 
@@ -2984,6 +2989,7 @@ class RemittanceCsvImport(BaseModel):
     remittance_number: str
     payment_reference: str = ""
     payment_date: Optional[date] = None
-    currency_code: str = "USD"
+    #: Empty, not "USD" - see `RemittanceImport.currency_code`.
+    currency_code: str = ""
     notes: str = ""
     content: str

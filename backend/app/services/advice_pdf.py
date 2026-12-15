@@ -48,6 +48,23 @@ RUN_DATE = re.compile(r"(\d{2}/\d{2}/\d{4})")
 #: The legend at the foot: "6  Amount claimed exceeds tariff amount".
 LEGEND = re.compile(r"^(\d{1,3})\s+([A-Z][a-z].{6,})$")
 
+#: The currency the advice says it is paying in, where it says so.
+#:
+#: Matched only where the document NAMES the field - "Currency: ZWG",
+#: "Currency ZWG", "Amounts in USD" - because a bare three-letter code could
+#: be anything on a letterhead, and a currency invented from a letterhead
+#: would settle claims. Where this finds nothing the currency stays empty,
+#: which `era._which_money` treats as a question rather than as dollars.
+#:
+#: ZWL is read as ZWG. The country renamed the money in April 2024 and
+#: funders' templates have not all caught up; they are the same currency and
+#: this product holds it as ZWG, so a statement still headed ZWL must not
+#: look like a currency nobody recognises.
+CURRENCY = re.compile(
+    r"(?:Currenc(?:y|ies)|Amounts?\s+(?:are\s+)?in|Paid\s+in|Settled\s+in)"
+    r"\s*[:\-]?\s*([A-Z]{3})\b", re.I)
+RENAMED = {"ZWL": "ZWG", "ZIG": "ZWG"}
+
 #: Where the payment rows stop and the advice starts totalling itself. Text
 #: after one of these belongs to the statement, never to the row above it.
 BOUNDARIES = ("Statement Total", "Provider Balances", "Opening Balance",
@@ -76,6 +93,19 @@ class Advice:
     payment_date: date | None = None
     #: What the funder says it is paying, from its own balances section.
     stated_total: float | None = None
+    #: THE MONEY THIS ADVICE IS PAYING IN, where the advice states it.
+    #:
+    #: Empty where it does not, and empty is the honest answer rather than a
+    #: gap to be filled in downstream. The route used to pass no currency at
+    #: all, `era.import_advice` defaulted to "USD", and a ZiG advice then
+    #: settled dollar claims at par - see `era._which_money`.
+    #:
+    #: NOT GUESSED FROM THE FIGURES. A funder quotes our own number back in
+    #: their currency, so 45.00 claimed and 45.00 paid is what both a dollar
+    #: advice and a ZiG advice look like. Nothing in the arithmetic can tell
+    #: them apart, and a rule that tried would be inventing a fact about
+    #: money.
+    currency: str = ""
     lines: list[dict] = field(default_factory=list)
     reasons: dict[str, str] = field(default_factory=dict)
 
@@ -125,6 +155,9 @@ def read(text: str) -> Advice:
                 advice.payment_date = _as_date(d.group(1))
         if not advice.reference and (m := REF.match(stripped)):
             advice.reference = m.group(1)
+        if not advice.currency and (m := CURRENCY.search(stripped)):
+            found = m.group(1).strip().upper()
+            advice.currency = RENAMED.get(found, found)
         if in_legend and (m := LEGEND.match(stripped)):
             advice.reasons[m.group(1)] = m.group(2).strip()
 

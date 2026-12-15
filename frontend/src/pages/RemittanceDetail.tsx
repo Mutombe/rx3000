@@ -39,6 +39,13 @@ interface Advice {
   status: string; line_count: number;
   total_claimed: number; total_paid: number;
   shortfall: number; outstanding: number;
+  // NEITHER PAID NOR REFUSED, AND BOTH WERE ARRIVING UNREAD. The server has
+  // sent `held_says` since it learnt to tell a held claim from a refused one,
+  // and this page never declared the field, so the sentence that stops a
+  // pharmacy writing off money the scheme was always going to pay reached
+  // nothing. `wrong_money_says` is the same shape and the same stakes.
+  held: number; held_value: number; held_says: string;
+  wrong_money: number; wrong_money_value: number; wrong_money_says: string;
   counts: Record<string, number>; unmatched: number;
   by_reason: Reason[]; lines: Line[];
 }
@@ -47,6 +54,15 @@ interface Advice {
 const STATE: Record<string, string> = {
   matched: "paid in full", short_paid: "short paid", rejected: "refused",
   unmatched: "No claim found", overpaid: "overpaid",
+  // HELD IS NOT REFUSED, and this map did not carry it although the server has
+  // sent it for as long as it has distinguished them. An unmapped state falls
+  // through to the raw string, so the one line a pharmacy must not write off
+  // was labelled "suspended" in a column of plain English.
+  suspended: "held by the funder",
+  // PAID, IN MONEY THE CLAIM IS NOT HELD IN. Not a shortfall and not a
+  // refusal: their figures match ours because they quote our own number back
+  // in their currency, so nothing in this table's arithmetic can show it.
+  wrong_money: "paid in another currency",
 };
 
 type Action = "bill_patient" | "write_off" | "reopen";
@@ -96,6 +112,25 @@ export default function RemittanceDetail() {
     }
   }
 
+  /** Every figure on this page, in the money the FUNDER paid in.
+   *
+   *  NOT THE BASE CURRENCY, WHICH IS WHAT `money()` ASSUMES. An advice is
+   *  one payment in one currency and every figure on it - claimed, paid,
+   *  short, each line - is in that currency, because the funder quotes our
+   *  own numbers back in their own money.
+   *
+   *  Rendered and looked at, 15 December 2026: a ZiG advice for 227.00
+   *  headed this page "PAID $227.00" in the largest type on it, over a panel
+   *  explaining that it was not paid in dollars. The warning was right and
+   *  the figure above it was the error the warning is about.
+   *
+   *  An advice that names no currency gets no symbol rather than the wrong
+   *  one: a bare figure is honest about not knowing, and "Currency: Not
+   *  stated" beside it says so in words.
+   */
+  const theirs = (n: number | undefined | null) =>
+    money(n, advice?.currency_code ? `${advice.currency_code} ` : "");
+
   const open = advice?.lines.filter(
     (l) => (l.status === "short_paid" || l.status === "rejected")
            && !l.written_off && !l.patient_billed) ?? [];
@@ -115,17 +150,17 @@ export default function RemittanceDetail() {
            is read down, written here rather than fetched. Only the money
            waits. */
         { label: "Claimed",
-          value: <Figure ready={!!advice} w="9ch">{advice && money(advice.total_claimed)}</Figure> },
+          value: <Figure ready={!!advice} w="9ch">{advice && theirs(advice.total_claimed)}</Figure> },
         { label: "Paid",
-          value: <Figure ready={!!advice} w="9ch">{advice && money(advice.total_paid)}</Figure>,
+          value: <Figure ready={!!advice} w="9ch">{advice && theirs(advice.total_paid)}</Figure>,
           hint: advice?.payment_date ? `on ${fmtDate(advice.payment_date)}` : undefined },
         { label: "Short",
           value: <Figure ready={!!advice} w="9ch">
-            {advice && (advice.shortfall > 0.005 ? money(advice.shortfall) : "nothing")}
+            {advice && (advice.shortfall > 0.005 ? theirs(advice.shortfall) : "nothing")}
           </Figure> },
         { label: "Still to settle",
           value: <Figure ready={!!advice} w="9ch">
-            {advice && (advice.outstanding > 0.005 ? money(advice.outstanding) : "nothing")}
+            {advice && (advice.outstanding > 0.005 ? theirs(advice.outstanding) : "nothing")}
           </Figure>,
           hint: advice && open.length ? `${open.length} lines` : undefined },
       ]}
@@ -172,7 +207,13 @@ export default function RemittanceDetail() {
               </Figure>
             </dd>
             <dt>Currency</dt>
-            <dd><Figure ready={!!advice} w="4ch">{advice?.currency_code}</Figure></dd>
+            {/* SAID IN WORDS WHERE IT IS MISSING. A blank here is now a real
+                state - an advice whose own document never named a currency -
+                and it is the state that stops claims being settled, so it is
+                the last thing to render as an empty cell. */}
+            <dd><Figure ready={!!advice} w="9ch">
+              {advice && (advice.currency_code || "Not stated")}
+            </Figure></dd>
             <dt>Lines</dt>
             <dd><Figure ready={!!advice} w="3ch">{advice?.line_count}</Figure></dd>
             <dt>State</dt>
@@ -188,6 +229,26 @@ export default function RemittanceDetail() {
             </dd>
           </dl>
         </Panel>
+
+        {/* NEITHER OF THESE IS A SHORTFALL, AND BOTH LOOK LIKE ONE.
+            On screen rather than behind a hint, deliberately: see Panel's own
+            note - anything somebody needs in order not to make a mistake
+            stays on screen. The mistake here is billing a patient for
+            medicine the scheme has already paid for. */}
+        {advice?.wrong_money_says ? (
+          <Panel title="Paid, but not in the money these claims are held in">
+            <p className="alert warn">
+              <Warning weight="fill" aria-hidden /> <span>{advice.wrong_money_says}</span>
+            </p>
+          </Panel>
+        ) : null}
+        {advice?.held_says ? (
+          <Panel title="Held by the funder, not refused">
+            <p className="alert warn">
+              <Warning weight="fill" aria-hidden /> <span>{advice.held_says}</span>
+            </p>
+          </Panel>
+        ) : null}
 
         {/* "Every line paid in full" is the best news on this page and the
             worst thing to say before the lines have been read. */}
@@ -210,7 +271,7 @@ export default function RemittanceDetail() {
                       <div className="muted small">{r.reason}</div>
                     </td>
                     <td className="num">{r.lines}</td>
-                    <td className="num">{money(r.amount)}</td>
+                    <td className="num">{theirs(r.amount)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -255,10 +316,18 @@ export default function RemittanceDetail() {
                           <div className="muted small mono">{l.policy_number}</div>
                         )}
                       </td>
-                      <td className="num">{money(l.amount_claimed)}</td>
-                      <td className="num">{money(l.amount_paid)}</td>
+                      <td className="num">{theirs(l.amount_claimed)}</td>
+                      <td className="num">{theirs(l.amount_paid)}</td>
                       <td className={`num${l.variance > 0.005 ? " cu-diff" : ""}`}>
-                        {l.variance > 0.005 ? money(l.variance) : "none"}
+                        {/* A WRONG-MONEY LINE OWES ALL OF IT, IN A CURRENCY
+                            THIS COLUMN IS NOT IN. Its variance is the whole
+                            claim in the CLAIM's money, not the advice's, so
+                            printing it here under the funder's currency
+                            would be a third figure in a fourth money. Said
+                            in words instead. */}
+                        {l.status === "wrong_money"
+                          ? "all of it, until the rate is agreed"
+                          : l.variance > 0.005 ? theirs(l.variance) : "none"}
                       </td>
                       <td>
                         <span className={`badge ${badgeOf(l.status)}`}>
@@ -313,14 +382,14 @@ export default function RemittanceDetail() {
             <p className="muted">
               {asking.action === "bill_patient" ? (
                 <>
-                  {money(asking.line.variance)} the funder did not pay goes
+                  {theirs(asking.line.variance)} the funder did not pay goes
                   onto <b>{asking.line.member_name || "the patient"}</b>&rsquo;s
                   account. Right when it is their levy or co-payment. They
                   always owed it.
                 </>
               ) : (
                 <>
-                  The pharmacy absorbs {money(asking.line.variance)}. Right
+                  The pharmacy absorbs {theirs(asking.line.variance)}. Right
                   when the money was never claimable, and wrong when it was
                   the patient&rsquo;s levy. Writing those off is how a
                   pharmacy ends up paying its patients&rsquo; co-payments

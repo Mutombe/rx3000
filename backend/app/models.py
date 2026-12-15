@@ -4034,7 +4034,14 @@ class Remittance(Base, TenantMixin):
     funder_id = Column(String(40), default="", index=True)
     payment_reference = Column(String(60), default="")
     payment_date = Column(Date, nullable=True)
-    currency_code = Column(String(5), default="USD")
+    #: WHAT THIS PAYMENT IS IN, AND BLANK WHERE THE ADVICE DOES NOT SAY.
+    #:
+    #: The default was "USD", which is not a default but an assertion: a
+    #: funder settling a ZiG fund pays ZiG, and a row claiming dollars about
+    #: it let `era` find agreement with a dollar claim and settle it at par.
+    #: Blank is a question, and `era._which_money` refuses to settle across
+    #: one. Existing rows keep whatever they were imported with.
+    currency_code = Column(String(5), default="")
     total_claimed = Column(Float, default=0.0)
     total_paid = Column(Float, default=0.0)
     # imported | reconciled | disputed
@@ -4061,7 +4068,14 @@ class RemittanceLine(Base, TenantMixin):
     amount_paid = Column(Float, default=0.0)
     reason_code = Column(String(30), default="")
     reason = Column(String(200), default="")
-    # matched | short_paid | rejected | unmatched | overpaid
+    # matched | short_paid | rejected | unmatched | overpaid |
+    # suspended | wrong_money
+    #
+    # `wrong_money` is paid, in a currency the claim is not held in. It is
+    # not a shortfall and not a refusal: the figures look paid in full
+    # because a funder quotes our own number back in their money, and what
+    # was recovered depends on a rate nobody has chosen. See
+    # `era._which_money`.
     status = Column(String(20), default="unmatched", index=True)
     variance = Column(Float, default=0.0)             # claimed - paid
     claim_id = Column(Integer, ForeignKey("claims.id"), nullable=True)

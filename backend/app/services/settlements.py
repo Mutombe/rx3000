@@ -73,6 +73,9 @@ def by_funder(db: Session, *, days: int = 180) -> dict:
             "held_lines": 0, "rejected_lines": 0, "short_lines": 0,
             "settlement_days": [],
             "last_paid": None,
+            # Paid, but in money this total is not in. Its own pair of
+            # figures so the sum above stays one currency.
+            "other_money": 0.0, "other_money_lines": 0,
         })
         row["advices"] += 1
         if advice.payment_date:
@@ -81,6 +84,19 @@ def by_funder(db: Session, *, days: int = 180) -> dict:
 
         for line in advice.lines:
             row["lines"] += 1
+            # A PAYMENT IN ANOTHER MONEY IS NOT ADDED TO THIS TOTAL.
+            #
+            # These figures are one funder's money over a period, and a ZiG
+            # payment added to a dollar total is the mistake that reported
+            # USD 15 and ZWG 2,000 as 2,015 on the short-payments screen.
+            # A `wrong_money` line is counted and set aside with its own
+            # figure, exactly as a held line is, because what it is worth in
+            # this total depends on a rate nobody has chosen.
+            if line.status == "wrong_money":
+                row["other_money"] = round(row.get("other_money", 0.0)
+                                           + (line.amount_claimed or 0), 2)
+                row["other_money_lines"] = row.get("other_money_lines", 0) + 1
+                continue
             row["claimed"] = round(row["claimed"] + (line.amount_claimed or 0), 2)
             row["paid"] = round(row["paid"] + (line.amount_paid or 0), 2)
             if line.status == "short_paid":
