@@ -609,8 +609,30 @@ def _each_fund_by_name(db: Session, *, funder_code: str, administrator: str,
         except Exception as exc:                               # noqa: BLE001
             return code, name, body, None, exc, started
 
-    with ThreadPoolExecutor(max_workers=min(len(asks), 8)) as pool:
-        answers = list(pool.map(_put, asks, timeout=spent))
+    # THE CLOCK CANNOT BE ALLOWED TO THROW.
+    #
+    # `pool.map(..., timeout=)` raises TimeoutError out of the iteration, and
+    # leaving the `with` block then waits for every call still in flight - so
+    # the one thing the deadline exists to prevent, a counter standing still,
+    # is what an expired deadline would cause. Worse, the exception would
+    # leave this function by a path that returns no answer rather than the
+    # honest "could not ask", and callers tell those two apart.
+    #
+    # So the result is collected without a deadline on the collection itself
+    # - every call already carries its own LOOKUP_TIMEOUT_SECONDS, which is
+    # what actually bounds this - and an overrun is reported as not having
+    # asked.
+    try:
+        with ThreadPoolExecutor(max_workers=min(len(asks), 8)) as pool:
+            answers = list(pool.map(_put, asks))
+    except Exception:                                          # noqa: BLE001
+        log.exception("the fund walk for %s could not be completed",
+                      administrator or funder_code)
+        return _COULD_NOT_ASK
+    if time.monotonic() > deadline + spent:
+        log.info("fund walk for %s came back past its budget; its answer is "
+                 "not used", administrator or funder_code)
+        return ""
 
     #: EVERY fund that answered, not the first. Which one wins is decided
     #: after they have all spoken - see the test below on discrimination.

@@ -511,11 +511,33 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
     # `funder_fund_code` - and commits. Against this stand-in those are
     # attribute sets on a throwaway, so nothing of the patient's is touched;
     # the commits flush only what this request already had open.
+    #: THE FUND IS A FACT ABOUT THE MEMBERSHIP, NOT ABOUT THE DEPENDANT CODE.
+    #:
+    #: `look_up` skips fund discovery when the member it is given already
+    #: carries a fund - that gate is what keeps a counter to one discovery an
+    #: hour. The stand-in below is built FRESH for every code in the sweep, so
+    #: it never carried one, so the gate never fired and the fund was
+    #: discovered again for every code walked.
+    #:
+    #: That was survivable while discovery was a single administrator-only
+    #: call. It is not now: discovery names every fund of the administrator,
+    #: and First Mutual has thirteen. A six-code sweep became up to
+    #: SEVENTY-EIGHT enquiries inside a twelve-second budget, so the walk
+    #: ran out of time and reported a PARTIAL roster - which is how the same
+    #: card answered "nobody" on one search and named five people on the
+    #: next, minutes apart, and how a member the search had just listed was
+    #: refused by the Add button.
+    #:
+    #: One membership, one fund: the first code that learns it tells the rest.
+    fund_so_far = ""
+
     def ask(number: str, code: str) -> dict:
-        return member_standing.look_up(
+        nonlocal fund_so_far
+        said = member_standing.look_up(
             db,
             claim_switch.a_member(
                 None,
+                funder_fund_code=fund_so_far,
                 pharmacy_id=getattr(scheme, "pharmacy_id", None),
                 # THE ROW THAT CAN REACH THE SWITCH, which is usually the
                 # one chosen and occasionally a sibling of the same
@@ -549,6 +571,9 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
             # `fresh=True` and still reaches them, which is what that button
             # is for.
             provider, fresh=fresh)
+        if not fund_so_far:
+            fund_so_far = str(said.get("fund_code") or "").strip().upper()
+        return said
 
     bare, glued = nexus_member.split_membership(policy)
     number = bare if (glued and bare and bare != policy) else policy
@@ -849,9 +874,34 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
         #: whether they named the family. One call with a roster is the good
         #: case; six without one is the case that times out.
         "calls": calls,
-        "said": _in_words(scheme, found, blanks, matched, complete,
-                          looking_for_a_name, approximate),
+        "said": _still_asking(
+            _in_words(scheme, found, blanks, matched, complete,
+                      looking_for_a_name, approximate), complete, found),
     }
+
+
+def _still_asking(said: str, complete: bool, found: list) -> str:
+    """Say that a list is partial, on EVERY path that can produce one.
+
+    `_in_words` had a sentence for an unfinished search, and it was reachable
+    only when the search had found NOBODY. The dangerous case is the other
+    one: it found three people, ran out of budget with codes unasked, and
+    described those three as though they were the family. A counter reads a
+    complete-looking list, the person they want is not on it, and pressing
+    Add then refuses somebody the funder holds - which is exactly the report:
+    "it fails with no beneficiary matched, and that is the member we have
+    just been adding".
+
+    So the caveat is attached here, once, to whatever sentence was built,
+    rather than written into each branch that might need it.
+    """
+    if complete or not found:
+        return said
+    return (said + " This list is not finished - "
+            + ("they are" if len(found) != 1 else "they are")
+            + " answering slowly and some dependant codes were never asked, "
+              "so there may be more people on this card. Search again to see "
+              "the rest.")
 
 
 def _in_words(scheme, found: list, blanks: list, matched: str,

@@ -973,6 +973,26 @@ def add_the_person_on_this_card(medical_aid_id: int = Body(...),
     first = str(mine.get("first_name") or "").strip()
     last = str(mine.get("last_name") or "").strip()
     if not (first and last):
+        # AN UNFINISHED SEARCH IS NOT A VERDICT ON A PERSON.
+        #
+        # This refused with whatever sentence the search had produced, and
+        # when the search had run out of budget with dependant codes unasked
+        # that sentence described the people it HAD found as though they were
+        # the family. So a counter who had just seen somebody listed pressed
+        # Add and was told the funder has nobody - about a member whose cover
+        # is live, whom the previous search had named. The walk ran shorter
+        # the second time because their platform was answering slowly, which
+        # is nothing to do with the card.
+        #
+        # So the two are told apart: they were ASKED and said nobody, or we
+        # never finished asking. Only the first is an answer.
+        if not said.get("complete", True):
+            raise HTTPException(
+                status_code=503,
+                detail=(f"{scheme.name} are answering slowly and the search "
+                        f"did not finish, so this is not an answer about "
+                        f"this person. Nothing has been added - press Add "
+                        f"again in a moment."))
         # THEY ANSWERED ABOUT NOBODY, OR ABOUT SEVERAL AND NOBODY SAID
         # WHICH. Either way there is no person to create, and inventing one
         # from a membership number is how a card ends up with a patient
