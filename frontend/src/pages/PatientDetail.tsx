@@ -21,7 +21,9 @@ import { DRAFT_SCRIPT } from "../terms";
 import Select from "../components/Select";
 import { useToast } from "../components/Toast";
 import ClaudeIcon from "../components/ClaudeIcon";
-import { CalendarBlank, Check, CheckSquare, Eye, PaperPlaneTilt, PencilSimple, PencilSimpleLine, PhoneCall, Plus, Printer, X } from "@phosphor-icons/react";
+import { CalendarBlank, Check, CheckSquare, Eye, PaperPlaneTilt, Paperclip, PencilSimple, PencilSimpleLine, PhoneCall, Plus, Printer, X } from "@phosphor-icons/react";
+import ScriptPaper from "../components/ScriptPaper";
+import AlterScript from "../components/AlterScript";
 
 import { EntityLink } from "../components/Filters";
 import RowLink from "../components/RowLink";
@@ -46,7 +48,51 @@ interface HistoryLine {
   product_id: number | null;
   prescription_id: number | null;
   dispensed_by_id: number | null;
+  /** WHAT THIS HANDOVER COST AND WHO CARRIED IT.
+   *
+   *  Four states, and they are not degrees of one thing. `cash` is a line no
+   *  funder was asked about. `covered`, `short` and `refused` are three
+   *  answers to a question that WAS asked, and a short line is not a lesser
+   *  covered one - it is the one somebody has to collect on.
+   *
+   *  Empty where the dispensing has no sale line behind it at all: a
+   *  to-follow handed over later, or a bag withdrawn. Saying "cash" there
+   *  would be a claim about money nobody took. */
+  paid_by?: "" | "cash" | "covered" | "short" | "refused";
+  line_total?: number | null;
+  sale_id?: number | null;
+  claim_id?: number | null;
+  claim_number?: string;
+  claim_status?: string;
+  /** THE SALE'S SHORTFALL, NOT THE LINE'S, and named that way. A funder
+   *  answers a claim as a whole far more often than line by line here, so
+   *  splitting it per medicine would be inventing a figure. */
+  sale_patient_pays?: number | null;
+  currency?: string;
+  /** How much paper is already on the script this came off. */
+  documents?: number;
 }
+
+/** The word on the row, and the colour behind it.
+ *
+ *  THE WORDS ARE THE COUNTER'S, NOT THE DATABASE'S. "covered" is what a
+ *  funder did; "Aid paid" is what the person reading this needs to know.
+ *  And a tone is never the only carrier - the word is there in ink for
+ *  anyone who cannot tell the two greens apart.
+ */
+const PAID_BY: Record<string, { word: string; tone: string; why: string }> = {
+  cash: { word: "Cash", tone: "is-cash",
+          why: "No medical aid was asked about this medicine. The patient "
+               + "paid for it at the till." },
+  covered: { word: "Aid paid", tone: "is-ok",
+             why: "The claim was answered and left nothing at the till." },
+  short: { word: "Shortfall", tone: "is-short",
+           why: "The claim was answered in part. The rest was asked for at "
+                + "the till." },
+  refused: { word: "Refused", tone: "is-refused",
+             why: "The funder refused the claim, so the whole of it fell to "
+                  + "the patient." },
+};
 
 export default function PatientDetail() {
   const { id } = useParams();
@@ -56,6 +102,17 @@ export default function PatientDetail() {
   /** The reprint dialog, for a till with no printer set — which is also where
    *  the printer gets chosen, so it is the right place to land. */
   const [reprint, setReprint] = useState<number | null>(null);
+  /** The script whose paperwork is open, from the history table.
+   *
+   *  Attaching and reading a script's paper existed only on the dispensing
+   *  console - the one place the script is already in somebody's hand. A
+   *  funder query six months later starts on the patient, so it is here too,
+   *  and it is the same dialog rather than a second one that drifts. */
+  const [paperFor, setPaperFor] =
+    useState<{ prescriptionId: number; rxNumber: string } | null>(null);
+  /** The script being altered, from the prescriptions table. Same modal the
+   *  scripts page opens, for the same reason: one way to correct a script. */
+  const [alterRx, setAlterRx] = useState<number | null>(null);
   const label = useLabelPrinter(setReprint);
   const [asPatient, setAsPatient] = useState<any | null>(null);
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -107,14 +164,31 @@ export default function PatientDetail() {
   ];
   const [tab, setTab] = usePageTabs<Tab>(TABS, "scripts");
 
+  /** The two reads a dialog on this page can invalidate.
+   *
+   *  NAMED, BECAUSE SOMETHING NOW CHANGES THEM. Filing paper against a script
+   *  changes the count on its row; altering a script changes the row itself.
+   *  Both used to be impossible from here, so the page loaded once and was
+   *  right for ever. A dialog that changes a record and leaves the list
+   *  behind it stale is worse than one that cannot change it at all: the
+   *  screen then disagrees with the thing the person just did.
+   */
+  const reloadHistory = () =>
+    api.get<HistoryLine[]>(`/api/reports/patient/${id}/history`)
+      .then(setHistory).catch(lost("history"));
+  const reloadAll = () => Promise.all([
+    api.get<Prescription[]>(`/api/prescriptions?patient_id=${id}`)
+      .then(setScripts).catch(lost("scripts")),
+    reloadHistory(),
+  ]);
+
   useEffect(() => {
     setMissing({});
     api.get<Patient>(`/api/patients/${id}`).then(setPatient).catch(lost("patient"));
     api.get<Prescription[]>(`/api/prescriptions?patient_id=${id}`)
       .then(setScripts).catch(lost("scripts"));
     api.get<Sale[]>(`/api/patients/${id}/sales`).then(setSales).catch(lost("sales"));
-    api.get<HistoryLine[]>(`/api/reports/patient/${id}/history`)
-      .then(setHistory).catch(lost("history"));
+    void reloadHistory();
     api.get(`/api/reports/patient/${id}/tax`).then(setTax).catch(lost("tax"));
     loadLog();
   }, [id]);
@@ -589,6 +663,33 @@ export default function PatientDetail() {
                                 aria-label={label.says} title={label.says}>
                           <Printer size={13} weight="bold" />
                         </button>
+                        {/* CORRECT IT FROM HERE, which is where somebody
+                            reading a patient's scripts notices the thing
+                            that is wrong. Until now they had to find the
+                            script again on another screen to change a
+                            quantity or a direction.
+
+                            THE SAME DIALOG THE SCRIPTS PAGE OPENS, opened
+                            the same way - straight onto this row's script,
+                            so its picker is skipped. Somebody who pressed
+                            Alter on a script has already said which one
+                            they mean, and a second editor for one script is
+                            a second place for the two to disagree.
+
+                            NOT ON A DRAFT. `alter_script` refuses one in
+                            words - "This is still a draft, edit it rather
+                            than altering it" - so offering the button there
+                            is offering a refusal. */}
+                        {!!rx.rx_number && (
+                          <button className="ghost small"
+                                  onClick={() => setAlterRx(rx.id)}
+                                  aria-label={`Alter ${rx.rx_number}`}
+                                  title={"Correct this script - a quantity, "
+                                         + "the directions, the diagnosis, or "
+                                         + "the medicine itself"}>
+                            <PencilSimpleLine size={13} weight="bold" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                     {rx.items.map((i) => (
@@ -625,8 +726,8 @@ export default function PatientDetail() {
       {tab === "history" && (
         <div className="card">
           <table>
-            <thead><tr><Th>Date</Th><Th>Medication</Th><Th className="num">Qty</Th><Th>Dosage</Th><Th>Type</Th><Th>Script</Th><Th>By</Th></tr></thead>
-            {!history ? <GhostRows cols={7} rows={3} /> : (
+            <thead><tr><Th>Date</Th><Th>Medication</Th><Th className="num">Qty</Th><Th>Dosage</Th><Th>Type</Th><Th>Paid</Th><Th className="num">Charged</Th><Th>Script</Th><Th>By</Th></tr></thead>
+            {!history ? <GhostRows cols={9} rows={3} /> : (
             <tbody>
               {history.map((h, i) => (
                 // Every name in this row is a record. They were all printed as
@@ -647,10 +748,77 @@ export default function PatientDetail() {
                   <td className="num">{h.quantity}</td>
                   <td>{h.dosage}</td>
                   <td>{h.is_repeat ? <span className="badge">Repeat</span> : <span className="badge muted">Original</span>}</td>
+                  {/* WHO CARRIED IT. The history said what left the shelf and
+                      nothing about the money, so "did the aid cover this?" -
+                      the question a counter actually asks of a patient's
+                      past - meant opening every handover in turn.
+
+                      The claim number is on the word where there is one, so
+                      the row goes to the claim as well as to the handover. */}
+                  <td>
+                    {h.paid_by && PAID_BY[h.paid_by] ? (
+                      <span className={`hist-paid ${PAID_BY[h.paid_by].tone}`}
+                            title={PAID_BY[h.paid_by].why
+                                   + (h.claim_number
+                                      ? ` Claim ${h.claim_number}.` : "")}>
+                        {PAID_BY[h.paid_by].word}
+                      </span>
+                    ) : (
+                      /* NEVER A DASH. A handover with no sale behind it is a
+                         to-follow or a withdrawn bag, and the row says which
+                         kind of nothing it is. */
+                      <span className="muted" title={"Nothing was charged for "
+                        + "this handover - it has no sale line behind it, so "
+                        + "it is a to-follow or a bag that was taken back."}>
+                        Not charged
+                      </span>
+                    )}
+                  </td>
+                  <td className="num">
+                    {h.line_total === null || h.line_total === undefined
+                      ? <span className="muted">not charged</span>
+                      : money(h.line_total)}
+                    {/* AND WHAT THE TILL ASKED FOR, where the aid left
+                        something. The figure is the SALE's, not this line's -
+                        a funder answers the claim as a whole far more often
+                        than line by line - so it says so rather than
+                        pretending to be per medicine. */}
+                    {h.paid_by === "short" && !!h.sale_patient_pays && (
+                      <small className="hist-shortfall"
+                             title={"What the till asked for on the whole "
+                                    + "sale behind this handover, not this "
+                                    + "medicine alone."}>
+                        {money(h.sale_patient_pays)} at the till
+                      </small>
+                    )}
+                  </td>
                   <td className="mono">
                     <EntityLink kind="prescription" id={h.prescription_id}>
                       {h.rx_number}
                     </EntityLink>
+                    {/* THE PAPER, FROM THE HISTORY. Attaching and reading a
+                        script's paperwork existed only on the dispensing
+                        console, which is the one place the script is already
+                        in somebody's hand. A query six months later starts
+                        here. The count is on the button so it answers
+                        "is there any" before it is pressed. */}
+                    {!!h.prescription_id && (
+                      <button type="button" className="hist-paper"
+                              title={h.documents
+                                ? `${h.documents} on file for this script`
+                                : "Nothing is filed against this script yet"}
+                              aria-label={h.documents
+                                ? `${h.documents} document(s) on ${h.rx_number}`
+                                : `Attach paper to ${h.rx_number}`}
+                              onClick={(e) => {
+                                e.preventDefault(); e.stopPropagation();
+                                setPaperFor({ prescriptionId: h.prescription_id!,
+                                              rxNumber: h.rx_number });
+                              }}>
+                        <Paperclip size={12} weight="bold" />
+                        {h.documents ? ` ${h.documents}` : ""}
+                      </button>
+                    )}
                   </td>
                   <td>
                     <EntityLink kind="staff" id={h.dispensed_by_id}><Person name={h.dispensed_by} /></EntityLink>
@@ -877,6 +1045,26 @@ export default function PatientDetail() {
       )}
       {reprint !== null && (
         <LabelSheet rxId={reprint} onClose={() => setReprint(null)} />
+      )}
+      {/* THE SCRIPT'S PAPERWORK, FROM THE HISTORY ROW. The same dialog the
+          dispensing console opens, so there is one way to file a script and
+          one way to read what is on it. `onChanged` reloads the history so
+          the count on the button is right the moment the dialog closes -
+          otherwise it goes stale under the person who just changed it. */}
+      {paperFor && (
+        <ScriptPaper script={{ prescriptionId: paperFor.prescriptionId,
+                               rxNumber: paperFor.rxNumber,
+                               patient: patient
+                                 ? `${patient.first_name} ${patient.last_name}`.trim()
+                                 : "" }}
+                     onChanged={() => void reloadHistory()}
+                     onClose={() => setPaperFor(null)} />
+      )}
+      {/* AND CORRECTING ONE, straight onto the script the button was on. */}
+      {alterRx !== null && (
+        <AlterScript rxId={alterRx}
+                     onClose={() => setAlterRx(null)}
+                     onAltered={() => { setAlterRx(null); void reloadAll(); }} />
       )}
     </RecordPage>
   );

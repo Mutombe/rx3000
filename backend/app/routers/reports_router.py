@@ -176,6 +176,95 @@ def patient_history(patient_id: int, db: Session = Depends(get_db)):
         .limit(200)
         .all()
     )
+
+    # HOW EACH HANDOVER WAS PAID FOR, IN THREE QUERIES RATHER THAN SIX HUNDRED.
+    #
+    # The table said what left the shelf and nothing about the money, so the
+    # one question a counter asks about a patient's history - what did they
+    # pay, and did the aid cover it - was answered by opening each dispensing
+    # in turn. Gathered here for the whole page at once, for the same reason
+    # the joins above exist: on the hosted database a query per row is over a
+    # minute with somebody waiting.
+    from ..models import Claim, ScriptDocument
+    from ..services import claims_engine
+
+    line_ids = [d.prescription_item_id for d in dispensings if d.prescription_item_id]
+    script_ids = {d.prescription_item.prescription_id for d in dispensings
+                  if d.prescription_item is not None}
+
+    #: What the till charged for each script line, and which sale it was on.
+    money: dict[int, dict] = {}
+    if line_ids:
+        for si in (db.query(SaleItem)
+                   .filter(SaleItem.prescription_item_id.in_(line_ids)).all()):
+            money[si.prescription_item_id] = {
+                "line_total": round(float(si.line_total or 0.0), 2),
+                "sale_id": si.sale_id,
+                "no_claim": bool(getattr(
+                    getattr(si, "prescription_item", None), "no_claim", False)),
+            }
+
+    #: The claim raised against each of those sales, where one was.
+    sale_ids = {m["sale_id"] for m in money.values() if m.get("sale_id")}
+    claims: dict[int, Claim] = {}
+    if sale_ids:
+        for c in db.query(Claim).filter(Claim.sale_id.in_(sale_ids)).all():
+            claims[c.sale_id] = c
+
+    #: How much paper is on each script. A count, not the files: this is a
+    #: list and the question it answers is "is there any", which is what the
+    #: button needs to say before it is pressed.
+    paper: dict[int, int] = {}
+    if script_ids:
+        for row in (db.query(ScriptDocument.prescription_id,
+                             func.count(ScriptDocument.id))
+                    .filter(ScriptDocument.prescription_id.in_(script_ids))
+                    .group_by(ScriptDocument.prescription_id).all()):
+            paper[row[0]] = int(row[1] or 0)
+
+    def how_it_was_paid(d) -> dict:
+        """What this handover cost and who carried it.
+
+        FOUR STATES AND THEY ARE NOT DEGREES OF ONE THING. Cash is a line no
+        funder was asked about. Covered, short and refused are three answers
+        to a question that WAS asked, and a line that is short is not a
+        lesser version of a line that is covered - it is the one the counter
+        has to collect on. Where there is no sale behind the dispensing at
+        all the state is empty rather than guessed: see
+        `never-a-dash-for-missing-data`, which is about saying so in words.
+        """
+        mine = money.get(d.prescription_item_id) or {}
+        claim = claims.get(mine.get("sale_id")) if mine.get("sale_id") else None
+        out = {
+            "line_total": mine.get("line_total"),
+            "sale_id": mine.get("sale_id"),
+            "claim_id": claim.id if claim else None,
+            "claim_number": (claim.claim_number or "") if claim else "",
+            "claim_status": (claim.status or "") if claim else "",
+            # THE SHORTFALL IS THE SALE'S, NOT THE LINE'S, and it is named
+            # that way. A funder answers a claim as a whole here far more
+            # often than line by line, so splitting it per medicine would be
+            # inventing a figure. The row says what it knows.
+            "sale_patient_pays": (round(float(claim.patient_liable or 0.0), 2)
+                                  if claim else None),
+            "currency": (claim.currency_code or "") if claim else "",
+        }
+        flags = claims_engine._line_flags(d.prescription_item)
+        if claim is None or flags.get("no_claim"):
+            out["paid_by"] = "cash"
+        elif (claim.status or "").lower() == "rejected":
+            out["paid_by"] = "refused"
+        elif float(claim.patient_liable or 0.0) > 0.005:
+            out["paid_by"] = "short"
+        else:
+            out["paid_by"] = "covered"
+        if not mine:
+            # Dispensed with no sale line behind it - a to-follow handed over
+            # later, or a bag withdrawn. Saying "cash" here would be a claim
+            # about money nobody took.
+            out["paid_by"] = ""
+        return out
+
     return [
         {
             # The dispensing's own id, which is what the row IS.
@@ -201,6 +290,9 @@ def patient_history(patient_id: int, db: Session = Depends(get_db)):
             "prescription_id": d.prescription_item.prescription_id,
             "dispensed_by": d.dispensed_by.full_name if d.dispensed_by else "",
             "dispensed_by_id": d.dispensed_by_id,
+            # How much paper is already on the script this came off.
+            "documents": paper.get(d.prescription_item.prescription_id, 0),
+            **how_it_was_paid(d),
         }
         for d in dispensings
     ]
