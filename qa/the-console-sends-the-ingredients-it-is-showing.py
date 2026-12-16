@@ -140,20 +140,34 @@ PLANTS = [
     #: which is what every ordinary dispensing does, and which is exactly the
     #: state production was in until 16 December 2026. The indentation tells
     #: the two payloads apart: twelve spaces at the counter, eight in the save.
+    #: THE NEEDLE FOLLOWED THE CODE AND THIS GUARD DID NOT.
+    #:
+    #: The counter's payload was inlined when this was written; it shares one
+    #: `tableAsLines` mapper with the new-script payload now, so the twelve
+    #: spaces of indentation this plant quoted stopped existing and it printed
+    #: CANNOT PLANT - proving nothing, to nobody, unless somebody ran --plant
+    #: and read it. Found by `_plants-that-cannot-be-planted`, which exists
+    #: because this is the third time.
+    #:
+    #: The tail is part of the needle: the draft-save payload below is
+    #: identical for three lines and parts company on the fourth, and a
+    #: planter that demands one match needs the line that tells them apart.
     (CONSOLE,
-     """            components: (i.components ?? []).map((c) => ({
-              product_id: c.product_id, quantity: c.quantity, amount: c.amount,
-            })),
-""",
-     "",
+     """        components: (i.components ?? []).map((c) => ({
+          product_id: c.product_id, quantity: c.quantity, amount: c.amount,
+        })),
+      }));""",
+     "      }));",
      "the dispensing path stops sending the ingredients again",
      "does not send"),
     (CONSOLE,
      """        components: (i.components ?? []).map((c) => ({
           product_id: c.product_id, quantity: c.quantity, amount: c.amount,
         })),
-""",
-     "",
+      })),
+    };""",
+     """      })),
+    };""",
      "the draft save stops carrying them, so re-opening a script loses the split",
      "does not send"),
     (CONSOLE, MARKER, "claim_override: i.claimOverrideId ?? null,",
