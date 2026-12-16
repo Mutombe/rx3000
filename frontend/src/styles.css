@@ -15222,6 +15222,23 @@ table.dt.sub th { font-size: var(--t-xs); }
    had just been added to. The stylesheet says both of these a few hundred
    lines above, beside `td.actions`; this is the third time it has been
    worth saying. */
+/* The pager on the till's awaiting-payment list. The two buttons and the
+   sentence between them are one control and read left to right: newer, where
+   you are, older. Spaced rather than bordered - this line already carries the
+   strapline and a reprint button, and a boxed group among them would read as
+   a fourth thing rather than as part of the sentence it sits in. */
+.till-pager { display: inline-flex; align-items: center; gap: var(--s2); }
+/* `linkish`, not `btn link`. There is no `.btn.link` rule in this file and
+   never has been, so the Show-all button that stood here alone had been
+   rendering as a solid primary - a heavy black control for a secondary act,
+   and three of them side by side shouted over the strapline they belong to.
+   `linkish` is what the rest of the product uses for a button that reads as
+   a link. Looked at before and after. */
+.till-pager .linkish { white-space: nowrap; }
+.till-pager .linkish:disabled {
+  color: var(--ink-faint); text-decoration: none; cursor: default;
+}
+
 th.hist-paper-col { width: 3.4rem; }
 td.hist-paper-col {
   white-space: nowrap; overflow: hidden;

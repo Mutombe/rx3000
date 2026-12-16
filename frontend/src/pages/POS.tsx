@@ -321,6 +321,17 @@ export default function POS() {
   const [waiting, setWaiting] = useState<{ count: number; owed: number } | null>(null);
   /** Show everything rather than the newest twenty. */
   const [showAllPending, setShowAllPending] = useState(false);
+  /** Which page of the bags awaiting payment is on screen, from nought.
+   *
+   *  "Show all" fetched up to two hundred in one go, which is both slow at
+   *  the counter and still a wall at two hundred and one - `list_sales` caps
+   *  there. The real answer is a page somebody can walk: `what_is_waiting`
+   *  has always known the true count, so the screen can say where in it this
+   *  page sits and offer the one before and the one after.
+   *
+   *  Reset by the search box and by Show all below, because a page number
+   *  means nothing against a different list. */
+  const [pendingPage, setPendingPage] = useState(0);
   /** Bags still owed for that match a script number typed into the till box. */
   const [scriptHits, setScriptHits] = useState<Sale[]>([]);
   const [history, setHistory] = useState<Sale[]>([]);
@@ -632,7 +643,24 @@ export default function POS() {
     return () => window.clearTimeout(t);
     // `showAllPending` belongs here too, or pressing "show all" changes the
     // limit and nothing fetches until the next twenty-second tick.
-  }, [pendingQ, showAllPending]);
+  }, [pendingQ, showAllPending, pendingPage]);
+
+  /* A PAGE NUMBER CANNOT OUTLIVE THE LIST IT COUNTED.
+   *
+   *  Two ways it would. Typing in the search box makes a different, shorter
+   *  list, and the page is not applied while searching - so clearing the box
+   *  would drop somebody back onto page nine of a list they had stopped
+   *  looking at. And settling the bags on the last page empties it: the
+   *  table would be blank with Older disabled and nothing saying why, which
+   *  reads as a fault rather than as the end of the list.
+   *
+   *  Both are answered by stepping back rather than by refusing to go on. */
+  useEffect(() => { setPendingPage(0); }, [pendingQ]);
+  useEffect(() => {
+    if (pendingPage > 0 && !pendingUnknown && pending.length === 0) {
+      setPendingPage((n) => Math.max(0, n - 1));
+    }
+  }, [pending, pendingUnknown, pendingPage]);
   // Optional hardware — absent agent simply means manual capture and browser printing
   useEffect(() => {
     deviceAgent.probe().then(setAgent).catch(() => setAgent(null));
@@ -721,8 +749,15 @@ export default function POS() {
    *  sale unsettled all day. See `pos_router.whats_on_the_counter`.
    */
   function loadPending() {
+    // THE PAGE IS NOT APPLIED WHILE SEARCHING OR SHOWING ALL. A search is a
+    // different list and "all" is every row of it, so an offset left over
+    // from a page of the unfiltered list would silently skip the first
+    // twenty answers - which reads as "that sale is not here".
+    const paging = !showAllPending && !pendingQ.trim();
     api.get<OnTheCounter>("/api/pos/counter"
       + `?limit=${showAllPending ? 200 : PENDING_PAGE}`
+      + (paging && pendingPage > 0
+         ? `&offset=${pendingPage * PENDING_PAGE}` : "")
       + (pendingQ.trim() ? `&q=${encodeURIComponent(pendingQ.trim())}` : ""))
       .then((all) => {
         const lost = all.unavailable || [];
@@ -3531,19 +3566,57 @@ export default function POS() {
                     : "Nothing is waiting to be settled")
               : "Ringing up over the counter"}
           </span>
-          {/* AND A WAY TO REACH THE REST OF THEM.
+          {/* AND A WAY TO WALK THE REST OF THEM.
               Until now the only route to the twenty-first bag was the search
-              box, which needs the name of a bag the cashier cannot see. */}
+              box, which needs the name of a bag the cashier cannot see - or
+              "Show all", which fetched two hundred sales with their tenders
+              to draw twenty, and was still a wall at the two hundred and
+              first because that is where `list_sales` caps.
+
+              SAYING WHERE YOU ARE IS HALF OF IT. "21-40 of 194" is the
+              sentence that makes the two buttons mean something; without it
+              Older and Newer are a pair of arrows into an unknown length,
+              and a cashier cannot tell whether the bag they want is one page
+              back or nine. The count is `waiting`, which is answered from
+              the whole list and not from this page. */}
           {tab === "till" && !showAllPending && !pendingQ.trim()
-            && waiting && waiting.count > pending.length && (
-            <button type="button" className="btn link small"
-                    onClick={() => setShowAllPending(true)}>
-              Show all {waiting.count}
-            </button>
+            && waiting && waiting.count > PENDING_PAGE && (
+            <span className="till-pager">
+              <button type="button" className="linkish small"
+                      disabled={pendingPage === 0}
+                      title="The bags settled most recently"
+                      onClick={() => setPendingPage((n) => Math.max(0, n - 1))}>
+                Newer
+              </button>
+              <span className="muted small">
+                {pendingPage * PENDING_PAGE + 1}
+                {"\u2013"}
+                {pendingPage * PENDING_PAGE + pending.length} of {waiting.count}
+              </span>
+              {/* OLDER STOPS AT THE END OF THE LIST. A next button that
+                  walks off it lands on an empty table with no way to tell
+                  "nothing here" from "it failed", which is the fault the
+                  strapline above was written to end. */}
+              <button type="button" className="linkish small"
+                      disabled={(pendingPage + 1) * PENDING_PAGE
+                                >= waiting.count}
+                      title="Bags that have been waiting longer"
+                      onClick={() => setPendingPage((n) => n + 1)}>
+                Older
+              </button>
+              <button type="button" className="linkish small"
+                      title={"Every bag at once, for settling several "
+                             + "together. Slower, and it stops at 200."}
+                      onClick={() => { setPendingPage(0);
+                                       setShowAllPending(true); }}>
+                Show all {waiting.count}
+              </button>
+            </span>
           )}
           {tab === "till" && showAllPending && !pendingQ.trim() && (
-            <button type="button" className="btn link small"
-                    onClick={() => setShowAllPending(false)}>
+            <button type="button" className="linkish small"
+                    onClick={() => { setShowAllPending(false);
+                                     setPendingPage(0); }}>
               Show the newest {PENDING_PAGE}
             </button>
           )}

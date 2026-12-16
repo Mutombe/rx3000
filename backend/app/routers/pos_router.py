@@ -1162,7 +1162,7 @@ def till_opening(db: Session = Depends(get_db),
 
 
 @router.get("/counter")
-def whats_on_the_counter(limit: int = 6, q: str = "",
+def whats_on_the_counter(limit: int = 6, q: str = "", offset: int = 0,
                          db: Session = Depends(get_db),
                          user: User = Depends(get_current_user)):
     """What is ON the counter right now, in one request instead of four.
@@ -1178,8 +1178,15 @@ def whats_on_the_counter(limit: int = 6, q: str = "",
     for, and whatever was settled last for the reprint button - and they go
     stale together.
 
-    `limit` and `q` are the pending list's own, passed straight through, so
-    "show all" and the search box behave exactly as they did.
+    `limit`, `offset` and `q` are the pending list's own, passed straight
+    through, so "show all", the page controls and the search box behave
+    exactly as they did.
+
+    `waiting` IS NEVER PAGED, and that is the point of it being separate: it
+    answers for the whole list - 194 bags and what they come to - while the
+    rows are a page of it. A total that moved with the page would be the
+    figure that was wrong and claimed to be complete, which is the fault
+    `what_is_waiting` was written to end.
     """
     from .dispensing_extras_router import sales_out_with_a_driver
 
@@ -1188,7 +1195,7 @@ def whats_on_the_counter(limit: int = 6, q: str = "",
 
     def bags():
         rows = list_sales(status="pending,part_paid", q=q, limit=limit,
-                          db=db, _=user)
+                          offset=offset, db=db, _=user)
         return [out(s, from_attributes=True) for s in rows]
 
     def last():
@@ -2060,6 +2067,7 @@ def _asked_about(db: Session, query, term: str):
 
 @router.get("/sales", response_model=list[schemas.SaleOut])
 def list_sales(status: str = "", q: str = "", limit: int = 100,
+               offset: int = 0,
                on_account: str = "",
                db: Session = Depends(get_db), _: User = Depends(get_current_user)):
     """What the till has taken, newest first.
@@ -2101,7 +2109,22 @@ def list_sales(status: str = "", q: str = "", limit: int = 100,
     term = (q or "").strip()
     if term:
         query = _asked_about(db, query, term)
-    return query.order_by(Sale.created_at.desc()).limit(max(1, min(limit, 200))).all()
+    # AND A PAGE INTO IT, so the list is reachable rather than merely capped.
+    #
+    # The cap was right and on its own it was a wall: the till drew the newest
+    # page and the bags behind it could not be got to at all - no scroll, no
+    # next, nothing. `what_is_waiting` has been saying "194 bags" over a list
+    # showing twenty of them, which tells a cashier the sale they are looking
+    # for exists and gives them no way to reach it. Searching only helps
+    # somebody who already knows the name.
+    #
+    # Ordered by `created_at` DESC, which is the order the page is drawn in,
+    # so paging walks backwards through time and a row cannot appear on two
+    # pages. Negative offsets are nothing rather than an error: a bad bookmark
+    # should show the till its sales.
+    return (query.order_by(Sale.created_at.desc())
+            .offset(max(0, offset))
+            .limit(max(1, min(limit, 200))).all())
 
 
 # THE WINDOWS THE TILL'S OWN HISTORY IS READ THROUGH, and why they are
