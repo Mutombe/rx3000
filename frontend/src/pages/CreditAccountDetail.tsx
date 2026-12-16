@@ -170,6 +170,25 @@ export default function CreditAccountDetail() {
     } finally { setMaking(false); }
   }
 
+  /* THE SPREADSHEET, WHICH IS A DIFFERENT DOCUMENT FROM THE PDF.
+   *
+   * The PDF is read, signed and filed, so it caps the carried-over ledger
+   * at forty transactions - one of these accounts holds 1,850 and nobody
+   * reads that on paper. An accounts office settling the account wants
+   * exactly those 1,850 rows in something they can sort and filter against
+   * their own ledger. Capped at nothing, one row per item. */
+  async function excel() {
+    if (!account) return;
+    setMaking(true);
+    try {
+      await fetchFile(`/api/accounts/${account.id}/statement.xlsx`,
+                      `Statement for ${account.account_number}`,
+                      `statement-${account.account_number}.xlsx`);
+    } catch (e) {
+      toast.error(errorText(e, "That spreadsheet could not be produced."));
+    } finally { setMaking(false); }
+  }
+
   async function paper() {
     if (!account || !statement) return;
     const head = await letterhead();
@@ -312,6 +331,11 @@ export default function CreditAccountDetail() {
           <button className="btn secondary" onClick={pdf} disabled={making}>
             <DownloadSimple size={14} weight="bold" />{" "}
             {making ? "Making the PDF..." : "Download PDF"}
+          </button>
+          {/* AND THE SAME THING AS A SPREADSHEET, with every carried-over
+              row on it rather than the forty the document prints. */}
+          <button className="btn secondary" onClick={excel} disabled={making}>
+            <DownloadSimple size={14} weight="bold" /> Download Excel
           </button>
           {/* TAKING THE MONEY IS A CASHIER'S ACT, which is why a till
               operator reaching this page can do it and cannot edit the

@@ -540,6 +540,127 @@ def statement_pdf(account_id: int, db: Session = Depends(get_db),
     })
 
 
+@router.get("/{account_id}/statement.xlsx")
+def statement_xlsx(account_id: int, db: Session = Depends(get_db),
+                   me: User = Depends(get_current_user)):
+    """The same statement as a spreadsheet, with EVERY row on it.
+
+    WHY THIS EXISTS BESIDE THE PDF
+
+    The PDF is a document: somebody reads it, signs it, files it. It caps
+    the carried-over ledger at forty transactions because one of these
+    accounts holds 1,850 and nobody is reading 1,850 rows on paper.
+
+    An accounts office settling the account wants exactly those 1,850 rows,
+    in a thing they can sort, filter and reconcile against their own
+    ledger. That is a spreadsheet, and it is capped at nothing.
+
+    One row per line, with its transaction repeated beside it, because a
+    sheet with merged parent rows cannot be filtered - and filtering is the
+    entire reason somebody asked for a spreadsheet rather than the PDF.
+    """
+    from io import BytesIO
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.utils import get_column_letter
+
+    said = statement(account_id, db=db, _=me)
+    account = db.get(CreditAccount, account_id)
+
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Statement"
+    head = ["Date", "Source", "Type", "Reference", "For", "Item code",
+            "Item", "Qty", "Unit", "Line total", "Transaction total",
+            "Still owed", "Age (days)"]
+    sheet.append(head)
+    for i in range(1, len(head) + 1):
+        cell = sheet.cell(row=1, column=i)
+        cell.font = Font(bold=True)
+        cell.alignment = Alignment(vertical="center")
+
+    def spill(when, source, kind, ref, who, items, total, owed, age):
+        # A TRANSACTION WITH NO ITEMS STILL GETS A ROW. A payment has
+        # nothing on it and leaving it out would make the column of amounts
+        # stop adding up, which is the one thing a reconciliation sheet
+        # must not do.
+        if not items:
+            sheet.append([when, source, kind, ref, who, "", "", "", "",
+                          "", total, owed, age])
+            return
+        for line in items:
+            sheet.append([when, source, kind, ref, who,
+                          line.get("code", ""), line.get("what", ""),
+                          line.get("quantity", ""),
+                          line.get("unit_price", ""),
+                          line.get("line_total", ""),
+                          total, owed, age])
+
+    for one in (said.get("before") or []):
+        spill(one.get("happened_at"), "Previous system",
+              {"PMT": "Payment", "CRN": "Credit note"}.get(
+                  str(one.get("kind")), "Invoice"),
+              one.get("reference", ""), "", one.get("items") or [],
+              one.get("amount"), "", "")
+    for bill in (said.get("items") or []):
+        spill(bill.get("created_at"), "This system", "Invoice",
+              bill.get("sale_number", ""), bill.get("patient", ""),
+              bill.get("items") or [], bill.get("total"),
+              bill.get("owed"), bill.get("days"))
+
+    sheet.freeze_panes = "A2"
+    for i, name in enumerate(head, start=1):
+        sheet.column_dimensions[get_column_letter(i)].width = min(
+            44, max(11, len(name) + 3))
+    sheet.column_dimensions["G"].width = 44
+
+    # WHAT IT ADDS UP TO, ON ITS OWN SHEET. A total typed into a corner of
+    # the grid is a cell somebody's filter hides and then a figure nobody
+    # can find; on its own sheet it is still there after any sort.
+    summary = book.create_sheet("What is owed")
+    for label, value in [
+            ("Account", account.name if account else ""),
+            ("Account number", (account.account_number if account else "")),
+            ("As at", datetime.utcnow().strftime("%d %b %Y")),
+            ("", ""),
+            ("Owed now", said.get("owed")),
+            # `brought_forward` is what the debt actually is; `before_total`
+            # is what the imported ledger adds up to. Both, because they can
+            # differ - the old system is still raising invoices against this
+            # account - and one figure would hide that.
+            # `brought_forward` is the whole imported record - the day it
+            # came across, its own ageing and a note - not a figure. Taking
+            # it as one put a dict in a cell.
+            ("Carried over (the balance)",
+             (said.get("brought_forward") or {}).get("total")),
+            ("Carried over (the ledger adds up to)",
+             said.get("before_total")),
+            ("Transactions carried over", len(said.get("before") or [])),
+            ("Bills raised in this system", len(said.get("items") or [])),
+            ("", ""),
+            ("Under 30 days", (said.get("buckets") or {}).get("current")),
+            ("30 to 59", (said.get("buckets") or {}).get("30")),
+            ("60 to 89", (said.get("buckets") or {}).get("60")),
+            ("90 to 119", (said.get("buckets") or {}).get("90")),
+            ("120 and over", (said.get("buckets") or {}).get("older"))]:
+        summary.append([label, value])
+    summary.column_dimensions["A"].width = 40
+    summary.column_dimensions["B"].width = 22
+
+    out = BytesIO()
+    book.save(out)
+    safe = "".join(c for c in (account.name if account else "account")
+                   if c.isalnum() or c in " -_").strip().replace(" ", "-")
+    stamp = datetime.utcnow().strftime("%Y-%m-%d")
+    return Response(
+        content=out.getvalue(),
+        media_type=("application/vnd.openxmlformats-officedocument"
+                    ".spreadsheetml.sheet"),
+        headers={"Content-Disposition":
+                 f'attachment; filename="statement-{safe or "account"}'
+                 f'-{stamp}.xlsx"'})
+
+
 @router.get("/{account_id}/statement")
 def statement(account_id: int, db: Session = Depends(get_db),
               _: User = Depends(get_current_user)):
@@ -624,6 +745,49 @@ def statement(account_id: int, db: Session = Depends(get_db),
             #: on trust.
             "items": by_sale.get(sale.id, []),
         })
+    # THE PREVIOUS SYSTEM'S OWN LEDGER, where it has been imported.
+    #
+    # Until this existed a statement could account for the part this system
+    # had billed and nothing else: the rest sat in a paragraph saying it had
+    # been carried over, which is asking an accounts office to pay a number
+    # on trust. These are that system's transactions as it wrote them -
+    # invoices, payments and credit notes, each with the items on it.
+    #
+    # THEY DO NOT CHANGE WHAT IS OWED. `AccountOpeningBalance` stays the
+    # authority for the figure and its ageing; these explain it. Adding them
+    # to it would count the same debt twice.
+    from ..models import LegacyTransaction, LegacyTransactionLine
+    old_rows = (db.query(LegacyTransaction)
+                .filter(LegacyTransaction.account_id == account_id)
+                .order_by(LegacyTransaction.happened_at.asc(),
+                          LegacyTransaction.id.asc())
+                .all())
+    old_lines: dict[int, list[dict]] = {}
+    if old_rows:
+        for line in (db.query(LegacyTransactionLine)
+                     .filter(LegacyTransactionLine.transaction_id.in_(
+                         [t.id for t in old_rows]))
+                     .order_by(LegacyTransactionLine.id)):
+            old_lines.setdefault(line.transaction_id, []).append({
+                "what": line.description or line.item_code or "Item",
+                "code": line.item_code or "",
+                "quantity": (int(line.quantity)
+                             if float(line.quantity or 0).is_integer()
+                             else line.quantity),
+                "unit_price": round(float(line.gross or 0), 2),
+                "line_total": round(float(line.net or 0), 2),
+                "returned": 0,
+            })
+    before = [{
+        "kind": t.kind or "INV",
+        "reference": t.reference or "",
+        "happened_at": t.happened_at,
+        "amount": round(float(t.net or 0), 2),
+        "running": (round(float(t.running), 2)
+                    if t.running is not None else None),
+        "items": old_lines.get(t.id, []),
+    } for t in old_rows]
+
     payments = (db.query(AccountPayment)
                   .filter(AccountPayment.account_id == account_id)
                   .order_by(AccountPayment.taken_at.desc())
@@ -640,6 +804,11 @@ def statement(account_id: int, db: Session = Depends(get_db),
     return {
         "account": _as_row(account, owed_total),
         "items": rows,
+        #: Oldest first, which is the order a ledger is read in and the
+        #: order the bills below are already in, so the two read as one
+        #: history rather than two documents stapled together.
+        "before": before,
+        "before_total": round(sum(t["amount"] for t in before), 2),
         "owed": owed_total,
         # SAID OUT LOUD, not folded into the bills above. Somebody reading
         # this statement has to be able to see which part of what they owe

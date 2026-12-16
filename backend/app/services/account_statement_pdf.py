@@ -55,6 +55,10 @@ WASH = brand.colors.HexColor("#f2f3f6")
 #: The medicines under a bill. Quieter than the invoice they explain:
 #: a detail line in the same weight as its bill reads as another bill.
 SOFT = brand.colors.HexColor("#5b6070")
+#: How many carried-over transactions a statement prints. One account
+#: holds 1,850 of them and this is a document somebody reads; the
+#: Excel export carries every row for an office that wants them all.
+LEDGER_ROWS = 40
 
 
 def _money(value) -> str:
@@ -176,6 +180,64 @@ def build(said: dict, *, pharmacy: str, printed_by: str = "") -> bytes:
         flow.append(Spacer(1, 6 * mm))
 
     # ------------------------------------------------------ the bills
+    # THE PREVIOUS SYSTEM'S LEDGER, BEFORE THIS ONE'S BILLS.
+    #
+    # Oldest first, so the whole account reads as one history in date order
+    # rather than a cliff at the day the pharmacy changed software. Asked
+    # for by name: the carried-over figure had to be seen in detail too, not
+    # only the part raised here.
+    #
+    # Capped, because one of these accounts carries 1,850 transactions and a
+    # statement is handed to a person. The cap SAYS so, and the figure under
+    # it is every row, not the shown ones - a total computed from a capped
+    # list is simply wrong.
+    before = list(said.get("before") or [])
+    if before:
+        flow.append(Paragraph("Before this system", st["section"]))
+        flow.append(Spacer(1, 2 * mm))
+        shown = before[-LEDGER_ROWS:]
+        if len(before) > len(shown):
+            flow.append(Paragraph(
+                f"{len(before):,} transactions were carried over from the "
+                f"previous system, from "
+                f"{_day(before[0].get('happened_at'))}. The most recent "
+                f"{len(shown)} are listed; the figure beneath them is all "
+                f"{len(before):,}.", st["body"]))
+            flow.append(Spacer(1, 2 * mm))
+        rows: list[list] = [["Date", "Reference", "What", "", "Amount"]]
+        detail: list[int] = []
+        for one in shown:
+            rows.append([
+                _day(one.get("happened_at")),
+                str(one.get("reference") or ""),
+                {"PMT": "Payment received", "CRN": "Credit note"}.get(
+                    str(one.get("kind")), "Invoice"),
+                "",
+                _money(one.get("amount")),
+            ])
+            for line in (one.get("items") or []):
+                detail.append(len(rows))
+                rows.append(["", f"{line.get('quantity')} \u00d7",
+                             str(line.get("what") or ""), "",
+                             _money(line.get("line_total"))])
+        rows.append(["", "", "", "Carried over",
+                     _money(said.get("before_total"))])
+        table = _grid(rows, [doc.width * w for w in
+                             (0.17, 0.20, 0.33, 0.15, 0.15)], right_from=3)
+        style = [
+            ("LINEABOVE", (0, len(rows) - 1), (-1, len(rows) - 1), 0.6, LINE),
+            ("FONTNAME", (3, len(rows) - 1), (-1, len(rows) - 1),
+             "Manrope-Bold"),
+        ]
+        for at in detail:
+            style.append(("TEXTCOLOR", (0, at), (-1, at), SOFT))
+            style.append(("FONTSIZE", (0, at), (-1, at), 7.6))
+            style.append(("TOPPADDING", (0, at), (-1, at), 0.6))
+            style.append(("BOTTOMPADDING", (0, at), (-1, at), 0.6))
+        table.setStyle(TableStyle(style))
+        flow.append(table)
+        flow.append(Spacer(1, 6 * mm))
+
     items = list(said.get("items") or [])
     flow.append(Paragraph("Bills outstanding", st["section"]))
     flow.append(Spacer(1, 2 * mm))

@@ -6726,6 +6726,71 @@ class StockTakeBatch(Base, TenantMixin):
         return int(self.counted or 0) - int(self.expected or 0)
 
 
+class LegacyTransaction(Base, TenantMixin):
+    """One bill, payment or credit note raised in the previous system.
+
+    WHY THIS EXISTS
+
+    When the debtors' book came across, all that came with it was an age
+    analysis: five buckets per account and nothing else. 304 accounts, no
+    invoices, no dates, no medicines. So a statement could say an account
+    owed 21,832.84 and account for 159.00 of it - the part this system had
+    billed - and the rest sat in a paragraph saying it had been carried over.
+    Handing that to a hospital's accounts office is asking them to pay a
+    number on trust.
+
+    These rows are the old system's own transaction report, imported as it
+    was written. They are NOT sales: nothing dispensed them here, no stock
+    moved for them, and no claim was raised. They exist so a statement can
+    show one continuous history in date order instead of a cliff at the day
+    the pharmacy changed software.
+
+    THE BALANCE IS NOT RECOMPUTED FROM THEM. `AccountOpeningBalance` remains
+    what is owed and what it is aged at - those figures were aged by the
+    software that raised the bills. These explain that figure; they do not
+    restate it, and a statement that added them together would double the
+    debt.
+    """
+    __tablename__ = "legacy_transactions"
+    id = Column(Integer, primary_key=True)
+    account_id = Column(Integer, ForeignKey("credit_accounts.id"),
+                        nullable=False, index=True)
+    #: As printed on the old report: INV, PMT, CRN.
+    kind = Column(String(12), default="INV", index=True)
+    reference = Column(String(40), default="", index=True)
+    happened_at = Column(DateTime, nullable=True, index=True)
+    gross = Column(Float, default=0.0)
+    discount = Column(Float, default=0.0)
+    #: What the transaction came to. Negative for a payment or a credit
+    #: note, so a column of them sums to the movement on the account.
+    net = Column(Float, default=0.0)
+    #: The old system's own running balance after this row, kept because it
+    #: is the figure the customer has seen on every statement until now.
+    running = Column(Float, nullable=True)
+    source = Column(String(120), default="")
+    imported_at = Column(DateTime, default=datetime.utcnow)
+
+    account = relationship("CreditAccount")
+
+
+class LegacyTransactionLine(Base, TenantMixin):
+    """One item on a transaction from the previous system."""
+    __tablename__ = "legacy_transaction_lines"
+    id = Column(Integer, primary_key=True)
+    transaction_id = Column(Integer, ForeignKey("legacy_transactions.id"),
+                            nullable=False, index=True)
+    #: The old system's own code. Kept as text: it is not this system's
+    #: catalogue and must never be matched into it by accident.
+    item_code = Column(String(60), default="")
+    description = Column(String(240), default="")
+    quantity = Column(Float, default=0.0)
+    gross = Column(Float, default=0.0)
+    discount_percent = Column(Float, default=0.0)
+    net = Column(Float, default=0.0)
+
+    transaction = relationship("LegacyTransaction", backref="lines")
+
+
 class ScriptChange(Base, TenantMixin):
     """What changed on a prescription, and who changed it.
 
