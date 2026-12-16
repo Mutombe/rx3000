@@ -11567,6 +11567,55 @@ table.dt.sub th { font-size: var(--t-xs); }
    replace. These are offers, so they are quieter than the box, wrap freely,
    and the one matching what is typed lights up - which is how somebody who
    typed the words by hand still sees that there was a button for it. */
+/* THE NOT-DISPENSED DIALOG. Four blocks that had no rhythm between them: a
+   paragraph with the money inside it, a bullet list, a bare field and a
+   checkbox, each with whatever margin its own element happened to carry. The
+   figures are a labelled pair now, the shelf list has one heading instead of
+   the same three words on every row, and all four sit on one vertical
+   spacing. */
+.nd-figures {
+  display: grid; gap: var(--s2); margin: 0 0 var(--s3);
+  padding: var(--s3); border: 1px solid var(--line-soft);
+  border-radius: var(--r-md); background: var(--surface-sunk);
+}
+.nd-figures > div {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--s3);
+}
+.nd-figures dt { margin: 0; color: var(--ink-soft); font-size: var(--t-sm); }
+.nd-figures dd {
+  margin: 0; font-weight: 600; font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+/* A heading for the list under it, in the same small caps the rest of the
+   product heads a block with. */
+.nd-heading {
+  margin: 0 0 var(--s2); color: var(--ink-soft);
+  font-size: var(--t-xs); font-weight: 700; letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.nd-shelf { list-style: none; margin: 0 0 var(--s3); padding: 0; }
+.nd-shelf li {
+  display: flex; align-items: center; gap: var(--s2);
+  padding: 5px 0; border-bottom: 1px solid var(--line-soft);
+}
+.nd-shelf li:last-child { border-bottom: 0; }
+/* The count reads down the column, so it is fixed-width and right-aligned -
+   a list of quantities a dispenser is checking against a shelf is read as a
+   column of numbers, not as the first word of five sentences. */
+.nd-shelf .nd-qty {
+  flex: 0 0 2.5rem; text-align: right;
+  font-weight: 600; font-variant-numeric: tabular-nums;
+}
+/* The name does NOT take the leftover room. It did, which pushed the
+   schedule badge to the far right of the row - a controlled-drug warning
+   floating away from the drug it warns about, with a quantity and a name
+   between them. The badge sits against the name; only the note at the end
+   is pushed right. */
+.nd-shelf .nd-med { flex: 0 1 auto; min-width: 0; overflow: hidden;
+                    text-overflow: ellipsis; white-space: nowrap; }
+.nd-shelf .muted { margin-left: auto; padding-left: var(--s2); }
+
 .cf-suggests {
   display: flex; flex-wrap: wrap; gap: var(--s2);
   margin: var(--s2) 0 0;

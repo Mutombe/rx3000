@@ -22,6 +22,22 @@ export const REVERSAL_REASONS = [
   "Patient changed their mind",
 ];
 
+/* Why a whole bag is withdrawn. A third act and a third list: a reversal
+   undoes something that was SENT, a removal takes off something that should
+   never have been captured, and this is medicine that was made up, billed
+   and then not taken.
+
+   The words are the counter's. "The patient did not go through with it" is
+   the sentence the trail already writes where nobody typed anything, so it
+   leads - the commonest answer should be one tap. */
+export const WITHDRAWN_REASONS = [
+  "The patient did not go through with it",
+  "They could not pay the shortfall",
+  "Wrong patient",
+  "Wrong medicine made up",
+  "They will come back for it",
+];
+
 /* Why a line comes off a captured script. Shorter than the reversal list and
    about a different act: a reversal undoes something that was sent, a removal
    takes off something that should never have been captured. */

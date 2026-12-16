@@ -26,9 +26,15 @@ import { useEffect, useState } from "react";
 import { Prohibit, Warning } from "@phosphor-icons/react";
 import { api, errorText, money } from "../api";
 import ModalClose from "./ModalClose";
+import { WITHDRAWN_REASONS } from "../reversal";
 
 interface Line {
   dispensing_id: number;
+  /** Every handover of this medicine on the bag. The server groups the list
+   *  by medicine - a bag with two handovers of one drug drew the same
+   *  sentence twice, and both of them answered "what am I putting back"
+   *  wrongly: it is the total, once. See `non_dispense._by_medicine`. */
+  dispensing_ids?: number[];
   product: string;
   quantity: number;
   schedule: number;
@@ -102,23 +108,53 @@ export default function NotDispensed({ dispensingId, onClose, onDone }: Props) {
 
         {plan && (
           <>
-            <p>
-              <b>{plan.sale_number}</b> is withdrawn, and{" "}
-              <b>{money(plan.patient_owes)}</b> stops being owed at the till.
+            {/* WHAT IT COSTS, AS FIGURES RATHER THAN INSIDE A SENTENCE.
+                The money was buried in prose - "INV261200648 is withdrawn,
+                and $54.00 stops being owed at the till" - so the two numbers
+                that decide whether somebody presses the button had to be
+                read out of a paragraph. They are a pair of labelled figures
+                now, which is how every other total in this product is drawn
+                and why this dialog did not look like the rest of it. */}
+            <dl className="nd-figures">
+              <div>
+                <dt>Withdrawing</dt>
+                <dd className="mono">{plan.sale_number}</dd>
+              </div>
+              <div>
+                <dt>Stops being owed</dt>
+                <dd>{money(plan.patient_owes)}</dd>
+              </div>
               {plan.scheme_pays > 0.005 && (
-                <> The scheme's {money(plan.scheme_pays)} is cancelled with
-                   it.</>
+                <div>
+                  <dt>Cancelled with it</dt>
+                  <dd>{money(plan.scheme_pays)}
+                    <span className="muted small"> the scheme's share</span>
+                  </dd>
+                </div>
               )}
-            </p>
+            </dl>
 
-            <ul className="plain-list">
+            {/* BACK ON THE SHELF, SAID ONCE AT THE TOP INSTEAD OF ON EVERY
+                ROW. Five lines each ending in the same three words is five
+                readings of one fact; the heading carries it and the rows
+                carry what differs. */}
+            <p className="nd-heading">Back on the shelf</p>
+            <ul className="nd-shelf">
               {plan.lines.map((l) => (
                 <li key={l.dispensing_id}>
-                  {l.quantity} × {l.product}
+                  <span className="nd-qty">{l.quantity}</span>
+                  <span className="nd-med">{l.product}</span>
                   {l.schedule >= 5 && (
-                    <span className="badge warn sm">Schedule {l.schedule}</span>
+                    <span className="badge warn sm">S{l.schedule}</span>
                   )}
-                  <span className="muted small"> back on the shelf</span>
+                  {/* Only where one medicine was handed over more than once,
+                      because then the single figure above is a total and a
+                      reader is entitled to know it. */}
+                  {(l.dispensing_ids?.length ?? 1) > 1 && (
+                    <span className="muted small">
+                      {l.dispensing_ids!.length} handovers
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -136,11 +172,31 @@ export default function NotDispensed({ dispensingId, onClose, onDone }: Props) {
             )}
 
             <label className="field">
-              <span>Why (optional)</span>
+              <span>Why</span>
               <input value={reason} autoFocus
                      placeholder="The patient did not go through with it"
                      onChange={(e) => setReason(e.target.value)} />
             </label>
+            {/* ONE TAP, THE WAY THE REVERSAL ASKS. Asked for: "it should have
+                fast selectors like the claim reverse modal so that a user can
+                just select and withdraw". The same `cf-suggest` chips the
+                confirm dialog draws, so the two reason boxes in this product
+                behave identically - they FILL the field and hand the cursor
+                back, because the chip is the common half of the answer and
+                anything after it is the half that matters.
+
+                OUTSIDE the label, deliberately: a button inside one takes the
+                label's click as well as its own, so every chip fires twice
+                and the second fire moves the caret. */}
+            <div className="cf-suggests">
+              {WITHDRAWN_REASONS.map((s) => (
+                <button type="button" key={s}
+                        className={`cf-suggest${
+                          reason.trim().toLowerCase() === s.toLowerCase()
+                            ? " on" : ""}`}
+                        onClick={() => setReason(s)}>{s}</button>
+              ))}
+            </div>
 
             {/* THE ONE DECISION NOTHING CAN WORK OUT. Said as two outcomes
                 rather than as a flag, because "cancel_script" means nothing
