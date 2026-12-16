@@ -1,72 +1,52 @@
 # What changed
 
-## A medicine you add after reversing a claim now actually goes on the claim
+## A patient's history now says who paid for each handover
 
-Reversing a claim brings the script straight back to the console so you can
-fix it with the patient still at the counter. The console let you change
-anything and add medicines, and drew all of it on the table — and sent one
-kind of change to the server: a swapped medicine. A changed quantity, changed
-directions, a corrected diagnosis, a line moved off the aid and any medicine
-you added were held on the screen and never sent. The second claim went out
-carrying the first claim's lines.
+The dispensing history on a patient listed what left the shelf and nothing
+about the money, so "did the aid cover this?" meant opening every handover in
+turn.
 
-An addition was worse than ignored. With one untouched row left on the table
-there was no error at all: the medicine you added simply was not there.
+Each row now says **Cash**, **Aid paid**, **Shortfall** or **Refused**, with
+what was charged beside it. A handover with no sale behind it says "Not
+charged" rather than being called cash — that would be a claim about money
+nobody took. Where the aid left a shortfall the figure is the sale's and says
+so, because a funder answers a claim as a whole far more often than line by
+line.
 
-Everything on the table now goes back to the script in one step, additions
-included, and it asks for your code once rather than once per line.
+## And a script can be corrected, and its paper read, from the patient
 
-## A draft no longer has a second button, and finishing one no longer fails
+Every finished script in the Prescriptions tab carries an **Alter** button
+opening the same editor the scripts page opens. Every history row carries a
+paperclip opening the same paperwork dialog the dispensing console uses, with
+the count already on the button so you can tell "nothing filed yet" from
+"done" without opening it.
 
-"Finish capturing" is gone. There is one **Finish (F12)**, and a draft is
-finished on the way through it.
+A funder query six months later starts on the patient. Until now both of
+those lived only on the console, which is the one place the script is already
+in somebody's hand.
 
-Saving a draft used to delete every line and write the list again. If you had
-agreed a price on a line while capturing, that delete failed outright and you
-got "Something went wrong at our end" on the button meant to finish the
-script. Lines are now matched up and corrected in place, so a line that stays
-keeps everything attached to it, and a price somebody authorised is never
-thrown away.
+## Every bag awaiting payment can be reached
 
-## An old script number no longer stops you
+The till said "194 dispensary sales waiting to be settled" over a table
+showing twenty. The other hundred and seventy-four could not be reached at
+all — no scrolling to them, and a search box needs the name of a bag you
+cannot see. That is the long-standing report that a sale "sometimes does not
+appear in the awaiting payments queue". It had not gone anywhere. It was
+never on the page.
 
-"None of the lines on screen are on that script any more. Reopen it and try
-again." — the message that made you copy the lines, press New script, and
-paste them back.
+There are now **Newer** and **Older**, and the line says where you are:
+"81–100 of 194". The total above it is still the whole list and not the page.
 
-If the console is holding an old script number and none of the medicines on
-the table belong to it, it takes a new number by itself and tells you which
-one. The old script is left exactly as it was. Correcting one line of six is
-still the same script; that has not changed.
+## A claim line carrying our own code now says so
 
-## Billing a combination as its ingredients now reaches the funder
+Where a medical aid has never told us what they call a medicine, the claim
+goes out under this pharmacy's own catalogue number. Nothing on the screen
+said so.
 
-A combination the aid has no code for can be billed as the two medicines it is
-made of, which the aid does have codes for. The console has offered this for
-weeks and the claim never carried it — the one call that bills a script was
-the one that left the ingredients out.
+Those lines now carry their code in a small dashed box. It is deliberately
+quiet — it is on about a quarter of claim lines, and a red warning on a
+quarter of the work is one people stop reading. Tap it to type what the aid
+actually calls that medicine, and it is kept for everybody from then on.
 
-Tested live against fourteen schemes: every funder that reached the medicines
-recognised both ingredient codes and paid on both, where the combination
-itself had been refused.
-
-## What a claim was recorded as, in the money you typed it in
-
-When you record a claim you raised on the funder's own platform, the figures
-now travel with the currency you read them in. For four days in December a
-dollar figure could be read as ZiG, which asked the patient for far more than
-they owed.
-
-## The medicines that went to the till are on the result page
-
-A script part on the aid and part in cash used to list only the claimed half.
-The rest are now at the bottom of the same table under **At the till**, each
-marked Cash, with **Full** in the column that asks what the patient pays.
-
-A cash dispensing gets the same table — every medicine, what each one cost,
-and what the patient pays — instead of a bare list of names and quantities.
-
-## And the reverse itself
-
-Reversing a claim returns you to the console immediately rather than after the
-funder answers, and says **Reverse Successful** or **Reverse Unsuccessful**.
+Measured over every claim this pharmacy has filed: a code the aid published
+comes back about 3.4% of the time, and our own catalogue number 15.7%.
