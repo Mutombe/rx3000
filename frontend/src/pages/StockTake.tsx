@@ -46,6 +46,8 @@ import { ArrowCounterClockwise, PencilSimple,
 import { useSearchParams } from "react-router-dom";
 import SectionNav from "../components/SectionNav";
 import { COUNT_TABS } from "../countTabs";
+import CountWorksheet, { SheetRow } from "../components/CountWorksheet";
+import CountProductEdit from "../components/CountProductEdit";
 
 interface Scope {
   category: string; bin: string; schedule: string; stale_days: number;
@@ -253,6 +255,24 @@ export default function StockTake() {
   const [answered, setAnswered] = useState("");
   const [picked, setPicked] = useState<Product | null>(null);
   const [counted, setCounted] = useState("");
+  /* Whole packs, beside the loose units above. Separate fields rather than a
+     switch between them: a shelf is three boxes AND seven loose, and asking
+     for one figure asks for arithmetic at the top of a ladder. */
+  const [packs, setPacks] = useState("");
+  /* THE BOXES, where somebody counts them that way. Optional throughout - a
+     bin of twelve identical packets does not need breaking down, and a count
+     that demanded it would not get done. */
+  const [batches, setBatches] = useState<{
+    batch_id: number | null; batch_number: string;
+    expiry_date: string; counted: string;
+  }[]>([]);
+  /* Bumped whenever a line is recorded, so the worksheet follows the work
+     rather than waiting to be refreshed by hand. */
+  const [sheetKey, setSheetKey] = useState(0);
+  /* The product being corrected from a worksheet row, if any. A count is the
+     one occasion anybody holds every box, so a wrong cost or a missing shelf
+     is cheapest to fix here rather than on another screen. */
+  const [pricing, setPricing] = useState<SheetRow | null>(null);
   const [note, setNote] = useState("");
   /** How many of the units counted were out of date.
    *
@@ -422,14 +442,37 @@ export default function StockTake() {
     }
   }
 
+  /* PACKS AND LOOSE, SUMMED HERE, because that is what a shelf looks like.
+   * A bay holding three full boxes of thirty and seven loose tablets is
+   * neither "3" nor "97" to the person looking at it, and a count that makes
+   * them multiply is a count with an arithmetic mistake in it. Units remain
+   * the figure the variance is posted from - a pack is a way of counting,
+   * not a second kind of stock. */
+  const perPack = Math.max(1, Number(picked?.pack_size || 0) || 1);
+  const countedUnits = (perPack > 1 ? (Number(packs.trim() || 0) || 0) * perPack
+                        : 0) + (Number(counted.trim() || 0) || 0);
+  const saidSomething = counted.trim() !== "" || packs.trim() !== "";
+
   async function recordCount(e: React.FormEvent) {
     e.preventDefault();
     if (!take || !picked) return;
-    const n = Number(counted);
-    if (!Number.isInteger(n) || n < 0) {
-      toast.error("Enter how many are on the shelf, as a whole number.");
+    const n = countedUnits;
+    // TWO EMPTY BOXES IS NOT A COUNT OF NOUGHT. It is nobody having typed
+    // yet, and recording it as nought would write a shelf to zero and post
+    // the whole of it as a loss.
+    if (!saidSomething || !Number.isInteger(n) || n < 0) {
+      toast.error("Enter how many are on the shelf, as whole packs, loose "
+                  + "units, or both.");
       return;
     }
+    const boxes = batches
+      .filter((b) => b.batch_number.trim() !== "" || b.counted.trim() !== "")
+      .map((b) => ({
+        batch_id: b.batch_id,
+        batch_number: b.batch_number.trim(),
+        expiry_date: b.expiry_date || null,
+        counted: Number(b.counted.trim() || 0) || 0,
+      }));
     setBusy("count");
     try {
       const reply = await api.post<CountReply>(
@@ -437,13 +480,19 @@ export default function StockTake() {
           product_id: picked.id, counted: n,
           expired_units: Number(expired.trim() || 0) || 0,
           note: note.trim(),
+          // Only where somebody actually broke it down. A bin of twelve
+          // identical packets does not need a batch table, and sending an
+          // empty list would wipe batches recorded on an earlier walk.
+          ...(boxes.length ? { batches: boxes } : {}),
         });
       // Shown, not toasted away: the variance for the line just counted is the
       // only moment the counter learns what the system believed, and it is worth
       // reading before moving to the next shelf.
       setLastCount(reply);
       setPicked(null); setCounted(""); setNote(""); setExpired("");
+      setPacks(""); setBatches([]);
       setQuery("");
+      setSheetKey((n) => n + 1);
       load();
     } catch (err) {
       toast.error(errorText(err));
@@ -610,10 +659,24 @@ export default function StockTake() {
            group's quantity rather than this shop's, and printed that quantity
            beside the blank box. It now carries the open count's own scope, or
            the scope being built below when nothing is open. */
-        take={<ExportButton dataset="count-sheet" label="Count sheet"
-                            params={take
-                              ? { take_id: String(take.id) }
-                              : Object.fromEntries(scopeQuery())} />}
+        take={<>
+          <ExportButton dataset="count-sheet" label="Count sheet"
+                        params={take
+                          ? { take_id: String(take.id) }
+                          : Object.fromEntries(scopeQuery())} />
+          {/* THE TWO SHEETS A COUNT LEAVES BEHIND, and only once there is a
+              count to leave them. The variance report is what a manager
+              signs; the batch trail is what answers "where did that expiry
+              come from" six weeks later. */}
+          {take && (
+            <ExportButton dataset="count-variance" label="Variance report"
+                          params={{ take_id: String(take.id) }} />
+          )}
+          {take && (
+            <ExportButton dataset="count-batches" label="Batch trail"
+                          params={{ take_id: String(take.id) }} />
+          )}
+        </>}
       />
       <SectionNav tabs={COUNT_TABS} end="/stock-take" />
 
@@ -948,6 +1011,36 @@ export default function StockTake() {
               remembering the shop. This is the walk: the fullest shelf first,
               every uncounted line on it, and a tap to start counting one.
               Nothing here shows a quantity, because the count is blind. */}
+          {/* THE FINISH LINE, ABOVE THE WALKING ORDER.
+              The shelf list below answers "which shelf next". This answers
+              "how far am I, what disagreed, and where is that product" -
+              which is the question that was unanswerable, and the reason
+              four counts were opened here and abandoned. */}
+          {pricing && (
+            <CountProductEdit
+              productId={pricing.product_id} name={pricing.name}
+              onClose={() => setPricing(null)}
+              onSaved={() => setSheetKey((n) => n + 1)} />
+          )}
+
+          {take && (
+            <CountWorksheet
+              takeId={take.id} reloadKey={sheetKey}
+              onCount={(row: SheetRow) => {
+                // Straight into the count box with the product chosen.
+                // Searching for a line the screen has just listed is work
+                // the screen can do.
+                setPicked({
+                  id: row.product_id, name: row.name,
+                  pack_size: row.pack_size, bin_location: row.bin,
+                } as unknown as Product);
+                setLastCount(null); setCounted(""); setPacks("");
+                setNote(""); setExpired(""); setBatches([]);
+                setTimeout(() => countBox.current?.focus(), 0);
+              }}
+              onPrice={(row: SheetRow) => setPricing(row)} />
+          )}
+
           <div className="card">
             <div className="card-head">
               <h3>Still to count</h3>
@@ -1087,10 +1180,41 @@ export default function StockTake() {
                 <div className="form-row">
                   <div className="field">
                     <label>Counted on the shelf</label>
-                    <input
-                      ref={countBox} type="number" min={0} step={1} autoFocus
-                      value={counted} onChange={(e) => setCounted(e.target.value)}
-                    />
+                    {/* PACKS AND LOOSE, in the order a shelf is read: the
+                        boxes, then what is loose beside them. One box only
+                        where a pack is one unit - on a bottle of syrup the
+                        two are the same thing and a second field would be a
+                        control that does nothing. */}
+                    <div className="adj-two">
+                      {perPack > 1 && (
+                        <label className="adj-part">
+                          <input type="number" min={0} step={1} autoFocus
+                            aria-label={`Whole packs of ${perPack}`}
+                            value={packs}
+                            onChange={(e) => setPacks(e.target.value)} />
+                          <span className="adj-part-what">
+                            pack{Number(packs) === 1 ? "" : "s"} of {perPack}
+                          </span>
+                        </label>
+                      )}
+                      <label className="adj-part">
+                        <input
+                          ref={countBox} type="number" min={0} step={1}
+                          autoFocus={perPack <= 1}
+                          aria-label={perPack > 1 ? "Loose units" : "Units counted"}
+                          value={counted}
+                          onChange={(e) => setCounted(e.target.value)} />
+                        <span className="adj-part-what">
+                          {perPack > 1 ? "loose" : "units"}
+                        </span>
+                      </label>
+                    </div>
+                    {perPack > 1 && saidSomething && (
+                      <p className="st-units">
+                        That is {countedUnits.toLocaleString()} unit
+                        {countedUnits === 1 ? "" : "s"} on the shelf.
+                      </p>
+                    )}
                   </div>
                   <div className="field">
                     <label>Of those, out of date{" "}
@@ -1114,6 +1238,76 @@ export default function StockTake() {
                       placeholder="e.g. two boxes damaged" />
                   </div>
                 </div>
+
+                {/* BOX BY BOX, WHERE IT IS WORTH IT.
+                    A product total can say ten are missing. Only the batches
+                    can say that thirty of what IS there goes out of date in
+                    March - money still on the shelf and not yet lost, which
+                    is the one finding a count can act on in time.
+                    Entirely optional: a bin of twelve identical packets does
+                    not need this, and a count that demanded it would not get
+                    done. */}
+                <div className="st-boxes">
+                  <div className="st-boxes-head">
+                    <span>Batches counted <span className="muted">(optional)</span></span>
+                    <button type="button" className="linkish small"
+                            onClick={() => setBatches((b) => [...b, {
+                              batch_id: null, batch_number: "",
+                              expiry_date: "", counted: "" }])}>
+                      Add a box
+                    </button>
+                  </div>
+                  {batches.length === 0 ? (
+                    <p className="muted small st-boxes-why">
+                      Record the batch number and expiry off each box to find
+                      short-dated stock while somebody is still holding it.
+                    </p>
+                  ) : (
+                    <ul className="st-box-rows">
+                      {batches.map((b, i) => (
+                        <li key={i}>
+                          <input value={b.batch_number} placeholder="Batch number"
+                            aria-label={`Batch number, box ${i + 1}`}
+                            onChange={(e) => setBatches((rows) => rows.map(
+                              (r, j) => j === i
+                                ? { ...r, batch_number: e.target.value } : r))} />
+                          <input type="date" value={b.expiry_date}
+                            aria-label={`Expiry, box ${i + 1}`}
+                            onChange={(e) => setBatches((rows) => rows.map(
+                              (r, j) => j === i
+                                ? { ...r, expiry_date: e.target.value } : r))} />
+                          <input type="number" min={0} step={1} value={b.counted}
+                            placeholder="Units" aria-label={`Units, box ${i + 1}`}
+                            onChange={(e) => setBatches((rows) => rows.map(
+                              (r, j) => j === i
+                                ? { ...r, counted: e.target.value } : r))} />
+                          <button type="button" className="linkish small"
+                            aria-label={`Remove box ${i + 1}`}
+                            onClick={() => setBatches((rows) =>
+                              rows.filter((_, j) => j !== i))}>Remove</button>
+                        </li>
+                      ))}
+                      {/* SAID WHILE IT CAN STILL BE FIXED. The boxes and the
+                          total are two answers to one question, and picking
+                          one silently is the wrong thing to do. */}
+                      {(() => {
+                        const boxed = batches.reduce(
+                          (n, b) => n + (Number(b.counted.trim() || 0) || 0), 0);
+                        if (!boxed || boxed === countedUnits) return null;
+                        return (
+                          <li className="st-box-gap">
+                            The boxes add up to {boxed} and the count says{" "}
+                            {countedUnits}.{" "}
+                            {boxed < countedUnits
+                              ? "A box has been left off."
+                              : "A box has been counted twice, or the total is low."}
+                          </li>
+                        );
+                      })()}
+                    </ul>
+                  )}
+                </div>
+
                 <div className="cu-actions">
                   {/* Nothing to record against until the count is in hand. */}
                   <button className="btn primary" type="submit"

@@ -28933,3 +28933,119 @@ tbody[aria-busy="true"] td {
   flex: 0 0 auto; font-size: var(--t-sm); color: var(--ink-mid);
   font-variant-numeric: tabular-nums;
 }
+
+/* THE COUNT'S FINISH LINE.
+   Four counts were opened at this pharmacy and one line was ever counted:
+   the page could open a count and take an entry, and at no point could
+   anybody see how far through it they were. This is the part that says. */
+.cw { display: flex; flex-direction: column; gap: var(--s4); }
+.cw-head {
+  display: flex; gap: var(--s5); align-items: flex-start;
+  justify-content: space-between; flex-wrap: wrap;
+}
+.cw-said h3 { margin: 0 0 var(--s2); }
+/* The sentence, not the figures, is the thing somebody reads first: a bare
+   pair of numbers is read as a score rather than as how much walking is
+   left. */
+.cw-sentence { margin: 0; color: var(--ink-soft); font-size: var(--t-sm); }
+.cw-tallies { display: flex; gap: var(--s5); }
+.cw-tally { display: flex; flex-direction: column; gap: 1px; text-align: right; }
+.cw-n {
+  font-size: var(--t-xl); font-weight: 700; line-height: 1.05;
+  font-variant-numeric: tabular-nums; color: var(--ink);
+}
+.cw-what {
+  font-size: var(--t-xs); color: var(--ink-soft); text-transform: lowercase;
+}
+/* Only what disagreed is coloured. Colouring the whole row of tallies makes
+   a count in good order look like a count in trouble. */
+.cw-tally.is-off .cw-n { color: var(--danger); }
+
+.cw-bar {
+  height: 6px; border-radius: 999px; background: var(--surface-sunk);
+  overflow: hidden;
+}
+.cw-bar-done {
+  display: block; height: 100%; border-radius: 999px;
+  background: var(--accent); transition: width .3s ease;
+}
+
+.cw-tools {
+  display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap;
+  justify-content: space-between;
+}
+.cw-shows { display: inline-flex; gap: 2px; padding: 2px;
+            background: var(--surface-sunk); border: 1px solid var(--line);
+            border-radius: var(--r-sm); }
+.cw-show {
+  height: var(--control-sm); padding: 0 var(--s3); border: 0; background: none;
+  border-radius: calc(var(--r-sm) - 2px);
+  font-size: var(--t-xs); font-weight: 600; color: var(--ink-soft);
+}
+.cw-show:hover:not(.is-on) { color: var(--ink); background: var(--surface); }
+.cw-show.is-on {
+  background: var(--surface); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-strong, var(--line));
+}
+.cw-find { min-width: 24ch; flex: 1 1 24ch; max-width: 42ch; }
+
+/* NEVER A DASH. What is empty and why it is empty are different sentences,
+   and the second is the one worth printing. */
+.cw-none { margin: 0; padding: var(--s5) 0; color: var(--ink-soft);
+           font-size: var(--t-sm); }
+
+/* A LENGTH ON THE HEADER CELL, AND ON EVERY COLUMN BUT ONE.
+   `.dt` is `table-layout: fixed`, which reads the first row only - so a
+   width anywhere else is not a width, and a width on ONE column is not
+   enough either: the rest divide what is left equally. Shelf, three figures
+   and the buttons are all fixed, so the medicine name takes the remainder.
+   Without this the name column was the narrowest on the table and every
+   product was truncated mid-word while three number columns sat half
+   empty. */
+.cw-table th.cw-bin-col { width: 9rem; }
+.cw-table th.num { width: 7rem; }
+.cw-table th.actions { width: 11rem; }
+.cw-bin { font-variant-numeric: tabular-nums; }
+/* THE ROW THAT DISAGREED HAS TO LOOK DIFFERENT. This named a token that
+   does not exist and fell through to `transparent`, so the one distinction
+   the table is for was invisible. `--warn-soft` is the token the rest of the
+   product tones a row with. */
+.cw-row.is-off td { background: var(--warn-soft); }
+.cw-up { color: var(--ok); font-weight: 600; }
+.cw-down { color: var(--danger); font-weight: 600; }
+.cw-cost {
+  display: block; font-size: var(--t-xs); color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.cw-note, .cw-batchline {
+  display: block; font-size: var(--t-xs); color: var(--ink-soft);
+}
+.cw-expired { color: var(--danger); }
+.cw-short { color: var(--warn); }
+.cw-unknown { color: var(--ink); }
+.cw-gap { font-style: normal; color: var(--danger); }
+
+/* TYPING THE BOXES AS THEY ARE READ.
+   Optional throughout: a bin of twelve identical packets does not need this
+   and a count that demanded it would not get done. */
+.st-boxes { display: flex; flex-direction: column; gap: var(--s2);
+            margin-top: var(--s4); }
+.st-boxes-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: var(--t-sm); font-weight: 600;
+}
+.st-boxes-why { margin: 0; }
+.st-box-rows { list-style: none; margin: 0; padding: 0;
+               display: flex; flex-direction: column; gap: var(--s2); }
+.st-box-rows > li {
+  display: grid; grid-template-columns: 1fr 10rem 6rem auto;
+  gap: var(--s2); align-items: center;
+}
+/* The reconciliation, said while somebody can still fix it: the boxes and
+   the total are two answers to one question and picking one silently is the
+   wrong thing to do. */
+.st-box-gap {
+  display: block; color: var(--danger); font-size: var(--t-xs);
+}
+.st-units { margin: var(--s2) 0 0; font-size: var(--t-xs);
+            color: var(--ink-soft); }

@@ -25,6 +25,7 @@ export type Dataset =
   | "scripts" | "dispensings" | "will-call" | "repeats-due"
   | "suppliers" | "orders" | "drivers" | "shifts"
   | "payables" | "compliance" | "register" | "samples" | "count-sheet"
+  | "count-variance" | "count-batches"
   | "leads" | "deals" | "tickets" | "branches" | "till-register"
   | "dispensary-day" | "dispensary-today" | "script-by-dispenser"
   | "branch-scorecard"

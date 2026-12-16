@@ -1853,6 +1853,95 @@ def export(
                  "booked_in_by": s.received_by.full_name if s.received_by else ""}
                 for s in db.query(SampleReceipt)
                            .order_by(SampleReceipt.received_at.desc()).all()]
+    elif dataset == "count-variance":
+        # WHAT A MANAGER SIGNS.
+        #
+        # The count sheet is what somebody walks the shelf with; this is what
+        # is left afterwards, and it is the document that justifies moving
+        # stock. One row per counted line that disagreed, priced at cost,
+        # with the first figure where there was a recount - because a line
+        # counted 400 and corrected to 40 is the most interesting line on the
+        # whole count and a report that showed only the 40 hides it.
+        from ..models import StockTake, StockTakeLine
+        from ..services import stocktake as st_svc
+        take = db.query(StockTake).get(take_id) if take_id else None
+        if take is None:
+            rows = []
+        else:
+            rows = []
+            lines = (db.query(StockTakeLine)
+                     .filter(StockTakeLine.stock_take_id == take.id)
+                     .all())
+            products = {p.id: p for p in db.query(Product).filter(
+                Product.id.in_([l.product_id for l in lines] or [-1]))}
+            for line in sorted(
+                    lines,
+                    key=lambda l: -abs(l.variance * (l.unit_cost or 0))):
+                if line.variance == 0:
+                    continue
+                product = products.get(line.product_id)
+                standing = st_svc.batch_standing(line)
+                rows.append({
+                    "count": take.reference,
+                    "shelf": (product.bin_location if product else "") or "",
+                    "medicine": product.name if product else "",
+                    "code": (product.stock_code if product else "") or "",
+                    "system_said": line.expected,
+                    "counted": line.counted,
+                    "difference": line.variance,
+                    "unit_cost": round(float(line.unit_cost or 0), 4),
+                    "at_cost": round(line.variance * (line.unit_cost or 0), 2),
+                    # Blank, not nought, where there was no recount: nought
+                    # would read as "somebody counted none the first time".
+                    "first_counted": (line.first_counted
+                                      if line.first_counted is not None
+                                      else ""),
+                    "out_of_date": line.expired_units or 0,
+                    "short_dated": standing["short_dated_units"],
+                    "not_on_file": standing["unrecorded_units"],
+                    "note": line.note or "",
+                    "counted_at": line.counted_at,
+                })
+    elif dataset == "count-batches":
+        # THE TRAIL, BOX BY BOX. Every batch anybody read off a shelf on this
+        # count, whether or not the system had heard of it. This is the sheet
+        # that answers "where did that expiry come from" six weeks later, and
+        # the one an auditor asks for.
+        from ..models import StockTake, StockTakeBatch, StockTakeLine
+        take = db.query(StockTake).get(take_id) if take_id else None
+        if take is None:
+            rows = []
+        else:
+            lines = {l.id: l for l in db.query(StockTakeLine).filter(
+                StockTakeLine.stock_take_id == take.id)}
+            batches = (db.query(StockTakeBatch)
+                       .filter(StockTakeBatch.stock_take_line_id.in_(
+                           list(lines) or [-1]))
+                       .all())
+            products = {p.id: p for p in db.query(Product).filter(
+                Product.id.in_([l.product_id for l in lines.values()] or [-1]))}
+            rows = []
+            for b in batches:
+                line = lines.get(b.stock_take_line_id)
+                product = products.get(line.product_id) if line else None
+                rows.append({
+                    "count": take.reference,
+                    "shelf": (product.bin_location if product else "") or "",
+                    "medicine": product.name if product else "",
+                    "batch": b.batch_number or "",
+                    "expires": b.expiry_date,
+                    "counted": b.counted,
+                    "system_said": b.expected,
+                    "difference": b.variance,
+                    # THE FINDING, SAID IN WORDS. A batch the records do not
+                    # hold is not a nought in a column, it is a box nobody
+                    # booked in, and a reader should not have to infer that
+                    # from an empty cell.
+                    "standing": ("not on file" if b.stock_batch_id is None
+                                 else ""),
+                    "note": b.note or "",
+                    "counted_at": b.counted_at,
+                })
     elif dataset == "count-sheet":
         # THE SHEET IS THE PRODUCT, and this was the one thing it got wrong.
         #

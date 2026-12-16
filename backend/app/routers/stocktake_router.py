@@ -428,9 +428,14 @@ def _record_batches(db: Session, line: StockTakeLine, take: StockTake,
     reason the line's is: a count that spans two days must not be compared
     against a figure that moved overnight.
     """
-    db.query(StockTakeBatch).filter(
-        StockTakeBatch.stock_take_line_id == line.id).delete(
-        synchronize_session=False)
+    # Deleted one by one rather than in bulk. A bulk delete leaves the rows
+    # in the session's identity map, so the new boxes added below collide
+    # with ghosts of the old ones - SQLAlchemy warns and the outcome depends
+    # on flush order, which is no way to record a count.
+    for gone in db.query(StockTakeBatch).filter(
+            StockTakeBatch.stock_take_line_id == line.id).all():
+        db.delete(gone)
+    db.flush()
 
     known = {}
     if said:

@@ -51,6 +51,19 @@ CATALOGUE: dict[str, tuple[str, str]] = {
         "Each batch still holding stock, with its expiry date and what it "
         "cost. Expiry is managed from this: a batch is only short-dated in "
         "relation to how much of it is left."),
+    "count-variance": (
+        "Stocktake variance report",
+        "What a count found, priced at cost, worst first. One row per line "
+        "that disagreed with the system - with the first figure where there "
+        "was a recount, because a line counted 400 and corrected to 40 is "
+        "the most interesting line on the count. This is the document that "
+        "justifies moving the stock."),
+    "count-batches": (
+        "Stocktake batch trail",
+        "Every box read off a shelf on one count: the number printed on it, "
+        "the expiry printed on it, and how many were there. Batches the "
+        "records do not hold are marked, because a carton nobody booked in "
+        "is the most useful thing a count turns up."),
     "count-sheet": (
         "Stocktake count sheet",
         "A sheet to count against, line by line, with the system's figure "
@@ -260,6 +273,7 @@ CATALOGUE: dict[str, tuple[str, str]] = {
 #: not both headed the same word.
 DOMAIN: dict[str, str] = {
     "products": "Stock", "batches": "Stock", "count-sheet": "Stock",
+    "count-variance": "Stock", "count-batches": "Stock",
     "samples": "Stock", "branches": "Group",
     "patients": "Patients", "scripts": "Dispensary",
     "dispensings": "Dispensary", "will-call": "Dispensary",
