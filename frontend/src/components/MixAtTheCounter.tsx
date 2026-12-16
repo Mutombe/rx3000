@@ -253,12 +253,22 @@ export default function MixAtTheCounter(
   // schedule of its strongest ingredient, which is the rule this dialog exists
   // to apply and which means nothing if a scheduled ingredient cannot be
   // reached; and the endpoint behind it already requires a pharmacist.
+  //
+  // DROPPING THE ROUTE WAS NOT ENOUGH, AND FOR TWO MONTHS NOBODY COULD SEE IT.
+  // This endpoint also narrows to the shop's dispensable departments, so a
+  // search here still could not reach a raw material: all three aqueous creams,
+  // every glycerine and the whole of MISC and COSMETICS - 8,197 active lines -
+  // were unreachable from the bench, aqueous cream being the vehicle most q.s.
+  // lines in this pharmacy are made up to. The symptom was the same shortness
+  // as before and so read as the same already-fixed bug. `ingredients=1` is
+  // the bench saying what it is asking for; see the comment on that filter.
   useEffect(() => {
     const term = query.trim();
     if (term.length < 2) { setHits([]); return; }
     let live = true;
     const t = window.setTimeout(() => {
-      api.get<Product[]>(`/api/dispensing/products?q=${encodeURIComponent(term)}&limit=8`)
+      api.get<Product[]>(
+        `/api/dispensing/products?q=${encodeURIComponent(term)}&limit=8&ingredients=1`)
         .then((r) => { if (live) setHits(r); })
         .catch(() => { if (live) setHits([]); });
     }, 180);

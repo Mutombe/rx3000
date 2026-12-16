@@ -174,7 +174,7 @@ MEDICINE_FIELDS = (
 
 @router.get("/products", response_model=list[schemas.ProductOut])
 def products_by_route(route: str = "", q: str = "", limit: int = 40,
-                      near: bool = False,
+                      near: bool = False, ingredients: bool = False,
                       db: Session = Depends(get_db),
                       user: User = Depends(get_current_user)):
     """Medicines this person may dispense, or those on one named route.
@@ -198,6 +198,15 @@ def products_by_route(route: str = "", q: str = "", limit: int = 40,
     nothing: see `services/searching.py`. It answers with the medicines whose
     names are near enough to what was typed to be worth offering back, and
     with nothing at all when the first pass did find something.
+
+    `ingredients` is the compounding bench asking, and it drops the department
+    filter alone — see the comment on that filter below. A raw material is not
+    a dispensable medicine and the shop has never filed it as one: aqueous
+    cream, the commonest q.s. vehicle in the place, sits in MISC along with
+    5,375 other lines, so the filter that keeps crisps off a prescription also
+    keeps the base out of every cream the pharmacist mixes. Everything else
+    still applies: inactive lines, lines this branch has hidden, schedules this
+    person may not hand over, and airtime.
     """
     from ..models import StockCategory
 
@@ -283,13 +292,23 @@ def products_by_route(route: str = "", q: str = "", limit: int = 40,
     # without this the medicine search offered fizzy drinks, hair food and
     # phone credit, which is both slower to use and a way to put a chocolate
     # bar on a prescription.
-    query = (query.outerjoin(StockCategory, Product.category_id == StockCategory.id)
-             .filter(or_(
-                 # A scheduled medicine is a medicine wherever it is filed.
-                 func.coalesce(Product.schedule, 0) > 0,
-                 StockCategory.dispensable.is_(True),
-                 # Filed nowhere: the older, coarser field decides.
-                 and_(Product.category_id.is_(None), Product.category == "medicine"))))
+    #
+    # NOT WHEN THE BENCH IS ASKING. The question a compounder asks is "what may
+    # I weigh out", and the answer to that includes things this shop would
+    # never dispense on their own: emulsifying wax, white soft paraffin,
+    # glycerine, aqueous cream. The dialog that mixes them already requires a
+    # pharmacist, and the preparation takes the schedule of its strongest
+    # ingredient, so nothing here is standing between anybody and a refusal.
+    # The filter was written to keep merchandise off a prescription, and a
+    # prescription is not what this lane is writing.
+    if not ingredients:
+        query = (query.outerjoin(StockCategory, Product.category_id == StockCategory.id)
+                 .filter(or_(
+                     # A scheduled medicine is a medicine wherever it is filed.
+                     func.coalesce(Product.schedule, 0) > 0,
+                     StockCategory.dispensable.is_(True),
+                     # Filed nowhere: the older, coarser field decides.
+                     and_(Product.category_id.is_(None), Product.category == "medicine"))))
 
     # WHAT A DISPENSER ACTUALLY TYPES INTO A MEDICINE BOX.
     #
