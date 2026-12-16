@@ -280,11 +280,18 @@ export function handedOver(l: { quantity?: number | string | null;
                                 dosage_form?: string | null }): string {
   const n = Number(l.quantity) || 0;
   if (!n) return "";
-  const p = { name: l.name ?? l.product_name ?? "",
-              dosage_form: l.dosage_form ?? "" };
-  if (!countedOut(p)) return String(n);
-  const many = countedUnit(p);
-  return `${n} ${n === 1 ? ONE_OF[many] ?? many : many}`;
+  // AND NOW IT IS "x7", NOT "7 TABLETS". Asked for from the counter in those
+  // words. The reasoning above still holds and is simply answered better: the
+  // line above already names the medicine, and a multiplier says how many of
+  // it without claiming a counting noun for a cream or an ampoule. It is also
+  // three characters instead of ten on a sticker where the width belongs to
+  // the medicine's name and the directions.
+  //
+  // A LOWERCASE LETTER X, NOT THE MULTIPLICATION SIGN. These labels go to a
+  // thermal roll through ESC/POS and to a PDF with a bundled font; U+00D7 is
+  // outside the character set some rolls accept and would print as a blank or
+  // a box on the one line a patient counts their tablets against.
+  return `x${n}`;
 }
 
 /** A medicine's full name, without saying anything twice.
@@ -327,13 +334,12 @@ function squash(s: string): string {
   return (s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
-/** The singular of each word `countedUnit` can return. Listed rather than
- *  computed: "pessaries" does not lose an s, it loses "ies". */
-const ONE_OF: Record<string, string> = {
-  tablets: "tablet", capsules: "capsule", lozenges: "lozenge",
-  pastilles: "pastille", pessaries: "pessary",
-  suppositories: "suppository",
-};
+/* `ONE_OF` STOOD HERE AND IS GONE. It held the singular of each word
+   `countedUnit` can return - "pessaries" loses "ies", not an s - and its only
+   reader was `handedOver`, which wrote "1 tablet" against "30 tablets". The
+   label says "x1" and "x30" now, so there is no singular to get right.
+   `countedUnit` itself stays: `MixAtTheCounter` still names the thing it is
+   counting out, on a screen with room for the word. */
 
 /** The other direction: what percentage a weighed quantity represents. */
 export function strengthOf(quantity: number, target: number): number | null {
