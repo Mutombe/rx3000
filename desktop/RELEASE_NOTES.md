@@ -1,55 +1,54 @@
 # What changed
 
-## The times at the till were two hours out, on every screen
+**This release repairs faults introduced in 1.8.218. If you are on 1.8.218,
+install this one.**
 
-A bag taken ninety seconds ago showed as taken two hours ago, and had done
-for as long as there have been screens.
+## Labels are no longer doubled
 
-Nothing was wrong at either end. Every time is stored in UTC, correctly, and
-the message carrying it to the screen never said so — so the screen read it
-as local and took two hours off. Both halves now say which zone they mean,
-and the clock at the till agrees with the clock on the wall.
+A label came off the roll reading
 
-## A prescriber is named by the number the medical aid can look up
+> TAKE **TAKE TAKE** 10ML (TWO MEDICINE SPOONS) **(TWO MEDICINE SPOONS)** BY
+> MOUTH THREE TIMES A DAY
 
-Claims sent to the switch have always carried the prescriber's AHFoZ number.
-The **printed** claim form, the dispensing label and the dispensing record
-were all printing the practice number instead. They come from two different
-registers, and a prescriber a funder cannot identify is a rejected claim.
+on a bottle a patient took home.
 
-Of 1,387 prescribers on file, 182 have the same number in both fields, so
-most scripts look exactly as they did. Fourteen prescribers who had an AHFoZ
-number and no practice number now have a number on the paper where they had
-a blank.
+The directions were being put through the abbreviation book again every time
+a script was saved or corrected. Your own `10ml` expands to "take 10ml (two
+medicine spoons)" — the expansion contains the thing that triggers it — so
+each pass added another "TAKE" and another bracket. Twelve of your codes do
+that, so it affected every liquid.
 
-## Drafts start with the one you just put down
+Directions are now expanded once, when somebody actually types them.
 
-The drafts tab listed the oldest first. The list is opened by the person
-whose phone rang ninety seconds ago, so it now starts with the newest. The
-old ones have not gone anywhere; they are at the bottom.
+## And a label says the strength once
 
-## Labels count with a multiplier
+**PROCEDYL LINCTUS 100ML 100ML** is now **PROCEDYL LINCTUS 100ML**. The
+strength is only added where the name does not already carry it — which, in
+your catalogue, is 7,110 products that do.
 
-"30 tablets" is now **x30**. It takes seven characters off a narrow sticker
-and gives them back to the medicine's name and the directions — and it
-cannot ever read "1 TOPICAL" or "5 INJ", which is what pasting a
-classification after a number used to do.
+## One medicine no longer becomes two
 
-## The same dispensing is marked the same way everywhere
+A script written at the counter was getting a second copy of every line, so
+one medicine typed was claimed twice and a $1.00 script went out as $2.00.
+Introduced in 1.8.218 and fixed at both ends.
 
-A refused claim was coloured on the dispensing history page and nowhere
-else, while the worklist's history and the patient's history list the same
-dispensings. All three now draw the same mark down the left of the row —
-rejected, reversed, shortfall, accepted — with the word beside it. A
-dispensing with no claim behind it gets no mark, which is itself the answer
-to "was there a claim on this one".
+## A held claim no longer says TEST
 
-Where a script holds several lines, the row takes the worst of them: a script
-with one refusal in it is not drawn as a row you can ignore.
+A claim held at the counter was never sent, so nothing ever corrected the
+"this was a rehearsal" default and the result page printed **TEST** over a
+live claim. It now says which estate it was raised on.
 
-## And the patient's history says who paid
+## A dependant says what their medical aid said
 
-Each row says **Cash**, **Aid paid**, **Shortfall** or **Refused**, with what
-was charged beside it. Every finished script in the Prescriptions tab carries
-an Alter button, and every history row a paperclip for the script's
-paperwork — both the same dialogs the dispensing console uses.
+Asking about a dependant returned a bare **T** where the aid had said
+**TERMINATED**, and a beneficiary nobody had asked about yet showed nothing
+at all — which looked exactly like a failed lookup. Those now read
+"terminated" and "not asked yet".
+
+## Also
+
+- **Download Claim Form** replaces "Print claim", and downloads.
+- The **Not dispensed** dialog is laid out properly, counts the shelf by
+  medicine, and offers the reasons as one tap.
+- **Reverse** on a sale in the till register, with the code and a reason.
+- Toasts and the dispensing chip are square on the edge they rise from.
