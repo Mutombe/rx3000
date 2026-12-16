@@ -21889,13 +21889,39 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    Worth putting back beside the script number if anybody asks why a row is
    marked and cannot tell what the mark means. A cash sale gets no mark at
    all, which is itself the answer to "was there a claim on this one". */
-.dh-row.is-rejected > td:first-child,
-.dh-row.is-reversed > td:first-child {
-  box-shadow: inset 2px 0 0 var(--danger);
+/* A ROUNDED BAR, NOT A SQUARE INSET.
+   Asked for: "the left top and bottom corners should be cornered". An inset
+   shadow is the full height of the cell and square at both ends, so on a
+   table with rounded corners it reads as a printing error on the first and
+   last rows. A short inset bar with its own radius reads as a marker.
+   `position: relative` on the cell rather than the row, because a `<tr>`
+   is not a containing block in every engine and the bar would hang off the
+   table. */
+.dh-row > td:first-child, .wl-past-row { position: relative; }
+.dh-row.is-rejected > td:first-child::before,
+.dh-row.is-reversed > td:first-child::before,
+.dh-row.is-shortfall > td:first-child::before,
+.dh-row.is-accepted > td:first-child::before,
+.wl-past-row.is-rejected::before,
+.wl-past-row.is-reversed::before,
+.wl-past-row.is-shortfall::before,
+.wl-past-row.is-accepted::before {
+  content: ""; position: absolute; z-index: 1;
+  left: 0; top: 4px; bottom: 4px; width: 3px;
+  border-radius: 3px; background: var(--ink-faint);
+  pointer-events: none;
 }
-.dh-row.is-shortfall > td:first-child {
-  box-shadow: inset 2px 0 0 var(--warn);
-}
+.dh-row.is-rejected > td:first-child::before,
+.dh-row.is-reversed > td:first-child::before,
+.wl-past-row.is-rejected::before,
+.wl-past-row.is-reversed::before { background: var(--danger); }
+.dh-row.is-shortfall > td:first-child::before,
+.wl-past-row.is-shortfall::before { background: var(--warn); }
+/* Quieter than the other two on purpose - see the note further down. An
+   accepted claim is the ordinary case and a mark as loud as the rejection's
+   would turn the column into stripes and hide the row that matters. */
+.dh-row.is-accepted > td:first-child::before,
+.wl-past-row.is-accepted::before { background: var(--ok); opacity: 0.45; }
 
 /* AND THE LINE ITSELF, NOT JUST ITS EDGE.
 
@@ -21932,9 +21958,9 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    on a good morning it is most of the table - and a mark as loud as the
    rejection's would turn the column into stripes and hide the one row that
    matters. */
-.dh-row.is-accepted > td:first-child {
-  box-shadow: inset 2px 0 0 var(--ok-line);
-}
+/* The old square inset for an accepted row is gone: the rounded bar above
+   draws all four states from one rule, so a second one here would paint a
+   square edge under the rounded one. */
 
 /* The verdict sits under the invoice number rather than beside it: this
    column already carries a figure and a payment word on one line, and a third

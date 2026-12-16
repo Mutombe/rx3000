@@ -20,6 +20,7 @@ import { ArrowClockwise, ArrowUUpLeft, Basket, DownloadSimple, Paperclip,
   from "@phosphor-icons/react";
 import { prefetchRoute, api, errorText, fmtDate, fmtDateTime, money,
   sentence } from "../api";
+import { Verdict, verdict } from "../claimVerdict";
 import { EntityLink } from "../components/Filters";
 import AlterScript from "../components/AlterScript";
 /* THE PAPER BEHIND A CAPTURED CLAIM, opened from the row it is about. This
@@ -377,35 +378,12 @@ const CAPTURE_WORDS: Record<string, string> = {
  *  screens do not teach a dispenser two different reds. Colour is never
  *  alone - every one of these carries its word.
  */
-interface Verdict { word: string; badge: string; row: string }
-
-function verdict(status: string, liable: number): Verdict | null {
-  if (!status) return null;
-  /* REVERSED OUTRANKS EVERYTHING. A claim taken back is not a shortfall and
-     not a payment, whatever it was before it was reversed. */
-  if (status === "reversed") {
-    return { word: "Reversed", badge: "bad", row: "is-reversed" };
-  }
-  if (status === "rejected") {
-    return { word: "Rejected", badge: "bad", row: "is-rejected" };
-  }
-  if (status === "deferred") {
-    return { word: "Not sent", badge: "warn", row: "is-shortfall" };
-  }
-  if (status === "submitted") {
-    return { word: "With the funder", badge: "waiting", row: "" };
-  }
-  /* APPROVED WITH A LEVY ON IT IS A SHORTFALL to the person at the counter,
-     whatever the funder called it - the same reading the Shortfalls tab
-     takes, so the row and the tab cannot disagree. */
-  if (liable > 0.005) {
-    return { word: "Shortfall", badge: "warn", row: "is-shortfall" };
-  }
-  if (status === "approved" || status === "settled" || status === "partial") {
-    return { word: "Accepted", badge: "ok", row: "is-accepted" };
-  }
-  return { word: sentence(status), badge: "muted", row: "" };
-}
+/* `Verdict` AND `verdict()` MOVED TO `../claimVerdict`.
+   They were defined here and used only here, on the one page that had the
+   colour coding - while the worklist's history and the patient's history
+   listed the same dispensings and showed nothing. Three screens read the one
+   function now; a second copy is how two of them come to disagree about what
+   a shortfall is. The long comment above this block went with them. */
 
 export default function DispensingHistory() {
   const sched = useScheduleCodes();

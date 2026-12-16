@@ -1,0 +1,64 @@
+import { sentence } from "./api";
+
+/** What a claim came to, as a word, a badge and a mark down the row.
+ *
+ *  WHY THIS IS ITS OWN FILE
+ *
+ *  It lived inside `DispensingHistory`, which is the page the counter asked
+ *  to have "perfect" and the only page that had it. The worklist's own
+ *  history and the patient's history list the same dispensings and showed
+ *  nothing: the same row, on three screens, with the refused one marked on
+ *  one of them. Asked for directly - "the default history in the shortlist
+ *  there and the patient history as well we should be able to see the items
+ *  color coded to the left ... like in the dispensary history page".
+ *
+ *  Three screens reading one function is the point. A second copy is how two
+ *  of them come to disagree about what a shortfall is, and the one that
+ *  disagrees is the one somebody is reading at the time.
+ *
+ *  THREE WAYS AT ONCE AND NOT ONE, which is the rule the original carried and
+ *  this keeps. The word is the answer; the badge's colour makes it findable
+ *  while scrolling; the mark down the left of the row is what carries at
+ *  arm's length. Colour is never alone - every verdict here has a word, and a
+ *  screen that draws only the mark is a screen that has dropped half of it.
+ */
+export interface Verdict { word: string; badge: string; row: string }
+
+export function verdict(status: string, liable: number): Verdict | null {
+  if (!status) return null;
+  /* REVERSED OUTRANKS EVERYTHING. A claim taken back is not a shortfall and
+     not a payment, whatever it was before it was reversed. */
+  if (status === "reversed") {
+    return { word: "Reversed", badge: "bad", row: "is-reversed" };
+  }
+  if (status === "rejected") {
+    return { word: "Rejected", badge: "bad", row: "is-rejected" };
+  }
+  if (status === "deferred") {
+    return { word: "Not sent", badge: "warn", row: "is-shortfall" };
+  }
+  if (status === "submitted") {
+    return { word: "With the funder", badge: "waiting", row: "" };
+  }
+  /* APPROVED WITH A LEVY ON IT IS A SHORTFALL to the person at the counter,
+     whatever the funder called it - the same reading the Shortfalls tab
+     takes, so the row and the tab cannot disagree. */
+  if (liable > 0.005) {
+    return { word: "Shortfall", badge: "warn", row: "is-shortfall" };
+  }
+  if (status === "approved" || status === "settled" || status === "partial") {
+    return { word: "Accepted", badge: "ok", row: "is-accepted" };
+  }
+  return { word: sentence(status), badge: "muted", row: "" };
+}
+
+/** The row's classes, for a table that wants the mark and nothing else.
+ *
+ *  A CASH SALE GETS NO MARK AT ALL, which is itself the answer to "was there
+ *  a claim on this one" - so a row with no claim behind it returns just the
+ *  base class and is drawn exactly as it always was.
+ */
+export function rowTone(status: string, liable: number): string {
+  const said = verdict(status || "", liable || 0);
+  return `dh-row${said?.row ? ` ${said.row}` : ""}`;
+}

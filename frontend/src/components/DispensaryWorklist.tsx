@@ -71,6 +71,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../api";
+import { rowTone } from "../claimVerdict";
 import { useToast } from "./Toast";
 import { ArrowClockwise, ArrowsClockwise, ArrowUUpLeft, CaretLeft,
          CaretRight, DotsThreeVertical, MagnifyingGlass, Phone,
@@ -192,6 +193,8 @@ type PastLine = {
   claim_id: number | null;
   claim_number: string;
   claim_status: string;
+  /** What the funder left on the patient on THIS line. */
+  patient_liable?: number;
   scheme_name: string;
   /** HOW IT REACHED THEM: counter, will_call or delivery. Derived by
    *  `supply_facts.supply_of` from a waybill against the same sale, so it
@@ -225,6 +228,12 @@ type PastScript = {
    *  line taken back off a till slip. */
   claim_id: number | null;
   claim_number: string;
+  claim_status: string;
+  /** What the funder left on the patient. Carried so this list can draw the
+   *  same mark the dispensing history draws - `claimVerdict.verdict` reads
+   *  the status AND this, because an approved claim with a levy on it is a
+   *  shortfall to the person at the counter whatever the funder called it. */
+  patient_liable: number;
   scheme_name: string;
   sale_id: number | null;
   sale_number: string;
@@ -241,6 +250,15 @@ type PastScript = {
    *  script somebody is looking for. */
   delivered: boolean;
 };
+
+/** Claim states from the mildest to the one a dispenser must not miss.
+ *
+ *  A script's row takes the worst of its lines. Anything this does not list
+ *  sorts below everything it does - `indexOf` returns -1 - which is right:
+ *  an unknown state is not evidence of trouble and must not outrank a
+ *  rejection. */
+const WORSE = ["", "approved", "settled", "partial", "submitted", "deferred",
+               "rejected", "reversed"];
 
 /** The lines as the scripts they were dispensed from, newest first. */
 function intoScripts(lines: PastLine[]): PastScript[] {
@@ -272,6 +290,21 @@ function intoScripts(lines: PastLine[]): PastScript[] {
         seen.claim_id = line.claim_id;
         seen.claim_number = line.claim_number;
         seen.scheme_name = line.scheme_name;
+        seen.claim_status = line.claim_status || "";
+      }
+      // AND THE WORST VERDICT ON THE SCRIPT WINS THE MARK.
+      //
+      // Same reasoning as the line above: part on the aid and part in cash
+      // is ordinary, and so is one refused line among four accepted ones.
+      // A row marked from whichever line happened to come first would be
+      // green for a script with a refusal in it - which is the row a
+      // dispenser is looking for, drawn as the row they can ignore. The
+      // shortfall is summed for the same reason the status is taken at its
+      // worst: a script owing on two lines owes the total.
+      seen.patient_liable += Number(line.patient_liable) || 0;
+      if (WORSE.indexOf(line.claim_status || "")
+          > WORSE.indexOf(seen.claim_status || "")) {
+        seen.claim_status = line.claim_status || "";
       }
       if (!seen.sale_id && line.sale_id) {
         seen.sale_id = line.sale_id;
@@ -290,6 +323,8 @@ function intoScripts(lines: PastLine[]): PastScript[] {
       medicines: [line.product],
       claim_id: line.claim_id,
       claim_number: line.claim_number,
+      claim_status: line.claim_status || "",
+      patient_liable: Number(line.patient_liable) || 0,
       scheme_name: line.scheme_name,
       sale_id: line.sale_id,
       sale_number: line.sale_number,
@@ -961,7 +996,18 @@ export default function DispensaryWorklist({
           {pageOf(scripts).map((rx) => (
             <div
               key={rx.prescription_id ?? `one-${rx.rx_number}-${rx.when}`}
-              className="wl-row wl-past-row"
+              /* AND THE SAME MARK THE DISPENSING HISTORY DRAWS.
+                 This list and that page show the same dispensings, and only
+                 one of them said that a claim had been refused. Asked for:
+                 "the default history in the shortlist there and the patient
+                 history as well we should be able to see the items color
+                 coded to the left ... like in the dispensary history page".
+                 `claimVerdict.rowTone` is the one definition all three read,
+                 so they cannot come to disagree about what a shortfall is.
+                 A script with no claim behind it gets no mark, which is
+                 itself the answer to "was there a claim on this one". */
+              className={`wl-row wl-past-row `
+                + rowTone(rx.claim_status, rx.patient_liable)}
             >
             <button
               type="button"

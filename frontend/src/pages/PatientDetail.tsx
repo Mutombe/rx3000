@@ -9,6 +9,7 @@ import { draftOf, payloadOf } from "../components/PatientForm";
 import RecordPage from "../components/RecordPage";
 import { Link, useParams } from "react-router-dom";
 import { api, fmtDate, fmtDateTime, money, errorText, prefetchRoute } from "../api";
+import { rowTone } from "../claimVerdict";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
 import AiStreamBlock from "../components/AiStreamBlock";
@@ -743,7 +744,15 @@ export default function PatientDetail() {
                 // The row opens the handover itself. Every name on it opened
                 // something and the row opened nothing, which is the same
                 // fault the comment above describes, one level up.
+                /* AND THE MARK DOWN THE LEFT, the same one the dispensing
+                   history draws, from the same function - see
+                   `claimVerdict`. The Paid column beside it is the word; this
+                   is what carries at arm's length while scrolling. A handover
+                   with no claim behind it gets no mark, which is itself the
+                   answer to "was there a claim on this one". */
                 <RowLink key={i} to={`/dispensings/${h.id}`}
+                         className={rowTone(h.claim_status || "",
+                                            h.sale_patient_pays || 0)}
                          prefetch={prefetchRoute}>
                   <td>{fmtDateTime(h.date)}</td>
                   <td>
