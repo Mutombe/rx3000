@@ -291,8 +291,28 @@ export default function WhoHoldsThisCard({
               <span>
                 <b>{who.name || "somebody they did not name"}</b>
                 <span className="muted mono"> {who.code}</span>
-                {who.standing && (
+                {/* WHAT IS KNOWN ABOUT THEM, AND IN WORDS WHERE NOTHING IS.
+                    A row drew its standing where there was one and NOTHING
+                    where there was not - and the two cases look identical to
+                    a reader, so a dependant the sweep never got round to
+                    asking about read exactly like one whose lookup had
+                    failed. That is what "their lookup is failing" was: the
+                    principal is asked and comes back active, the rest come
+                    off the policy list the funder volunteered, and a policy
+                    line names who is on the membership without saying
+                    whether their subscription is paid.
+                    See `never-a-dash-for-missing-data`: say which kind of
+                    nothing it is. */}
+                {who.standing ? (
                   <span className="muted"> · {who.standing.toLowerCase()}</span>
+                ) : (
+                  <span className="muted"
+                        title={"Their medical aid listed this person on the "
+                               + "membership but was not asked about them "
+                               + "separately. Add them and the mark beside "
+                               + "their name asks."}>
+                    {" "}· not asked yet
+                  </span>
                 )}
               </span>
               <button type="button" className="btn secondary small"

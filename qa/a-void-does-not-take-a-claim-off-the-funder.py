@@ -197,7 +197,7 @@ def faults() -> list[str]:
     class Filed:
         request_json = json.dumps({"patient_details": {
             "policy_number": "30401401N", "dependent_code": "01",
-            "first_name": "Aliyana", "last_name": "Abdul",
+            "first_name": "Tendai", "last_name": "Moyo",
             "date_of_birth": "1953-10-15", "gender": "M"}})
 
     class OneRow:
@@ -212,7 +212,7 @@ def faults() -> list[str]:
 
     filed = FakeClaim("partial", transaction="TXN-20261110-A47C669454")
     today = {"policy_number": "30401401N", "dependent_code": "01",
-             "first_name": "Aliyana", "last_name": "Abdul",
+             "first_name": "Tendai", "last_name": "Moyo",
              "date_of_birth": "", "gender": "", "id_number": "63-052201A00"}
     named = claim_capture._the_beneficiary_as_filed(OneRow(), filed, today)
     if named.get("date_of_birth") != "1953-10-15":

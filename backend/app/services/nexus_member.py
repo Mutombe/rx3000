@@ -171,6 +171,26 @@ ENROLMENT = {
 }
 
 
+def _standing_word(raw) -> str:
+    """One of their status letters as the word it stands for.
+
+    Their 2.5 sends A, L, S or T, and `STANDING` has held both
+    spellings of each since this file was written. Everything that
+    reads a MEMBER's status goes through that table; the roster of
+    dependants did not, so the list a counter picks a person from was
+    the one place their shorthand reached a screen.
+
+    An unknown letter passes through untouched: a code this table has
+    not met is still the funder's answer, and blanking it would say
+    nobody asked, which is a different thing and a worse one.
+    """
+    code = str(raw or "").strip()
+    if not code:
+        return ""
+    said = STANDING.get(code.upper())
+    return said[0] if said else code
+
+
 class NotFound(LookupError):
     """The funder answered, and nobody of that description is on the policy.
 
@@ -589,9 +609,20 @@ def read(reply: dict, *, suffix: str = "", expect: dict | None = None) -> dict:
         # `status` are kept under their own names beside it: the sweep, the
         # near-miss settling and `_which_of_them` all read those, and
         # `_person` spells the first one `dependent_code`.
+        # AND THE STATUS AS A WORD, NOT AS THEIR LETTER.
+        #
+        # Their 2.5 sends one character - A, L, S, T - and this kept it
+        # exactly as it arrived, so a screen quoting the roster read
+        # "03 Tendai Moyo . T" to a dispenser. `STANDING` has expanded
+        # those four since the day this file was written, and every other
+        # reader of a status goes through it. The roster was the one place
+        # that did not - which is also the one place a counter meets a
+        # dependant, so the funder's shorthand reached a screen exactly
+        # where it would be read as a failure. It was reported as one: the
+        # funder had answered, and what it said was TERMINATED.
         "policy": [{**_person(d),
                     "suffix": str(d.get("suffix") or "").strip(),
-                    "status": str(d.get("status") or "").strip()}
+                    "status": _standing_word(d.get("status"))}
                    for d in dependants],
         "beneficiaries_on_policy": len(dependants),
         "biometric": _enrolment(person),
