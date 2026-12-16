@@ -1050,6 +1050,57 @@ def recount_against_corrected_system(
     elif previous.get("counted_cash") is not None:
         counted["cash"] = round(float(previous["counted_cash"]), 2)
 
+    # AN ACCEPTED FIGURE IS NOT A COUNT, SO IT FOLLOWS THE CORRECTION.
+    #
+    # Everything above exists to stop a counted drawer being re-entered. A
+    # drawer whose figure was ACCEPTED was never entered in the first place:
+    # the boxes arrived filled from the till's own total and somebody pressed
+    # the button. `cash_source` is on the record precisely so the two cannot be
+    # confused afterwards — "a variance of zero on a figure that was accepted
+    # rather than counted is not the same finding as a variance of zero on a
+    # drawer somebody emptied onto a table".
+    #
+    # So when the system figure is corrected, an accepted figure moves with it,
+    # because it was only ever a copy of that figure. Leaving it behind would
+    # manufacture the same false variance the correction is undoing, pointing
+    # the other way: Chinamano's run 47 accepted 334.00, the claimed sale was
+    # found to have put 171.00 in the drawer, and a kept 334.00 would have
+    # reported the cashier 163.00 OVER instead of short. Neither figure was
+    # ever a count and the sheet should not pretend one of them was.
+    #
+    # Only the drawer rows, and only on `accepted`. A counted drawer is never
+    # touched by this path — that is the whole reason the path exists.
+    accepted = (kept.get("cash_source") or "").strip().lower() == "accepted"
+    carried_accepted: list[dict] = []
+    if accepted:
+        for row in instrument_totals(db, shift):
+            if not row.get("counted_in_drawer"):
+                continue
+            code = row.get("instrument") or ""
+            key = f"{code}:{row.get('currency') or ''}" if code else row.get("method")
+            now = round(float(row.get("in_base") or 0.0), 2)
+            if not key:
+                continue
+            before = counted.get(key)
+            counted[key] = now
+            if before is None or abs(float(before) - now) > 0.005:
+                carried_accepted.append({
+                    "instrument": code, "currency": row.get("currency"),
+                    "label": row.get("label"),
+                    "was": None if before is None else round(float(before), 2),
+                    "now": now,
+                })
+        fresh_cash = round(sum(
+            float(r.get("in_base") or 0.0) for r in instrument_totals(db, shift)
+            if r.get("counted_in_drawer")), 2)
+        counted["cash"] = fresh_cash
+        #: The boxes follow too, or the sheet prints faces that do not add up
+        #: to the figure above them. Re-derived the same way they were filled
+        #: in the first place.
+        if coinage:
+            coinage = faces_for(fresh_cash, previous.get("currency")
+                                or _base_code())
+
     # The tick follows the money across a currency, inside one instrument.
     # See `_the_count_follows_the_money` for the four things that keep this
     # from being a second count.
@@ -1069,6 +1120,9 @@ def recount_against_corrected_system(
         #: figure did move column, and a sheet that did that silently would
         #: be the kind of correction this module exists to avoid.
         "followed": followed,
+        #: Drawer rows whose ACCEPTED figure moved with the corrected system,
+        #: said in words. Empty on a drawer somebody actually counted.
+        "accepted_followed": carried_accepted,
         # What it said before, so the sheet can print both and the change is
         # a fact on the page rather than the absence of the old figure.
         "was": {
@@ -1087,6 +1141,10 @@ def recount_against_corrected_system(
     #: The reconciliation as it now stands. `corrections[0]["was"]` is the one
     #: that was committed on the night; it is never overwritten.
     kept["result"] = result
+    if accepted and coinage:
+        #: The faces on the record follow the figure they were derived from.
+        #: The original is in `corrections[*]["was"]`, which is never rewritten.
+        kept["coinage"] = coinage
     kept["corrected_at"] = datetime.utcnow().isoformat()
     shift.cashup_json = json.dumps(kept)
     _stamp(shift, result)
