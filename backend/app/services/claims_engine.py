@@ -11,6 +11,10 @@ from sqlalchemy.orm import Session
 
 from ..models import Claim, Patient, Sale
 from . import claim_trail, currency
+# Function-local everywhere else in this file; here it is read at the
+# moment a held claim is written, and `nexus` imports nothing from
+# this module, so there is no cycle to avoid.
+from . import nexus
 
 
 def _next_claim_number(db: Session) -> str:
@@ -114,6 +118,23 @@ def defer_claim(db: Session, sale: Sale, patient: Patient, reason: str) -> Claim
         # direction and a worse one: a claim is what the funder pays against.
         currency_code=code,
         status="deferred",
+        # A HELD CLAIM IS NOT A REHEARSAL, AND THE SCREEN SAID IT WAS.
+        #
+        # `Claim.filed_as_test` defaults to True - rightly, for the reason
+        # its own comment gives: nothing had been filed for real when the
+        # column was added, and a real claim mistaken for a rehearsal
+        # understates while the opposite has a pharmacy chasing money
+        # nobody owes. A claim that is HELD is never sent, so nothing ever
+        # corrected the default, and the result screen badged it TEST - in
+        # production, on a live patient, beside a figure the counter was
+        # being asked to collect.
+        #
+        # It is read from the same place `claim_switch` reads it when a
+        # claim really goes, so a held claim and a sent one agree about
+        # which estate this pharmacy is on. Where the switch is live this
+        # is False and the badge goes; where it is not, the claim would
+        # genuinely have been a rehearsal and the badge is right.
+        filed_as_test=not nexus.live_claims(),
         deferred_reason=reason[:200],
         deferred_at=datetime.utcnow(),
         response_message=f"Held for later submission: {reason}",
