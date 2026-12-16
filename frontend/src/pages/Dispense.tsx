@@ -7276,7 +7276,23 @@ export default function Dispense() {
           && had.offAid === !!r.no_claim;
       };
       const changed = items.filter((r) => !same(r));
-      if (changed.length) {
+      // A SCRIPT THIS ATTEMPT JUST WROTE HAS NOTHING TO RECONCILE, AND
+      // RECONCILING IT DUPLICATED EVERY LINE.
+      //
+      // `adoptIds` above is a `setItems` call - React state, applied on the
+      // next render - and this walk is reading the SNAPSHOT it was handed.
+      // So on a freshly created script every row still has no `item_id`,
+      // `same()` calls all of them changed, and `/revise` was asked to
+      // reconcile a table whose rows it could not match: it added each one
+      // again. One medicine typed became two identical lines, and a USD 1.00
+      // script was claimed as USD 2.00.
+      //
+      // Shipped in 1.8.218 and found at the counter the same morning. The
+      // server will not duplicate a product any more either - see
+      // `revise_script`, which matches an unidentified row by product before
+      // adding - and this is the other half: there is nothing to correct on
+      // a script that was written from this exact table a moment ago.
+      if (changed.length && !startedFresh) {
         const done = await guarded(
           "script.alter",
           (token) => api.post(`/api/prescriptions/${rx.id}/revise`, {

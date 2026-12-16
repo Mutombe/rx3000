@@ -167,6 +167,29 @@ def _behaviour() -> list[str]:
                        f"so the trail cannot say what was corrected. Recorded: "
                        f"{sorted(fields)}")
 
+    # A ROW THAT NAMES NO LINE IS NOT A NEW MEDICINE IF THE SCRIPT HAS IT.
+    #
+    # THIS IS THE ONE THAT REACHED A COUNTER. `adoptIds` on the console is a
+    # React state update and the dispensing walk reads the snapshot it was
+    # handed, so on a script it has only just created every row still has no
+    # `item_id`. `/revise` trusted `item_id` alone, read all of them as
+    # additions, and gave the script a second copy of every line: one
+    # medicine typed became two, and a USD 1.00 script was claimed as USD
+    # 2.00. Shipped in 1.8.218 and found the same morning.
+    before = len(db.get(Prescription, 1).items)
+    revise_script(
+        1,
+        lines=[ReviseLine(item_id=None, product_id=1, quantity=60,
+                          dosage_instructions="TWO DAILY", icd10_code="I10")],
+        reason="Guard revision", db=db, user=user, _grant=None)
+    db.expire_all()
+    after = db.get(Prescription, 1).items
+    if len(after) != before:
+        out.append(f"a row carrying no item_id was added as a NEW line even "
+                   f"though the script already holds that medicine: "
+                   f"{before} line(s) became {len(after)}. One medicine typed "
+                   f"becomes two, and the claim is for twice the money.")
+
     # AND AN UNTOUCHED SCRIPT MUST NOT LOOK CORRECTED.
     #
     # The console decides whether to revise at all by comparing the table with
@@ -230,6 +253,16 @@ def faults() -> list[str]:
         if field not in console:
             out.append(f"the console's difference test does not read {field} - "
                        f"so {what} is held on the screen and never sent")
+    # AND IT MUST NOT RECONCILE A SCRIPT IT HAS ONLY JUST WRITTEN. The create
+    # wrote exactly this table a moment ago and the rows do not know their ids
+    # yet - `adoptIds` is a React state update and this walk reads the
+    # snapshot - so every row reads as an addition.
+    if "if (changed.length && !startedFresh) {" not in console:
+        out.append("the console reconciles a script it has only just written, "
+                   "whose rows do not know their ids yet - so every row reads "
+                   "as an addition and the script gets a second copy of every "
+                   "line")
+
     if "item_id: r.item_id ?? null" not in console:
         out.append("the revision payload does not carry item_id, so the "
                    "server cannot tell a corrected line from an added one")
@@ -265,6 +298,20 @@ def faults() -> list[str]:
 
 
 PLANTS = [
+    #: THE ONE THAT REACHED A COUNTER, on the server's side.
+    (ROOT / "backend" / "app" / "routers" / "dispensing_extras_router.py",
+     """        if line is None:
+            line = next((l for l in held.values()
+                         if l.product_id == product.id), None)""",
+     "        if False:\n            pass",
+     "a row with no item_id is added where the script has that medicine",
+     "added as a NEW line"),
+    #: And on the console's side.
+    (CONSOLE,
+     "      if (changed.length && !startedFresh) {",
+     "      if (changed.length) {",
+     "the console reconciles a script it has only just written",
+     "only just written"),
     #: THE BUG ITSELF. The console goes back to comparing the medicine alone.
     (CONSOLE,
      """        const had = asLoaded(was);

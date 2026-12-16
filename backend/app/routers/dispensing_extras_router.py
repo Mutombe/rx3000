@@ -3256,6 +3256,24 @@ def revise_script(rx_id: int, lines: list[ReviseLine] = Body(...),
         diagnosis = (row.icd10_code or "").strip().upper()
 
         line = held.get(row.item_id) if row.item_id else None
+        # A ROW THAT NAMES NO LINE IS STILL NOT A NEW MEDICINE IF THE SCRIPT
+        # ALREADY HOLDS THAT PRODUCT.
+        #
+        # This trusted `item_id` alone, and a client that had lost its ids -
+        # which `Dispense.tsx` does on a script it has only just created,
+        # because `adoptIds` is a React state update and the walk reads the
+        # snapshot - sent every row as an addition. The script got a second
+        # copy of every line, and a USD 1.00 script was claimed as USD 2.00.
+        # Found at the counter on 16 December 2026, hours after 1.8.218.
+        #
+        # Matching by product is what the rest of this console does
+        # everywhere and is safe here for the same reason: `addItem` refuses
+        # a second row for one medicine, so a product names at most one line.
+        # The client was fixed too; this is the half that means no client can
+        # do it again.
+        if line is None:
+            line = next((l for l in held.values()
+                         if l.product_id == product.id), None)
         if line is None:
             # A MEDICINE THE SCRIPT HAS NEVER HELD. Until now the console
             # refused this with "a medicine cannot be added to a script that
