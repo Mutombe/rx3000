@@ -74,8 +74,9 @@ import { api, errorText } from "../api";
 import { rowTone } from "../claimVerdict";
 import { useToast } from "./Toast";
 import { ArrowClockwise, ArrowsClockwise, ArrowUUpLeft, CaretLeft,
-         CaretRight, DotsThreeVertical, MagnifyingGlass, Phone,
+         CaretRight, DotsThreeVertical, MagnifyingGlass, Paperclip, Phone,
          ShieldCheck, Trash, Truck, XCircle } from "@phosphor-icons/react";
+import ScriptPaper from "./ScriptPaper";
 import BusyButton from "./BusyButton";
 import { takeItBack } from "./TakeItBack";
 import { printDeliveryLabel } from "./DeliveryLabel";
@@ -202,6 +203,13 @@ type PastLine = {
    *  an older API does not send it, and a missing field must read as "not a
    *  delivery" rather than drawing a control that cannot work. */
   supply_type?: string;
+  /** WAS THIS HAND-OVER A REPEAT. The server's own field off the dispensing,
+   *  not a guess from how many scripts a patient has had. */
+  is_repeat?: boolean;
+  /** How many files are on the script. Optional: an older API does not send
+   *  it, and missing has to read as "none on file" rather than drawing a
+   *  mark that claims there is paper. */
+  script_documents?: number;
 };
 
 /** A SCRIPT, which is what a dispenser thinks in.
@@ -249,6 +257,13 @@ type PastScript = {
    *  delivery. The opposite rule would hide the control on exactly the
    *  script somebody is looking for. */
   delivered: boolean;
+  /** A SCRIPT IS A REPEAT IF ANY HAND-OVER ON IT WAS. The same reading as
+   *  the claim above: a script collected over two visits, the second of
+   *  them a repeat, is a repeat script to the person looking at it. */
+  is_repeat: boolean;
+  /** Files on the script. Taken from whichever line carries it - the count
+   *  is per script, so every line of one script reports the same number. */
+  script_documents: number;
 };
 
 /** Claim states from the mildest to the one a dispenser must not miss.
@@ -311,6 +326,11 @@ function intoScripts(lines: PastLine[]): PastScript[] {
         seen.sale_number = line.sale_number;
       }
       if (line.supply_type === "delivery") seen.delivered = true;
+      if (line.is_repeat) seen.is_repeat = true;
+      // The count is per SCRIPT, so the largest is the truthful one: a line
+      // from an older response carrying nothing must not erase it.
+      seen.script_documents = Math.max(seen.script_documents,
+                                       Number(line.script_documents) || 0);
       seen.lines += 1;
       continue;
     }
@@ -332,6 +352,8 @@ function intoScripts(lines: PastLine[]): PastScript[] {
       last_product: line.product,
       lines: 1,
       delivered: line.supply_type === "delivery",
+      is_repeat: !!line.is_repeat,
+      script_documents: Number(line.script_documents) || 0,
     });
   }
   return [...by.values()].sort((a, b) => (a.when < b.when ? 1 : -1));
@@ -520,6 +542,13 @@ export default function DispensaryWorklist({
   const [moreOpen, setMoreOpen] = useState(false);
   const [past, setPast] = useState<PastLine[] | null>(null);
   const [pastFailed, setPastFailed] = useState("");
+  /** The script whose paper is open, if any. Held here rather than on each
+   *  row so only one dialog can ever exist. */
+  const [papering, setPapering] = useState<PastScript | null>(null);
+  /** Bumped when a file is attached or removed, so the history reloads and
+   *  the paperclip's mark comes from the server rather than from a guess
+   *  made on the client about what the dialog just did. */
+  const [pastKey, setPastKey] = useState(0);
   const panel = panelProp ?? ownPanel;
   const setPanel = (next: Panel) => { setOwnPanel(next); onPanelChange?.(next); };
   const [failed, setFailed] = useState("");
@@ -683,7 +712,7 @@ export default function DispensaryWorklist({
         setPast([]);
       });
     return () => { dropped = true; };
-  }, [panel, forPatient?.id, reloadOn]);
+  }, [panel, forPatient?.id, reloadOn, pastKey]);
 
   /** Throw an unfinished script away.
    *
@@ -962,6 +991,19 @@ export default function DispensaryWorklist({
       </div>
       )}
 
+      {/* ONE DIALOG FOR THE WHOLE RAIL, outside the row that opened it, so
+          it survives the list redrawing underneath. `onChanged` reloads the
+          history rather than patching the row, because the count it would be
+          patching is the server's. */}
+      {papering?.prescription_id && (
+        <ScriptPaper
+          script={{ prescriptionId: papering.prescription_id,
+                    rxNumber: papering.rx_number,
+                    patient: papering.patient }}
+          onClose={() => setPapering(null)}
+          onChanged={() => setPastKey((n) => n + 1)} />
+      )}
+
       {panel === "history" && (() => {
         const scripts = intoScripts(past || []);
         return (
@@ -1056,15 +1098,31 @@ export default function DispensaryWorklist({
                 an entry on a till slip. Showing the wrong one is how a
                 dispenser undoes the wrong thing. */}
             <div className="wl-past-foot">
-              {rx.claim_id ? (
-                <span className="wl-tag is-claim" title={
-                  `${rx.claim_number || "A claim"}`
-                  + (rx.scheme_name ? ` with ${rx.scheme_name}` : "")}>
-                  {rx.scheme_name || "On a medical aid"}
-                </span>
-              ) : (
-                <span className="wl-tag">Cash</span>
-              )}
+              {/* WHETHER IT WAS A REPEAT, where the funder's name used to be.
+                  Asked for: "labels that say whether is a repeat or not that
+                  can be the button that replaces Cash / the aid name".
+
+                  The money did not disappear - it moved to the mark down the
+                  left of the row, which now carries grey for cash as well as
+                  green for a claim that was paid. That is a better home for
+                  it: whose money it was is one of five states the mark
+                  already shows at a glance, while whether somebody is back
+                  for more of the same is a different question entirely and
+                  had nowhere to be said.
+
+                  The funder's name stays in the title, because a dispenser
+                  reversing a claim wants to know who they are about to ring
+                  and must not have to open the script to find out. */}
+              <span className={`wl-tag${rx.is_repeat ? " is-repeat" : " is-quiet"}`}
+                    title={(rx.claim_id
+                             ? `${rx.claim_number || "A claim"}`
+                               + (rx.scheme_name ? ` with ${rx.scheme_name}` : "")
+                             : "Paid for at the till, with no funder behind it")
+                           + (rx.is_repeat
+                              ? ". A repeat of a script already dispensed."
+                              : ". Not a repeat.")}>
+                {rx.is_repeat ? "Repeat" : "One-off"}
+              </span>
               {rx.lines > 1 && (
                 <span className="wl-tag is-quiet">{rx.lines} lines</span>
               )}
@@ -1099,6 +1157,36 @@ export default function DispensaryWorklist({
                   <Truck size={13} weight="bold" />
                   <span>Delivery</span>
                 </BusyButton>
+              )}
+              {/* THE PAPER, TO THE LEFT OF THE TWO CORRECTIONS.
+                  Asked for: a link button that opens the attachment dialog,
+                  showing whether the script already has paper on it.
+
+                  ALWAYS DRAWN, marked only when there is something on file.
+                  246 scripts of 179,372 carry a file - a control that
+                  appeared only on those would be invisible on every screen
+                  anybody is looking at, and attaching the first file is
+                  exactly what somebody is here to do.
+
+                  Absent on a counter supply, which has no script to attach
+                  anything to. */}
+              {rx.prescription_id && (
+                <button type="button"
+                        className={`icon-btn is-paper${
+                          rx.script_documents > 0 ? " has-paper" : ""}`}
+                        onClick={() => setPapering(rx)}
+                        aria-label={rx.script_documents > 0
+                          ? `${rx.script_documents} file(s) on ${
+                              rx.rx_number || "this script"}`
+                          : `Attach paper to ${rx.rx_number || "this script"}`}
+                        title={rx.script_documents > 0
+                          ? `${rx.script_documents} file${
+                              rx.script_documents === 1 ? "" : "s"} on this `
+                            + "script. Opens them, and takes another."
+                          : "Nothing is on file for this script. "
+                            + "Opens the dialog to attach it."}>
+                  <Paperclip size={13} weight="bold" />
+                </button>
               )}
               {rx.claim_id ? (
                 <button type="button" className="icon-btn is-reverse"

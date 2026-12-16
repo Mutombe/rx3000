@@ -21967,10 +21967,12 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .dh-row.is-reversed > td:first-child::before,
 .dh-row.is-shortfall > td:first-child::before,
 .dh-row.is-accepted > td:first-child::before,
+.dh-row.is-cash > td:first-child::before,
 .wl-past-row.is-rejected::before,
 .wl-past-row.is-reversed::before,
 .wl-past-row.is-shortfall::before,
-.wl-past-row.is-accepted::before {
+.wl-past-row.is-accepted::before,
+.wl-past-row.is-cash::before {
   content: ""; position: absolute; z-index: 1;
   left: 0; top: 4px; bottom: 4px; width: 3px;
   border-radius: 3px; background: var(--ink-faint);
@@ -21987,6 +21989,19 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    would turn the column into stripes and hide the row that matters. */
 .dh-row.is-accepted > td:first-child::before,
 .wl-past-row.is-accepted::before { background: var(--ok); opacity: 0.45; }
+/* CASH, WHICH IS NOT A VERDICT.
+   An unmarked row reads as one nobody has got to yet, and cash is most of
+   the list - so it earns a mark, but grey and quieter than accepted's
+   green. Nobody adjudicated it and nothing can go wrong with it later; it
+   says the money is settled and there is no funder in the story. */
+.dh-row.is-cash > td:first-child::before,
+.wl-past-row.is-cash::before {
+  /* Darker than `--ink-faint` and less transparent than accepted's green.
+     At 0.55 on the faint ink it was there and could not be told from the
+     green beside it, which is worse than no mark: two states that look the
+     same read as one state drawn badly. */
+  background: var(--ink-soft); opacity: 0.75;
+}
 
 /* AND THE LINE ITSELF, NOT JUST ITS EDGE.
 
@@ -29060,3 +29075,31 @@ tbody[aria-busy="true"] td {
   border: 1px solid var(--warn-line); color: var(--warn);
   font-size: var(--t-sm);
 }
+
+/* THE PAPER ON A SCRIPT, beside the two corrections on a history row.
+   Always drawn and marked only when there is something on file: 246 scripts
+   of 179,372 carry a file, so a control that appeared only on those would be
+   invisible on every screen anybody is looking at - and attaching the first
+   file is exactly what somebody is there to do. */
+.icon-btn.is-paper.has-paper {
+  color: var(--accent);
+  background: var(--accent-soft, var(--surface-sunk));
+}
+/* A REPEAT, where the funder's name used to be. The money moved to the mark
+   down the left of the row, which carries grey for cash as well as green for
+   a claim that was paid; this says whether somebody is back for more of the
+   same, which had nowhere to be said at all. */
+.wl-tag.is-repeat {
+  background: var(--accent-soft, var(--surface-sunk));
+  color: var(--accent); font-weight: 600;
+}
+
+/* The paper column on the patient's history. A length on the header cell:
+   these tables are laid out from the first row, so a width anywhere else is
+   not a width - see `a-mixed-calc-is-a-dead-column-width`. */
+/* Wide enough for the words, because a counter supply has no script to
+   attach anything to and the cell says so rather than sitting empty. At
+   3.2rem "no script" wrapped onto two lines and made the row taller than
+   every other row in the table. */
+.pt-table th.pt-paper-col { width: 5.2rem; }
+.pt-table td.pt-paper-col { text-align: center; white-space: nowrap; }

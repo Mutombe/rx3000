@@ -1708,13 +1708,25 @@ def _dispense(
             # duplicate against the member's benefit. It is an `if` of its
             # own above the hold rather than a flag inside the send, so
             # there is no path from here into `submit_claim`.
-            claims_engine.record_by_hand(
-                db, sale, patient,
-                paid_by_line=body.claim.paid_by_line or {},
-                paid_currency=(body.claim.paid_currency or "").strip(),
-                funder_reference=body.claim.funder_reference.strip(),
-                reason=body.claim.manual_reason.strip(),
-                by=(user.username or ""))
+            try:
+                claims_engine.record_by_hand(
+                    db, sale, patient,
+                    paid_by_line=body.claim.paid_by_line or {},
+                    paid_currency=(body.claim.paid_currency or "").strip(),
+                    funder_reference=body.claim.funder_reference.strip(),
+                    reason=body.claim.manual_reason.strip(),
+                    by=(user.username or ""))
+            except ValueError as impossible:
+                # A FIGURE THAT CANNOT BE TRUE, SAID AT THE COUNTER.
+                #
+                # `record_by_hand` refuses an allowance larger than the line
+                # it is against, because the old arithmetic floored that to a
+                # shortfall of nothing and the patient walked away owing
+                # money nobody asked them for. 400 rather than 500: the
+                # dispenser can fix this in the field they typed it in, and a
+                # server error tells them only that something broke.
+                raise HTTPException(status_code=400,
+                                    detail=str(impossible)) from impossible
         elif body.claim.hold:
             claims_engine.defer_claim(db, sale, patient, body.claim.hold_reason.strip())
         else:

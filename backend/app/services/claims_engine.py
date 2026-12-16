@@ -251,11 +251,40 @@ def record_by_hand(db: Session, sale: Sale, patient: Patient, *,
             pays = None
         else:
             nett = round(max(as_the_fund_sees_it(said), 0.0), 2)
+            # A FUNDER CANNOT ALLOW MORE THAN WAS ASKED, AND THE OLD
+            # ARITHMETIC TURNED THAT INTO A SHORTFALL OF NOTHING.
+            #
+            # This was floored - `max(gross - nett, 0.0)` - on the reasoning
+            # that an over-allowance is a typo and the place to catch a typo
+            # is the field it is typed into. Nothing caught it there, so the
+            # typo became a zero: the patient owed nothing, the till asked
+            # for nothing, the result page drew blank labels, and the only
+            # trace was a claim saying a funder had allowed more than the
+            # bill.
+            #
+            # 16 December 2026: a ZiG fund's claim was denominated in US
+            # dollars, so 770 read off the funder's screen was taken as
+            # 770.00 USD against a 30.00 sale. `max(30 - 770, 0)` is nought.
+            # A patient went to the till owing nothing on a script they owed
+            # 8.00 on, and a pharmacist spent an afternoon on it.
+            #
+            # So it refuses, by name, with both figures. A dispenser holding
+            # the funder's screen can tell in one glance whether they typed
+            # the wrong money or the wrong number; nobody can tell anything
+            # from a blank field an hour later. The tolerance is a cent,
+            # because rounding across a rate genuinely lands there - see
+            # CLM261100075, 770.76 against 770.75.
+            if nett > gross + 0.01:
+                raise ValueError(
+                    f"{item.description or 'This line'}: the funder cannot "
+                    f"have allowed {nett:,.2f} on a line billed at "
+                    f"{gross:,.2f}. "
+                    + (f"This claim is held in {code} and the till is in "
+                       f"{base}; if you read {said:,.2f} off the funder's "
+                       f"screen in {base}, say so on the console. "
+                       if code != base else "")
+                    + "Nothing has been recorded.")
             allowed += nett
-            # Floored, not capped. A funder allowing more than was asked is
-            # a typo, and the place to catch a typo is the field it is
-            # typed into - silently rewriting it here would leave the screen
-            # and the record disagreeing about what somebody entered.
             pays = round(max(gross - nett, 0.0), 2)
         script = getattr(item, "prescription_item", None)
         lines.append({

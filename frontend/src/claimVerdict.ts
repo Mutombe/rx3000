@@ -25,7 +25,21 @@ import { sentence } from "./api";
 export interface Verdict { word: string; badge: string; row: string }
 
 export function verdict(status: string, liable: number): Verdict | null {
-  if (!status) return null;
+  /* NO CLAIM IS AN ANSWER, NOT AN ABSENCE.
+   *
+   * This returned null and the row was drawn exactly as it always was, on
+   * the reasoning that no mark IS the answer to "was there a claim". At a
+   * glance down a list that is not true: an unmarked row reads as a row
+   * nobody has got to yet, and cash scripts are most of the list. Asked for
+   * directly - "for the cash, they can have a gray coloring to their left
+   * just as much as the medical aids have green".
+   *
+   * Grey rather than a colour, because it is not a verdict: nobody
+   * adjudicated it and nothing can go wrong with it later. It says the
+   * money is settled and there is no funder in the story. */
+  if (!status) {
+    return { word: "Cash", badge: "muted", row: "is-cash" };
+  }
   /* REVERSED OUTRANKS EVERYTHING. A claim taken back is not a shortfall and
      not a payment, whatever it was before it was reversed. */
   if (status === "reversed") {

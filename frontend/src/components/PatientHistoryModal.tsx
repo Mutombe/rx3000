@@ -20,7 +20,9 @@ import type { Patient, Prescription } from "../types";
 import Th from "./Th";
 import RowLink from "./RowLink";
 import { EntityLink } from "./Filters";
-import { ArrowSquareOut, Check } from "@phosphor-icons/react";
+import { ArrowSquareOut, Check, Paperclip } from "@phosphor-icons/react";
+import { rowTone } from "../claimVerdict";
+import ScriptPaper from "./ScriptPaper";
 
 interface HistoryLine {
   id: number;
@@ -42,6 +44,15 @@ interface HistoryLine {
    *  answer "what has this person had before". */
   product_id: number | null;
   prescription_id: number | null;
+  /** WHOSE MONEY IT WAS AND HOW IT ENDED. The endpoint has sent these all
+   *  along and this interface did not declare them, so the one table a
+   *  dispenser opens mid-script could not say that a line had been refused.
+   *  `claimVerdict` reads both: an approved claim with a levy on it is a
+   *  shortfall to the person at the counter whatever the funder called it. */
+  claim_status?: string;
+  sale_patient_pays?: number | null;
+  /** Files on the script this line came from. */
+  documents?: number;
 }
 
 type Tab = "dispensed" | "scripts";
@@ -95,10 +106,16 @@ export default function PatientHistoryModal({ patient, onClose }: {
   const [tab, setTab] = useState<Tab>("dispensed");
   const [lines, setLines] = useState<HistoryLine[] | null>(null);
   const [scripts, setScripts] = useState<Prescription[] | null>(null);
+  /** The line whose script's paper is open, if any. */
+  const [papering, setPapering] = useState<HistoryLine | null>(null);
+  /** Bumped when paper is filed or taken off, so the counts come back from
+   *  the server rather than being guessed at on the client. */
+  const [paperKey, setPaperKey] = useState(0);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let live = true;
+    void paperKey;
     api.get<HistoryLine[]>(`/api/reports/patient/${patient.id}/history`)
       .then((r) => { if (live) setLines(r); })
       .catch((e) => { if (live) { setLines([]); setError(e.message); } });
@@ -106,7 +123,7 @@ export default function PatientHistoryModal({ patient, onClose }: {
       .then((r) => { if (live) setScripts(r); })
       .catch((e) => { if (live) { setScripts([]); setError(e.message); } });
     return () => { live = false; };
-  }, [patient.id]);
+  }, [patient.id, paperKey]);
 
   const last = lines && lines.length ? lines[0].date : null;
   const name = `${patient.first_name} ${patient.last_name}`;
@@ -114,6 +131,16 @@ export default function PatientHistoryModal({ patient, onClose }: {
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={`History: ${name}`}
          onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      {/* OUTSIDE THE TABLE, so it survives the list redrawing beneath it,
+          and above this dialog rather than inside a row of it. */}
+      {papering?.prescription_id && (
+        <ScriptPaper
+          script={{ prescriptionId: papering.prescription_id,
+                    rxNumber: papering.rx_number,
+                    patient: name }}
+          onClose={() => setPapering(null)}
+          onChanged={() => setPaperKey((n) => n + 1)} />
+      )}
       <div className="modal pt-modal pt-history">
         <ModalClose onClose={onClose} />
         <h2>
@@ -150,6 +177,9 @@ export default function PatientHistoryModal({ patient, onClose }: {
                     <tr>
                       <Th>When</Th><Th>Medicine</Th><Th className="num">Qty</Th>
                       <Th>Directions</Th><Th>Type</Th><Th>Rx</Th><Th>By</Th>
+                      <Th className="pt-paper-col">
+                        <span className="sr-only">Paper on the script</span>
+                      </Th>
                       <Th className="pt-go-col"><span className="sr-only">Open</span></Th>
                     </tr>
                   </thead>
@@ -157,7 +187,17 @@ export default function PatientHistoryModal({ patient, onClose }: {
                     {lines.map((l) => {
                       const med = `${l.product} ${l.strength || ""}`.trim();
                       return (
-                        <RowLink key={l.id} to={`/dispensings/${l.id}`}>
+                        /* THE SAME MARK THIS ROW WEARS EVERYWHERE ELSE.
+                           `claimVerdict.rowTone` is the one definition the
+                           dispensing history, the worklist and the patient's
+                           own page all read - and this modal, which is opened
+                           mid-script, showed nothing at all. Grey for cash as
+                           well as green for a claim that was paid, so an
+                           unmarked row stops reading as one nobody has got
+                           to yet. */
+                        <RowLink key={l.id} to={`/dispensings/${l.id}`}
+                                 className={rowTone(l.claim_status || "",
+                                                    l.sale_patient_pays || 0)}>
                           <td className="nowrap">{fmtDate(l.date)}</td>
                           {/* The medicine is a door, in the colour a medicine
                               always wears. Somebody reading this table is as
@@ -187,6 +227,39 @@ export default function PatientHistoryModal({ patient, onClose }: {
                             {l.dispensed_by
                               ? <span className="tone-person">{l.dispensed_by}</span>
                               : <span className="muted">Not recorded</span>}
+                          </td>
+                          {/* THE PAPER, AND A WAY TO PUT SOME THERE.
+                              Always drawn where there is a script, marked
+                              only when something is on file. Absent on a
+                              counter supply, which has no script to attach
+                              anything to - and inert rather than missing
+                              would be a button that cannot work. */}
+                          <td className="pt-paper-col">
+                            {l.prescription_id ? (
+                              <button type="button"
+                                className={`icon-btn is-paper${
+                                  (l.documents || 0) > 0 ? " has-paper" : ""}`}
+                                onClick={(e) => {
+                                  // The row is a link. Without this the
+                                  // dialog opens and the page navigates out
+                                  // from under it.
+                                  e.preventDefault(); e.stopPropagation();
+                                  setPapering(l);
+                                }}
+                                aria-label={(l.documents || 0) > 0
+                                  ? `${l.documents} file(s) on ${l.rx_number}`
+                                  : `Attach paper to ${l.rx_number}`}
+                                title={(l.documents || 0) > 0
+                                  ? `${l.documents} file${
+                                      l.documents === 1 ? "" : "s"} on this `
+                                    + "script. Opens them, and takes another."
+                                  : "Nothing is on file for this script. "
+                                    + "Opens the dialog to attach it."}>
+                                <Paperclip size={14} weight="bold" />
+                              </button>
+                            ) : (
+                              <span className="muted small">no script</span>
+                            )}
                           </td>
                           <td className="pt-go-col">
                             <EntityLink kind="dispensing" id={l.id}>
