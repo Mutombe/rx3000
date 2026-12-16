@@ -12,7 +12,7 @@ import { billingMix, customerTenders, howItWasPaid, inAnotherCurrency, isDispens
 import { Label, Sale } from "./types";
 import { Said, money } from "./api";
 import { spoken, splitPrintable } from "./print";
-import { handedOver } from "./formulation";
+import { handedOver, onTheLabel } from "./formulation";
 
 const AGENT = "http://127.0.0.1:9110";
 
@@ -795,7 +795,9 @@ export function labelLines(l: Label, width = 32): Line[] {
   // line a patient reads to know what is in the box, and 1000M is not a unit.
   // Long names wrap; a word longer than the roll is broken rather than clipped,
   // because there is no shorter true answer.
-  const wholeName = spoken(l, "name", `${l.product_name} ${l.strength ?? ""}`.trim());
+  // Same rule as the other two label paths: the strength is appended only
+  // where the name does not already carry it. See `formulation.fullName`.
+  const wholeName = spoken(l, "name", onTheLabel(l));
   const nameRows = wrap(wholeName, width).flatMap((row) =>
     row.length <= width
       ? [row]

@@ -34,7 +34,7 @@
 import { Said } from "./api";
 import { code128Rects, code128Width } from "./code128";
 import type { Label } from "./types";
-import { handedOver } from "./formulation";
+import { handedOver, onTheLabel } from "./formulation";
 
 /** A PDF point is 1/72 inch; a millimetre is 72/25.4 of one. */
 export const PT = 72 / 25.4;
@@ -310,7 +310,16 @@ function layout(l: Label, sticker: Sticker, scale = 1, dress: Dressing = "ruled"
     l.schedule_code || (l.schedule ? `S${l.schedule}` : ""),
   ].filter(Boolean).join("   ");
   const badgeW = badge ? widthOf(badge, "bold", s(7.0)) + 6 : 0;
-  put(`${l.product_name ?? ""} ${l.strength ?? ""}`.trim(), "bold", 7.4, 0.9,
+  // THE NAME WITHOUT SAYING THE STRENGTH TWICE.
+  //
+  // This pasted the strength column after the name regardless, and most of
+  // this catalogue's names already carry it: PROCEDYL LINCTUS 100ML with a
+  // strength of 100ML printed "PROCEDYL LINCTUS 100ML 100ML" on the bottle.
+  // Measured at CareXpress, 7,110 products repeat their strength that way.
+  // `fullName` has appended a column only where the name does not already
+  // say it since the day it was written; the three label paths were the ones
+  // not asking it.
+  put(onTheLabel(l), "bold", 7.4, 0.9,
       inner - badgeW);
   if (badge) {
     blocks.push({ at: 0, lines: [badge], font: "bold", size: s(7.0),

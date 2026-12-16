@@ -346,3 +346,16 @@ export function strengthOf(quantity: number, target: number): number | null {
   if (!target) return null;
   return Math.round(quantity / target * 100 * 1e6) / 1e6;
 }
+
+/** A label line's medicine, without saying the strength twice.
+ *
+ *  The label paths carry `product_name` and `strength` as separate fields
+ *  rather than a product, so they cannot call `fullName` directly - and all
+ *  four of them pasted the two together regardless. This is the same rule
+ *  with the shape those callers have.
+ */
+export function onTheLabel(l: { product_name?: string | null;
+                                strength?: string | null;
+                                dosage_form?: string | null }): string {
+  return fullName({ name: l.product_name ?? "", strength: l.strength ?? "" });
+}

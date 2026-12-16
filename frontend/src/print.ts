@@ -8,7 +8,7 @@ import { printView } from "./printView";
 import { code128Rects, code128Width } from "./code128";
 import { sticker } from "./shellPrinter";
 import type { Line } from "./escpos";
-import { handedOver } from "./formulation";
+import { handedOver, onTheLabel } from "./formulation";
 
 /** Print standalone HTML — keeps thermal/label output independent of the
  *  app's screen styling.
@@ -811,7 +811,7 @@ export function labelSheetHtml(labels: Label[], copies = 1,
               off, and the schedule is the one word on the line that must not
               be. */ ""}
         <div class="med">
-          ${spot("name", `${l.product_name} ${l.strength ?? ""}`.trim(),
+          ${spot("name", onTheLabel(l),
                  "span", "name")}
           ${/* The classification the law here uses, not the internal ordinal.
                 This printed "S4" on a box handed over in Harare, where a

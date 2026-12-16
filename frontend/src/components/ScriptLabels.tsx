@@ -45,6 +45,7 @@
  *  had its text edited, so the trail says a human changed what the box says.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { onTheLabel } from "../formulation";
 import { api, errorText } from "../api";
 import {
   ALWAYS_DRAWN, LABEL_SPOTS, labelPreviewDoc, refusedSummary, splitPrintable,
@@ -452,7 +453,9 @@ export default function ScriptLabels({
  *  there are words, not what they are. */
 function drawnAt(l: Label, spot: LabelSpot): string {
   switch (spot) {
-    case "name": return `${l.product_name} ${l.strength ?? ""}`.trim();
+    // The preview has to show what the roll will print, or a dispenser
+    // proof-reads one sentence and a patient gets another.
+    case "name": return onTheLabel(l);
     case "sched": return l.schedule ? (l.schedule_code || `S${l.schedule}`) : "";
     case "qty": return l.quantity ? String(l.quantity) : "";
     case "dose": return l.dosage_instructions || "";
