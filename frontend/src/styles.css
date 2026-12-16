@@ -15210,8 +15210,28 @@ table.dt.sub th { font-size: var(--t-xs); }
 /* The paperclip on the script number. Quiet until there is something on it,
    because "is there any paper" is the question it answers before it is
    pressed. */
+/* Its own column, narrow and never ellipsised. Inside the script cell the
+   button went with that cell's overflow on a long Rx number, so the one
+   control this table added could not be reached at all.
+
+   THE WIDTH IS A LENGTH, AND IT IS ON THE HEADER. These tables are
+   `table-layout: fixed`, which reads the first row and nothing else - so a
+   rule on the body cell is read and ignored, and `width: 1%` means one per
+   cent rather than "shrink to fit". Written as `1%` on the body cell this
+   column rendered at nothing and the paperclip was invisible on the page it
+   had just been added to. The stylesheet says both of these a few hundred
+   lines above, beside `td.actions`; this is the third time it has been
+   worth saying. */
+th.hist-paper-col { width: 3.4rem; }
+td.hist-paper-col {
+  white-space: nowrap; overflow: hidden;
+  /* `clip`, not `ellipsis`: three dots in a column of buttons read as a
+     "more actions" menu that does nothing. A column too narrow for its
+     button should look wrong. */
+  text-overflow: clip;
+}
 .hist-paper {
-  margin-left: 6px; padding: 0 4px; border: 0; border-radius: var(--r-sm);
+  padding: 2px 5px; border: 0; border-radius: var(--r-sm);
   background: none; color: var(--ink-faint); cursor: pointer;
   font: inherit; font-size: var(--t-xs); line-height: 1;
   vertical-align: middle;

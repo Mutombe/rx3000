@@ -726,8 +726,14 @@ export default function PatientDetail() {
       {tab === "history" && (
         <div className="card">
           <table>
-            <thead><tr><Th>Date</Th><Th>Medication</Th><Th className="num">Qty</Th><Th>Dosage</Th><Th>Type</Th><Th>Paid</Th><Th className="num">Charged</Th><Th>Script</Th><Th>By</Th></tr></thead>
-            {!history ? <GhostRows cols={9} rows={3} /> : (
+            <thead><tr><Th>Date</Th><Th>Medication</Th><Th className="num">Qty</Th><Th>Dosage</Th><Th>Type</Th><Th>Paid</Th><Th className="num">Charged</Th><Th>Script</Th>{/* THE PAPERCLIP GETS A COLUMN OF ITS OWN.
+                    It sat inside the Script cell and was invisible: that cell
+                    ellipsises a long Rx number and the button went with the
+                    overflow, so the one control added to this table could not
+                    be reached. A column cannot be clipped by its neighbour. */}
+              <Th className="hist-paper-col" aria-label="Paper on the script" />
+              <Th>By</Th></tr></thead>
+            {!history ? <GhostRows cols={10} rows={3} /> : (
             <tbody>
               {history.map((h, i) => (
                 // Every name in this row is a record. They were all printed as
@@ -796,12 +802,14 @@ export default function PatientDetail() {
                     <EntityLink kind="prescription" id={h.prescription_id}>
                       {h.rx_number}
                     </EntityLink>
-                    {/* THE PAPER, FROM THE HISTORY. Attaching and reading a
-                        script's paperwork existed only on the dispensing
-                        console, which is the one place the script is already
-                        in somebody's hand. A query six months later starts
-                        here. The count is on the button so it answers
-                        "is there any" before it is pressed. */}
+                  </td>
+                  {/* THE PAPER, FROM THE HISTORY. Attaching and reading a
+                      script's paperwork existed only on the dispensing
+                      console, which is the one place the script is already
+                      in somebody's hand. A query six months later starts
+                      here. The count is on the button so it answers
+                      "is there any" before it is pressed. */}
+                  <td className="hist-paper-col">
                     {!!h.prescription_id && (
                       <button type="button" className="hist-paper"
                               title={h.documents
