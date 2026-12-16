@@ -54,7 +54,8 @@ from sqlalchemy.orm import Session
 
 from . import bins as bins_svc
 from . import branches as branch_svc
-from ..models import Product, StockBatch, StockTake, StockTakeLine
+from ..models import (Product, StockBatch, StockCategory, StockTake,
+                      StockTakeBatch, StockTakeLine)
 
 #: How near expiry a batch has to be before the sheet says so. A pharmacy
 #: counting today wants to know what will be dead before the next count, and
@@ -82,8 +83,30 @@ def in_scope(db: Session, *, category: str = "", bin_name: str = "",
         query = query.filter(func.lower(func.trim(Product.bin_location))
                              == bin_name.strip().lower())
     if category:
-        query = query.filter(func.lower(Product.category)
-                             == category.strip().lower())
+        # THE DEPARTMENT IS `category_id`, NOT `category`.
+        #
+        # This matched the text column alone. At CareXpress that column holds
+        # exactly two values - `medicine` and `front_shop` - while the
+        # department picker offers the twelve names in `stock_categories`,
+        # which is what every product is actually filed under: 16,081 of
+        # 17,407 carry a `category_id`, and DISPENSARY alone holds 2,817.
+        #
+        # So NOUGHT of the twelve departments on offer matched a single
+        # product, and every count opened over a department covered nothing
+        # at all. ST261200003 was opened over DISPENSARY and was empty on
+        # arrival. That is the other half of "i press start stocktake, seems
+        # like nothing is happening" - the count opened, correctly, over
+        # nothing.
+        #
+        # Both are accepted, because the text column is what a jurisdiction
+        # pack and the demonstration tenant fill in, and a pharmacy that
+        # files by one must not lose the other.
+        wanted = category.strip().lower()
+        by_name = (db.query(StockCategory.id)
+                   .filter(func.lower(func.trim(StockCategory.name)) == wanted))
+        query = query.filter(
+            Product.category_id.in_(by_name.subquery().select())
+            | (func.lower(Product.category) == wanted))
     if schedule:
         # A RANGE, NOT A NUMBER. "Controlled" in Zimbabwe is the top of the
         # scale rather than one rung of it, and a count of the cabinet is a
@@ -353,6 +376,61 @@ def coverage(db: Session, *, branch_id: int | None = None,
 # ---------------------------------------------------------------------------
 #  Recounts
 # ---------------------------------------------------------------------------
+
+def batch_total(line: StockTakeLine) -> int:
+    """What the batches on this line add up to."""
+    return sum(int(b.counted or 0) for b in (line.batches or []))
+
+
+def batch_standing(line: StockTakeLine) -> dict:
+    """Do the batches account for the count, and what did they turn up?
+
+    TWO ANSWERS TO "HOW MANY WERE ON THE SHELF" IS A FAULT, NOT A FIGURE.
+
+    A line carries a total and may carry the batches that make it up. When
+    they disagree, something was missed off a box or typed twice, and the
+    only wrong thing to do is pick one silently. So this reports the gap and
+    lets the screen say it; `line.counted` remains what the variance is
+    posted from, because that is the figure somebody committed to.
+
+    `expiring` is the point of counting by batch at all. A product total can
+    tell you ten are missing. Only the batches can tell you that thirty of
+    what IS there goes out of date in March, which is money still on the
+    shelf and not yet lost - the one finding a count can act on in time.
+    """
+    rows = list(line.batches or [])
+    counted = batch_total(line)
+    today = date.today()
+    expired = short = 0
+    unknown = 0
+    for b in rows:
+        if b.stock_batch_id is None:
+            unknown += int(b.counted or 0)
+        if not b.expiry_date:
+            continue
+        days = (b.expiry_date - today).days
+        if days < 0:
+            expired += int(b.counted or 0)
+        elif days <= SHORT_DATED_DAYS:
+            short += int(b.counted or 0)
+    gap = counted - int(line.counted or 0)
+    return {
+        "rows": len(rows),
+        "counted": counted,
+        "gap": gap,
+        # SAID IN WORDS at the moment it can still be fixed, by the person
+        # holding the boxes. A reconciliation discovered at close is a
+        # reconciliation nobody can do.
+        "says": ("" if not rows or gap == 0 else
+                 f"The batches add up to {counted}, and the count says "
+                 f"{int(line.counted or 0)}. "
+                 + ("A box has been left off." if gap < 0
+                    else "A box has been counted twice, or the total is low.")),
+        "expired_units": expired,
+        "short_dated_units": short,
+        "unrecorded_units": unknown,
+    }
+
 
 def needs_recount(line: StockTakeLine, threshold: float) -> bool:
     """Whether this line's difference is big enough to be worth counting again.

@@ -20,7 +20,7 @@ two days of trading.
 a second person. A stock take can write off thousands of dollars in one call,
 which is exactly the shape of an action that should not rest on one login.
 """
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -31,7 +31,8 @@ from .. import helpers
 from .. import auth as _auth
 from ..auth import get_current_user
 from ..database import get_db
-from ..models import Product, StockTake, StockTakeLine, User
+from ..models import (Product, StockBatch, StockTake, StockTakeBatch,
+                      StockTakeLine, User)
 from ..services import branches as branch_svc
 from ..services import bins, config, paging, stepup
 from ..services import stocktake as st
@@ -55,6 +56,22 @@ class OpenIn(BaseModel):
     branch_id: int | None = None
 
 
+class CountedBatch(BaseModel):
+    """One box, as it was read off the shelf.
+
+    `batch_id` where the system knows the batch, and nothing where it does
+    not - a carton no delivery ever recorded is the most useful thing a
+    count can turn up, and a model that could only describe batches it
+    already held would quietly throw it away. The number and the date are
+    therefore always carried in their own right, never only as a pointer.
+    """
+    batch_id: int | None = None
+    batch_number: str = ""
+    expiry_date: date | None = None
+    counted: int = Field(0, ge=0)
+    note: str = ""
+
+
 class CountIn(BaseModel):
     product_id: int
     counted: int = Field(..., ge=0)
@@ -64,6 +81,14 @@ class CountIn(BaseModel):
     #: by a separate person, and nothing in this router takes it.
     expired_units: int = Field(0, ge=0)
     note: str = ""
+    #: THE BOXES THAT MAKE UP THE COUNT, where somebody counted them that
+    #: way. Optional throughout: a bin of twelve identical packets does not
+    #: need breaking down and a count that demanded it would not get done.
+    #: Where they are given, `counted` above is still the figure the
+    #: variance is posted from - these explain it, they do not replace it,
+    #: and `stocktake.batch_standing` says so on the screen when the two
+    #: disagree rather than picking one.
+    batches: list[CountedBatch] | None = None
 
 
 def _out(db: Session, take: StockTake) -> dict:
@@ -341,6 +366,11 @@ def count_line(take_id: int, body: CountIn, db: Session = Depends(get_db),
             note=body.note.strip(),
         )
         db.add(line)
+    db.flush()
+
+    if body.batches is not None:
+        _record_batches(db, line, take, body.batches, acting)
+
     db.commit()
     db.refresh(line)
 
@@ -370,6 +400,10 @@ def count_line(take_id: int, body: CountIn, db: Session = Depends(get_db),
                if recount else "")
             + (f" {line.expired_units} of them out of date."
                if line.expired_units else "")),
+        # THE BOXES, AND WHETHER THEY ACCOUNT FOR THE COUNT. Said back at
+        # the moment it can still be fixed, by the person holding them: a
+        # reconciliation discovered at close is one nobody can do.
+        "batches": st.batch_standing(line),
         # Kept under the old name as well: this reply is read by a screen
         # that has shipped, and renaming its only field would silence the
         # toast rather than change it.
@@ -378,6 +412,181 @@ def count_line(take_id: int, body: CountIn, db: Session = Depends(get_db),
             + ("" if variance == 0 else
                f" {abs(variance)} {'over' if variance > 0 else 'short'}.")
         ),
+    }
+
+
+def _record_batches(db: Session, line: StockTakeLine, take: StockTake,
+                    said: list[CountedBatch], acting: User) -> None:
+    """Replace this line's batch rows with what was just counted.
+
+    REPLACED, NOT ADDED TO. Counting a shelf again is ordinary - somebody
+    finds a box behind another box - and the second walk is the truth about
+    the shelf, not an addition to the first. Appending would double every
+    box on every recount, and the line total already works this way.
+
+    `expected` is read per batch at the moment of counting, for the same
+    reason the line's is: a count that spans two days must not be compared
+    against a figure that moved overnight.
+    """
+    db.query(StockTakeBatch).filter(
+        StockTakeBatch.stock_take_line_id == line.id).delete(
+        synchronize_session=False)
+
+    known = {}
+    if said:
+        rows = (db.query(StockBatch)
+                .filter(StockBatch.product_id == line.product_id))
+        if take.branch_id:
+            rows = rows.filter(StockBatch.branch_id == take.branch_id)
+        for b in rows:
+            known[b.id] = b
+            # ALSO BY THE NUMBER PRINTED ON THE CARTON, because that is what
+            # a person reads. Somebody typing "A2291" off a box should be
+            # matched to the batch the system holds rather than recorded as
+            # a batch nobody has ever heard of - which is a real finding and
+            # must not be manufactured by a missing lookup.
+            if b.batch_number:
+                known.setdefault(b.batch_number.strip().upper(), b)
+
+    for one in said:
+        number = (one.batch_number or "").strip()
+        found = known.get(one.batch_id) if one.batch_id else None
+        if found is None and number:
+            found = known.get(number.upper())
+        db.add(StockTakeBatch(
+            stock_take_line_id=line.id,
+            stock_batch_id=found.id if found is not None else None,
+            batch_number=(number or (found.batch_number if found else ""))[:60],
+            # The date printed on the box wins over the one on file: the
+            # carton is the primary record and a mismatch is worth keeping.
+            expiry_date=one.expiry_date or (found.expiry_date if found
+                                            else None),
+            counted=int(one.counted or 0),
+            expected=int(found.quantity_remaining or 0) if found else 0,
+            note=(one.note or "").strip()[:240],
+            counted_at=datetime.utcnow(),
+            counted_by_id=acting.id,
+            branch_id=take.branch_id,
+        ))
+
+
+@router.get("/{take_id}/worksheet")
+def worksheet(take_id: int, q: str = "", show: str = "all",
+              page: int = 1, per_page: int = 50,
+              db: Session = Depends(get_db),
+              _user: User = Depends(get_current_user)):
+    """What is left to count, and what has been.
+
+    WHY THIS EXISTS AT ALL
+
+    Four counts were opened at this pharmacy and one line was ever counted.
+    The page could open a count and take an entry, and at no point could
+    anybody see how far through it they were - so a count over a department
+    was a walk with no end in sight, and every one of them was abandoned.
+    "i see nothing practical in it" is the exact report.
+
+    A count is a job with a finish line. This is the finish line: every
+    product in scope, which have been counted, which have not, what the
+    difference is, and what that is worth.
+
+    Searchable and paged, because a department is hundreds of lines and a
+    person is standing at one shelf. `show` narrows to the three questions
+    actually asked at the shelf: what is left, what disagreed, and what the
+    boxes could not account for.
+    """
+    take = db.query(StockTake).get(take_id)
+    if not take:
+        raise HTTPException(status_code=404,
+                            detail="That stock take no longer exists.")
+
+    scope = st.scope_of(take)
+    query = st.in_scope(db, branch_id=take.branch_id, **scope)
+    if q.strip():
+        like = f"%{q.strip().lower()}%"
+        # Name, the shop's own code, and the barcode - which is the one a
+        # scanner puts in the box, and the reason this takes a scan at all.
+        query = query.filter(
+            func.lower(Product.name).like(like)
+            | func.lower(func.coalesce(Product.stock_code, "")).like(like)
+            | func.lower(func.coalesce(Product.barcode, "")).like(like))
+
+    lines = {l.product_id: l for l in
+             db.query(StockTakeLine)
+             .filter(StockTakeLine.stock_take_id == take.id)}
+
+    # THE WHOLE COUNT'S STANDING, not this page's. A page of fifty saying
+    # "12 counted" when the count is 400 lines long is the question somebody
+    # is asking answered about the wrong thing.
+    everything = query.order_by(None).with_entities(Product.id).all()
+    all_ids = [row[0] for row in everything]
+    counted_ids = [pid for pid in all_ids if pid in lines]
+    at_stake = sum(abs(lines[pid].variance) * (lines[pid].unit_cost or 0)
+                   for pid in counted_ids)
+    disagreed = [pid for pid in counted_ids if lines[pid].variance != 0]
+
+    if show == "left":
+        query = query.filter(~Product.id.in_(counted_ids or [-1]))
+    elif show == "counted":
+        query = query.filter(Product.id.in_(counted_ids or [-1]))
+    elif show == "variance":
+        query = query.filter(Product.id.in_(disagreed or [-1]))
+
+    got = paging.page(query.order_by(Product.bin_location.asc().nullslast(),
+                                     Product.name.asc()),
+                      page=page, per_page=min(max(per_page, 1), 200))
+    ids = [p.id for p in got.items]
+    here = branch_svc.on_hand_many(db, ids, take.branch_id)
+
+    rows = []
+    for product in got.items:
+        line = lines.get(product.id)
+        standing = st.batch_standing(line) if line else None
+        rows.append({
+            "product_id": product.id,
+            "name": product.name,
+            "code": product.stock_code or "",
+            "bin": product.bin_location or "",
+            "pack_size": int(product.pack_size or 0) or 1,
+            "unit_cost": round(float(product.unit_cost() or 0), 4),
+            "selling_price": round(float(product.unit_price or 0), 2),
+            "here": int(here.get(product.id, 0)),
+            "counted": None if not line else int(line.counted),
+            "expected": None if not line else int(line.expected),
+            "variance": None if not line else line.variance,
+            "at_stake": None if not line else round(
+                abs(line.variance) * (line.unit_cost or 0), 2),
+            "note": (line.note if line else "") or "",
+            "first_counted": line.first_counted if line else None,
+            "counted_at": line.counted_at if line else None,
+            "batches": standing,
+        })
+
+    done = len(counted_ids)
+    total = len(all_ids)
+    return {
+        "reference": take.reference,
+        "status": take.status,
+        "scope": st.says(scope),
+        "rows": rows,
+        "page": got.page, "pages": got.pages, "per_page": got.per_page,
+        "matching": got.total,
+        "standing": {
+            "in_scope": total,
+            "counted": done,
+            "left": total - done,
+            "disagreed": len(disagreed),
+            "at_stake": round(at_stake, 2),
+            # IN WORDS, because a bare pair of figures is read as a score
+            # rather than as how much walking is left.
+            "says": (
+                "Nothing is in scope for this count." if not total else
+                f"{done} of {total} counted"
+                + (f", {total - done} to go" if total - done else
+                   " - the shelf is done")
+                + (f". {len(disagreed)} disagreed with the system, "
+                   f"{at_stake:,.2f} at cost." if disagreed else
+                   ". Nothing has disagreed so far.")),
+        },
     }
 
 

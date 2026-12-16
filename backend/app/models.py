@@ -6668,6 +6668,64 @@ class StockTakeLine(Base, TenantMixin):
         return (self.counted or 0) - (self.expected or 0)
 
 
+class StockTakeBatch(Base, TenantMixin):
+    """One batch of one product, as it was found on the shelf.
+
+    WHY A COUNT THAT ONLY TOTALS IS HALF A COUNT
+
+    `StockTakeLine` records that seventy were on the shelf against sixty on
+    the system. For a pharmacy the ten is rarely the interesting part. What
+    the count is FOR is finding that thirty of those seventy expire in March
+    and nobody had noticed - a figure a product total cannot hold and that
+    `expired_units` could only say as one lump, with no batch and no date
+    against it.
+
+    So a line may carry its batches. Each row is what a person read off a
+    box: the number printed on it, the expiry printed on it, and how many
+    were there.
+
+    THE BATCH MAY BE ONE THE SYSTEM HAS NEVER HEARD OF, which is why
+    `stock_batch_id` is nullable. A box on a shelf that the records do not
+    know about is the most important thing a count can find, and a model
+    that could only describe batches it already held would quietly discard
+    it. The number and the date are therefore kept as text and a date in
+    their own right, never only as a pointer.
+
+    THE LINE'S TOTAL REMAINS THE COUNT. These rows explain it; they do not
+    replace it. `line.counted` is what the variance is posted from, and a
+    sum of batches that disagreed with it would be two answers to "how many
+    were on the shelf" - see `stocktake.batch_total`, which is the one place
+    that reconciles them and says so on the screen rather than picking one.
+    """
+    __tablename__ = "stock_take_batches"
+    id = Column(Integer, primary_key=True)
+    stock_take_line_id = Column(Integer, ForeignKey("stock_take_lines.id"),
+                                nullable=False, index=True)
+    #: The batch this is, where the system knows it. Null for a box found on
+    #: a shelf that no delivery ever recorded.
+    stock_batch_id = Column(Integer, ForeignKey("stock_batches.id"),
+                            nullable=True, index=True)
+    #: As printed on the box. Kept whether or not `stock_batch_id` is set,
+    #: because the pointer can be wrong and the carton cannot.
+    batch_number = Column(String(60), default="")
+    expiry_date = Column(Date, nullable=True)
+    counted = Column(Integer, nullable=False, default=0)
+    #: What the system believed this batch held when the line was counted.
+    #: Nought for a batch it had never heard of, which is itself the finding.
+    expected = Column(Integer, nullable=False, default=0)
+    note = Column(String(240), default="")
+    counted_at = Column(DateTime, default=datetime.utcnow)
+    counted_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True,
+                       index=True)
+
+    line = relationship("StockTakeLine", backref="batches")
+
+    @property
+    def variance(self) -> int:
+        return int(self.counted or 0) - int(self.expected or 0)
+
+
 class ScriptChange(Base, TenantMixin):
     """What changed on a prescription, and who changed it.
 
