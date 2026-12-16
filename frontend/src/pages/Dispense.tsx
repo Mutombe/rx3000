@@ -5234,17 +5234,25 @@ export default function Dispense() {
     setPrinting(true);
     try {
       const file = await api.blob(`/api/claiming/capture/${claimId}/claim.pdf`);
-      const bytes = new Uint8Array(await file.body.arrayBuffer());
-      if (await roll.willPrintDirectly("claim")) {
-        await roll.printPage(bytes, "claim");
-        toast.ok("Claim printed.");
-      } else {
-        // See printClaimCopy above: a blob URL in a new window opens nothing
-        // in the desktop shell.
-        await openClaimPaper(file, `claim-${claimId}.pdf`, "The claim");
-      }
+      // THE BUTTON SAYS DOWNLOAD, SO IT DOWNLOADS.
+      //
+      // This used to send the sheet straight to the roll where a till had one
+      // routed for claims, and open the file where it did not - so the same
+      // button did two different things depending on a setting nobody at the
+      // counter can see. With the button renamed to "Download Claim Form"
+      // that became a label that lies on exactly the tills that had been set
+      // up most carefully.
+      //
+      // WHAT THIS REMOVES: a till with a claim printer configured no longer
+      // prints this sheet with one press; it saves the file and the file is
+      // printed from wherever it lands. That is the trade the cash result
+      // already made a fortnight ago, for the reason it gives - printing ends
+      // at a printer, and the printer is the thing that breaks. The claim
+      // COPY beside it still prints directly, so nothing has lost its route
+      // to paper.
+      await openClaimPaper(file, `claim-${claimId}.pdf`, "The claim");
     } catch (e) {
-      toast.error(errorText(e, "The claim could not be printed."));
+      toast.error(errorText(e, "The claim form could not be saved."));
     } finally { setPrinting(false); }
   }
 
@@ -11818,11 +11826,24 @@ ${d.action}`}
                             onClick={() => printClaimForm(doneRxId ?? undefined, "blank")}>
                       <Receipt size={14} weight="bold" /> Claim copy
                     </button>
+                    {/* DOWNLOADED, NOT PRINTED, AND SAID THAT WAY.
+                        The cash result's claim form was changed to a download
+                        a fortnight ago, for a reason that applies here
+                        identically: printing ends at a printer, and the
+                        printer is the thing that breaks - a dead claim pad, a
+                        till with nothing routed for claims, a funder who
+                        wants it by e-mail. The file always works and can
+                        still be printed from wherever it lands.
+                        The two results now name the same act with the same
+                        words, which is what stopped being true when only one
+                        of them was changed. */}
                     <button type="button" className="btn primary disp-go"
                             disabled={printing}
-                            title="The claim as the funder answered it, on one page"
+                            title={"The claim as the funder answered it, on "
+                                   + "one page. Saved to Downloads as a PDF."}
                             onClick={() => printCaptureSheet(capture.claim_id)}>
-                      <Printer size={14} weight="bold" /> Print claim
+                      <DownloadSimple size={14} weight="bold" />{" "}
+                      Download Claim Form
                     </button>
                     {/* AND THE LABELS, AFTER THE PRIMARY, FOR THE SAME
                         REASON. This row had no label button at all - only a
