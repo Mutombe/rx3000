@@ -135,6 +135,46 @@ def may_count(db: Session, acting: User, shift: Shift) -> dict:
                 "so counting it is a sign-off rather than a cash-up."),
     }
 
+def what_reached_the_drawer():
+    """What a sale with no tender breakdown actually put in a drawer.
+
+    THE SALE'S TOTAL IS NOT WHAT WAS TAKEN, AND ON A CLAIMED SALE IT IS NOT
+    EVEN CLOSE.
+
+    A sale settled through the single-amount path - one cash figure or one card
+    swipe, which is most of them - writes no `SaleTender` row at all, so the
+    cash-up has to read the sale itself. It read `Sale.total`, which was right
+    for as long as a till only ever took the whole bill.
+
+    It stopped being right the day a claim could be answered at the counter.
+    INV261200763 at Chinamano totalled 154.00; CELLMED ZESA GROUP answered
+    PARTIAL and the patient handed over 21.00 for the shortfall. The other
+    133.00 is owed by the scheme and will arrive by bank transfer weeks later.
+    The sheet asked Charmaine for 154.00 and her drawer held 21.00, so the
+    software accused her of being 133.00 short. Seventeen claimed sales over
+    three weeks, 814.36 of invented shortage, all of it at the one branch that
+    answers claims at the till.
+
+    `amount_tendered` is what the customer put on the counter and `change_due`
+    is what went back, so the difference is what stayed in the drawer - for a
+    claimed sale, for a rounded one, and for an ordinary cash sale where it
+    equals the total anyway.
+
+    Falls back to the total when `amount_tendered` is nought, which is not a
+    sale that took nothing but a sale that never recorded the figure: trade
+    imported from the system being replaced, and every seeded sale in the
+    demonstration tenant - 11,904 of them, all of which would otherwise read as
+    an empty drawer.
+    """
+    tendered = func.coalesce(Sale.amount_tendered, 0.0)
+    return case(
+        # A part payment took what the patient could find; the rest is a debt
+        # and there is never change against one.
+        (Sale.status == "part_paid", tendered),
+        (tendered > 0, tendered - func.coalesce(Sale.change_due, 0.0)),
+        else_=Sale.total)
+
+
 # The tenders a drawer is reconciled across. Cash is the only one physically
 # counted; the rest are counted off slips and the terminal's own totals.
 TENDERS = [
@@ -369,15 +409,15 @@ def instrument_totals(db: Session, shift: Shift) -> list[dict]:
         r["in_base"] = round(r["in_base"] + float(payment.unallocated or 0), 2)
         r["count"] += 1
 
-    # Sales settled without a tender breakdown: an older till, or an import.
+    # Sales settled without a tender breakdown: a single cash figure or one
+    # card swipe, which is most of them, plus older tills and imports. What
+    # each of them actually put in the drawer is `what_reached_the_drawer`.
     seen = {t.sale_id for t in tenders}
     base = _base_code()
     simple = (
         _this_drawer(
             db.query(Sale.payment_method,
-                     func.sum(case((Sale.status == "part_paid",
-                                    func.coalesce(Sale.amount_tendered, 0.0)),
-                                   else_=Sale.total))),
+                     func.sum(what_reached_the_drawer())),
             shift)
         .filter(Sale.status.in_(("paid", "part_paid")))
         .filter(~Sale.id.in_(seen) if seen else True)
@@ -462,13 +502,15 @@ def system_totals(db: Session, shift: Shift) -> dict[str, float]:
     # short. A cash-up that accuses people of what the software got wrong is
     # worse than no cash-up: the real shortfalls get lost in the noise, and
     # staff learn to sign off a variance without reading it.
+    #
+    # And a `paid` sale is not safe either, which took a claim answered at the
+    # counter to show: see `what_reached_the_drawer`, which is now the one
+    # expression all three of these sums read the money through.
     simple = (
         _this_drawer(
             db.query(
                 Sale.payment_method,
-                func.sum(case((Sale.status == "part_paid",
-                               func.coalesce(Sale.amount_tendered, 0.0)),
-                              else_=Sale.total))),
+                func.sum(what_reached_the_drawer())),
             shift)
         # Settled or part settled. A pending sale has taken nothing yet, and a
         # credit note is money going the other way against a different shift.
@@ -539,10 +581,7 @@ def taken_with_no_drawer(db: Session, shift: Shift) -> dict:
 
     sales = (
         db.query(func.count(Sale.id),
-                 func.coalesce(func.sum(
-                     case((Sale.status == "part_paid",
-                           func.coalesce(Sale.amount_tendered, 0.0)),
-                          else_=Sale.total)), 0.0))
+                 func.coalesce(func.sum(what_reached_the_drawer()), 0.0))
         .filter(Sale.shift_id.is_(None))
         .filter(Sale.created_at >= start, Sale.created_at <= end)
         .filter(Sale.status.in_(("paid", "part_paid")))

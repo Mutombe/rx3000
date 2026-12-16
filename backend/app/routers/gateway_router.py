@@ -21,8 +21,8 @@ from ..database import get_db
 from ..services import paging
 from ..models import Funder, GatewayTransaction, Tariff, User
 from .. import integrations, nexus_funders, parity
-from ..services import (claim_documents, claim_switch, fund_discovery, gateway,
-                       member_standing)
+from ..services import (claim_documents, claim_switch, currency, fund_discovery,
+                       gateway, member_standing)
 
 router = APIRouter(prefix="", tags=["gateway"])
 
