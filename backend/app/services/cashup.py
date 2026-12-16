@@ -172,7 +172,43 @@ def what_reached_the_drawer():
         # and there is never change against one.
         (Sale.status == "part_paid", tendered),
         (tendered > 0, tendered - func.coalesce(Sale.change_due, 0.0)),
-        else_=Sale.total)
+        # Less anything loyalty points settled, which never passed through a
+        # drawer. Nought on every sale in the estate today, and the twin below
+        # has to say the same thing as this one whether it fires or not.
+        else_=Sale.total - func.coalesce(Sale.loyalty_points_redeemed, 0)
+        * LOYALTY_POINT_VALUE)
+
+
+# What a redeemed loyalty point is worth when it settles a bill. Defined here,
+# once, because it is a money constant: it stood in both `pos_router` and
+# `shifts_router` as its own `= 1.0`, and two copies of a price are two prices
+# the day somebody changes one of them.
+LOYALTY_POINT_VALUE = 1.0
+
+
+def reached_the_drawer(sale) -> float:
+    """`what_reached_the_drawer` for a sale already in hand. Its exact twin.
+
+    Two readers walk loaded `Sale` objects rather than building a query -
+    `shifts_router._totals`, which is the figure on an OPEN drawer's own
+    screen, and `shifts_router.takings`. Both answered `sale.total`, so both
+    told Charmaine her open drawer held 154.00 of a sale that put 21.00 in it,
+    on the live screen, while the cash office sheet behind it had been
+    corrected to 21.00. One rule, asked two ways, must not give two answers.
+
+    Kept beside the SQL form deliberately, and guarded against it by
+    `a-drawer-is-counted-against-what-it-took`, which asserts the two agree
+    row for row rather than trusting that two copies of an idea stay equal.
+    """
+    tendered = float(sale.amount_tendered or 0.0)
+    if sale.status == "part_paid":
+        return round(tendered, 2)
+    if tendered > 0:
+        return round(tendered - float(sale.change_due or 0.0), 2)
+    # No figure recorded, so the bill is the only evidence - less anything
+    # loyalty points settled, which never passed through a drawer.
+    return round(float(sale.total or 0.0)
+                 - (sale.loyalty_points_redeemed or 0) * LOYALTY_POINT_VALUE, 2)
 
 
 # The tenders a drawer is reconciled across. Cash is the only one physically

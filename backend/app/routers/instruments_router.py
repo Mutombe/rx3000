@@ -52,6 +52,9 @@ def create(body: dict = Body(...), db: Session = Depends(get_db)):
     db.add(inst)
     db.commit()
     db.refresh(inst)
+    # This session has read the table already and is holding a copy. Dropped so
+    # a payment recorded later in the same request can name the new wallet.
+    svc.forget_instruments(db)
     return _row(inst)
 
 

@@ -79,7 +79,10 @@ log = logging.getLogger("rx5000.pos")
 router = APIRouter(prefix="/api/pos", tags=["pos"])
 
 LOYALTY_EARN_RATE = 0.01      # 1 point per R100 -> points = total * rate
-LOYALTY_POINT_VALUE = 1.0     # 1 point = R1 when redeemed
+# 1 point = 1 unit of base currency when redeemed. Imported rather than
+# declared, so the till and the drawer cannot disagree about what a point
+# is worth.
+from ..services.cashup import LOYALTY_POINT_VALUE  # noqa: E402
 
 
 CARD_FIELDS = ("card_auth_code", "card_reference", "card_last4",
@@ -455,14 +458,7 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
                     detail="A balance has to be owed by somebody. Link the "
                            "patient, or choose an account, before taking a "
                            "part payment.")
-            # Recorded as a tender, not merely stamped on the sale.
-            #
-            # A settled sale can get away with `amount_tendered` alone because
-            # nothing asks it again. A part payment is asked again by
-            # definition: /owed works out the balance from the tenders, so
-            # money taken and not recorded here reads as nothing paid — the
-            # patient hands over twenty and the screen still says they owe the
-            # whole fifty-seven.
+            # Recorded as a tender, like every other way of taking money.
             currency.record_tender(
                 db, sale, method="cash",
                 currency_code=currency.base_code(), amount=amount_tendered,
@@ -477,8 +473,62 @@ def _settle_payment(db: Session, sale: Sale, payment_method: str,
             return
         sale.amount_tendered = amount_tendered
         sale.change_due = round(amount_tendered - amount_due, 2)
-    else:  # card / account (EFTPOS integration point)
+        took, change = amount_tendered, sale.change_due
+    else:  # card, swipe, a phone — one instrument, settled in full.
+        # Not account. That returns above, before anything below can stamp
+        # `paid` on a bill nobody has paid.
         sale.amount_tendered = amount_due
+        sale.change_due = 0.0
+        took, change = amount_due, 0.0
+
+    # AND IT IS RECORDED, NOT MERELY STAMPED ON THE SALE.
+    #
+    # "A settled sale can get away with `amount_tendered` alone because nothing
+    # asks it again" is what stood here, and it was wrong six times over. What
+    # asks it again:
+    #
+    #   `cashup.instrument_totals` / `system_totals`   the cash office sheet
+    #   `cashup.taken_with_no_drawer`                  money off a round
+    #   `shifts_router._totals`                        the open drawer's screen
+    #   `shifts_router.takings`                        takings per currency
+    #   `dispensary_performance`                       the takings headline
+    #   `supply_facts.how_paid`                        how the patient paid
+    #   `branch_scorecard`                             takings per shop
+    #
+    # Every one of them grew its own fallback, each reading the sale back and
+    # guessing from `amount_tendered`, `change_due` and `payment_method` what a
+    # row in `sale_tenders` would have said outright. Three of those guesses
+    # have been wrong in production and cost real money to find: 254.25 missing
+    # from a month's takings headline, every ordinary cash sale reported as "On
+    # account", and 814.36 of shortage invented against cashiers at CareXpress
+    # because a claimed sale was counted at the whole bill when the patient had
+    # handed over the shortfall alone.
+    #
+    # The shape of that last one says it best. A sale totalling 154.00 where
+    # the scheme covered all but 21.00 is settled here with 21.00: the sale
+    # says `total` 154.00, `amount_tendered` 21.00, `payment_method` cash, and
+    # a reader has no way to tell that apart from a 154.00 bill somebody
+    # underpaid. The drawer holds 21.00. Nothing recorded that.
+    #
+    # So it is recorded. One tender for what was handed over, and, where the
+    # customer got money back, change as a negative tender exactly as the
+    # split-tender path writes it - because change physically leaves the
+    # drawer, and a drawer is counted on what stayed in it.
+    #
+    # 411 of the 918 settled sales at the live pharmacy came through here and
+    # said nothing. Those stay as they are; the fallbacks are what reads them,
+    # and they remain for exactly that reason. Nothing settled from today on
+    # needs guessing about.
+    code = currency.base_code()
+    currency.record_tender(
+        db, sale, method=payment_method, currency_code=code, amount=took,
+        # The drawer that took it. The same fact the split path records, and
+        # the reason a balance collected at another till lands in that till.
+        shift_id=drawer_id)
+    if change > 0.005:
+        currency.record_tender(db, sale, method="cash", currency_code=code,
+                               amount=change, is_change=True,
+                               shift_id=drawer_id)
 
     if patient:
         earned = int(amount_due * LOYALTY_EARN_RATE)

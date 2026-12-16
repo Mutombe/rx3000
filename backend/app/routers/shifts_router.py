@@ -13,7 +13,7 @@ from .periods_router import require_step_up
 
 router = APIRouter(prefix="/api/shifts", tags=["shifts"])
 
-LOYALTY_POINT_VALUE = 1.0
+from ..services.cashup import LOYALTY_POINT_VALUE, reached_the_drawer
 
 
 def current_open_shift(db: Session, user_id: int) -> Shift | None:
@@ -117,12 +117,20 @@ def _totals(db: Session, shift: Shift) -> dict:
                     card += tender.amount_in_base
                 elif tender.method == "medical_aid":
                     aid += tender.amount_in_base
+        # WHAT IT TOOK, NOT WHAT THE BILL SAID - the same rule the cash
+        # office sheet applies, asked of a sale already in hand.
+        #
+        # This answered `sale.total`. On a claimed sale that is the whole bill
+        # when the patient handed over the shortfall alone, so the screen on
+        # an OPEN drawer told Charmaine it held 154.00 against 21.00 of notes,
+        # and went on saying it after the committed sheet behind it had been
+        # corrected to 21.00. One rule asked twice must not give two answers.
         elif sale.payment_method == "cash":
-            cash += sale.total - sale.loyalty_points_redeemed * LOYALTY_POINT_VALUE
+            cash += reached_the_drawer(sale)
         elif sale.payment_method == "card":
-            card += sale.total
+            card += reached_the_drawer(sale)
         elif sale.payment_method == "medical_aid":
-            aid += sale.total
+            aid += reached_the_drawer(sale)
     # WHAT THE DRAWER SHOULD HOLD IS ONLY KNOWABLE IF SOMEBODY SAID WHAT IT
     # STARTED WITH. Where nobody did, this is not zero and it is not the
     # takings either; it is unanswerable, and it is returned as unanswerable so
@@ -162,8 +170,7 @@ def takings(shift_id: int, db: Session = Depends(get_db), _: User = Depends(get_
         })
         for sale in legacy:
             method = sale.payment_method if sale.payment_method in bucket else "other"
-            net = sale.total - sale.loyalty_points_redeemed * LOYALTY_POINT_VALUE \
-                if sale.payment_method == "cash" else sale.total
+            net = reached_the_drawer(sale)
             bucket[method] = round(bucket[method] + net, 2)
             bucket["total"] = round(bucket["total"] + net, 2)
             bucket["in_base"] = round(bucket["in_base"] + net, 2)

@@ -87,8 +87,42 @@ def listing(db: Session, *, include_retired: bool = False) -> list[PaymentInstru
     return q.order_by(PaymentInstrument.sort_order, PaymentInstrument.name).all()
 
 
+#: Where the per-session copy of this table is kept. `Session.info` lives
+#: exactly as long as the session does, which under FastAPI is one request.
+_CACHE_KEY = "instruments_by_code"
+
+
+def forget_instruments(db: Session) -> None:
+    """Drop the cached table, for a request that has just changed it."""
+    db.info.pop(_CACHE_KEY, None)
+
+
 def by_code(db: Session) -> dict[str, PaymentInstrument]:
-    return {i.code: i for i in db.query(PaymentInstrument).all()}
+    """The instrument table, read once per session.
+
+    READ ONCE BECAUSE THE TILL PAYS FOR EVERY READ.
+
+    `resolve` calls this, and `currency.record_tender` calls `resolve`, so this
+    fires once per payment recorded. On the hosted database a round trip is
+    about 95ms of a cashier's wait, and the table is a dozen rows that change
+    when somebody adds a wallet - a few times a year.
+
+    Before the cache a split across three tenders read it three times, and the
+    day the ordinary one-payment sale started recording itself that became
+    every sale at the counter: one extra round trip, two where change was
+    given. Measured, not assumed - a settlement went from 3 statements to 4,
+    and to 6 with change.
+
+    Scoped to the session rather than the process because the rows are
+    tenanted: a cache shared across requests would answer one pharmacy with
+    another's wallets. `forget_instruments` drops it for the one request that
+    adds a row.
+    """
+    cached = db.info.get(_CACHE_KEY)
+    if cached is None:
+        cached = {i.code: i for i in db.query(PaymentInstrument).all()}
+        db.info[_CACHE_KEY] = cached
+    return cached
 
 
 def resolve(db: Session, *, instrument: str = "", method: str = "",

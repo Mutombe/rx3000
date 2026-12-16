@@ -199,27 +199,79 @@ def faults() -> list[str]:
             f"the per-instrument sheet reads {by_cash:.2f} where the shift "
             f"sheet reads {cash:.2f} against {WANT_CASH:.2f} - the two sheets "
             f"are the same money and a supervisor reads them side by side")
+
+    #: AND THE TWO FORMS OF THE RULE AGREE, ROW FOR ROW.
+    #:
+    #: `what_reached_the_drawer()` is SQL, for a sheet built as a query.
+    #: `reached_the_drawer()` is Python, for the two readers that walk sales
+    #: already loaded - including the figure on an OPEN drawer's own screen.
+    #: They are two copies of one idea, and two copies of an idea do not stay
+    #: equal on their own: the Python one answered `sale.total` for months
+    #: after the SQL one was corrected, so a cashier watched her open drawer
+    #: claim 154.00 while the committed sheet behind it said 21.00.
+    #:
+    #: Asked of every sale in the fixture rather than of a chosen one, because
+    #: the disagreement will be in the case nobody thought of.
+    token = tenancy.set_current_pharmacy(gid)
+    try:
+        with branch_scope.every_branch():
+            db = SessionLocal()
+            tenancy.stamp(db)
+            branch_scope.stamp(db)
+            in_sql = dict(db.query(models.Sale.sale_number,
+                                   cashup.what_reached_the_drawer()).all())
+            for row in db.query(models.Sale).all():
+                mine = round(cashup.reached_the_drawer(row), 2)
+                theirs = round(float(in_sql.get(row.sale_number) or 0.0), 2)
+                if abs(mine - theirs) > 0.005:
+                    out.append(
+                        f"the two forms of the rule disagree on "
+                        f"{row.sale_number}: the query makes it {theirs:.2f} "
+                        f"and the same rule in Python makes it {mine:.2f}, so "
+                        f"the sheet and the open drawer's own screen would "
+                        f"show a counter two different figures")
+            db.close()
+    finally:
+        tenancy.reset_current_pharmacy(token)
     return out
 
 
+#: The two forms of the one rule, quoted as the source now reads them, so a
+#: plant that can no longer be applied is reported rather than passing. Each
+#: plant names ONE clause: a comment sits between the two in the source, and a
+#: needle spanning both would stop matching the day anybody explains
+#: themselves - reported as "the source has moved on", not as a miss.
+HEAD = "        (tendered > 0, tendered - func.coalesce(Sale.change_due, 0.0)),\n"
+NEW_TAIL = ("        else_=Sale.total - func.coalesce(Sale.loyalty_points_redeemed, 0)\n"
+            "        * LOYALTY_POINT_VALUE)")
+
 PLANTS = [
     (SERVICE,
-     "        (tendered > 0, tendered - func.coalesce(Sale.change_due, 0.0)),\n"
-     "        else_=Sale.total)",
-     "        else_=Sale.total)",
+     HEAD,
+     "",
      "a settled sale goes back to being counted at its total",
      "accuses the cashier"),
     (SERVICE,
-     "        (tendered > 0, tendered - func.coalesce(Sale.change_due, 0.0)),\n"
-     "        else_=Sale.total)",
+     NEW_TAIL,
      "        else_=tendered - func.coalesce(Sale.change_due, 0.0))",
      "the fallback goes, so an imported sale reads as an empty drawer",
      "in a drawer that took"),
     (SERVICE,
-     "        (tendered > 0, tendered - func.coalesce(Sale.change_due, 0.0)),",
+     HEAD.rstrip("\n"),
      "        (tendered > 0, tendered),",
      "change handed back is counted as still being in the drawer",
      "in a drawer that took"),
+    #: The bug the Python twin actually had, planted back. It answered
+    #: `sale.total` for months after the query was corrected, so the figure on
+    #: an open drawer and the figure on the committed sheet behind it were two
+    #: different numbers about the same money.
+    (SERVICE,
+     "    tendered = float(sale.amount_tendered or 0.0)\n"
+     "    if sale.status == \"part_paid\":",
+     "    tendered = 0.0\n"
+     "    if sale.status == \"part_paid\":",
+     "the Python twin drifts back to reading the bill",
+     "two forms of the rule disagree"),
 ]
 
 
