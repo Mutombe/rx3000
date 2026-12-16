@@ -16439,7 +16439,13 @@ button.fin-ack { cursor: pointer; }
   font-size: var(--t-sm); color: var(--ink-soft);
 }
 .fin-manual-ref > input { flex: 1 1 auto; min-width: 0; }
-.fin-manual-rate { color: var(--ink-faint); font-weight: 400; }
+/* What a converted claim actually leaves as, beside the figure the shop
+   is quoting. Named for what it says and not for where it started: it
+   was `fin-manual-rate` while only the manual path showed a rate, and
+   the ordinary bill carries it now - which is the case that matters,
+   because there the dispenser is NOT already typing the funder's own
+   figures. */
+.fin-sent-as { color: var(--ink-faint); font-weight: 400; }
 /* A figure that is a fact rather than a door. Every other value in this list
    opens a line-by-line panel; these two are already the line-by-line answer,
    so they are not buttons and must not look like ones. */

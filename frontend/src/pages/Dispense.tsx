@@ -13856,7 +13856,7 @@ ${d.action}`}
                                     <span className="fin-figure is-flat">
                                       <b>{money(manualMoney.shortfall)}</b>
                                       {twoMonies && (
-                                        <small className="fin-manual-rate">
+                                        <small className="fin-sent-as">
                                           {" "}· their {fundMoney.code} at{" "}
                                           {fundMoney.rate} to the {fundMoney.base}
                                         </small>
@@ -13913,7 +13913,7 @@ ${d.action}`}
                                         this pharmacy's insured patients are
                                         converted like this. */}
                                     {twoMonies && (
-                                      <small className="fin-manual-rate">
+                                      <small className="fin-sent-as">
                                         sent as{"\u00a0"}
                                         {inTheirMoney(
                                           (estimated ? (split.scheme_pays ?? 0)

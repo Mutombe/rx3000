@@ -160,7 +160,27 @@ def faults() -> list[str]:
     # THE FIGURE ITSELF, ON AN ORDINARY CLAIM. The rate used to be shown
     # only beside a manual claim, which is the one case where the dispenser
     # is already typing the funder's own figures and least needs telling.
-    if not re.search(r"sent as \{money\(", console):
+    #
+    # THIS CHECK LOOKED FOR `sent as {money(` AND THE MARKUP HAS NEVER SAID
+    # THAT. It shipped in the same commit as this guard reading
+    # `sent as{"\u00a0"}{inTheirMoney(`, so the guard failed from the moment
+    # it was written and went on reporting a gap that the very same commit
+    # had closed. A guard that is wrong in the failing direction is not
+    # harmless: it was read twice as an open bug on live money.
+    #
+    # So the rule is bound to the thing that does the work - `inTheirMoney`,
+    # which is the only place the rate is applied for display - and to the
+    # BLOCK it has to appear in, which is the ordinary claim's bill and not
+    # the manual one. Checking the whole file would be satisfied by the
+    # manual path alone, which is the state this guard exists to end.
+    ordinary = console.split("{schemeCarries && !manualClaim")
+    if len(ordinary) < 2:
+        said.append(
+            "The ordinary claim's bill is not where this guard can read it - "
+            "`{schemeCarries && !manualClaim` has gone, so nothing here can "
+            "tell whether the converted figure is shown on it.")
+    elif not re.search(r"sent as\{\"\\u00a0\"\}\s*\{inTheirMoney\(",
+                       ordinary[1][:3000]):
         said.append(
             "The bill does not show what the claim is sent as. The figure "
             "on screen is the shop's and the figure that leaves is 35 times "
@@ -189,9 +209,14 @@ PLANTS = [
      '        "money_said": "",',
      "the preview drops the sentence",
      "does not return 'money_said' bound to"),
+    #: THE MARKUP AS IT REALLY IS. This plant quoted `sent as {money(`,
+    #: which the file has never contained - so it printed COULD NOT PLANT
+    #: from the day it was written and the check it was meant to prove was
+    #: never proven. Two occurrences now: the manual bill and the ordinary
+    #: one, and breaking both is the stronger test.
     ("frontend/src/pages/Dispense.tsx",
-     "                                        sent as {money(",
-     "                                        shown as {money(",
+     "sent as{\"\\u00a0\"}",
+     "shown here as{\"\\u00a0\"}",
      "the bill stops saying what is sent",
      "does not show what the claim is sent as"),
 ]
