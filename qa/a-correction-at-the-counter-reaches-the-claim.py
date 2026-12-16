@@ -70,6 +70,7 @@ def _behaviour() -> list[str]:
                             ScriptChange, User)
     from app.routers.dispensing_extras_router import (ReviseLine,  # noqa: E402
                                                       revise_script)
+    from app.services import sig                                  # noqa: E402
     from fastapi import HTTPException                             # noqa: E402
 
     Base.metadata.create_all(bind=engine)
@@ -166,6 +167,65 @@ def _behaviour() -> list[str]:
             out.append(f"the revision wrote no ScriptChange for {wanted!r}, "
                        f"so the trail cannot say what was corrected. Recorded: "
                        f"{sorted(fields)}")
+
+    # THE DIRECTIONS ARE EXPANDED ONCE, AND THIS GUARD PASSED WHILE THEY
+    # WERE NOT.
+    #
+    # `sig.expand` is not idempotent, and the pharmacy's own book is why:
+    # `10ml` expands to "take 10ml (two medicine spoons)", so the expansion
+    # CONTAINS ITS OWN TRIGGER. Run over text that has already been expanded
+    # it finds `10ml` again and adds another "TAKE" and another "(TWO
+    # MEDICINE SPOONS)". A label came off a roll at Chinamano reading "TAKE
+    # TAKE TAKE 10ML (TWO MEDICINE SPOONS) (TWO MEDICINE SPOONS)", on a
+    # bottle a patient took home. Twelve of their codes re-trigger.
+    #
+    # The earlier version of this check used "TWO DAILY", which happens to
+    # be stable under expansion, so it agreed with a product that was
+    # mangling every liquid. A guard that only tries the easy string is a
+    # guard that passes while the counter is printing nonsense.
+    from app.models import DosageAbbreviation
+    db.add(DosageAbbreviation(code="10ml",
+                              expansion="take 10ml (two medicine spoons)",
+                              active=True))
+    db.commit()
+    # `sig.table` CACHES THE BOOK ON THE SESSION, once per request, so a row
+    # added after the first expansion in this process is invisible. Dropping
+    # the cached copies is what makes this guard test the book it just wrote
+    # rather than the empty one it started with.
+    for key in [k for k in list(db.info) if isinstance(k, tuple)
+                and k and k[0] == "sig_table"]:
+        db.info.pop(key, None)
+    # AND THE SHIPPED BOOK IS A MODULE GLOBAL, stamped and reused across
+    # sessions. Clearing the per-session cache alone left the process-wide
+    # one holding the empty book it built a moment ago, and this guard
+    # reported that the trap could not be reproduced - which is itself the
+    # shape of mistake it exists to catch.
+    sig._SHIPPED = None
+    sig._SHIPPED_STAMP = None
+    once = sig.expand(db, "10ml tds")
+    if "10ML" not in once.upper():
+        out.append(f"the guard's own abbreviation did not take effect: "
+                   f"{once!r} - this check is not testing expansion at all")
+    elif sig.expand(db, once) == once:
+        out.append(f"this pharmacy's book no longer re-triggers, so the "
+                   f"trap this checks for cannot be reproduced: {once!r}")
+    else:
+        first = db.get(PrescriptionItem, 1)
+        first.dosage_instructions = once
+        db.commit()
+        # The console sends back exactly what it was given.
+        revise_script(
+            1,
+            lines=[ReviseLine(item_id=1, product_id=1, quantity=60,
+                              dosage_instructions=once, icd10_code="I10")],
+            reason="Guard revision", db=db, user=user, _grant=None)
+        db.expire_all()
+        after = (db.get(PrescriptionItem, 1).dosage_instructions or "")
+        if after != once:
+            out.append(f"directions that were not edited were expanded "
+                       f"again: {once!r} became {after!r}. Every save adds "
+                       f"another TAKE and another bracket, and the label on "
+                       f"the bottle carries them.")
 
     # A ROW THAT NAMES NO LINE IS NOT A NEW MEDICINE IF THE SCRIPT HAS IT.
     #
@@ -299,6 +359,14 @@ def faults() -> list[str]:
 
 PLANTS = [
     #: THE ONE THAT REACHED A COUNTER, on the server's side.
+    #: THE LABEL THAT CAME OFF A ROLL AT CHINAMANO.
+    (ROOT / "backend" / "app" / "routers" / "dispensing_extras_router.py",
+     """        elif line is not None and str(said) == (line.dosage_instructions or ""):
+            directions = line.dosage_instructions""",
+     """        elif False:
+            directions = line.dosage_instructions""",
+     "directions are put through the book on every save",
+     "were expanded again"),
     (ROOT / "backend" / "app" / "routers" / "dispensing_extras_router.py",
      """        if line is None:
             line = next((l for l in held.values()

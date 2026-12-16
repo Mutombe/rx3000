@@ -3250,9 +3250,6 @@ def revise_script(rx_id: int, lines: list[ReviseLine] = Body(...),
             raise HTTPException(status_code=400,
                                 detail=f"{product.name}: quantity must be "
                                        f"positive.")
-        directions = sig.expand(db, row.dosage_instructions or "",
-                                user_id=user.id,
-                                branch_id=getattr(user, "branch_id", None))
         diagnosis = (row.icd10_code or "").strip().upper()
 
         line = held.get(row.item_id) if row.item_id else None
@@ -3274,6 +3271,36 @@ def revise_script(rx_id: int, lines: list[ReviseLine] = Body(...),
         if line is None:
             line = next((l for l in held.values()
                          if l.product_id == product.id), None)
+        # THE DIRECTIONS ARE EXPANDED ONCE, NOT ON EVERY SAVE.
+        #
+        # `sig.expand` is NOT idempotent, and the book is why: this
+        # pharmacy's own `10ml` expands to "take 10ml (two medicine
+        # spoons)", so the expansion CONTAINS ITS OWN TRIGGER. Run over
+        # text that has already been expanded it finds `10ml` again and
+        # prepends another "TAKE" and appends another "(TWO MEDICINE
+        # SPOONS)". A label came off a roll at Chinamano reading
+        #
+        #     TAKE TAKE TAKE 10ML (TWO MEDICINE SPOONS) (TWO MEDICINE
+        #     SPOONS) BY MOUTH THREE TIMES A DAY
+        #
+        # on a bottle a patient took home. Twelve of this pharmacy's codes
+        # re-trigger themselves - 5, 10, 5ml, 15ml and the rest - so this
+        # is the ordinary case for a liquid, not a corner.
+        #
+        # The console sends back the text it was given, which is already
+        # expanded. So an unchanged string is LEFT ALONE, and only text a
+        # dispenser actually altered is put through the book. That is also
+        # the only reading that can tell them apart: expanded text is
+        # indistinguishable from shorthand to anything but a comparison
+        # with what is stored.
+        said = row.dosage_instructions
+        if said is None:
+            directions = None
+        elif line is not None and str(said) == (line.dosage_instructions or ""):
+            directions = line.dosage_instructions
+        else:
+            directions = sig.expand(db, said or "", user_id=user.id,
+                                    branch_id=getattr(user, "branch_id", None))
         if line is None:
             # A MEDICINE THE SCRIPT HAS NEVER HELD. Until now the console
             # refused this with "a medicine cannot be added to a script that
@@ -3283,7 +3310,7 @@ def revise_script(rx_id: int, lines: list[ReviseLine] = Body(...),
             # captured it in the first place.
             line = PrescriptionItem(
                 prescription_id=rx.id, product_id=product.id,
-                dosage_instructions=directions, quantity=row.quantity,
+                dosage_instructions=directions or "", quantity=row.quantity,
                 repeats_allowed=0, repeats_used=0,
                 icd10_code=diagnosis, supply_days=row.supply_days,
                 no_claim=bool(row.no_claim))
@@ -3312,7 +3339,7 @@ def revise_script(rx_id: int, lines: list[ReviseLine] = Body(...),
                            f"{row.quantity}")
             record(line.id, "quantity", line.quantity, row.quantity)
             line.quantity = row.quantity
-        if row.dosage_instructions is not None and directions != (
+        if directions is not None and directions != (
                 line.dosage_instructions or ""):
             changes.append(f"{product.name} directions changed")
             record(line.id, "dosage_instructions", line.dosage_instructions,

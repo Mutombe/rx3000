@@ -2473,9 +2473,22 @@ def save_draft(rx_id: int, body: schemas.PrescriptionCreate,
             line = PrescriptionItem(prescription_id=rx.id,
                                     product_id=item.product_id)
             db.add(line)
-        line.dosage_instructions = sig.expand(
-            db, item.dosage_instructions, user_id=user.id,
-            branch_id=getattr(user, "branch_id", None))
+        # EXPANDED ONCE, NOT ON EVERY SAVE - the same rule, and the same
+        # reason, as `revise_script`. `sig.expand` is not idempotent because
+        # this pharmacy's own `10ml` expands to "take 10ml (two medicine
+        # spoons)": the expansion contains its own trigger, so running it
+        # over text that has already been through it adds another "TAKE" and
+        # another "(TWO MEDICINE SPOONS)" every time. Twelve of their codes
+        # do this. A draft saved three times printed a label reading "TAKE
+        # TAKE TAKE 10ML ... (TWO MEDICINE SPOONS) (TWO MEDICINE SPOONS)".
+        #
+        # The console sends back the text it was given, already expanded, so
+        # an unchanged string is left exactly as it is and only something a
+        # dispenser altered goes through the book.
+        if item.dosage_instructions != line.dosage_instructions:
+            line.dosage_instructions = sig.expand(
+                db, item.dosage_instructions, user_id=user.id,
+                branch_id=getattr(user, "branch_id", None))
         line.quantity = item.quantity
         line.repeats_allowed = repeats
         line.repeat_interval_days = item.repeat_interval_days
