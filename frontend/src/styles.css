@@ -8052,6 +8052,15 @@ th.bulk-tick,
 .icon-btn:hover { background: var(--hover); color: var(--ink); border-color: var(--line); }
 .icon-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-ring); }
 .icon-btn.is-danger:hover { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-soft); }
+/* THE SAME RULE FOR A GHOST BUTTON, which had none - so `btn ghost is-danger`
+   on the register's Reverse drew a control identical to the Reprint beside
+   it. Quiet at rest and red on hover, exactly as `.icon-btn.is-danger` is:
+   a destructive act in a row of ordinary ones should be findable without
+   shouting at somebody reading a register of four hundred sales. */
+.btn.ghost.is-danger:hover:not(:disabled) {
+  background: var(--danger-soft); color: var(--danger);
+  border-color: var(--danger-soft);
+}
 .icon-btn:disabled { opacity: 0.4; }
 .icon-btn:disabled:hover { background: transparent; border-color: transparent; color: var(--ink-soft); }
 /* A COUNT BESIDE THE GLYPH. An icon button is a fixed square, which is right

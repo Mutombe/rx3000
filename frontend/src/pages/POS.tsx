@@ -33,7 +33,7 @@ import Select from "../components/Select";
 import IconButton from "../components/IconButton";
 import MobileMoney from "../components/MobileMoney";
 import { ClockCounterClockwise, Coins, Eye, Plus, Printer,
-         Stack, Truck, Warning } from "@phosphor-icons/react";
+         Stack, Truck, Warning, ArrowUUpLeft } from "@phosphor-icons/react";
 import { KeyBar } from "../components/KeyMap";
 import { Command } from "../commands";
 import { useCommands } from "../hooks/useCommands";
@@ -51,6 +51,8 @@ import { EntityLink } from "../components/Filters";
 import { PartPaymentChoice } from "../components/PartPayment";
 import Tenders, { TenderLine, currencyWorld, inBase } from "../components/Tenders";
 import { useStepUp, CANCELLED } from "../components/StepUp";
+import { useAsk } from "../components/Confirm";
+import { REVERSAL_REASONS } from "../reversal";
 import { Refreshable, TableSkeleton } from "../components/Skeleton";
 import SettleSale from "../components/SettleSale";
 import { useDoing } from "../components/Doing";
@@ -538,6 +540,58 @@ export default function POS() {
       return next;
     });
   const { guarded, prompt: stepUpPrompt } = useStepUp();
+  const askFor = useAsk();
+
+  /** Take a whole sale back off the register.
+   *
+   *  WHY THIS IS A VOID AND NOT A RETURN, which is a question worth settling
+   *  here because the register lists sales that have been PAID.
+   *
+   *  `pos_router.return_lines` refuses a return where every line is coming
+   *  back, in its own words: "Every line is coming back, which is a reversal
+   *  of the whole sale. Void it, or issue a credit note if the receipt has
+   *  been filed with ZIMRA. Either keeps the claim and the loyalty points
+   *  right, which a line-by-line return does not." So the void is the route
+   *  this product already says is correct, and it is the one that reverses
+   *  the claim and unwinds the points.
+   *
+   *  THE MONEY IS NOT HANDED BACK BY THIS. The record is what the void puts
+   *  right; the drawer is the cashier's own act, and the dialog says the
+   *  figure out loud so nobody presses it thinking otherwise.
+   *
+   *  A SECOND PERSON, ALWAYS. `guarded` sends the request without a code
+   *  first and only asks when the server answers 428 - so a manager typing
+   *  their own code is the control, and the person who rang the sale up
+   *  cannot approve their own reversal. See `pos_router.void_sale`.
+   */
+  async function reverseSale(sale: Sale) {
+    const answer = await askFor({
+      title: `Reverse ${sale.sale_number}?`,
+      body: `${money(sale.total)} comes off the register, the medicine goes `
+        + `back on the shelf and any claim on it is withdrawn. Money already `
+        + `taken is not refunded by this \u2014 give it back at the drawer.`,
+      field: "Why it is being reversed",
+      suggestions: REVERSAL_REASONS,
+      placeholder: "Or type the reason",
+      required: true,
+      maxLength: 200,
+      confirmLabel: "Reverse it",
+      destructive: true,
+    });
+    if (!answer.ok) return;
+    const said = await guarded<Sale>(
+      "sale.void",
+      (token) => api.post<Sale>(`/api/pos/sales/${sale.id}/void`,
+                                { reason: answer.value }, token),
+      `Reverse ${sale.sale_number} \u00b7 ${money(sale.total)}`,
+    );
+    if (said === CANCELLED) return;
+    toast.ok(`${sale.sale_number} reversed.`);
+    // The register is what was just changed, and the till's own totals with
+    // it: a reversed sale is money the shop no longer has.
+    loadHistory();
+    loadPending();
+  }
   /** The sale a cashier is taking part of, if any. */
   /** What this customer already owes from a previous visit. */
   const [owes, setOwes] = useState<{ balance: number; oldest: string } | null>(null);
@@ -4187,6 +4241,7 @@ export default function POS() {
               { key: "print", header: "", shape: "actions", sortable: false,
                 align: "right", value: () => "",
                 render: (h) => (
+                  <>
                   <button type="button" className="btn ghost small"
                           title={`Print the slip for ${h.sale_number} again`}
                           aria-label={`Print the slip for ${h.sale_number} again`}
@@ -4198,7 +4253,28 @@ export default function POS() {
                             });
                           }}>
                     <Printer size={13} weight="bold" />
-                  </button>) },
+                  </button>
+                  {/* TAKING A SALE BACK, FROM THE PAGE IT IS ON.
+                      The register is where somebody finds the sale that
+                      should not have been rung up, and until now the only
+                      route from here was to open the sale and look for it.
+                      Not offered on one already reversed: `void` and
+                      `credited` are the two words that mean cancelled, and
+                      a button that would answer "there is nothing left to
+                      reverse" is a button that should not be drawn. */}
+                  {h.status !== "void" && h.status !== "credited" && (
+                    <button type="button" className="btn ghost small is-danger"
+                            title={`Take ${h.sale_number} back off the register`}
+                            aria-label={`Reverse ${h.sale_number}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              void reverseSale(h);
+                            }}>
+                      <ArrowUUpLeft size={13} weight="bold" />
+                    </button>
+                  )}
+                  </>) },
             ]}
             empty={
               <>
