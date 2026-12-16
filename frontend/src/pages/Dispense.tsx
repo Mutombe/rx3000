@@ -74,7 +74,7 @@ import ScriptPaper, { paperOnTheScript } from "../components/ScriptPaper";
 import { useJitAdd } from "../hooks/useJitAdd";
 import { useScanFeed } from "../components/ScannerHub";
 import LotPicker, { LotChoice, ROTATION } from "../components/LotPicker";
-import SchemeCodeField, { NoCodeMark, WhyMark, unclaimable, useSchemeCodes }
+import SchemeCodeField, { BorrowedCodeMark, NoCodeMark, WhyMark, unclaimable, useSchemeCodes }
   from "../components/SchemeCode";
 import SetThePrice, { PriceAsked } from "../components/SetThePrice";
 import { MemberRecord, StandingDot, StandingMark,
@@ -10732,12 +10732,28 @@ ${d.action}`}
                             <Barcode size={13} weight="bold" />
                           </span>
                         )}
-                        {/* Only on a scheme script, and only when there is no
-                            code at all: this line will be rejected, and it is
-                            the one thing on the row worth a mark. A line
-                            standing on the pharmacy's own NAPPI is not marked.
-                            It has a code and the claim carries it. */}
+                        {/* TWO MARKS, AND THEY MEAN DIFFERENT THINGS.
+                            No code at all is red: the line will be rejected.
+                            A line standing on the pharmacy's OWN catalogue
+                            number is not that - it has a code and the claim
+                            carries it - but it is four and a half times more
+                            likely to come back about that code, and until
+                            now the row said nothing at all about it. 214 of
+                            the 767 (scheme, medicine) pairs this pharmacy
+                            has claimed go out that way.
+
+                            So the second mark is ink rather than alarm. It
+                            is on about a quarter of claim lines, and a red
+                            warning on a quarter of the work is a warning
+                            people learn to look past - which is exactly how
+                            the length rule that used to stand here stopped
+                            working. See `BorrowedCodeMark`. */}
                         <NoCodeMark
+                          known={schemeCodes[it.product.id]}
+                          scheme={schemeName}
+                          onFix={() => { setOpenItem(idx); setEditing(idx); }}
+                        />
+                        <BorrowedCodeMark
                           known={schemeCodes[it.product.id]}
                           scheme={schemeName}
                           onFix={() => { setOpenItem(idx); setEditing(idx); }}

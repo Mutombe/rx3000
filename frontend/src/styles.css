@@ -15227,6 +15227,25 @@ table.dt.sub th { font-size: var(--t-xs); }
    you are, older. Spaced rather than bordered - this line already carries the
    strapline and a reprint button, and a boxed group among them would read as
    a fourth thing rather than as part of the sentence it sits in. */
+/* THE LINE IS CARRYING OUR NUMBER, NOT THE FUNDER'S.
+   Ink, not alarm. `.rx-nocode` beside it is red because that line will be
+   rejected; this one has a code and is usually paid, it is just four and a
+   half times more likely to come back about it. It sits on about a quarter
+   of claim lines, and a red mark on a quarter of the work is a mark people
+   learn to look past - which is how the length rule that stood here before
+   stopped working and had to be removed. The code itself is the label, in
+   the mono face every other code on this screen uses, so a dispenser
+   holding the box can compare it without opening anything. */
+.rx-ourcode {
+  display: inline-flex; align-items: center;
+  height: var(--mark-h); margin-left: 6px; padding: 0 5px;
+  border: 1px dashed var(--line-strong); border-radius: var(--r-sm);
+  background: none; color: var(--ink-soft);
+  font-family: var(--font-mono); font-size: var(--t-xs); line-height: 1;
+  white-space: nowrap; cursor: pointer;
+}
+.rx-ourcode:hover { color: var(--ink); border-color: var(--ink-soft); }
+
 .till-pager { display: inline-flex; align-items: center; gap: var(--s2); }
 /* `linkish`, not `btn link`. There is no `.btn.link` rule in this file and
    never has been, so the Show-all button that stood here alone had been

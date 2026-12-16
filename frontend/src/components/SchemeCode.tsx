@@ -132,6 +132,54 @@ export function unclaimable(known?: SchemeCode) {
   return !known || known.origin === "none";
 }
 
+/** The mark on a line carrying OUR number rather than the funder's.
+ *
+ *  WHY THIS IS A SECOND MARK AND NOT THE SAME ONE.
+ *
+ *  `NoCodeMark` means "this will be rejected" and is red. A line standing on
+ *  the pharmacy's own catalogue number is not that: it has a code, the claim
+ *  carries it, and most of the time it is paid. It is simply more likely to
+ *  come back about the code - measured over every claim CareXpress has filed,
+ *  16 December 2026:
+ *
+ *      a code the funder published     819 lines    28 complaints   3.4%
+ *      our own catalogue number        415 lines    65 complaints  15.7%
+ *
+ *  Four and a half times, and every "A21 Drug/Tariff code/ICD not found" bar
+ *  one sits on our own number. 214 of the 767 (scheme, medicine) pairs this
+ *  pharmacy has claimed go out that way, and the screen said nothing at all.
+ *
+ *  SO IT IS QUIET, DELIBERATELY. It marks about a quarter of claim lines, and
+ *  a red warning on a quarter of the work is a warning people learn to look
+ *  past - which is how the length rule that stood here before stopped working
+ *  and had to be taken out. This is ink, not alarm: it says whose number the
+ *  line is carrying, and pressing it is how somebody who has the box in their
+ *  hand fixes it for everybody, for good.
+ */
+export function BorrowedCodeMark({ known, scheme, onFix }: {
+  known?: SchemeCode;
+  scheme: string;
+  onFix: () => void;
+}) {
+  if (!known || known.origin !== "general") return null;
+  const why =
+    `${scheme} has not told us what they call this medicine, so the claim `
+    + `carries this pharmacy's own number (${known.code}). It is usually `
+    + `paid; it is also four times more likely to come back about the code.`;
+  return (
+    <span
+      className="rx-ourcode"
+      role="button"
+      tabIndex={-1}
+      title={`${why}\nClick to say what ${scheme} call it.`}
+      aria-label={`Our own code for ${scheme}, not theirs. Correct it`}
+      onClick={(e) => { e.stopPropagation(); onFix(); }}
+    >
+      {known.code}
+    </span>
+  );
+}
+
 export function NoCodeMark({ known, scheme, onFix }: {
   known?: SchemeCode;
   scheme: string;
