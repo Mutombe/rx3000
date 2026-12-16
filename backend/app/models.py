@@ -6670,6 +6670,22 @@ class StockTakeLine(Base, TenantMixin):
     #: the shelf. Taking them off it is a separate decision by a separate
     #: person, which is why nothing here writes them off.
     expired_units = Column(Integer, default=0)
+    #: WHAT THE PRICES SHOULD BE, PROPOSED WHILE SOMEBODY HOLDS THE BOX.
+    #:
+    #: A count is the one occasion in the year anybody reads every label on
+    #: a shelf, so it is the cheapest moment to notice that a cost is stale
+    #: or a price was never put up. Writing it straight to the product would
+    #: change what the till charges in the middle of a count that has not
+    #: been signed off - so it is recorded here and applied when the count
+    #: is committed, beside the stock it was found with.
+    #:
+    #: Null means nobody proposed a change, which is not the same as
+    #: proposing nought: a product that genuinely costs nothing is a
+    #: statement somebody has to make on purpose.
+    new_cost_price = Column(Float, nullable=True)
+    new_unit_price = Column(Float, nullable=True)
+    priced_at = Column(DateTime, nullable=True)
+    priced_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     #: the take, because a count is reconciled line by line and a line
     #: that has to join to its parent to say where it was counted is a
     #: line that gets reported without it.

@@ -37,6 +37,10 @@ export type SheetRow = {
   variance: number | null;
   at_stake: number | null;
   note: string;
+  /** What somebody said the prices ought to be, still pending. Null where
+   *  nobody proposed a change, which is not the same as proposing nought. */
+  new_cost_price: number | null;
+  new_unit_price: number | null;
   first_counted: number | null;
   counted_at: string | null;
   batches: {
@@ -224,6 +228,28 @@ export default function CountWorksheet(
                           {" · "}{r.batches.says}</i>}
                       </span>
                     )}
+                    {/* WHAT THE COMMIT WILL DO TO THE PRICE, on the row
+                        rather than behind the dialog that set it. A count
+                        that quietly changes what the till charges on nine
+                        products is a count somebody discovers at the next
+                        sale; this is the only screen where it can be seen
+                        before it happens, and taken back. */}
+                    {(r.new_cost_price !== null
+                      || r.new_unit_price !== null) && (
+                      <span className="cw-repricing">
+                        on commit:
+                        {r.new_cost_price !== null && (
+                          <> cost {money(r.unit_cost)} {"\u2192"}{" "}
+                          <b>{money(r.new_cost_price)}</b></>
+                        )}
+                        {r.new_cost_price !== null
+                          && r.new_unit_price !== null && ","}
+                        {r.new_unit_price !== null && (
+                          <> price {money(r.selling_price)} {"\u2192"}{" "}
+                          <b>{money(r.new_unit_price)}</b></>
+                        )}
+                      </span>
+                    )}
                     {r.note && <span className="cw-note">{r.note}</span>}
                   </td>
                   <td className="num">{r.counted === null ? r.here : r.expected}</td>
@@ -233,10 +259,19 @@ export default function CountWorksheet(
                       : r.counted}
                   </td>
                   <td className="num">
-                    {r.variance === null ? "" : (
+                    {/* A LINE THAT AGREED SAYS SO, IN A WORD.
+                        A nought here is indistinguishable at a glance from
+                        an empty cell, and an empty cell is what an
+                        uncounted line has - so the one row somebody can
+                        stop thinking about looked exactly like the rows
+                        they still have to walk to. */}
+                    {r.variance === null ? (
+                      <span className="muted small">not counted yet</span>
+                    ) : r.variance === 0 ? (
+                      <span className="cw-agrees">agrees</span>
+                    ) : (
                       <>
-                        <span className={r.variance > 0 ? "cw-up"
-                                         : r.variance < 0 ? "cw-down" : ""}>
+                        <span className={r.variance > 0 ? "cw-up" : "cw-down"}>
                           {r.variance > 0 ? "+" : ""}{r.variance}
                         </span>
                         {!!r.at_stake && <span className="cw-cost">
@@ -253,8 +288,21 @@ export default function CountWorksheet(
                         is holding the box and reading the label, which is the
                         one moment the cost and the price can be corrected
                         without a second trip to another screen. */}
-                    <button type="button" className="linkish small"
-                            onClick={() => onPrice(r)}>Price</button>
+                    <button type="button"
+                            className={`linkish small${
+                              r.new_cost_price !== null
+                              || r.new_unit_price !== null
+                                ? " is-pending" : ""}`}
+                            title={r.counted === null
+                              ? "Correct the shelf location now. Count it "
+                                + "first to have a price ride the count."
+                              : "Correct the cost, the price or the shelf. "
+                                + "Prices are applied when the count is "
+                                + "committed."}
+                            onClick={() => onPrice(r)}>
+                      {r.new_cost_price !== null || r.new_unit_price !== null
+                        ? "Repricing" : "Price"}
+                    </button>
                   </td>
                 </tr>
               );

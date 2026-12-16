@@ -372,7 +372,15 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # the consent from another shop.
         "branch_id": "INTEGER",
     },
+    # A count can now propose what a product's cost and price ought to be,
+    # applied when the count is committed. Nullable: null is "nobody said",
+    # which is not the same as proposing nought.
     "stock_take_lines": {
+        "new_cost_price": "FLOAT",
+        "new_unit_price": "FLOAT",
+        "priced_at": "DATETIME",
+        "priced_by_id": "INTEGER",
+
         # The shop the line was counted in.
         "branch_id": "INTEGER",
         # A recount is evidence. Counting a line again overwrote the first

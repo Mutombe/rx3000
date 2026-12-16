@@ -22,8 +22,13 @@ import ModalClose from "./ModalClose";
 import { Block } from "../components/Skeleton";
 
 export default function CountProductEdit(
-  { productId, name, onClose, onSaved }: {
+  { productId, name, takeId, counted, onClose, onSaved }: {
     productId: number; name: string;
+    /** The open count, so a price can ride its commit. */
+    takeId: number;
+    /** Whether this line has been counted yet, which decides where a price
+     *  change goes: onto the count, or straight onto the product. */
+    counted: boolean;
     onClose: () => void; onSaved: () => void;
   }) {
   const [whole, setWhole] = useState<Record<string, unknown> | null>(null);
@@ -44,19 +49,57 @@ export default function CountProductEdit(
       .catch((e) => { toast.error(errorText(e)); onClose(); });
   }, [productId]);
 
+  /* THE PRICES RIDE THE COUNT; THE SHELF DOES NOT.
+   *
+   * A price that moved in the middle of a count nobody had signed off would
+   * be a till charging one figure while the sheet in somebody's hand says
+   * another - so a proposed cost or price is recorded against the count's
+   * line and applied when the count is committed, beside the stock it was
+   * found with.
+   *
+   * A SHELF LOCATION IS NOT MONEY. Nothing is charged from it, nobody signs
+   * it off, and the entire use of writing it down is that the NEXT person
+   * walking the shelf can find the thing. Holding it until the count closes
+   * would help nobody and would lose it if the count were abandoned.
+   *
+   * On a line nobody has counted yet there is no line to hang a proposal
+   * on, so the prices go straight to the product as they always did - which
+   * is also what Inventory does, and is said on the dialog rather than left
+   * to be discovered. */
   async function save() {
     if (!whole) return;
     setBusy(true);
     try {
-      await api.put(`/api/stock/products/${productId}`, {
-        ...whole,
-        // Blank means "leave it unsaid", not nought. A cost of nought makes
-        // every variance on this line worth nothing and the count worthless.
-        cost_price: cost.trim() === "" ? whole.cost_price : Number(cost),
-        unit_price: price.trim() === "" ? whole.unit_price : Number(price),
-        bin_location: bin.trim(),
-      });
-      toast.ok(`${name} updated.`);
+      const movedBin = bin.trim() !== ((whole.bin_location as string) || "");
+      if (movedBin) {
+        await api.put(`/api/stock/products/${productId}`,
+                      { ...whole, bin_location: bin.trim() });
+      }
+      const wantsCost = cost.trim() !== ""
+        && Number(cost) !== Number(whole.cost_price ?? 0);
+      const wantsPrice = price.trim() !== ""
+        && Number(price) !== Number(whole.unit_price ?? 0);
+      if (wantsCost || wantsPrice) {
+        if (counted) {
+          const said = await api.post<{ says: string }>(
+            `/api/stock-takes/${takeId}/price`, {
+              product_id: productId,
+              cost_price: wantsCost ? Number(cost) : null,
+              unit_price: wantsPrice ? Number(price) : null,
+            });
+          toast.ok(said.says);
+        } else {
+          await api.put(`/api/stock/products/${productId}`, {
+            ...whole,
+            bin_location: bin.trim(),
+            cost_price: wantsCost ? Number(cost) : whole.cost_price,
+            unit_price: wantsPrice ? Number(price) : whole.unit_price,
+          });
+          toast.ok(`${name} updated.`);
+        }
+      } else if (movedBin) {
+        toast.ok(`${name} is on shelf ${bin.trim() || "nowhere recorded"}.`);
+      }
       onSaved();
       onClose();
     } catch (e) {
@@ -102,6 +145,18 @@ export default function CountProductEdit(
                    onChange={(e) => setBin(e.target.value)} />
           </div>
         </div>
+      )}
+      {/* SAID BEFORE IT IS DONE, not discovered at the next sale. */}
+      {whole && (
+        <p className="muted small cpe-when">
+          {counted
+            ? "The cost and price are applied when this count is committed, "
+              + "beside the stock they were found with. The shelf is saved "
+              + "at once."
+            : "This line has not been counted yet, so the cost and price are "
+              + "saved at once, the same as Inventory. Count it first to "
+              + "have them ride the count instead."}
+        </p>
       )}
       <div className="modal-actions">
         <button type="button" className="btn secondary" onClick={onClose}>

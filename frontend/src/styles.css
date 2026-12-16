@@ -29103,3 +29103,21 @@ tbody[aria-busy="true"] td {
    every other row in the table. */
 .pt-table th.pt-paper-col { width: 5.2rem; }
 .pt-table td.pt-paper-col { text-align: center; white-space: nowrap; }
+
+/* A PRICE THE COMMIT WILL CHANGE, said on the row rather than behind the
+   dialog that set it. A count that quietly changes what the till charges on
+   nine products is one somebody discovers at the next sale; this is the only
+   screen where it can be seen before it happens, and taken back. */
+.cw-repricing {
+  display: block; font-size: var(--t-xs); color: var(--warn);
+}
+.cw-repricing b { font-variant-numeric: tabular-nums; }
+.linkish.small.is-pending { color: var(--warn); font-weight: 600; }
+/* When a correction takes effect, said in the dialog before it is made. */
+.cpe-when { margin: var(--s3) 0 0; }
+
+/* A line that agreed with the system. Quiet, because it is the outcome
+   somebody can stop thinking about - but SAID, because a nought in a
+   numeric column is indistinguishable at a glance from the empty cell an
+   uncounted line carries. */
+.cw-agrees { font-size: var(--t-xs); color: var(--ok); font-weight: 600; }

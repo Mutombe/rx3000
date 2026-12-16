@@ -475,6 +475,95 @@ def _record_batches(db: Session, line: StockTakeLine, take: StockTake,
         ))
 
 
+class PriceIn(BaseModel):
+    product_id: int
+    #: Null means "leave this one alone". Nought is a real proposal and a
+    #: deliberate one - a product that genuinely costs nothing is a
+    #: statement somebody has to make on purpose - so the two cannot be the
+    #: same value.
+    cost_price: float | None = None
+    unit_price: float | None = None
+
+
+@router.post("/{take_id}/price")
+def propose_price(take_id: int, body: PriceIn, db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user),
+                  acting: User = Depends(_auth.acting_user),
+                  _may=Depends(_auth.requires("stock.count"))):
+    """What this product's cost and price ought to be, found while counting.
+
+    A count is the one occasion in the year anybody reads every label on a
+    shelf, so it is the cheapest moment to notice that a cost is stale or a
+    price was never put up. Making somebody leave the count, find the
+    product in Inventory, fix it and find their place again is how a wrong
+    price survives a stocktake.
+
+    IT DOES NOT CHANGE WHAT THE TILL CHARGES, YET. The proposal rides the
+    count and is applied when the count is committed, beside the stock it
+    was found with. A price that moved in the middle of a count nobody had
+    signed off would be a till charging one figure while the sheet in
+    somebody's hand says another.
+
+    THE LINE HAS TO HAVE BEEN COUNTED. The proposal lives on the count's
+    line, and a line exists once somebody has counted it - which is also
+    when they are holding the box and reading the label. A product nobody
+    has counted on this take can still be corrected from Inventory, where
+    it takes effect at once and nothing is pending.
+    """
+    take = db.query(StockTake).get(take_id)
+    if not take:
+        raise HTTPException(status_code=404,
+                            detail="That stock take no longer exists.")
+    if take.status != "open":
+        raise HTTPException(
+            status_code=400,
+            detail=f"This count is {take.status}. Its prices were applied "
+                   f"when it was closed, and changing one now would change "
+                   f"a record of what was decided.")
+    line = (db.query(StockTakeLine)
+            .filter(StockTakeLine.stock_take_id == take.id)
+            .filter(StockTakeLine.product_id == body.product_id)
+            .first())
+    if line is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Count this one first. A price found during a count is "
+                   "recorded against the line it was found on, and there is "
+                   "no line until it has been counted. To change a price "
+                   "without counting, use Inventory - that takes effect at "
+                   "once.")
+    product = db.query(Product).get(body.product_id)
+    if not product:
+        raise HTTPException(status_code=404,
+                            detail="That product no longer exists.")
+
+    line.new_cost_price = (None if body.cost_price is None
+                           else round(max(float(body.cost_price), 0.0), 4))
+    line.new_unit_price = (None if body.unit_price is None
+                           else round(max(float(body.unit_price), 0.0), 2))
+    said = line.new_cost_price is not None or line.new_unit_price is not None
+    line.priced_at = datetime.utcnow() if said else None
+    line.priced_by_id = acting.id if said else None
+    db.commit()
+
+    bits = []
+    if line.new_cost_price is not None:
+        bits.append(f"cost {float(product.cost_price or 0):,.2f} "
+                    f"to {line.new_cost_price:,.2f}")
+    if line.new_unit_price is not None:
+        bits.append(f"price {float(product.unit_price or 0):,.2f} "
+                    f"to {line.new_unit_price:,.2f}")
+    return {
+        "product": product.name,
+        "new_cost_price": line.new_cost_price,
+        "new_unit_price": line.new_unit_price,
+        "says": (f"{product.name}: " + ", and ".join(bits)
+                 + f". Applied when {take.reference} is committed, not now."
+                 if bits else
+                 f"{product.name}: no price change is proposed any more."),
+    }
+
+
 @router.get("/{take_id}/worksheet")
 def worksheet(take_id: int, q: str = "", show: str = "all",
               page: int = 1, per_page: int = 50,
@@ -566,6 +655,11 @@ def worksheet(take_id: int, q: str = "", show: str = "all",
             "at_stake": None if not line else round(
                 abs(line.variance) * (line.unit_cost or 0), 2),
             "note": (line.note if line else "") or "",
+            #: WHAT SOMEBODY SAID THE PRICES OUGHT TO BE, still pending.
+            #: Null where nobody proposed a change, which is not the same as
+            #: proposing nought.
+            "new_cost_price": line.new_cost_price if line else None,
+            "new_unit_price": line.new_unit_price if line else None,
             "first_counted": line.first_counted if line else None,
             "counted_at": line.counted_at if line else None,
             "batches": standing,
@@ -760,11 +854,49 @@ def close_take(take_id: int, partial: bool = False,
                       actor=acting)
 
     posted = 0
+    repriced = 0
     for line in take.lines:
         variance = line.variance
         product = db.query(Product).get(line.product_id)
         if not product:
             continue
+
+        # THE PRICES FOUND WHILE COUNTING, APPLIED NOW AND NOT BEFORE.
+        #
+        # A count is the one occasion anybody reads every label on a shelf,
+        # and a cost that is stale makes every variance on that line worth
+        # the wrong amount. The proposal has sat on the line since somebody
+        # was holding the box; this is where it becomes what the till
+        # charges, beside the stock it was found with.
+        #
+        # Before the stock moves, deliberately: the variance below is
+        # valued at `line.unit_cost`, which was captured when the line was
+        # counted, so the figures on the count's own report stay the figures
+        # it was signed off on. Changing the price does not retrospectively
+        # revalue a count.
+        if line.new_cost_price is not None or line.new_unit_price is not None:
+            changed = []
+            if (line.new_cost_price is not None
+                    and float(product.cost_price or 0) != line.new_cost_price):
+                changed.append(f"cost {float(product.cost_price or 0):,.2f} "
+                               f"to {line.new_cost_price:,.2f}")
+                product.cost_price = line.new_cost_price
+            if (line.new_unit_price is not None
+                    and float(product.unit_price or 0) != line.new_unit_price):
+                changed.append(f"price {float(product.unit_price or 0):,.2f} "
+                               f"to {line.new_unit_price:,.2f}")
+                product.unit_price = line.new_unit_price
+            if changed:
+                repriced += 1
+                # A MOVEMENT OF NOUGHT UNITS, which is how a price change
+                # gets a trail at all: the stock card is the one place
+                # anybody looks for "what happened to this product and
+                # when", and a reprice that left no mark there would be a
+                # change nobody could find afterwards.
+                helpers.move_stock(
+                    db, product, 0, "reprice", user.id,
+                    reference=take.reference,
+                    notes=("Found while counting: " + ", and ".join(changed)))
 
         # BOX BY BOX, WHERE THE BOXES ACCOUNT FOR THE COUNT.
         #
@@ -816,10 +948,15 @@ def close_take(take_id: int, partial: bool = False,
     return {
         **summary,
         "adjusted_lines": posted,
+        "repriced_lines": repriced,
         "message": (
             f"{take.reference} closed. {posted} line(s) adjusted, "
             f"{summary['short_units']} short and {summary['over_units']} over, "
             f"a net {summary['variance_value']:.2f} at cost."
+            # SAID OUT LOUD. A count that quietly changed what the till
+            # charges on nine products is a count somebody has to be told
+            # about, not one they discover at the next sale.
+            + (f" {repriced} product(s) repriced." if repriced else "")
         ),
     }
 

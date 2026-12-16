@@ -1024,6 +1024,8 @@ export default function StockTake() {
           {pricing && (
             <CountProductEdit
               productId={pricing.product_id} name={pricing.name}
+              takeId={take?.id ?? 0}
+              counted={pricing.counted !== null}
               onClose={() => setPricing(null)}
               onSaved={() => setSheetKey((n) => n + 1)} />
           )}

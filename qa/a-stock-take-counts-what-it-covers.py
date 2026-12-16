@@ -233,8 +233,39 @@ def faults() -> list[str]:
             CountedBatch(batch_number="Z0001", counted=7, expiry_date=soon),
         ]), db=db, user=user, acting=user, _may=None)
 
+    #: A PRICE FOUND WHILE COUNTING, WHICH RIDES THE COMMIT.
+    #:
+    #: A count is the one occasion anybody reads every label on a shelf. It
+    #: must NOT change what the till charges before the count is signed off
+    #: - a till charging one figure while the sheet in somebody's hand says
+    #: another is worse than a stale price.
+    from app.routers.stocktake_router import PriceIn, propose_price
+    propose_price(1, PriceIn(product_id=1, cost_price=18.5,
+                             unit_price=29.0),
+                  db=db, user=user, acting=user, _may=None)
+    pending = db.get(Product, 1)
+    if float(pending.cost_price) != 15.0:
+        out.append(f"proposing a cost changed it to {pending.cost_price} "
+                   f"straight away. A count that moves the till's prices "
+                   f"before it is committed is a count nobody has agreed to.")
+
+    #: AND IT CANNOT BE HUNG ON A LINE NOBODY HAS COUNTED, because the
+    #: proposal lives on the count's line and there is no line until then.
+    from fastapi import HTTPException as _Refused
+    try:
+        propose_price(1, PriceIn(product_id=3, cost_price=9.0),
+                      db=db, user=user, acting=user, _may=None)
+        out.append("a price was proposed against a product nobody has "
+                   "counted, so it would be applied by a count that never "
+                   "looked at it")
+    except _Refused:
+        pass
+
     # 6. A COUNT WITH A LINE STILL BLANK DOES NOT CLOSE. An uncounted line
     #    keeps its old figure while the count claims the shelf was checked.
+    line_one = (db.query(StockTakeLine)
+                .filter(StockTakeLine.stock_take_id == 1,
+                        StockTakeLine.product_id == 1).one())
     from app.routers.stocktake_router import close_take
     from fastapi import HTTPException
     try:
@@ -338,6 +369,28 @@ def faults() -> list[str]:
                    f"to the count is somebody half way through reading a "
                    f"shelf, not a statement that the rest is gone.")
 
+    #: AND THE PRICE LANDED WHEN THE COUNT DID.
+    db.expire_all()
+    priced = db.get(Product, 1)
+    if float(priced.cost_price) != 18.5:
+        out.append(f"after committing the count the cost is "
+                   f"{priced.cost_price}, not the 18.50 that was found "
+                   f"while counting - so a correction made with the box in "
+                   f"somebody's hand was thrown away at the commit")
+    if float(priced.unit_price or 0) != 29.0:
+        out.append(f"the selling price is {priced.unit_price}, not 29.00")
+    #: THE COUNT'S OWN FIGURES ARE NOT REVALUED BY IT. The variance was
+    #: valued at the cost captured when the line was counted; a reprice that
+    #: reached back would change the report the count was signed off on.
+    #: PER UNIT, not per pack. `cost_price` is a pack figure - 15.00 for a
+    #: box of thirty - and the variance is counted in units, so the line is
+    #: valued at 0.50. Repricing the pack to 18.50 would make that 0.6167;
+    #: the line keeps what it was counted at.
+    if round(float(line_one.unit_cost or 0), 4) != 0.5:
+        out.append(f"the counted line is now valued at {line_one.unit_cost}, "
+                   f"not the 0.50 a unit it was counted at - a reprice must "
+                   f"not retrospectively revalue a count somebody has signed")
+
     shelf = branch_svc.on_hand(db, 1, 1)
     if shelf != 97:
         out.append(f"after posting the boxes the shelf holds {shelf}, not "
@@ -348,6 +401,15 @@ def faults() -> list[str]:
 
 
 PLANTS = [
+    (ROUTER, "        if line.new_cost_price is not None or line.new_unit_price is not None:",
+     "        if False:",
+     "a price found while counting is dropped at the commit",
+     "thrown away at the commit"),
+    (ROUTER, "    line.new_cost_price = (None if body.cost_price is None",
+     "    product.cost_price = body.cost_price\n"
+     "    line.new_cost_price = (None if body.cost_price is None",
+     "proposing a price changes the till at once",
+     "straight away"),
     (ROUTER, "        if boxed[\"rows\"] and boxed[\"gap\"] == 0:",
      "        if False:",
      "the counted boxes stop being posted at all",
