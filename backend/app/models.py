@@ -2475,7 +2475,27 @@ class Sale(Base, TenantMixin):
     account = relationship("CreditAccount", foreign_keys=[account_id])
     tenders = relationship("SaleTender", back_populates="sale", cascade="all, delete-orphan")
     items = relationship("SaleItem", back_populates="sale", cascade="all, delete-orphan")
-    claim = relationship("Claim", back_populates="sale", uselist=False)
+    #: THE SALE'S LIVE CLAIM, NEWEST FIRST.
+    #:
+    #: This was a scalar relationship with no ordering, so a sale carrying
+    #: more than one claim returned whichever row the database happened to
+    #: hand back. A sale is supposed to have one - but a claim recorded by
+    #: hand and then withdrawn and re-recorded leaves two, and that is an
+    #: ordinary correction, not an exotic state.
+    #:
+    #: 16 December 2026: a manual claim was reversed and re-recorded with
+    #: the funder's figure in the right money. The till went on reading the
+    #: REVERSED row, so it showed "Claim reversed" and asked for the whole
+    #: 30.00 while the live claim beside it said the patient owed 8.00. A
+    #: patient stood at the counter waiting for a receipt nobody could
+    #: produce.
+    #:
+    #: Newest first, which is the one that is true: a correction is recorded
+    #: after the thing it corrects. Every screen reading `sale.claim` gets
+    #: this - the till, the register, the dispensing history - so they
+    #: cannot disagree about which claim a sale has.
+    claim = relationship("Claim", back_populates="sale", uselist=False,
+                         order_by="desc(Claim.id)")
 
     @property
     def account_name(self) -> str:
