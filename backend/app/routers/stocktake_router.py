@@ -247,8 +247,31 @@ def list_takes(status: str = "", page: int = 1,
 
 
 @router.get("/open")
-def current(db: Session = Depends(get_db)):
-    take = db.query(StockTake).filter(StockTake.status == "open").first()
+def current(branch_id: int | None = None, db: Session = Depends(get_db)):
+    """The count this branch has open, newest first.
+
+    THIS TOOK WHICHEVER ROW THE DATABASE HAPPENED TO HAND BACK.
+
+    `.first()` with no branch and no ordering. `open_take` is supposed to
+    keep one open count per branch and three were open on branch 5 at once -
+    two of them raised in the same second, which the guard cannot see - so
+    this answered with the OLDEST, a count from 26 November. Somebody opened
+    a stock take, the page reloaded, and it drew a three-week-old count over
+    a different part of the shelf. From the counter that is "I press start
+    stocktake, seems like nothing is happening", which is exactly what was
+    reported.
+
+    Branch-scoped, because a count is over one shop's shelves and another
+    branch's open count is not this screen's business. Newest first, because
+    where the guard has been beaten the one somebody just opened is the one
+    they are standing in front of.
+    """
+    branch_id = branch_id or branch_svc.default_branch(db).id
+    take = (db.query(StockTake)
+            .filter(StockTake.status == "open")
+            .filter(StockTake.branch_id == branch_id)
+            .order_by(StockTake.created_at.desc(), StockTake.id.desc())
+            .first())
     return _out(db, take) if take else None
 
 

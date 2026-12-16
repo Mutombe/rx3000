@@ -19314,27 +19314,25 @@ button.fin-ack { cursor: pointer; }
   box-shadow: inset 0 0 0 1px var(--line-strong, var(--line));
 }
 
-/* COUNTING IN PACKS OR IN UNITS.
-   Two words under the number, in the same segmented shape as the direction
-   above it, because it is the same kind of choice: not what to do, but which
-   way round the figure is being said. Quieter than the direction, which is the
-   decision; this only says what the digits mean. */
-.adj-counting {
-  display: inline-flex; gap: 2px; margin-top: var(--s2);
-  padding: 2px; background: var(--surface-sunk);
-  border: 1px solid var(--line); border-radius: var(--r-sm);
-  width: fit-content;
-}
-.adj-count-in {
-  height: var(--control-sm); padding: 0 var(--s3); border: 0; background: none;
-  border-radius: calc(var(--r-sm) - 2px);
-  font-size: var(--t-xs); font-weight: 600; color: var(--ink-soft);
-  text-transform: lowercase;
-}
-.adj-count-in:hover:not(.is-on) { color: var(--ink); background: var(--surface); }
-.adj-count-in.is-on {
-  background: var(--surface); color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--line-strong, var(--line));
+/* PACKS AND LOOSE, SIDE BY SIDE.
+   The segmented "counting in units / packs" switch stood here. It was an
+   improvement on one box and still made somebody do arithmetic: a shelf
+   holding three full boxes of thirty and seven loose tablets is neither "3
+   packs" nor "97 units" to the person looking at it. Two boxes in the order
+   a shelf is read - the boxes, then what is loose beside them - and the
+   total underneath, which is the figure that is stored.
+
+   Equal widths rather than content-sized: these are two halves of one
+   answer, and a pack field narrower than the loose field reads as the
+   lesser of the two. */
+.adj-two { display: flex; gap: var(--s2); align-items: flex-start; }
+.adj-part { display: flex; flex-direction: column; gap: 2px; flex: 1 1 0;
+            min-width: 0; }
+/* The unit under the number, not beside it: beside it, a two-digit count and
+   a nine-character word made the box jump about as somebody typed. */
+.adj-part-what {
+  font-size: var(--t-xs); color: var(--ink-soft); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
 }
 /* The figure the person did not type, worked out for them. */
 .adj-in-other {

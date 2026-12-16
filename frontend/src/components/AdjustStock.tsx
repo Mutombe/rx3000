@@ -108,8 +108,25 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
    * So the figure is typed in whichever the person is holding, and the other
    * is worked out and shown. Units stays the default and the stored value: a
    * pack is a way of counting, not a second kind of stock. */
+  /* AND NOW BOTH AT ONCE, BECAUSE THAT IS WHAT A SHELF LOOKS LIKE.
+   *
+   * The switch above was an improvement on one box and still made somebody
+   * do arithmetic: a shelf holding three full boxes of thirty and seven
+   * loose tablets is neither "3 packs" nor "97 units" to the person looking
+   * at it - it is three boxes and seven loose, and they had to multiply.
+   * Asked for from the counter: "it should have an option/field for units
+   * and packs separately on quantity".
+   *
+   * Only CareXpress has part-packs; the demonstration tenant is whole boxes
+   * throughout, which is why this was liveable with for so long and is not
+   * for the shop that actually counts.
+   *
+   * UNITS REMAIN THE STORED FIGURE. A pack is a way of counting, not a
+   * second kind of stock, and `quantity_on_hand` is units - so the two
+   * boxes are added together here and nothing downstream learns a new
+   * number. */
   const each = perPackOf(product);
-  const [countingIn, setCountingIn] = useState<"units" | "packs">("units");
+  const [packs, setPacks] = useState("");
   const [count, setCount] = useState(String(here));
   const [batch, setBatch] = useState("");
   const [expiry, setExpiry] = useState("");
@@ -121,16 +138,29 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
   const { guarded, prompt } = useStepUp();
 
   useEffect(() => {
-    // "Set to" starts from what is there, in whichever the person is counting.
+    // "Set to" starts from what is there, split the way the shelf is: whole
+    // packs in one box and the remainder in the other, so somebody checking
+    // the figure against the shelf is comparing like with like.
+    const split = inPacks(here, each);
+    setPacks(mode === "set" && packsMatter(each) ? String(split.packs) : "");
     setCount(mode === "set"
-      ? String(countingIn === "packs" ? inPacks(here, each).packs : here)
+      ? String(packsMatter(each) ? split.loose : here)
       : "");
-  }, [mode, countingIn]);
+  }, [mode]);
 
-  const typedRaw = Number(count);
+  const looseRaw = count.trim() === "" ? 0 : Number(count);
+  const packsRaw = packs.trim() === "" ? 0 : Number(packs);
   /* What was typed, in units, which is the only thing the shelf understands. */
-  const typed = countingIn === "packs" ? typedRaw * each : typedRaw;
-  const valid = count.trim() !== "" && Number.isFinite(typedRaw) && typedRaw >= 0;
+  const typed = (packsMatter(each) ? packsRaw * each : 0) + looseRaw;
+  const typedRaw = typed;
+  // AT LEAST ONE BOX HAS TO SAY SOMETHING, and whatever they say has to be a
+  // whole number that is not negative. Two empty boxes is not a count of
+  // nought - it is nobody having typed yet, and treating it as nought would
+  // let an empty dialog write the shelf to zero.
+  const said = count.trim() !== "" || packs.trim() !== "";
+  const valid = said
+    && Number.isFinite(looseRaw) && looseRaw >= 0
+    && Number.isFinite(packsRaw) && packsRaw >= 0;
   // What the shelf becomes, and what has to move to get there. Shown rather
   // than worked out in somebody's head: "set to 12" and "add 10" are the same
   // act from different directions and the mistake is always the direction.
@@ -293,39 +323,54 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
         </div>
 
         <div className="adj-figure">
-          <label className="adj-count-field">
+          <div className="adj-count-field">
             <span>{howMany}</span>
-            <input className="adj-count" type="number" min={0} autoFocus
-                   inputMode="numeric"
-                   aria-label={howMany}
-                   value={count} onChange={(e) => setCount(e.target.value)} />
-            {/* Only where a pack is more than one unit. On a bottle of syrup
-                the two are the same thing and a switch between them is a
-                control that does nothing. */}
-            {packsMatter(each) && (
-              <span className="adj-counting" role="radiogroup"
-                    aria-label="Counting in">
-                {(["units", "packs"] as const).map((which) => (
-                  <button key={which} type="button" role="radio"
-                          aria-checked={countingIn === which}
-                          className={`adj-count-in${countingIn === which ? " is-on" : ""}`}
-                          onClick={() => setCountingIn(which)}>
-                    {which}
-                  </button>
-                ))}
-              </span>
-            )}
-          </label>
+            <div className="adj-two">
+              {/* PACKS FIRST, because that is the order a shelf is read in:
+                  the boxes, then what is loose beside them. Only where a
+                  pack is more than one unit - on a bottle of syrup the two
+                  are the same thing and a second box would be a control
+                  that does nothing. */}
+              {packsMatter(each) && (
+                <label className="adj-part">
+                  <input className="adj-count" type="number" min={0} autoFocus
+                         inputMode="numeric"
+                         aria-label={`${howMany}: whole packs of ${each}`}
+                         value={packs}
+                         onChange={(e) => setPacks(e.target.value)} />
+                  <span className="adj-part-what">
+                    pack{packsRaw === 1 ? "" : "s"} of {each}
+                  </span>
+                </label>
+              )}
+              <label className="adj-part">
+                <input className="adj-count" type="number" min={0}
+                       autoFocus={!packsMatter(each)}
+                       inputMode="numeric"
+                       aria-label={packsMatter(each)
+                         ? `${howMany}: loose units` : howMany}
+                       value={count}
+                       onChange={(e) => setCount(e.target.value)} />
+                <span className="adj-part-what">
+                  {packsMatter(each) ? "loose" : "units"}
+                </span>
+              </label>
+            </div>
+          </div>
 
           {/* The other figure, worked out rather than left to be worked out.
               This is the whole point of the switch: a person holding three
               boxes types 3, and the software says what that is on a shelf
               counted in tablets. */}
-          {packsMatter(each) && valid && typedRaw > 0 && (
+          {/* THE ONE FIGURE THE SHELF ACTUALLY KEEPS, worked out rather
+              than left in somebody's head. Three boxes of thirty and seven
+              loose is ninety-seven, and ninety-seven is what is stored. */}
+          {packsMatter(each) && valid && typed > 0 && (
             <p className="adj-in-other">
-              {countingIn === "packs"
-                ? `${typedRaw} pack${typedRaw === 1 ? "" : "s"} of ${each} is ${typed} units`
-                : `${typed} units is ${saidLong(typed, each).split(". ").slice(1).join(". ") || `${typed} loose`}`}
+              {packsRaw > 0 && `${packsRaw} pack${packsRaw === 1 ? "" : "s"} of ${each}`}
+              {packsRaw > 0 && looseRaw > 0 && " and "}
+              {looseRaw > 0 && `${looseRaw} loose`}
+              {" is "}{typed} unit{typed === 1 ? "" : "s"}
             </p>
           )}
 
