@@ -1096,6 +1096,41 @@ export function money(n: number | undefined | null, currency?: string) {
   }
 }
 
+/** The instant a timestamp from this API names.
+ *
+ *  EVERY TIME IN THIS PRODUCT WAS TWO HOURS EARLY, AND HAD BEEN FOR EVER.
+ *
+ *  The server writes `datetime.utcnow()` everywhere and records no timezone,
+ *  so a sale rung up at 08:17 in Harare is stored as 06:17. Pydantic
+ *  serialises a naive datetime with no `Z` and no offset - the wire carries
+ *  `"2026-12-16T06:17:00"` - and `new Date()` reads a string with no offset
+ *  as LOCAL time. So the till showed 06:17 for a bag it had taken ninety
+ *  seconds ago, and the cashier reported, correctly, that the times "are
+ *  really incorrectly timed".
+ *
+ *  It was never a formatting fault. Both ends were self-consistent and the
+ *  wire between them did not say which zone it meant.
+ *
+ *  SO A TIMESTAMP THAT NAMES NO ZONE IS READ AS UTC, which is what it is.
+ *  One helper, because every formatter below went through `new Date(s)` and
+ *  fixing them one at a time is how one of them stays wrong.
+ *
+ *  AN OFFSET THAT IS STATED IS BELIEVED. `/api/health` already sends a `Z`,
+ *  the server is being changed to send one everywhere, and a second
+ *  correction applied on top of a correct string would put every time two
+ *  hours the OTHER way. This only supplies what is missing.
+ *
+ *  A date with no time at all - "2026-12-16", a `date` column - is left
+ *  exactly as it was. It names a day, not an instant, and shifting it by a
+ *  zone is how a date of birth moves to the day before.
+ */
+export function instant(s: string): Date {
+  const text = String(s);
+  const naive = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text)
+    && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(text);
+  return new Date(naive ? `${text.replace(" ", "T")}Z` : text);
+}
+
 function safeFormat(d: Date, opts: Intl.DateTimeFormatOptions, time = false) {
   try {
     return time ? d.toLocaleString(locale, opts) : d.toLocaleDateString(locale, opts);
@@ -1123,7 +1158,7 @@ const NO_DATE = "Not recorded";
 
 export function fmtDate(s?: string | null, absent = NO_DATE) {
   if (!s) return absent;
-  return safeFormat(new Date(s), { year: "numeric", month: "short", day: "numeric" });
+  return safeFormat(instant(s), { year: "numeric", month: "short", day: "numeric" });
 }
 
 /** A date and time for a dense table: no year, because a register showing the
@@ -1134,7 +1169,7 @@ export function fmtDate(s?: string | null, absent = NO_DATE) {
  *  at that point the year is the thing you need. */
 export function fmtWhen(s?: string | null, absent = NO_DATE) {
   if (!s) return absent;
-  const d = new Date(s);
+  const d = instant(s);
   if (d.getFullYear() !== new Date().getFullYear()) return fmtDateTime(s);
   return safeFormat(d, {
     month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
@@ -1174,7 +1209,7 @@ export function fmtWhen(s?: string | null, absent = NO_DATE) {
  */
 export function whenWords(s?: string | null, absent = NO_DATE) {
   if (!s) return absent;
-  const d = new Date(s);
+  const d = instant(s);
   if (Number.isNaN(d.getTime())) return absent;
   const clock = safeFormat(d, { hour: "2-digit", minute: "2-digit" }, true);
   const days = Math.round(
@@ -1208,7 +1243,7 @@ export function dayStart(d: Date): Date {
 
 export function fmtDateTime(s?: string | null, absent = NO_DATE) {
   if (!s) return absent;
-  return safeFormat(new Date(s), {
+  return safeFormat(instant(s), {
     year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
   }, true);
 }

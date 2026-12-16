@@ -1,9 +1,10 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import List, Optional
 
 import re
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (BaseModel, ConfigDict, Field, field_serializer,
+                      field_validator)
 
 #: What a code cannot contain, as against what it may.
 #:
@@ -68,6 +69,36 @@ class ORM(BaseModel):
     """
 
     model_config = ConfigDict(from_attributes=True)
+
+    @field_serializer("*", when_used="json", check_fields=False)
+    def _say_which_zone(self, value):
+        """A timestamp that leaves here says it is UTC.
+
+        EVERY TIME IN THIS PRODUCT READ TWO HOURS EARLY, AND HAD FOR EVER.
+
+        Everything is written with `datetime.utcnow()` and nothing records a
+        zone, so a sale rung up at 08:17 in Harare is stored as 06:17 - which
+        is correct. Pydantic then serialised that naive value with no `Z` and
+        no offset, and `new Date("2026-12-16T06:17:00")` reads a string with
+        no offset as LOCAL. So the till showed 06:17 for a bag taken ninety
+        seconds earlier, and the cashier reported, rightly, that the times
+        "are really incorrectly timed".
+
+        Neither end was wrong on its own. The wire between them did not say
+        which zone it meant, and both ends guessed - differently.
+
+        ONE CHARACTER, ON THE BASE EVERY READ MODEL INHERITS, rather than on
+        the fields somebody remembers. `"*"` costs a call per field, which is
+        the price of not having this come back on the next model that adds a
+        date.
+
+        AN AWARE DATETIME IS LEFT ALONE: it already says what it means, and
+        stamping UTC on a value that carries another offset would move it.
+        """
+        if isinstance(value, datetime) and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc).isoformat().replace(
+                "+00:00", "Z")
+        return value
 
     # Per field rather than per model, deliberately. A model-level 'before'
     # validator would have to flatten the ORM instance into a dict to override

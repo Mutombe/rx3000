@@ -748,7 +748,12 @@ def _register_row(d: Dispensing) -> dict:
         "patient_id_number": (d.id_number_seen
                               or (patient.id_number if patient else "") or ""),
         "prescriber": (doctor.name if doctor else ""),
-        "prescriber_number": ((doctor.practice_number or "") if doctor else ""),
+        # The AHFoZ number first, for the reason the claim form gives at
+        # length: it is the one a funder identifies a prescriber by, and this
+        # record is what a query six months later is answered from.
+        "prescriber_number": (((doctor.ahfoz_number or "").strip()
+                               or (doctor.practice_number or "").strip())
+                              if doctor else ""),
         "dispensed_by": (d.dispensed_by.full_name if d.dispensed_by else ""),
         "pharmacist_initial": d.pharmacist_initial or "",
         "id_verified": bool(d.id_verified),

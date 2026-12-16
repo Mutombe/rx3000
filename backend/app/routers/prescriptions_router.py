@@ -512,6 +512,29 @@ def script_detail(rx_id: int, db: Session = Depends(get_db),
     return scripts.detail(db, rx)
 
 
+def _prescriber_number(doctor) -> str:
+    """The number a funder identifies a prescriber by.
+
+    THE AHFoZ NUMBER, AND THE PRACTICE NUMBER ONLY WHERE THERE IS NO OTHER.
+
+    They come from two registers and are not interchangeable.
+    `claim_switch.prescriber` and `nexus_claim._referring` have sent the AHFoZ
+    number on the wire since the switch first worked - `Doctor.ahfoz_number`
+    says why in a comment older than the switch, "a claim for a script written
+    by a prescriber the funder cannot identify is rejected" - while the paper
+    claim form and the dispensing record were still printing the practice
+    number beside it.
+
+    One helper rather than the same expression in three files, because the
+    three are the same question and the half that drifts is the half nobody
+    looks at.
+    """
+    if doctor is None:
+        return ""
+    return ((getattr(doctor, "ahfoz_number", "") or "").strip()
+            or (getattr(doctor, "practice_number", "") or "").strip())
+
+
 def _default_icd10(db: Session) -> str:
     """The pharmacy's default diagnosis code, if it set one.
 
@@ -2248,7 +2271,14 @@ def prescription_labels(
             manufacturer=(product.manufacturer or ""),
             item_number=position,
             item_count=len(items),
-            doctor_practice_no=(rx.doctor.practice_number or "") if rx.doctor else "",
+            # THE SAME NUMBER THE CLAIM CARRIES. The field is named for the
+            # practice register because the label template is, but a label
+            # naming one number while the claim beside it names another is
+            # two answers to "who wrote this". 182 of this pharmacy's 187
+            # numbered prescribers have the same string in both, and the
+            # fourteen with an AHFoZ number and no practice number get a
+            # number on the label where they had a blank.
+            doctor_practice_no=_prescriber_number(rx.doctor),
             # Per unit, matching what the sale actually charged. This read the
             # pack price, so a label for twenty-one capsules said $1,050.
             unit_price=round(item.billed_per_unit(), 2),
@@ -2309,11 +2339,34 @@ def repeats_due(days: int = 7, db: Session = Depends(get_db), _: User = Depends(
 def unfinished(mine_only: bool = False, limit: int = 100,
                db: Session = Depends(get_db),
                user: User = Depends(get_current_user)):
-    """Scripts started and not finished. Oldest first, the stalest is the risk."""
+    """Scripts started and not finished. NEWEST FIRST.
+
+    IT WAS OLDEST FIRST, on the reasoning that the stalest draft is the
+    biggest risk. That is true of a report somebody reads once a week and
+    wrong about this list, which is opened by the person who put a draft down
+    ninety seconds ago because the phone rang. Asked for from the counter:
+    "in the drafts tab, why isnt the list starting with the latest on the
+    top". The thing you reach for is the thing you just had.
+
+    AND THE OLD ORDER HAD A TRAP IN IT. The list is capped at `limit`, so
+    oldest-first means that once a pharmacy has more drafts than the cap, the
+    newest ones are not on the page at all - the ones somebody is actually
+    coming back for. CareXpress holds twelve today, so nothing was being cut
+    off and this is about reach rather than about loss; at a hundred and one
+    it would have been about loss.
+
+    The stale ones have not gone anywhere: they are at the bottom, and a
+    draft nobody finishes is answered by the drafts tab's own count rather
+    than by burying this morning's work under November's.
+    """
     query = _rx_loaded(db.query(Prescription)).filter(Prescription.status == "draft")
     if mine_only:
         query = query.filter(Prescription.started_by_id == user.id)
-    return query.order_by(Prescription.updated_at).limit(limit).all()
+    # `id` after `updated_at`, so two drafts saved in the same second have a
+    # stable order and a row cannot swap places between two reads of the list.
+    return (query.order_by(Prescription.updated_at.desc(),
+                           Prescription.id.desc())
+            .limit(limit).all())
 
 
 @router.put("/prescriptions/{rx_id}/draft", response_model=schemas.PrescriptionOut)
@@ -2558,7 +2611,26 @@ def claim_form_pdf(rx_id: int, paper: str = "", db: Session = Depends(get_db),
             claim.amount_claimed if claim else sale.total),
         "dependant_suffix": (patient.dependent_code or "") if patient else "",
         "birth_day": dob_d, "birth_month": dob_m, "birth_year": dob_y,
-        "doctor_no": (rx.doctor.practice_number or "") if rx.doctor else "",
+        # THE PRESCRIBER'S AHFoZ NUMBER, WHICH IS WHAT A FUNDER READS.
+        #
+        # This printed the practice number. The two come from two registers
+        # and are not interchangeable: `_referring` has sent the AHFoZ number
+        # on the wire since the day the switch worked, and the paper claim -
+        # the one somebody hands across a counter or posts - was carrying the
+        # other one. Where a funder cannot identify the prescriber the claim
+        # is rejected, and the form gave them the number that does not
+        # identify them.
+        #
+        # Measured at CareXpress, 16 December 2026: 1,387 prescribers on
+        # file, 197 with an AHFoZ number, 187 with a practice number, and 182
+        # where the two are the same string - so this changes the form for
+        # the fourteen with an AHFoZ number and no practice number, and
+        # leaves the rest exactly as they were.
+        #
+        # The practice number is the fallback rather than nothing, because
+        # four prescribers have only that and a number a funder can look up
+        # beats an empty box on paper a human reads.
+        "doctor_no": _prescriber_number(rx.doctor),
         # THE PHARMACY'S NUMBER WITH THE FUNDER, FOUND THE SAME WAY A CLAIM
         # FINDS IT.
         #
