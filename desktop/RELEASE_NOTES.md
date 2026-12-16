@@ -1,52 +1,55 @@
 # What changed
 
-## A patient's history now says who paid for each handover
+## The times at the till were two hours out, on every screen
 
-The dispensing history on a patient listed what left the shelf and nothing
-about the money, so "did the aid cover this?" meant opening every handover in
-turn.
+A bag taken ninety seconds ago showed as taken two hours ago, and had done
+for as long as there have been screens.
 
-Each row now says **Cash**, **Aid paid**, **Shortfall** or **Refused**, with
-what was charged beside it. A handover with no sale behind it says "Not
-charged" rather than being called cash — that would be a claim about money
-nobody took. Where the aid left a shortfall the figure is the sale's and says
-so, because a funder answers a claim as a whole far more often than line by
-line.
+Nothing was wrong at either end. Every time is stored in UTC, correctly, and
+the message carrying it to the screen never said so — so the screen read it
+as local and took two hours off. Both halves now say which zone they mean,
+and the clock at the till agrees with the clock on the wall.
 
-## And a script can be corrected, and its paper read, from the patient
+## A prescriber is named by the number the medical aid can look up
 
-Every finished script in the Prescriptions tab carries an **Alter** button
-opening the same editor the scripts page opens. Every history row carries a
-paperclip opening the same paperwork dialog the dispensing console uses, with
-the count already on the button so you can tell "nothing filed yet" from
-"done" without opening it.
+Claims sent to the switch have always carried the prescriber's AHFoZ number.
+The **printed** claim form, the dispensing label and the dispensing record
+were all printing the practice number instead. They come from two different
+registers, and a prescriber a funder cannot identify is a rejected claim.
 
-A funder query six months later starts on the patient. Until now both of
-those lived only on the console, which is the one place the script is already
-in somebody's hand.
+Of 1,387 prescribers on file, 182 have the same number in both fields, so
+most scripts look exactly as they did. Fourteen prescribers who had an AHFoZ
+number and no practice number now have a number on the paper where they had
+a blank.
 
-## Every bag awaiting payment can be reached
+## Drafts start with the one you just put down
 
-The till said "194 dispensary sales waiting to be settled" over a table
-showing twenty. The other hundred and seventy-four could not be reached at
-all — no scrolling to them, and a search box needs the name of a bag you
-cannot see. That is the long-standing report that a sale "sometimes does not
-appear in the awaiting payments queue". It had not gone anywhere. It was
-never on the page.
+The drafts tab listed the oldest first. The list is opened by the person
+whose phone rang ninety seconds ago, so it now starts with the newest. The
+old ones have not gone anywhere; they are at the bottom.
 
-There are now **Newer** and **Older**, and the line says where you are:
-"81–100 of 194". The total above it is still the whole list and not the page.
+## Labels count with a multiplier
 
-## A claim line carrying our own code now says so
+"30 tablets" is now **x30**. It takes seven characters off a narrow sticker
+and gives them back to the medicine's name and the directions — and it
+cannot ever read "1 TOPICAL" or "5 INJ", which is what pasting a
+classification after a number used to do.
 
-Where a medical aid has never told us what they call a medicine, the claim
-goes out under this pharmacy's own catalogue number. Nothing on the screen
-said so.
+## The same dispensing is marked the same way everywhere
 
-Those lines now carry their code in a small dashed box. It is deliberately
-quiet — it is on about a quarter of claim lines, and a red warning on a
-quarter of the work is one people stop reading. Tap it to type what the aid
-actually calls that medicine, and it is kept for everybody from then on.
+A refused claim was coloured on the dispensing history page and nowhere
+else, while the worklist's history and the patient's history list the same
+dispensings. All three now draw the same mark down the left of the row —
+rejected, reversed, shortfall, accepted — with the word beside it. A
+dispensing with no claim behind it gets no mark, which is itself the answer
+to "was there a claim on this one".
 
-Measured over every claim this pharmacy has filed: a code the aid published
-comes back about 3.4% of the time, and our own catalogue number 15.7%.
+Where a script holds several lines, the row takes the worst of them: a script
+with one refusal in it is not drawn as a row you can ignore.
+
+## And the patient's history says who paid
+
+Each row says **Cash**, **Aid paid**, **Shortfall** or **Refused**, with what
+was charged beside it. Every finished script in the Prescriptions tab carries
+an Alter button, and every history row a paperclip for the script's
+paperwork — both the same dialogs the dispensing console uses.
