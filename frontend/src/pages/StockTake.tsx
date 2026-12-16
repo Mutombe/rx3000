@@ -48,6 +48,7 @@ import SectionNav from "../components/SectionNav";
 import { COUNT_TABS } from "../countTabs";
 import CountWorksheet, { SheetRow } from "../components/CountWorksheet";
 import CountProductEdit from "../components/CountProductEdit";
+import { perPackOf } from "../packs";
 
 interface Scope {
   category: string; bin: string; schedule: string; stale_days: number;
@@ -448,7 +449,11 @@ export default function StockTake() {
    * them multiply is a count with an arithmetic mistake in it. Units remain
    * the figure the variance is posted from - a pack is a way of counting,
    * not a second kind of stock. */
-  const perPack = Math.max(1, Number(picked?.pack_size || 0) || 1);
+  /* `perPackOf` reads `units_per_pack`, an integer. `pack_size` is a
+     VARCHAR label off the supplier's catalogue - "21s", "1000s" - so
+     Number() on it is NaN and the packs field would silently never appear.
+     The whole product already has one reader for this; use it. */
+  const perPack = perPackOf(picked);
   const countedUnits = (perPack > 1 ? (Number(packs.trim() || 0) || 0) * perPack
                         : 0) + (Number(counted.trim() || 0) || 0);
   const saidSomething = counted.trim() !== "" || packs.trim() !== "";
@@ -1032,7 +1037,7 @@ export default function StockTake() {
                 // the screen can do.
                 setPicked({
                   id: row.product_id, name: row.name,
-                  pack_size: row.pack_size, bin_location: row.bin,
+                  units_per_pack: row.per_pack, bin_location: row.bin,
                 } as unknown as Product);
                 setLastCount(null); setCounted(""); setPacks("");
                 setNote(""); setExpired(""); setBatches([]);

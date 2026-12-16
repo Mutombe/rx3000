@@ -29049,3 +29049,14 @@ tbody[aria-busy="true"] td {
 }
 .st-units { margin: var(--s2) 0 0; font-size: var(--t-xs);
             color: var(--ink-soft); }
+
+/* A CAP THAT BITES HAS TO SAY SO. The accounts screen searches and pages
+   whatever the server sent, so a silent cap removes accounts from the
+   browser entirely rather than merely from the last page: 300 against 416,
+   and the 116 from "S" onward could not be found at all. */
+.ca-capped {
+  margin: var(--s3) 0 0; padding: var(--s3) var(--s4);
+  border-radius: var(--r-sm); background: var(--warn-soft);
+  border: 1px solid var(--warn-line); color: var(--warn);
+  font-size: var(--t-sm);
+}

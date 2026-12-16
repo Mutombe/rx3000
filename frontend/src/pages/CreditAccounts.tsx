@@ -56,6 +56,13 @@ import { useSession } from "../session";
 
 interface Answer {
   items: CreditAccount[];
+  /** Every open account there is, which is not always how many arrived. */
+  total?: number;
+  /** Whether the list in hand is the whole list. The server used to cap at
+      300 against 416 accounts and say nothing, so a quarter of the book was
+      not merely off the first page - it was not in the browser, and the
+      search over it found nothing either. */
+  showing_all?: boolean;
   total_owed: number;
   over_limit: number;
 }
@@ -422,6 +429,20 @@ export default function CreditAccounts() {
           </table>
         )}
         <Pagination meta={page.meta} noun="account" onPage={page.setPage} />
+        {/* SAID, NOT HIDDEN. The list the screen searches and pages is
+            whatever the server sent, so a cap that bites does not merely
+            shorten the last page - it removes accounts from the browser
+            entirely and the search finds nothing. It used to cap at 300
+            against 416 and say nothing at all. If it ever bites again it
+            says so, in words, with the figure. */}
+        {answer && answer.showing_all === false && (
+          <p className="ca-capped">
+            This is the first {all.length.toLocaleString()} accounts of{" "}
+            {(answer.total ?? all.length).toLocaleString()}. The rest are not
+            on this screen and searching will not find them. Tell somebody:
+            the list needs raising.
+          </p>
+        )}
       </div>
 
       {opening && (

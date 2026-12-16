@@ -551,7 +551,12 @@ def worksheet(take_id: int, q: str = "", show: str = "all",
             "name": product.name,
             "code": product.stock_code or "",
             "bin": product.bin_location or "",
-            "pack_size": int(product.pack_size or 0) or 1,
+            # `units_per_pack`, NEVER `pack_size`. `pack_size` is a VARCHAR
+            # label off the supplier's catalogue - "21s", "1000s" - and
+            # `int()` on it raises. The integer the whole product counts in
+            # packs by is `units_per_pack`, which is what `packs.perPackOf`
+            # reads on the other side.
+            "per_pack": int(product.units_per_pack or 0) or 1,
             "unit_cost": round(float(product.unit_cost() or 0), 4),
             "selling_price": round(float(product.unit_price or 0), 2),
             "here": int(here.get(product.id, 0)),

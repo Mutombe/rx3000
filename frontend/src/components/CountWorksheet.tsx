@@ -28,7 +28,7 @@ export type SheetRow = {
   name: string;
   code: string;
   bin: string;
-  pack_size: number;
+  per_pack: number;
   unit_cost: number;
   selling_price: number;
   here: number;

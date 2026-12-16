@@ -52,6 +52,9 @@ from . import brand
 
 LINE = brand.colors.HexColor("#c9ccd4")
 WASH = brand.colors.HexColor("#f2f3f6")
+#: The medicines under a bill. Quieter than the invoice they explain:
+#: a detail line in the same weight as its bill reads as another bill.
+SOFT = brand.colors.HexColor("#5b6070")
 
 
 def _money(value) -> str:
@@ -177,7 +180,20 @@ def build(said: dict, *, pharmacy: str, printed_by: str = "") -> bytes:
     flow.append(Paragraph("Bills outstanding", st["section"]))
     flow.append(Spacer(1, 2 * mm))
     if items:
+        # WHAT WAS TAKEN, UNDER THE BILL THAT BILLED IT.
+        #
+        # A statement of invoice totals answers "how much" and not "for
+        # what". The person this is handed to is an accounts office that has
+        # to agree it before paying, and "RX-1183, 412.50" is not something
+        # anybody can check against their own records - three named medicines
+        # with quantities is. Asked for by name: the line by line of what was
+        # taken on credit, to give to the customer.
+        #
+        # Indented under their bill rather than in a table of their own, so
+        # the document still reads as a list of invoices with a total at the
+        # bottom, which is the shape an accounts office expects.
         rows: list[list] = [["Bill", "Raised", "For", "Age", "Owed"]]
+        detail: list[int] = []
         for bill in items:
             rows.append([
                 str(bill.get("sale_number") or ""),
@@ -187,15 +203,36 @@ def build(said: dict, *, pharmacy: str, printed_by: str = "") -> bytes:
                  + (", past terms" if bill.get("overdue") else "")),
                 _money(bill.get("owed")),
             ])
+            for line in (bill.get("items") or []):
+                detail.append(len(rows))
+                took = line.get("quantity")
+                rows.append([
+                    "",
+                    f"{took} \u00d7",
+                    str(line.get("what") or ""),
+                    (f"at {_money(line.get('unit_price'))}"
+                     + (f", {line.get('returned')} returned"
+                        if line.get("returned") else "")),
+                    _money(line.get("line_total")),
+                ])
         rows.append(["", "", "", "Total", _money(
             sum(float(b.get("owed") or 0.0) for b in items))])
         table = _grid(rows, [doc.width * w for w in
                              (0.20, 0.17, 0.30, 0.18, 0.15)], right_from=3)
-        table.setStyle(TableStyle([
+        style = [
             ("LINEABOVE", (0, len(rows) - 1), (-1, len(rows) - 1), 0.6, LINE),
             ("FONTNAME", (3, len(rows) - 1), (-1, len(rows) - 1),
              "Manrope-Bold"),
-        ]))
+        ]
+        # QUIETER THAN THE BILL ABOVE THEM. These explain a figure; they are
+        # not figures to be settled, and a detail line in the same weight as
+        # its invoice reads as another invoice.
+        for at in detail:
+            style.append(("TEXTCOLOR", (0, at), (-1, at), SOFT))
+            style.append(("FONTSIZE", (0, at), (-1, at), 7.6))
+            style.append(("TOPPADDING", (0, at), (-1, at), 0.6))
+            style.append(("BOTTOMPADDING", (0, at), (-1, at), 0.6))
+        table.setStyle(TableStyle(style))
         flow.append(table)
     else:
         flow.append(Paragraph(

@@ -171,7 +171,7 @@ def _as_row(account: CreditAccount, owed: float,
 
 @router.get("")
 def list_accounts(q: str = "", include_closed: bool = False,
-                  patient_id: int = 0,
+                  patient_id: int = 0, limit: int = 2000,
                   db: Session = Depends(get_db),
                   _: User = Depends(get_current_user)):
     """Every account, with what it owes.
@@ -194,7 +194,22 @@ def list_accounts(q: str = "", include_closed: bool = False,
         query = query.filter(or_(func.lower(CreditAccount.name).like(like),
                                  func.lower(CreditAccount.account_number).like(like),
                                  func.lower(CreditAccount.contact_name).like(like)))
-    accounts = query.order_by(CreditAccount.name).limit(300).all()
+    # A CAP THAT BIT, SILENTLY, ON AN ALPHABETICAL LIST.
+    #
+    # This was `.limit(300)`. The pharmacy has 416 open accounts, and the
+    # screen takes the whole list and does its own searching and paging over
+    # it - so the 116 accounts from roughly "S" onward were not merely off
+    # the first page, they were not in the browser at all. Searching for them
+    # found nothing either, because the search is client side over this same
+    # list. Reported as an account that could not be seen at one branch; the
+    # branch had nothing to do with it, and neither did the account.
+    #
+    # A cap is still wanted - an unbounded list is how a screen dies - but a
+    # cap that is reached has to SAY so rather than quietly shorten the
+    # world. `total` is the real number and `showing_all` is the honest
+    # answer to "is this everything".
+    total = query.count()
+    accounts = query.order_by(CreditAccount.name).limit(limit).all()
     owed = _balance_of(db, [a.id for a in accounts])
     oldest = _oldest_of(db, [a.id for a in accounts])
     rows = [_as_row(a, owed.get(a.id, 0.0),
@@ -202,6 +217,8 @@ def list_accounts(q: str = "", include_closed: bool = False,
             for a in accounts]
     return {
         "items": rows,
+        "total": total,
+        "showing_all": len(rows) >= total,
         "total_owed": round(sum(r["balance"] for r in rows), 2),
         "over_limit": sum(1 for r in rows if r["over_limit"]),
         "past_terms": sum(1 for r in rows if r["past_terms"]),
@@ -550,8 +567,44 @@ def statement(account_id: int, db: Session = Depends(get_db),
                             ("90", brought.days_90),
                             ("older", brought.days_older)):
             buckets[key] = round(buckets[key] + (amount or 0.0), 2)
+    bills = list(account_collect.open_bills(db, account_id))
+
+    # WHAT WAS ACTUALLY TAKEN, LINE BY LINE.
+    #
+    # A statement of invoice totals answers "how much" and not "for what",
+    # and the person it is handed to is an accounts office that has to agree
+    # it before paying. "RX-1183, 412.50" is not something anybody can check
+    # against their own records; three named medicines with quantities is.
+    #
+    # ONE QUERY FOR EVERY BILL ON THE STATEMENT, not one per invoice: this
+    # is forty invoices on a hospital account and forty round trips is the
+    # difference between a document and a wait.
+    from ..models import SaleItem
+    by_sale: dict[int, list[dict]] = {}
+    sale_ids = [sale.id for sale, _ in bills]
+    if sale_ids:
+        for item in (db.query(SaleItem)
+                     .filter(SaleItem.sale_id.in_(sale_ids))
+                     .order_by(SaleItem.id)):
+            took = float(item.quantity or 0) - float(item.quantity_returned or 0)
+            # A LINE RETURNED IN FULL IS NOT ON THE BILL. Showing it with a
+            # nought beside it invites the question the statement exists to
+            # avoid.
+            if took <= 0:
+                continue
+            by_sale.setdefault(item.sale_id, []).append({
+                "what": (item.description or "").strip() or "Item",
+                "quantity": int(took) if float(took).is_integer() else took,
+                "unit_price": round(float(item.unit_price or 0), 2),
+                "line_total": round(float(item.line_total or 0), 2),
+                # Said only where it happened, because "0 returned" on every
+                # line is noise on a document somebody has to read.
+                "returned": (int(item.quantity_returned or 0)
+                             if (item.quantity_returned or 0) else 0),
+            })
+
     rows = []
-    for sale, owed in account_collect.open_bills(db, account_id):
+    for sale, owed in bills:
         days = (now - sale.created_at).days if sale.created_at else 0
         key = ("current" if days < 30 else "30" if days < 60
                else "60" if days < 90 else "90" if days < 120 else "older")
@@ -566,6 +619,10 @@ def statement(account_id: int, db: Session = Depends(get_db),
             "overdue": days > (account.terms_days or 0),
             "patient": (f"{sale.patient.first_name} {sale.patient.last_name}".strip()
                         if sale.patient else "Walk-in"),
+            #: WHAT WAS TAKEN, so the office receiving this can agree
+            #: it against their own records rather than take a total
+            #: on trust.
+            "items": by_sale.get(sale.id, []),
         })
     payments = (db.query(AccountPayment)
                   .filter(AccountPayment.account_id == account_id)
