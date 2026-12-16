@@ -115,3 +115,8 @@ backend/chinamano_scripts_loaded.json
 # beside the database it corrects and kept only as long as the undo might
 # be wanted.
 backend/fund-sweep-*.csv
+
+# The one copy of a new staff member's temporary password, written beside
+# the script that made the account so it can be handed over and deleted. A
+# real person's live sign-in: never in a repository.
+backend/new-login-*.txt
