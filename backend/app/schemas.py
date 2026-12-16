@@ -1426,6 +1426,11 @@ class ClaimOut(ORM):
 class SaleOut(ORM):
     id: int
     sale_number: str
+    #: Why it was taken back, where it was. Empty on a sale that was never
+    #: voided AND on one voided before there was anywhere to record it - the
+    #: till says which in words rather than drawing a blank, because "no
+    #: reason recorded" and "voided for no reason" are different facts.
+    void_reason: str = ""
     #: How the patient said they would pay, taken at the dispensary. Read by
     #: the till so the cashier knows what to have ready; never a statement
     #: that anything has been paid. See `Sale.agreed_payment`.

@@ -2387,6 +2387,19 @@ class Sale(Base, TenantMixin):
     loyalty_points_earned = Column(Integer, default=0)
     loyalty_points_redeemed = Column(Integer, default=0)
     status = Column(String(20), default="pending")  # pending | paid | void
+    #: WHY IT WAS TAKEN BACK, in the words of whoever took it back.
+    #:
+    #: `Claim.reversal_reason` has existed since claims could be reversed; a
+    #: till void recorded nothing, so "why is this invoice void" was answered
+    #: by asking whoever was on that morning. The step-up already records WHO
+    #: authorised it and WHEN - what was missing is the one thing only the
+    #: person there can supply.
+    #:
+    #: Empty on every sale that was never voided, and on the ones voided
+    #: before there was anywhere to put it. That is a void with no reason
+    #: RECORDED, which is a different fact from a void for no reason, and the
+    #: screen has to say which in words rather than drawing a blank.
+    void_reason = Column(Text, default="")
 
     # The till's own reference for this sale, generated before it was first
     # sent. A sale taken while the line was down is retried until the server

@@ -2318,7 +2318,9 @@ def get_sale(sale_id: int, db: Session = Depends(get_db), _: User = Depends(get_
 
 
 @router.post("/sales/{sale_id}/void", response_model=schemas.SaleOut)
-def void_sale(sale_id: int, request: Request, db: Session = Depends(get_db),
+def void_sale(sale_id: int, request: Request,
+              reason: str = Body(default="", embed=True),
+              db: Session = Depends(get_db),
               user: User = Depends(get_current_user),
               grant=Depends(require_step_up("sale.void"))):
     """Take back a sale that was never filed with the revenue authority.
@@ -2386,6 +2388,21 @@ def void_sale(sale_id: int, request: Request, db: Session = Depends(get_db),
                                      - (sale.loyalty_points_earned or 0)
                                      + (sale.loyalty_points_redeemed or 0))
     sale.status = "void"
+    # WHY, IN THE WORDS OF WHOEVER TOOK IT BACK.
+    #
+    # A claim reversal has demanded one since the day it existed; a till void
+    # asked for a second person's password and then recorded nothing about
+    # what had happened, so "why is this invoice void" was answered six
+    # months later by asking whoever was on that morning.
+    #
+    # NOT REQUIRED, deliberately, and that is not the same as not wanted. The
+    # dispensary's own reversal makes the reason compulsory because it goes
+    # to a funder and is argued about; a till void is this pharmacy's own
+    # record and a cashier holding a queue should not be blocked by a text
+    # box. The screen offers the six answers people actually give - see
+    # `reversal.REVERSAL_REASONS` - which is what makes typing rare rather
+    # than what makes it optional.
+    sale.void_reason = (reason or "").strip()[:200]
     db.commit()
     # ONE STATEMENT INSTEAD OF A REFRESH AND THE LAZY LOADS BEHIND IT.
     #

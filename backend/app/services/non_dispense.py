@@ -126,6 +126,43 @@ def _refuse_if_collected(rows: list[Dispensing]) -> None:
             "to show that it went out.")
 
 
+def _by_medicine(rows: list[Dispensing]) -> list[dict]:
+    """The handovers as one entry per medicine, in the order they were made.
+
+    Keyed on the product where there is one and on the dispensing where there
+    is not - a row with no script behind it is its own thing, and folding
+    those together under one key would merge unrelated handovers into a
+    single line, which is the fault this function exists to end rather than
+    to repeat in the other direction.
+    """
+    out: list[dict] = []
+    at: dict = {}
+    for d in rows:
+        item = d.prescription_item
+        product = item.product if item is not None else None
+        key = product.id if product is not None else f"one:{d.id}"
+        seen = at.get(key)
+        if seen is None:
+            seen = {
+                "dispensing_id": d.id,
+                "dispensing_ids": [d.id],
+                "product": product.name if product is not None else "this item",
+                "quantity": int(d.quantity or 0),
+                # The HIGHEST schedule among the rows for this medicine. They
+                # are the same product so they agree, and taking the highest
+                # is the rule the rest of this product follows where they
+                # might not - see `compounding.schedule_of`.
+                "schedule": int(d.schedule or 0),
+            }
+            at[key] = seen
+            out.append(seen)
+            continue
+        seen["dispensing_ids"].append(d.id)
+        seen["quantity"] += int(d.quantity or 0)
+        seen["schedule"] = max(seen["schedule"], int(d.schedule or 0))
+    return out
+
+
 def plan(db: Session, dispensing: Dispensing) -> dict:
     """What cancelling this dispensing would do. Nothing is written.
 
@@ -163,14 +200,30 @@ def plan(db: Session, dispensing: Dispensing) -> dict:
         #: reversal that has not been sent.
         "funder_holds_it": bool(sale.claim
                                 and claims_engine.is_at_the_funder(sale.claim)),
-        "lines": [{
-            "dispensing_id": d.id,
-            "product": (d.prescription_item.product.name
-                        if d.prescription_item and d.prescription_item.product
-                        else "this item"),
-            "quantity": int(d.quantity or 0),
-            "schedule": int(d.schedule or 0),
-        } for d in rows],
+        #: WHAT GOES BACK ON THE SHELF, BY MEDICINE AND NOT BY ROW.
+        #:
+        #: This listed one entry per `Dispensing`, so a bag holding two
+        #: handovers of the same medicine drew the same sentence twice:
+        #:
+        #:     30 x GALVUS MET 50/1000MG TABS 30S back on the shelf
+        #:     30 x GALVUS MET 50/1000MG TABS 30S back on the shelf
+        #:
+        #: Two identical sentences with nothing to tell them apart read as a
+        #: fault in the software, and the one question the list answers -
+        #: what am I putting back - is answered wrongly by both of them: it
+        #: is sixty, once.
+        #:
+        #: Rare, and not impossible. Nought of CareXpress's 333,730
+        #: dispensings share a (sale, script line) pair, so on that estate a
+        #: repeat is two different script lines for the same product; a split
+        #: supply makes it two dispensings of one line. Either way the shelf
+        #: gets the total back, and the total is what this says.
+        #:
+        #: THE WHOLE BAG GOES WHATEVER THIS SHOWS. `apply` works from
+        #: `dispensings_on`, not from here, so grouping changes what is READ
+        #: and never what is done - and `dispensing_ids` keeps every row
+        #: named for anything that wants to point at them.
+        "lines": _by_medicine(rows),
         "scripts": [{"id": s.id, "rx_number": s.rx_number or f"#{s.id}"}
                     for s in scripts if s is not None],
     }

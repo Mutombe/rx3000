@@ -433,6 +433,17 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "paper_document_id": "INTEGER",
     },
     "sales": {
+        # WHY A SALE WAS TAKEN BACK, in the words of whoever took it back.
+        #
+        # A claim reversal has carried `Claim.reversal_reason` since the day
+        # it existed, and a till void carried nothing at all - so "why is
+        # this invoice void" was answered by asking whoever was on that
+        # morning. Empty on every sale that was not voided, and on the ones
+        # voided before there was anywhere to put it: that is a sale with no
+        # reason recorded, which is a different fact from one voided for no
+        # reason, and the screen says so in words rather than printing a
+        # blank.
+        "void_reason": "TEXT DEFAULT ''",
         # WHETHER THE SHELF WAS ACTUALLY TOUCHED FOR THIS SALE.
         #
         # 1 for everything that already exists, and for everything ordinary:
