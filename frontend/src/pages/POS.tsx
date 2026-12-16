@@ -3633,47 +3633,13 @@ export default function POS() {
               and a cashier cannot tell whether the bag they want is one page
               back or nine. The count is `waiting`, which is answered from
               the whole list and not from this page. */}
-          {tab === "till" && !showAllPending && !pendingQ.trim()
-            && waiting && waiting.count > PENDING_PAGE && (
-            <span className="till-pager">
-              <button type="button" className="linkish small"
-                      disabled={pendingPage === 0}
-                      title="The bags settled most recently"
-                      onClick={() => setPendingPage((n) => Math.max(0, n - 1))}>
-                Newer
-              </button>
-              <span className="muted small">
-                {pendingPage * PENDING_PAGE + 1}
-                {"\u2013"}
-                {pendingPage * PENDING_PAGE + pending.length} of {waiting.count}
-              </span>
-              {/* OLDER STOPS AT THE END OF THE LIST. A next button that
-                  walks off it lands on an empty table with no way to tell
-                  "nothing here" from "it failed", which is the fault the
-                  strapline above was written to end. */}
-              <button type="button" className="linkish small"
-                      disabled={(pendingPage + 1) * PENDING_PAGE
-                                >= waiting.count}
-                      title="Bags that have been waiting longer"
-                      onClick={() => setPendingPage((n) => n + 1)}>
-                Older
-              </button>
-              <button type="button" className="linkish small"
-                      title={"Every bag at once, for settling several "
-                             + "together. Slower, and it stops at 200."}
-                      onClick={() => { setPendingPage(0);
-                                       setShowAllPending(true); }}>
-                Show all {waiting.count}
-              </button>
-            </span>
-          )}
-          {tab === "till" && showAllPending && !pendingQ.trim() && (
-            <button type="button" className="linkish small"
-                    onClick={() => { setShowAllPending(false);
-                                     setPendingPage(0); }}>
-              Show the newest {PENDING_PAGE}
-            </button>
-          )}
+          {/* THE PAGER STOOD HERE AND IS NOW BESIDE THE LIST.
+              This tab carries the summary sentence about what is
+              waiting and no rows at all, so controls for walking
+              through pages were drawn where there was nothing to
+              walk. The table lives on the "pending" tab; the pager
+              went with it. */}
+
           {/* THE LAST SLIP, AGAIN, FROM WHERE THE TILL ALREADY IS.
               Far right of this line, which is the one piece of furniture on
               the screen that is on both of the till's two states - so the
@@ -3721,6 +3687,55 @@ export default function POS() {
             {pendingQ.trim() !== "" && (
               <button type="button" className="btn secondary"
                       onClick={() => setPendingQ("")}><Eye size={14} weight="bold" /> Show everything</button>
+            )}
+            {/* THE PAGER BELONGS BESIDE THE LIST IT PAGES.
+                It was built onto the Till tab, which carries the summary
+                sentence about what is waiting and no rows at all - so it was
+                drawn where there was nothing to page and absent from the one
+                screen that lists the bags. The strapline reads `tab ===
+                "till"` quite correctly and I copied the condition without
+                checking which tab holds the table.
+                Only where there is more than a page: a counter with eleven
+                bags waiting should not be given controls for a second page
+                that does not exist. */}
+            {!showAllPending && !pendingQ.trim()
+              && waiting && waiting.count > PENDING_PAGE && (
+              <span className="till-pager">
+                <button type="button" className="linkish small"
+                        disabled={pendingPage === 0}
+                        title="The bags settled most recently"
+                        onClick={() => setPendingPage((n) => Math.max(0, n - 1))}>
+                  Newer
+                </button>
+                <span className="muted small">
+                  {pendingPage * PENDING_PAGE + 1}
+                  {"\u2013"}
+                  {pendingPage * PENDING_PAGE + pending.length} of {waiting.count}
+                </span>
+                {/* Older stops at the end rather than walking off it onto an
+                    empty table, which reads as a fault. */}
+                <button type="button" className="linkish small"
+                        disabled={(pendingPage + 1) * PENDING_PAGE
+                                  >= waiting.count}
+                        title="Bags that have been waiting longer"
+                        onClick={() => setPendingPage((n) => n + 1)}>
+                  Older
+                </button>
+                <button type="button" className="linkish small"
+                        title={"Every bag at once, for settling several "
+                               + "together. Slower, and it stops at 200."}
+                        onClick={() => { setPendingPage(0);
+                                         setShowAllPending(true); }}>
+                  Show all {waiting.count}
+                </button>
+              </span>
+            )}
+            {showAllPending && !pendingQ.trim() && (
+              <button type="button" className="linkish small"
+                      onClick={() => { setShowAllPending(false);
+                                       setPendingPage(0); }}>
+                Show the newest {PENDING_PAGE}
+              </button>
             )}
           </div>
           <Refreshable

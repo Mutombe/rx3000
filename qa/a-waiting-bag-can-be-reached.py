@@ -153,6 +153,27 @@ def faults() -> list[str]:
                    "reads as 'that sale is not here'")
     # WHERE YOU ARE, IN WORDS. Two arrows into an unknown length cannot tell a
     # cashier whether the bag they want is one page back or nine.
+    # AND IT HAS TO BE ON THE TAB THAT HOLDS THE LIST.
+    #
+    # It was built onto the Till tab, which carries the summary sentence
+    # about what is waiting and no rows at all - so the controls were drawn
+    # where there was nothing to page, and the one screen that lists the bags
+    # had none. Shipped that way and reported within the hour: "i'm still not
+    # seeing pagination here". The strapline reads `tab === "till"` quite
+    # correctly and the condition was copied without checking which tab holds
+    # the table.
+    #
+    # `pos-pending` is the pane the table is in, so the pager has to appear
+    # after it in the source.
+    pane = till.split('className="card pos-pending"')
+    if len(pane) < 2:
+        out.append("the awaiting-payment pane is not where this guard can "
+                   "read it - `pos-pending` has gone")
+    elif "till-pager" not in pane[1]:
+        out.append("the pager is not on the tab that lists the bags, so it "
+                   "is drawn where there is nothing to page and absent from "
+                   "the screen somebody is looking at")
+
     if "of {waiting.count}" not in till:
         out.append("the pager does not say where in the list the page sits, "
                    "so Older and Newer are arrows into an unknown length")
