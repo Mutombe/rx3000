@@ -1,54 +1,62 @@
-# What changed
+# 1.8.221
 
-**This release repairs faults introduced in 1.8.218. If you are on 1.8.218,
-install this one.**
+**The stock take is a job you can finish.** Four counts had been opened at
+this pharmacy and one line had ever been counted. Three things were wrong,
+and all three are fixed.
 
-## Labels are no longer doubled
+- **A count opened over a department covered nothing.** The department
+  picker offers the names in your department list; the count matched a
+  different column, which only ever holds two values. So none of the twelve
+  departments matched a single product. A DISPENSARY count now covers its
+  2,817 lines.
+- **Starting a count appeared to do nothing.** The page was handed whichever
+  open count the database returned first — in one case a three-week-old one
+  over a different shelf. It now takes this branch's newest.
+- **There was no way to see how far through you were.** Every product in
+  scope is now listed with what is counted, what is left, what disagreed and
+  what it is worth, searchable, scannable and in shelf order.
 
-A label came off the roll reading
+**Counting in packs and loose.** A bay holding three full boxes of thirty
+and seven loose tablets is neither "3" nor "97" to the person looking at it.
+Two fields, in the order a shelf is read, with the total said underneath.
+The same on the Inventory adjust dialog, which had a switch between the two.
 
-> TAKE **TAKE TAKE** 10ML (TWO MEDICINE SPOONS) **(TWO MEDICINE SPOONS)** BY
-> MOUTH THREE TIMES A DAY
+**Counting box by box.** Record the batch number and expiry off each carton.
+Short-dated stock is found while somebody is still holding it, a carton no
+delivery recorded is kept as the finding it is, and committing the count
+brings the batches into line — including booking in a found carton with the
+date off its own label. Where the boxes do not add up to the count, the
+screen says so and the commit falls back to a whole-product correction.
 
-on a bottle a patient took home.
+**Prices found while counting.** Correct a cost or a price with the box in
+your hand. It is applied when the count is committed, beside the stock it
+was found with, and the row says what the commit will do before it does it.
+A shelf location is saved at once.
 
-The directions were being put through the abbreviation book again every time
-a script was saved or corrected. Your own `10ml` expands to "take 10ml (two
-medicine spoons)" — the expansion contains the thing that triggers it — so
-each pass added another "TAKE" and another bracket. Twelve of your codes do
-that, so it affected every liquid.
+**Two sheets a count leaves behind**: the variance report a manager signs,
+worst first and priced at cost, and the batch trail that answers "where did
+that expiry come from" six weeks later.
 
-Directions are now expanded once, when somebody actually types them.
+## At the counter
 
-## And a label says the strength once
+- **A manual claim's shortfall could vanish.** If the funder's figure was
+  typed in the fund's money against a claim held in the shop's, the
+  patient's share was floored to nothing: no money on the till, blank labels
+  on the result page. It is now refused at the counter, naming both figures.
+- **155 patients were pointed at a fund in the wrong currency** — every one
+  a ZiG scheme pointing at a US dollar fund — so their claims were
+  denominated in the wrong money. They now follow their own scheme's fund.
+- **A corrected claim could leave the till showing the old one.** A sale
+  with more than one claim returned whichever row came back first, so a
+  reversed claim could be read as the live one.
 
-**PROCEDYL LINCTUS 100ML 100ML** is now **PROCEDYL LINCTUS 100ML**. The
-strength is only added where the name does not already carry it — which, in
-your catalogue, is 7,110 products that do.
+## Elsewhere
 
-## One medicine no longer becomes two
-
-A script written at the counter was getting a second copy of every line, so
-one medicine typed was claimed twice and a $1.00 script went out as $2.00.
-Introduced in 1.8.218 and fixed at both ends.
-
-## A held claim no longer says TEST
-
-A claim held at the counter was never sent, so nothing ever corrected the
-"this was a rehearsal" default and the result page printed **TEST** over a
-live claim. It now says which estate it was raised on.
-
-## A dependant says what their medical aid said
-
-Asking about a dependant returned a bare **T** where the aid had said
-**TERMINATED**, and a beneficiary nobody had asked about yet showed nothing
-at all — which looked exactly like a failed lookup. Those now read
-"terminated" and "not asked yet".
-
-## Also
-
-- **Download Claim Form** replaces "Print claim", and downloads.
-- The **Not dispensed** dialog is laid out properly, counts the shelf by
-  medicine, and offers the reasons as one tap.
-- **Reverse** on a sale in the till register, with the code and a reason.
-- Toasts and the dispensing chip are square on the edge they rise from.
+- **The awaiting-payment list has its pager back on the tab that holds it.**
+- **Older account statements** now itemise what was taken, line by line, and
+  export to Excel. Balances carried over from the previous system can be
+  imported and read in date order with the rest.
+- **The accounts list stopped hiding a quarter of itself** — 416 accounts
+  against a cap of 300, with the search running over what was in hand.
+- **The dispensary history** says whether a script was a repeat, opens its
+  attachments from the row, and marks cash scripts as well as claims.
