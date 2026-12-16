@@ -328,6 +328,10 @@ def result(db: Session, claim: Claim) -> dict:
         "biometric": kept.get("biometric") or "",
         "messages": kept.get("messages") or [],
         "lines": lines,
+        # AND THE MEDICINES NOBODY WAS ASKED ABOUT, at the bottom of the same
+        # table. In the TILL's money, never the fund's - see `cash_lines`.
+        "cash_lines": cash_lines(db, sale),
+        "cash_currency": _currency.base_code(),
         # Why there is nothing from the funder, where there is nothing. Said
         # here rather than worked out in the browser, because the reason is a
         # fact about the claim and the browser only has the shape of it.
@@ -629,6 +633,61 @@ def _name_the_medicines(db: Session, sale: Sale | None, lines: list) -> list:
     return [line if line.get("product_id")
             else {**line, "product_id": item.product_id}
             for item, line in zip(ours, lines)]
+
+
+def cash_lines(db: Session, sale: Sale | None) -> list:
+    """The medicines on this dispensing that no funder was asked about.
+
+    WHY THEY BELONG ON THE CLAIM RESULT AT ALL
+
+    A script is not all-or-nothing. The dispenser unticks the lines that are
+    going straight to the till and claims the rest, and until now the result
+    screen showed only the rest - so the page that answers "what happened to
+    this script" listed four medicines out of six and said nothing about the
+    other two. The counter then has to hold the missing ones in their head
+    while reading a figure off the screen to a patient.
+
+    THEY ARE NOT CLAIM LINES AND MUST NOT BE COUNTED AS ANY. Nothing here
+    goes to a funder, nothing here is in the fund's currency, and none of it
+    is in `amount_claimed`. They are the rest of the bill, in the till's own
+    money, which is why `patient_pays` on each is simply the whole of it.
+
+    `claims_engine.claimable_lines` is the one place that decides what a
+    funder is asked about, so this asks it rather than repeating its rule -
+    the two disagreeing would put a medicine on both halves of the page or
+    neither.
+    """
+    if sale is None:
+        return []
+    claimed = {id(item) for item in claims_engine.claimable_lines(sale)}
+    out = []
+    for item in sale.items:
+        if id(item) in claimed:
+            continue
+        flags = claims_engine._line_flags(item)
+        if flags.get("not_dispensed"):
+            # Never handed over, so it is on nobody's bill. The script says
+            # what happened to it; a result screen claiming the patient owes
+            # for it would be wrong in the expensive direction.
+            continue
+        out.append({
+            "line_number": len(out) + 1,
+            "product_id": item.product_id,
+            "description": item.description or "",
+            "quantity": item.quantity,
+            # THE TILL'S OWN MONEY, ALWAYS. A claim's figures are in the
+            # fund's currency and these are not a claim, so they are never
+            # converted - see `totals.base_currency`, which is what the
+            # screen labels them with.
+            "gross": round(float(getattr(item, "line_total", 0.0) or 0.0), 2),
+            # WHY IT IS CASH, because "cash" is a conclusion and the reason
+            # is what a dispenser argues with. Only one reason reaches here
+            # today; it is a field so the next one does not need a column.
+            "reason": ("taken off the aid at the counter"
+                       if flags.get("no_claim") else
+                       "no medical aid on this sale"),
+        })
+    return out
 
 
 def _lines_from_sale(db: Session, sale: Sale | None) -> list:

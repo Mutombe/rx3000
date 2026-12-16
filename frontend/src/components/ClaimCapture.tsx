@@ -97,6 +97,23 @@ export type CaptureMessage = {
   theirs: string;
 };
 
+/** A medicine on this dispensing that no funder was asked about.
+ *
+ *  Either the dispenser unticked it at the pay-and-dispense step, or there is
+ *  no medical aid on the sale at all. It is NOT a claim line: nothing here
+ *  went anywhere, and `gross` is in the till's own money and never the
+ *  fund's. See `claim_capture.cash_lines`.
+ */
+export type CashLine = {
+  line_number: number;
+  product_id: number | null;
+  description: string;
+  quantity: number;
+  gross: number;
+  /** Why it is cash. "Cash" is the conclusion; this is the argument. */
+  reason: string;
+};
+
 export type Capture = {
   claim_id: number;
   sale_id: number;
@@ -130,6 +147,18 @@ export type Capture = {
    *  after going live still says what it was when it was filed. Optional for
    *  an older server. */
   filed_as_test?: boolean;
+  /** The medicines nobody was asked about, for the bottom of the same table.
+   *
+   *  ONE TABLE AND NOT TWO. A dispenser reading this page is answering one
+   *  question - what happened to this script - and a script part on the aid
+   *  and part at the till is one script. Drawn as its own section under the
+   *  claim lines so nothing here can ever be mistaken for something a funder
+   *  said: no scheme-pays figure, and the patient's share is the whole of it.
+   *
+   *  Optional, for a server that predates it. */
+  cash_lines?: CashLine[];
+  /** The money those figures are in: the till's, always. */
+  cash_currency?: string;
   response_code: string;
   response_said: string;
   authorisation: string;
@@ -458,6 +487,37 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
 
   const correcting = capture.may_correct || "none";
   const canEdit = correcting !== "none" && !capture.reversed_at;
+  /** The medicines that went to the till, and the money they are counted in.
+   *
+   *  `cashMoney` is NOT `currency`. Every figure a claim carries is in the
+   *  fund's currency and these are not a claim - on a ZiG fund the two differ
+   *  by the rate, and labelling a till figure with the fund's code is how a
+   *  patient gets read a number thirty-five times what they owe. The server
+   *  sends the base code beside the rows for exactly this.
+   */
+  const cash = capture.cash_lines ?? [];
+  const cashMoney = capture.cash_currency || "";
+  /** How wide the "At the till" heading has to be to span the table.
+   *
+   *  Counted from the same conditions that rule the columns, so it cannot
+   *  drift from them: a colSpan that disagrees with the header leaves a
+   *  ragged edge down one side of the table and nothing says why.
+   */
+  /** Whether to rule a "Patient pays" column.
+   *
+   *  `perLine` governs the funder's two columns together, and on a cash
+   *  dispensing there is no funder and no claim line - but the patient's
+   *  share is the only thing the page is for, and it is the column the word
+   *  "Full" belongs in. So the patient column is also drawn where the table
+   *  is nothing but cash. A MIXED script whose funder sent no per-line money
+   *  keeps today's three columns: adding one that says "not said" on every
+   *  claim row to print "Full" on two cash rows would be the table of blanks
+   *  the note above was written to get rid of.
+   */
+  const paysColumn = perLine
+    || (cash.length > 0 && capture.lines.length === 0);
+  const cashSpan = 3 + (perLine ? 1 : 0) + (paysColumn ? 1 : 0)
+    + (canEdit ? 1 : 0);
   const drop = (n: number) => onDrop?.(n);
 
   return (
@@ -768,7 +828,13 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
           asked about - a table that reads as a fault rather than as a claim
           settled here. What a locally answered claim knows is the claim's own
           total, which is above, and the sentence under the table says so. */}
-      {capture.lines.length > 0 && (
+      {/* DRAWN FOR A CASH DISPENSING TOO, which has no claim lines at all.
+          A cash script used to finish with a toast and an empty panel where
+          an aid script gets a table of what was handed over - asked for as
+          "there should be a table in the dispensary result page as well
+          listing the drugs/medicine and all labelled as cash and the patient
+          in full". It is the same table; only the rows differ. */}
+      {(capture.lines.length > 0 || cash.length > 0) && (
         <table className={`dt cap-lines${capture.from_the_funder ? "" : " is-ours"}`}>
           <thead>
             <tr>
@@ -776,7 +842,7 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
               <th className="num">Qty</th>
               <th className="num">Claimed</th>
               {perLine && <th className="num">Scheme pays</th>}
-              {perLine && <th className="num">Patient pays</th>}
+              {paysColumn && <th className="num">Patient pays</th>}
               {canEdit && <th className="num" aria-label="Leave off" />}
             </tr>
           </thead>
@@ -885,7 +951,7 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
                       : money(line.nett, currency || undefined)}
                   </td>
                 )}
-                {perLine && (
+                {paysColumn && (
                   <td className="num">
                     {line.patient_pays === null
                       ? <span className="muted">not said</span>
@@ -921,6 +987,60 @@ export default function ClaimCapture({ capture, onClear, dropped = [],
                     </button>
                   </td>
                 )}
+              </tr>
+            ))}
+            {/* AND THE MEDICINES THAT WENT STRAIGHT TO THE TILL.
+                Asked for: "i should be able to see the cash drugs at the
+                bottom in the claim result page, where the list of all the
+                dispense drugs will be listed". Before this, a script part on
+                the aid listed four medicines out of six and said nothing
+                about the other two, so the counter held them in their head
+                while reading a figure off the screen to a patient.
+                A HEADING ROW RATHER THAN A SECOND TABLE, so the columns line
+                up with the claim's and a reader's eye does not have to
+                re-learn them halfway down. It is only drawn when there is
+                something under it. */}
+            {cash.length > 0 && (
+              <tr className="cap-cash-head">
+                <th scope="colgroup" colSpan={cashSpan}>
+                  At the till
+                  <span className="cap-cash-why">
+                    {capture.lines.length > 0
+                      ? "not claimed \u2014 the patient pays these in full"
+                      : "no medical aid on this sale"}
+                  </span>
+                </th>
+              </tr>
+            )}
+            {cash.map((line) => (
+              <tr key={`cash-${line.line_number}`} className="is-cash">
+                <td>
+                  <span className="cap-line-cell">
+                    <b className={line.description ? "tone-medicine" : ""}>
+                      {line.description || `Line ${line.line_number}`}
+                    </b>
+                    {/* THE WORD, ON THE ROW. A reader scanning the column of
+                        verdicts should not have to notice the heading above
+                        to know what this row is. */}
+                    <span className="cap-line-verdict is-cash">Cash</span>
+                  </span>
+                </td>
+                <td className="num">{line.quantity}</td>
+                <td className="num">
+                  {money(line.gross, cashMoney || undefined)}
+                </td>
+                {/* NOT A FIGURE, A WORD. The scheme pays nothing on these and
+                    writing 0.00 under "Scheme pays" reads as a funder having
+                    refused them, which is a different and much worse fact -
+                    the same mistake a nought already made once on this
+                    screen. Nobody was asked. */}
+                {perLine && <td className="num"><span className="muted">not asked</span></td>}
+                {/* "FULL", IN THE COLUMN THAT ASKS WHAT THE PATIENT PAYS.
+                    Asked for in those words. It is the whole of the line and
+                    the figure is already in the Claimed column beside it, so
+                    repeating it here would be the same number twice. */}
+                {paysColumn && <td className="num"><b>Full</b></td>}
+                {canEdit && <td className="num" />}
               </tr>
             ))}
           </tbody>

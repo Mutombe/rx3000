@@ -168,14 +168,23 @@ def faults() -> list[str]:
             "whether a dispenser is offered them, which is worse than a "
             "failure.")
     offered = panel + row
-    for needle, what in (
-        ("setReprintRx", "printing the labels again"),
-        ("setDonePaper", "attaching the script"),
-        ("setCancelBag", "non-dispense"),
-        ("printClaimForm", "the claim form"),
-        ("settle=", "taking the payment"),
+    # THE CLAIM FORM IS A DOWNLOAD NOW, AND THIS ASKED FOR THE PRINT.
+    #
+    # Written 25 November against `printClaimForm`; `ae890bff` on 12 December
+    # replaced it with `saveClaimForm` on purpose, asked for in those words -
+    # "we should have Download Claim form, not 'print claim form'". Printing
+    # ends at a printer and the printer is the thing that breaks; the file
+    # always works and can still be printed from wherever it lands. So the
+    # check is that the form is OFFERED, by either route, rather than that it
+    # is offered by the one that existed in November.
+    for needles, what in (
+        (("setReprintRx",), "printing the labels again"),
+        (("setDonePaper",), "attaching the script"),
+        (("setCancelBag",), "non-dispense"),
+        (("saveClaimForm", "printClaimForm"), "the claim form"),
+        (("settle=",), "taking the payment"),
     ):
-        if needle not in offered:
+        if not any(needle in offered for needle in needles):
             bad.append(
                 f"Neither the result nor the console's row for it offers "
                 f"{what}. It was asked for by name, and the counter is the "

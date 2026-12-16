@@ -15222,6 +15222,40 @@ table.dt.sub th { font-size: var(--t-xs); }
 .cap-lines tr:nth-last-child(-n+2) .cap-line-said {
   top: auto; bottom: 100%; margin: 0 0 4px;
 }
+/* THE MEDICINES THAT WENT TO THE TILL, under the ones that went to the aid.
+   One table, because a script part on the aid and part in cash is one script
+   and a reader is answering one question about it. The band is what keeps the
+   two halves from being read as one list - without it the cash rows look like
+   claim lines a funder happened to say nothing about, which is a different
+   and much worse fact. */
+.cap-lines tr.cap-cash-head th {
+  padding-top: var(--s3); padding-bottom: var(--s1);
+  border-bottom: 1px solid var(--line);
+  background: none; text-align: left;
+  color: var(--ink-soft); font-size: var(--t-xs); font-weight: 700;
+  letter-spacing: 0.04em; text-transform: uppercase;
+}
+/* Why they are there, beside the heading rather than under it: the band is a
+   label and this is the one line of explanation it needs. Normal weight and
+   case, because it is a sentence and the heading is a title. */
+.cap-cash-why {
+  margin-left: var(--s2);
+  font-weight: 400; font-size: var(--t-xs); letter-spacing: 0;
+  text-transform: none; color: var(--ink-soft);
+}
+/* The rows themselves read as ordinary rows. They are NOT greyed out: the
+   patient is paying for these in full and they are the part of the bill the
+   counter is about to ask for, so making them quieter than the claimed lines
+   would be backwards. */
+.cap-lines tr.is-cash td { background: none; }
+/* The word on the row, in the same marker the claim rows use for a verdict.
+   Its own colour so it is not read as one of the funder's four answers -
+   nobody was asked. */
+.cap-line-verdict.is-cash {
+  background: var(--surface-2, var(--surface)); color: var(--ink-soft);
+  border: 1px solid var(--line);
+}
+
 /* Three columns rather than five, on a claim no funder answered: the two the
    funder would have filled are not drawn at all, so the medicine takes the
    room they were holding. */
@@ -15271,25 +15305,15 @@ table.dt.sub th { font-size: var(--t-xs); }
    server's word for a line that can no longer be taken back. The `auto`
    track collapses on the ordinary row, so nothing is reserved for it.
    See components/HandedOver. */
-.handed-lines {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.handed-lines li {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 8px;
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-}
-.handed-med { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.handed-qty { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+/* IT IS THE CLAIM RESULT'S TABLE NOW, NOT A LIST.
+   The rules that stood here laid out a `ul` of `li` rows as a three-column
+   grid, with `.handed-med` and `.handed-qty` on the cells. The markup is
+   `table.dt.cap-lines.is-ours` - the claim result's own table - so the two
+   results line up column for column and a dispenser learns one shape rather
+   than two. Those three rules went with the list they styled; nothing else
+   in the product used them, and a grid rule on a table element does
+   nothing visible while quietly overriding the table layout. */
+.handed-lines { margin-top: var(--s2); }
 /* Why the offer is not there, in the server's words on hover. Never a dash:
    the row says what it is instead of leaving a gap. */
 .handed-why { color: var(--ink-3); font-size: var(--t-xs); }

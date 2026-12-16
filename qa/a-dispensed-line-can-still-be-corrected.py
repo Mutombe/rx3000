@@ -122,6 +122,20 @@ def _head(db, user_id):
 def walk(client, db, boss_id, patient_id, aspirin_id, other_id, doctor_id):
     boss = _head(db, boss_id)
 
+    def shelf_of(product_id: int) -> float:
+        """What the shelf says, read fresh.
+
+        UNSCOPED AND EXPIRED, both for the same reason: this session has
+        already read these rows, and a correction made through the HTTP
+        client wrote them in another one. Reading our own cached copy would
+        report the shelf as it was before the thing under test happened.
+        """
+        from app.models import Product
+        with tenancy.unscoped():
+            db.expire_all()
+            return float(getattr(db.get(Product, product_id),
+                                 "quantity_on_hand", 0) or 0)
+
     r = client.post("/api/prescriptions", headers=boss, json={
         "patient_id": patient_id, "doctor_id": doctor_id,
         "items": [{"product_id": aspirin_id, "quantity": 30,
@@ -194,20 +208,57 @@ def walk(client, db, boss_id, patient_id, aspirin_id, other_id, doctor_id):
     else:
         ok("the days of supply can be corrected too")
 
-    # ---- WHAT MUST STILL BE REFUSED -------------------------------------
+    # ---- THE MEDICINE: CHANGED, AND THE SHELF CHANGED WITH IT -----------
+    #
+    # THIS CHECK USED TO REQUIRE A REFUSAL, AND IT WAS A FORTNIGHT OUT OF
+    # DATE. Written 29 November against the rule that a dispensed line's
+    # medicine can never change; `a56ef365` on 15 December took that rule out
+    # on purpose - "Correcting a script is a state the counter is in, not a
+    # set of exceptions". The refusal was right about the danger and wrong
+    # about the remedy: a counter told to reverse a real dispensing in order
+    # to fix which medicine it names does neither, and keeps a script that
+    # says something untrue.
+    #
+    # So the danger is answered instead of refused, and THAT is what this
+    # checks. The medicine that was recorded as leaving goes back on the
+    # shelf, the one that actually left comes off, and the sale line - which
+    # is what a claim is built from - is corrected to name it. A swap that
+    # moved no stock would be the original fault with the guard switched off.
+    before_old = shelf_of(aspirin_id)
+    before_new = shelf_of(other_id)
     r = alter(product_id=other_id,
-              reason="Trying to swap the medicine after it has gone out.")
-    if r.status_code == 200:
-        fail("THE MEDICINE ON A DISPENSED LINE WAS CHANGED. The register "
-             "says aspirin left the shelf and the script now says "
-             "paracetamol. This is the one thing the original rule existed "
-             "to stop, and narrowing it has gone too far.")
+              reason="The wrong medicine was recorded against this line.")
+    if r.status_code != 200:
+        fail(f"the medicine on a dispensed line could not be corrected: "
+             f"{r.status_code} {r.text[:160]}. A counter sent to reverse a "
+             f"real dispensing to fix a name does neither.")
     else:
-        ok("the medicine on a dispensed line is still refused")
-        if "cannot be changed" not in r.text and "register" not in r.text:
-            fail(f"the refusal does not say why: {r.text[:160]}")
+        ok("the medicine on a dispensed line can be corrected")
+        after_old = shelf_of(aspirin_id)
+        after_new = shelf_of(other_id)
+        if after_old - before_old != 30:
+            fail(f"the medicine that was recorded as leaving did not go back "
+                 f"on the shelf: {before_old} -> {after_old}, expected "
+                 f"{before_old + 30}. The register now disagrees with the "
+                 f"shelf, which is exactly what the old refusal was "
+                 f"protecting.")
+        elif before_new - after_new != 30:
+            fail(f"the medicine that actually left was not taken off the "
+                 f"shelf: {before_new} -> {after_new}, expected "
+                 f"{before_new - 30}")
         else:
-            ok("and the refusal says what is in the way")
+            ok("and the shelf was corrected both ways")
+        with tenancy.unscoped():
+            db.expire_all()
+            from app.models import SaleItem
+            sold = (db.query(SaleItem)
+                    .filter(SaleItem.prescription_item_id == item_id).first())
+        if sold is not None and sold.product_id != other_id:
+            fail("the sale still names the old medicine, so the receipt and "
+                 "any claim built from it describe a drug the patient never "
+                 "received")
+        elif sold is not None:
+            ok("and the sale line names what actually left")
 
     r = alter(quantity=5, reason="Trying to cut it below what has gone out.")
     if r.status_code == 200:
@@ -288,8 +339,8 @@ def report() -> int:
     if bad:
         print(f"{len(bad)} of {len(said)} checks failed.")
         return 1
-    print(f"All {len(said)} checks passed: a dispensed line's label can be "
-          f"corrected and its medicine cannot.")
+    print(f"All {len(said)} checks passed: a dispensed line can be "
+          f"corrected, medicine included, and the shelf moves with it.")
     return 0
 
 

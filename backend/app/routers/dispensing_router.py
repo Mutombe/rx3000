@@ -1841,6 +1841,21 @@ def dispensings_for_sale(sale_id: int, db: Session = Depends(get_db),
     if sale is None:
         raise HTTPException(status_code=404, detail="That sale no longer exists.")
 
+    # WHAT EACH LINE COST, FOR THE RESULT THAT HAS NO FUNDER IN IT.
+    #
+    # A cash dispensing ends on `components/HandedOver`, which listed the
+    # medicine and the quantity and no money at all - so the one question a
+    # patient actually asks at the counter, what each of these costs, was
+    # answered by the receipt and nowhere on the screen. The figure is the
+    # sale's own line total, read off the sale rather than re-priced, so it
+    # cannot disagree with what the till is about to take.
+    #
+    # Keyed by script line, which is what a dispensing names. A line
+    # dispensed in two parts shares one sale line and both rows show it;
+    # that is the same limitation every per-line join on this sale has.
+    money = {si.prescription_item_id: float(si.line_total or 0.0)
+             for si in (sale.items or []) if si.prescription_item_id}
+
     out = []
     for d in non_dispense.dispensings_on(db, sale):
         item = getattr(d, "prescription_item", None)
@@ -1859,9 +1874,15 @@ def dispensings_for_sale(sale_id: int, db: Session = Depends(get_db),
             "collected_at": d.collected_at,
             "may_cancel": may,
             "why_not": why,
+            # THE TILL'S OWN MONEY. There is no funder on this path and
+            # nothing to convert: a cash dispensing is priced, billed and
+            # paid in one currency.
+            "gross": round(money.get(d.prescription_item_id, 0.0), 2),
         })
     return {"sale_id": sale.id, "sale_number": sale.sale_number,
-            "status": sale.status, "lines": out}
+            "status": sale.status,
+            "currency": (sale.currency_code or "").strip().upper(),
+            "lines": out}
 
 
 @router.get("/will-call")

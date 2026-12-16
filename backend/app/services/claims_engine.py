@@ -123,7 +123,8 @@ def defer_claim(db: Session, sale: Sale, patient: Patient, reason: str) -> Claim
 
 
 def record_by_hand(db: Session, sale: Sale, patient: Patient, *,
-                   paid_by_line: dict, funder_reference: str = "",
+                   paid_by_line: dict, paid_currency: str = "",
+                   funder_reference: str = "",
                    reason: str = "", by: str = "") -> Claim:
     """A claim the pharmacy already made on the funder's own platform.
 
@@ -141,16 +142,32 @@ def record_by_hand(db: Session, sale: Sale, patient: Patient, *,
 
     THE MONEY, WHICH IS THE PART THAT CAN HURT
     ------------------------------------------
-    `paid_by_line` is what the dispenser read off the funder's screen, so it
-    is in the FUND's currency - the same money `amount_claimed` and
-    `amount_approved` are already held in, and the same money their
-    remittance will quote. The till is in the base currency. Subtracting one
-    from the other is the mistake `Claim.patient_liable` carries a scar from:
-    it "would have asked a patient for 53.16 for two dollars of amoxycillin,
-    at the one rate where the mistake is 26 times the bill."
+    `paid_by_line` is what the dispenser read off the funder's screen, and
+    `paid_currency` is the money they read it in. The till is in the base
+    currency. Subtracting one from the other is the mistake
+    `Claim.patient_liable` carries a scar from: it "would have asked a
+    patient for 53.16 for two dollars of amoxycillin, at the one rate where
+    the mistake is 26 times the bill."
 
     So the funder's share is brought back across before it comes off the
     sale, exactly as `claim_switch._answered` does it for a real reply.
+
+    AND THE MONEY IS STATED NOW, NOT ASSUMED. It used to be a convention -
+    "the fund's currency" - written in this docstring and implemented in a
+    React component, and those two halves do not ship together. The backend
+    deploys on every push; the console only reaches a till when a release is
+    published and the till installs it. For four days, from release 1.8.186
+    on 12 December 2026 to 1.8.214 at 20:27 on the 15th, this function read
+    these figures as the fund's money while every till was still sending the
+    shop's. On a ZiG fund the funder's share came out a thirty-fifth of what
+    was meant and the till asked the patient for the rest: three claims, USD
+    228.29 over-asked, the largest 162.23 on a 194.00 sale.
+
+    An empty `paid_currency` is an older console that did not say. The old
+    assumption is kept - changing it would break the tills that DO send the
+    fund's money - and it is written onto the trail, so a guess is visible
+    rather than silent. See
+    `qa/a-recorded-claim-is-read-in-the-money-it-was-typed-in.py`.
 
     A LINE WITH NO AMOUNT IS NOT A LINE PAID NOUGHT
     -----------------------------------------------
@@ -172,9 +189,34 @@ def record_by_hand(db: Session, sale: Sale, patient: Patient, *,
     """
     code, rate = currency.for_a_claim(db, patient)
     claimable = claimable_lines(sale)
+    base = currency.base_code()
 
     def in_fund(amount: float) -> float:
         return round(currency.from_base(float(amount), code, rate), 2)
+
+    #: WHAT THE PERSON SAID THEY WERE TYPING IN.
+    #:
+    #: Only two answers mean anything here - the fund's own money, which is
+    #: what is read off the funder's screen, and the shop's, which is what a
+    #: till shows. Anything else is a console this build has never met, and
+    #: guessing a third rate from it would be inventing the very thing this
+    #: field exists to stop; it falls back to the fund, which is the
+    #: documented contract, and says so on the trail.
+    stated = currency.tidy_code(paid_currency)
+    in_the_shops_money = bool(stated) and stated == currency.tidy_code(base) \
+        and currency.tidy_code(base) != currency.tidy_code(code)
+    assumed = "" if stated in (currency.tidy_code(code),
+                               currency.tidy_code(base)) and stated else (
+        f"The console did not say which money these figures were in"
+        if not stated else
+        f"The console said {stated}, which is neither this fund's money nor "
+        f"the shop's")
+
+    def as_the_fund_sees_it(amount: float) -> float:
+        """One typed figure, in the money this claim is held in."""
+        if in_the_shops_money:
+            return round(currency.from_base(float(amount), code, rate), 2)
+        return round(float(amount), 2)
 
     lines: list[dict] = []
     allowed = 0.0
@@ -187,7 +229,7 @@ def record_by_hand(db: Session, sale: Sale, patient: Patient, *,
             nett = None
             pays = None
         else:
-            nett = round(max(float(said), 0.0), 2)
+            nett = round(max(as_the_fund_sees_it(said), 0.0), 2)
             allowed += nett
             # Floored, not capped. A funder allowing more than was asked is
             # a typo, and the place to catch a typo is the field it is
@@ -310,7 +352,15 @@ def record_by_hand(db: Session, sale: Sale, patient: Patient, *,
               + (f" as {funder_reference}" if funder_reference else "")
               + (f". {reason}" if reason else ".")
               + (f" {unpriced} line(s) have no amount recorded."
-                 if unpriced else "")))
+                 if unpriced else "")
+              # THE ASSUMPTION, WHERE ONE WAS MADE. A figure read in the
+              # wrong money is the one mistake on this path that can hand
+              # somebody a bill many times what they owe, so when nobody
+              # said which money it was, the record says that nobody said.
+              + (f" {assumed}, so they were read as {code}."
+                 if assumed else
+                 (f" Typed in {stated} and converted to {code}."
+                  if in_the_shops_money else ""))))
     db.flush()
     return claim
 

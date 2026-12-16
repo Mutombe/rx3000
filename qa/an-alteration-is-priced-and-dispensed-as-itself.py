@@ -98,19 +98,48 @@ def faults() -> list[str]:
             "a row's medicine was swapped, so nothing on the screen can say "
             "the table is being altered and Finish is left to discover it.")
     # ...and the dispensing must correct the script instead of refusing it.
-    if "const altered = items.filter(" not in console:
+    #
+    # THIS USED TO READ `const altered = items.filter(`, AND THAT IS NOW THE
+    # WRONG THING TO ASK FOR. That walk looked at ONE difference - a swapped
+    # medicine - and sent each one through `/alter`. Everything else a
+    # dispenser changed, and every medicine they ADDED, was held on the screen
+    # and never sent: measured on production on 16 December 2026, 250 claims
+    # reversed since 14 November and `script_changes` holding 40 rows, nought
+    # of them a quantity, a direction, a diagnosis or a supply day.
+    #
+    # It is one `/revise` call now, carrying the table as it stands, under one
+    # step-up - `require_step_up` issues a single-use grant, so a loop asked
+    # for a PIN per line with a patient waiting. The property this guard is
+    # about is unchanged and is checked here: a swap made on the table reaches
+    # the script before anything is dispensed.
+    if "const changed = items.filter((r) => !same(r))" not in console:
         said.append(
             "Dispense.tsx no longer corrects a locally swapped line before "
             "dispensing. Matching screen to script by product then finds "
             "nothing in common and refuses the whole dispensing with 'none of "
             "the lines on screen are on that script any more'.")
-    # And the remaining refusal must name what is actually in the way.
-    if "added to a script that is already finished" not in console:
+    if "was.product_id === r.product.id" not in console:
         said.append(
-            "The refusal in Dispense.tsx no longer names a medicine added to "
-            "the table that the script never held. 'Reopen it and try again' "
-            "loses the work and changes nothing, because reopening cannot add "
-            "a line to a finished script.")
+            "Dispense.tsx's difference test no longer compares the medicine, "
+            "so a row swapped at the counter is not corrected and the join "
+            "below finds nothing in common.")
+    if "/revise`" not in console:
+        said.append(
+            "Dispense.tsx no longer posts the corrected table anywhere, so a "
+            "swap made on the screen never reaches the script.")
+
+    # AND AN ADDITION IS NOT A DEAD END ANY MORE.
+    #
+    # This used to require the words "added to a script that is already
+    # finished" - a refusal that was true of the endpoints that existed and
+    # false about what the counter needed. `/revise` adds the line. What must
+    # never come back is the refusal, so the guard now checks for its absence.
+    if "added to a script that is already finished" in console:
+        said.append(
+            "Dispense.tsx refuses a medicine added to the table again, "
+            "telling the dispenser to take it off and capture a fresh script. "
+            "`/revise` can add a line to a captured script, so that refusal "
+            "throws the work away for nothing.")
     return said
 
 
@@ -129,10 +158,14 @@ PLANTS = [
      "shut: () => { void 0; (() => setPricing(false)",
      "the dialog waiting on the server again",
      "closes on the press"),
-    (CONSOLE, "const altered = items.filter(",
-     "const altered = [].filter(",
+    (CONSOLE, "const changed = items.filter((r) => !same(r))",
+     "const changed = [].filter((r: any) => !same(r))",
      "the correction walk emptied out",
      "no longer corrects a locally swapped line"),
+    (CONSOLE, "        return was.product_id === r.product.id",
+     "        return true === true",
+     "the difference test stopped looking at the medicine",
+     "no longer compares the medicine"),
 ]
 
 
@@ -140,7 +173,20 @@ def plant() -> int:
     bad = 0
     for path, find, hurt_with, label, must_say in PLANTS:
         original = io.open(path, encoding="utf-8", newline="").read()
-        if original.count(find) != 1:
+        # EVERY COPY, NOT EXACTLY ONE.
+        #
+        # This demanded a single occurrence, and `AlterScript.tsx` has TWO
+        # price paths that each carry `const target = swapTo ?? line.product`
+        # and `product_id: targetId` - the dialog's and the save's. So two of
+        # this guard's five plants printed COULD NOT PLANT and had not run
+        # since the second path was added: the guard was reporting protection
+        # it was not providing, which is worse than a failure because nobody
+        # looks at it.
+        #
+        # Planting every copy is also the stronger test. The fault coming
+        # back in either path has to be caught, and `replace` below has
+        # always replaced them all.
+        if find not in original:
             print(f"{label:<52} COULD NOT PLANT")
             bad += 1
             continue

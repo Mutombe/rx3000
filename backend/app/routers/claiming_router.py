@@ -2033,6 +2033,12 @@ def capture_for_sale(sale_id: int, db: Session = Depends(get_db)):
 
     claim = db.query(Claim).filter(Claim.sale_id == sale_id).first()
     if claim is None:
+        # STILL 404, AND DELIBERATELY. A cash dispensing has its own result -
+        # `components/HandedOver`, chosen by the console precisely BECAUSE
+        # this answers 404 - and answering with a claim-shaped payload here
+        # would silently move every cash script onto the claim panel, taking
+        # its Labels, Attach script, Claim form and Not dispensed buttons away
+        # and offering it Amend, Reverse and Print claim instead.
         raise HTTPException(404, "Nothing was claimed on this sale.")
     return claim_capture.result(db, claim)
 

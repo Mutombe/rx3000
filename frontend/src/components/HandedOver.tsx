@@ -75,6 +75,13 @@ export type Line = {
   collected_at: string | null;
   may_cancel: boolean;
   why_not: string;
+  /** What this line cost, in the till's own money.
+   *
+   *  There is no funder on this path and nothing to convert: a cash
+   *  dispensing is priced, billed and paid in one currency. Optional, for a
+   *  server that predates it - the column is not ruled where nothing has a
+   *  figure, rather than printing a nought on every row. */
+  gross?: number;
 };
 
 /** How the dispenser said this was being paid for, in the patient's words.
@@ -117,6 +124,20 @@ export default function HandedOver({
   const paid = sale.status === "paid";
   const owing = Math.max(0, Number(sale.total || 0));
   const how = howPaid(sale);
+  /** The money these lines are counted in: the till's, and there is no other.
+   *
+   *  No funder was asked, so nothing here is converted and nothing carries a
+   *  fund's code. Taken off the sale rather than from a setting, so a result
+   *  opened later still says what the sale was taken in. */
+  const cashMoney = (sale.currency_code || "").trim().toUpperCase();
+  /** Whether to rule the two money columns at all.
+   *
+   *  A server that predates `gross` sends none, and a column of noughts
+   *  under "Price" is a claim about the price rather than the absence of one
+   *  - see `never-a-dash-for-missing-data`. With nothing to show, the table
+   *  is the medicine and the quantity, exactly as the list was. */
+  const anyMoney = (lines ?? []).some((l) => l.gross !== undefined
+                                             && l.gross !== null);
 
   return (
     <div className={`cap ${paid ? "is-ok" : "is-info"} handed`}
@@ -192,22 +213,66 @@ export default function HandedOver({
           </span>
         </p>
       ) : (
-        <ul className="handed-lines">
-          {lines.map((line) => (
-            <li key={line.dispensing_id}>
-              <span className="handed-med">
-                {line.medicine}
-                {line.strength ? ` ${line.strength}` : ""}
-              </span>
-              <span className="handed-qty">{line.quantity}</span>
-              {!line.may_cancel && (
-                <span className="handed-why" title={line.why_not}>
-                  {line.collected_at ? "Collected" : "Cannot be taken back"}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+        /* A TABLE, AND THE SAME ONE THE CLAIM RESULT DRAWS.
+           It was a list of medicine and quantity - which answered what was
+           handed over and not the question a patient actually asks at the
+           counter, which is what each of them costs. Asked for: "there
+           should be a table in the dispensary result page as well listing
+           the drugs/medicine and all labelled as cash and the patient in
+           full, it should be designed well". `dt cap-lines` is the claim
+           result's own table, so the two results line up column for column
+           and a dispenser learns one shape rather than two.
+
+           EVERY ROW SAYS CASH, because on this result every row is. It is
+           not a column of varying values: it is the fact that makes this
+           page the one it is, and the heading alone would leave a row torn
+           out of context - printed, or read out - saying nothing. */
+        <table className="dt cap-lines is-ours handed-lines">
+          <thead>
+            <tr>
+              <th>Medicine</th>
+              <th className="num">Qty</th>
+              {anyMoney && <th className="num">Price</th>}
+              {anyMoney && <th className="num">Patient pays</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((line) => (
+              <tr key={line.dispensing_id} className="is-cash">
+                <td>
+                  <span className="cap-line-cell">
+                    <b className="tone-medicine">
+                      {line.medicine}
+                      {line.strength ? ` ${line.strength}` : ""}
+                    </b>
+                    <span className="cap-line-verdict is-cash">Cash</span>
+                    {/* WHY IT CANNOT BE TAKEN BACK, kept exactly where it
+                        was: it is a fact about this line and the dispenser
+                        reads it while deciding what to press. */}
+                    {!line.may_cancel && (
+                      <span className="handed-why" title={line.why_not}>
+                        {line.collected_at ? "Collected"
+                          : "Cannot be taken back"}
+                      </span>
+                    )}
+                  </span>
+                </td>
+                <td className="num">{line.quantity}</td>
+                {anyMoney && (
+                  <td className="num">
+                    {money(line.gross ?? 0, cashMoney || undefined)}
+                  </td>
+                )}
+                {/* "FULL", IN THE COLUMN THAT ASKS WHAT THE PATIENT PAYS.
+                    Asked for in those words. No scheme was billed, so the
+                    whole of the line is theirs - and the figure is already
+                    in the column beside it, so repeating it here would be
+                    the same number twice. */}
+                {anyMoney && <td className="num"><b>Full</b></td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
 
       {/* THE WAYS OUT, AND NOTHING ELSE. Labels, Attach script, Claim form

@@ -77,7 +77,7 @@ import LotPicker, { LotChoice, ROTATION } from "../components/LotPicker";
 import SchemeCodeField, { NoCodeMark, WhyMark, unclaimable, useSchemeCodes }
   from "../components/SchemeCode";
 import SetThePrice, { PriceAsked } from "../components/SetThePrice";
-import { MemberRecord, StandingDot, StandingMark, theirSubstance,
+import { MemberRecord, StandingDot, StandingMark,
          useMemberStanding } from "../components/MemberStanding";
 import Variants from "../components/Variants";
 import CounsellingPoints from "../components/CounsellingPoints";
@@ -4220,47 +4220,74 @@ export default function Dispense() {
       destructive: true,
     });
     if (!answer.ok) return;
+    /* THE CONSOLE COMES BACK FIRST, AND WITHOUT WAITING FOR THE FUNDER.
+     *
+     *  A reversal is a round trip to a funder - measured at three seconds
+     *  average and seven and a half at worst against their estate - and the
+     *  screen used to sit on the claim result for all of it, then jump. The
+     *  dispenser's next act is always the same whatever comes back: correct
+     *  the script and send it again. So the script is opened immediately and
+     *  the answer lands on top of it as a toast.
+     *
+     *  BOTH WAYS, ON PURPOSE. Asked for directly - "whether the reverse is
+     *  success or not". A reversal the funder would not record still leaves a
+     *  counter that has decided to re-do this script, and leaving them on a
+     *  dead claim result to read a sentence does not change what they are
+     *  about to do. What it costs is stated below.
+     */
+    const going = api.post<{ prescription_id: number | null;
+                             sale_number: string; said: string;
+                             their_message?: string;
+                             funder_name?: string }>(
+      `/api/claiming/capture/${capture.claim_id}/reverse`,
+      { reason: answer.value });
+    // Swallowed here and read again below. Without this an await that is not
+    // yet reached counts as unhandled the instant it rejects, and the browser
+    // logs it as an uncaught promise while the code that handles it is three
+    // lines away.
+    going.catch(() => {});
+    const wasOn = { patient_id: capture.patient_id,
+                    prescription_id: capture.prescription_id };
+    doing.retire(bagName(capture.sale_id));
+    setCapture(null); setCapturePaper(false);
+    setDoneSale(null); setDoneRxId(null);
+    // THE LABELS ARE NOT WAITING FOR ANYTHING ANY MORE. The dispensing has
+    // been taken back and the lines are about to come up on the console
+    // again; a prompt still offering to print stickers for it would be
+    // offering stickers for a supply that no longer exists. This is the
+    // case the hold was built for and it ends here, quietly - nothing was
+    // spent, which is the point.
+    setHeldLabelRx(null);
+    setWorklistNonce((n) => n + 1);
+    if (wasOn.prescription_id && wasOn.patient_id) {
+      // Straight back to where the dispenser was before they pressed
+      // Dispense: the same script, the same patient, the lines outstanding
+      // again. `openQueued` is what the worklist uses, so a reversed script
+      // opens exactly the way a queued one does - and it reads the script
+      // rather than the dispensings, so it does not depend on the reversal
+      // having landed yet.
+      await openQueued({ patient_id: wasOn.patient_id,
+                         prescription_id: wasOn.prescription_id, schedule: 0 });
+    }
     try {
-      const said = await api.post<{ prescription_id: number | null;
-                                    sale_number: string; said: string;
-                                    their_message?: string;
-                                    funder_name?: string }>(
-        `/api/claiming/capture/${capture.claim_id}/reverse`,
-        { reason: answer.value });
-      /* THEIR SENTENCE AS THEIRS, AND OURS ONLY WHERE THEY SENT NONE.
-         `said` falls back to this software's wording for a bare response
-         code - their section 5.21 documents Z and Y and no message text for
-         either - so the two cannot be told apart from that field. The toast
-         names the funder when the words are the funder's, and the envelope
-         stamp comes off first: every reply carries "Transaction processed in
-         test environment" and it led the sentence on every reversal. */
-      const theirs = theirSubstance(said.their_message || "");
-      toast.ok(theirs
-        ? `${said.sale_number} reversed. `
-          + `${(said.funder_name || "The funder").trim()} sent back: ${theirs}`
-        : `${said.sale_number} reversed. ${said.said}`);
-      const rxId = said.prescription_id;
-      doing.retire(bagName(capture.sale_id));
-      setCapture(null); setCapturePaper(false);
-      setDoneSale(null); setDoneRxId(null);
-      // THE LABELS ARE NOT WAITING FOR ANYTHING ANY MORE. The dispensing has
-      // been taken back and the lines are about to come up on the console
-      // again; a prompt still offering to print stickers for it would be
-      // offering stickers for a supply that no longer exists. This is the
-      // case the hold was built for and it ends here, quietly - nothing was
-      // spent, which is the point.
-      setHeldLabelRx(null);
-      setWorklistNonce((n) => n + 1);
-      if (rxId && capture.patient_id) {
-        // Straight back to where the dispenser was before they pressed
-        // Dispense: the same script, the same patient, the lines outstanding
-        // again. `openQueued` is what the worklist uses, so a reversed script
-        // opens exactly the way a queued one does.
-        await openQueued({ patient_id: capture.patient_id,
-                           prescription_id: rxId, schedule: 0 });
-      }
-    } catch (e) {
-      toast.error(errorText(e, "That claim could not be reversed."));
+      await going;
+      /* FOUR WORDS, BECAUSE THE DISPENSER IS ALREADY TYPING THE CORRECTION.
+         This used to carry the sale number and the funder's own sentence
+         back - "Transaction processed in test environment" stripped off the
+         front, their words quoted where they sent any. Asked to be cut to
+         the verdict: the funder's sentence is on the claim's trail either
+         way, which is where it is read from six months later, and a toast
+         that has to be read is a toast that stops the work it is reporting
+         on. `theirSubstance` - which stripped their envelope stamp off the
+         front of it - is no longer imported here; it still does that job in
+         `MemberStanding`, where a funder's words are the whole point. */
+      toast.ok("Reverse Successful");
+    } catch {
+      // AND THE REFUSAL IS FOUR WORDS TOO, which is what was asked for. It
+      // costs the funder's reason, which was the one thing the old long
+      // toast was good for. The claim is still on file and still unreversed,
+      // so the reason is on its trail rather than lost.
+      toast.error("Reverse Unsuccessful");
     }
   }
 
@@ -6468,27 +6495,13 @@ export default function Dispense() {
    *  where it takes its Rx number — the register is a numbered sequence and a
    *  draft must not consume one.
    */
-  async function finaliseDraft() {
-    if (!fromRx?.draft) return;
-    setBusy(true);
-    try {
-      await api.put(`/api/prescriptions/${fromRx.id}/draft`, scriptPayload());
-      const rx = await api.post<any>(`/api/prescriptions/${fromRx.id}/finalise`, {});
-      setFromRx({ id: rx.id, date: (rx as any).date_prescribed, number: rx.rx_number || `#${rx.id}`,
-                  draft: false, patientId: (rx as any).patient_id ?? patient?.id });
-      adoptIds(rx);
-      toast.ok(`${rx.rx_number} finished. It can be dispensed now.`);
-      // It has just stopped being a draft, so the drafts tab is now wrong by
-      // one in the other direction.
-      setWorklistNonce((n) => n + 1);
-    } catch (e) {
-      // The server refuses a script with no prescriber, no items, or a
-      // prohibited schedule, and names which. Shown as written.
-      toast.error(errorText(e, "That draft could not be finished."));
-    } finally {
-      setBusy(false);
-    }
-  }
+  /* `finaliseDraft` STOOD HERE AND IS GONE. It was the "Finish capturing"
+     button's handler: save the draft, promote it, stop - leaving the
+     dispenser to press Finish a second time for the thing they actually
+     wanted. Both halves now happen inside `dispenseTheScript`, which is the
+     one place every route into a dispensing passes through, so a draft
+     opened from the worklist, from the drafts tab or from a repeat all
+     behave the same and none of them needs a button of its own. */
 
   /** Dispense, and let the counter get on with the next patient.
    *
@@ -6967,8 +6980,10 @@ export default function Dispense() {
      *  Defaulted, so every other caller of this is untouched. */
     say: (what: string) => void = () => {},
   ) {
-    const { patient, doctorId, items, scanChecks, packExpiry, payHow } = before as {
+    const { patient, doctorId, items, complianceNotes, scanChecks, packExpiry,
+            payHow } = before as {
       patient: Patient; doctorId: number | ""; items: DraftItem[];
+      complianceNotes: string;
       scanChecks: Record<number, string>; packExpiry: Record<number, string>;
       payHow: string;
     };
@@ -6979,30 +6994,142 @@ export default function Dispense() {
       say(already ? "Reading the script…" : "Writing the script…");
       // `let`, because a table altered at the counter corrects the script
       // below and this has to be read back afterwards - see the alter walk.
+      /** A brand new script from what is on the table.
+       *
+       *  ONE DEFINITION, TWO CALLERS. The second is the fall-back below: a
+       *  console still holding an old script number whose medicines are not
+       *  on that script takes a number of its own rather than refusing. Two
+       *  copies of this payload is how one of them comes to be missing a
+       *  field - which is exactly what happened to `components`. */
+      /** The table as the server takes it. ONE MAPPER, THREE CALLERS.
+       *
+       *  AND IT READS THE SNAPSHOT, NEVER THE SCREEN. `scriptPayload` reads
+       *  component state, which is right where it is called - from a button,
+       *  with the console in front of the dispenser. This walk runs in the
+       *  TRAY, after the screen has been cleared on the keystroke so the
+       *  counter can start the next patient. Calling `scriptPayload` from
+       *  here would have read an empty table: a draft saved with no lines,
+       *  and then finalised. */
+      const tableAsLines = () => items.map((i) => ({
+        product_id: i.product.id, quantity: i.quantity,
+        dosage_instructions: i.dosage_instructions,
+        repeats_allowed: i.repeats_allowed,
+        repeat_interval_days: i.repeat_interval_days,
+        auto_refill: i.auto_refill, icd10_code: i.icd10_code,
+        price_override_id: i.priceOverrideId ?? null,
+        claim_override_id: i.claimOverrideId ?? null,
+        /* HOW THE LINE IS BILLED, ON THE PATH THAT ACTUALLY BILLS IT.
+           The call every ordinary dispensing makes - capture a script and
+           finish it in one go - was the only one of three that built this
+           payload without `components`. The screen showed "Billed to the aid
+           as 2 ingredients", the save path and the re-open path both carried
+           them, and this one dropped them silently, so the claim went out
+           under the combination's own code every time. Measured on
+           production, 16 December 2026: nought `claim_components` rows in
+           the whole database against a feature that had shipped for weeks,
+           and an AMLOTEL claim on FMH refused carrying 12956 - this
+           pharmacy's own catalogue number, which First Mutual do not
+           publish. `prescriptions_router._bill_as_components` reads an empty
+           list as "bill this as itself", which is exactly what a missing
+           field looks like. */
+        components: (i.components ?? []).map((c) => ({
+          product_id: c.product_id, quantity: c.quantity, amount: c.amount,
+        })),
+      }));
+
+      const writeANewScript = () =>
+        api.post<Prescription>("/api/prescriptions", {
+          patient_id: patient.id, doctor_id: doctorId,
+          items: tableAsLines(),
+        });
+
       let rx = already
         ? await api.get<Prescription>(`/api/prescriptions/${already.id}`)
-        : await api.post<Prescription>("/api/prescriptions", {
-          patient_id: patient.id, doctor_id: doctorId,
-          items: items.map((i) => ({
-            product_id: i.product.id, quantity: i.quantity,
-            dosage_instructions: i.dosage_instructions, repeats_allowed: i.repeats_allowed,
-            repeat_interval_days: i.repeat_interval_days, auto_refill: i.auto_refill,
-            icd10_code: i.icd10_code,
-            price_override_id: i.priceOverrideId ?? null,
-            claim_override_id: i.claimOverrideId ?? null,
-          })),
+        : await writeANewScript();
+
+      // A DRAFT IS FINISHED ON THE WAY THROUGH, NOT BY A SECOND BUTTON.
+      //
+      // The server refuses to dispense a draft - rightly: a draft has no Rx
+      // number and the register is a numbered sequence. That refusal used to
+      // be worked around on the screen, with a "Finish capturing" button the
+      // dispenser had to find and press before the one they wanted. Here it
+      // is one step of the walk, so a draft reached from the worklist, from
+      // a repeat, or from the drafts tab all behave the same.
+      //
+      // The table goes up FIRST. `finalise` promotes whatever the draft
+      // holds, and what the draft holds is whatever was saved last - so
+      // without this, a line added since the draft was opened would be
+      // finished out of existence.
+      if ((rx as any).status === "draft") {
+        say("Finishing the script…");
+        await api.put(`/api/prescriptions/${rx.id}/draft`, {
+          patient_id: patient.id,
+          doctor_id: doctorId === "" ? null : doctorId,
+          notes: complianceNotes ?? "",
+          draft: true,
+          items: tableAsLines(),
         });
+        rx = await api.post<Prescription>(
+          `/api/prescriptions/${rx.id}/finalise`, {});
+        setFromRx({ id: rx.id, date: (rx as any).date_prescribed,
+                    number: rx.rx_number || `#${rx.id}`, draft: false,
+                    patientId: (rx as any).patient_id ?? patient.id });
+        adoptIds(rx);
+        setWorklistNonce((n) => n + 1);
+      }
+
+      // AN OLD NUMBER WITH NONE OF ITS MEDICINES ON IT IS A NEW SCRIPT.
+      //
+      // The console goes on holding `fromRx` after a failed claim, a
+      // reversal, or a dispensing somebody then cleared and started over on.
+      // When the medicines on the table are not that script's, every join
+      // below misses and the dispenser was told "None of the lines on screen
+      // are on that script any more. Reopen it and try again." - which is
+      // true, useless, and in front of a patient. Their way out was to copy
+      // the lines, press New script, and paste them back.
+      //
+      // So the console takes a number of its own and carries on. Nothing is
+      // lost and nothing is guessed: a script that shares NOTHING with the
+      // table is not the script being dispensed, and the old one is left
+      // exactly as it was.
+      //
+      // DELIBERATELY "NOTHING IN COMMON" AND NOT "ANYTHING CHANGED". A
+      // dispenser correcting one line of six is still working on that
+      // script, and `/revise` above is what writes those corrections back.
+      // Taking a new number for an edit would scatter one script across two.
+      let startedFresh = !already;
+      if (already && (rx.items ?? []).length > 0) {
+        const onTheScript = new Set((rx.items ?? []).map((i: any) => i.product_id));
+        const sharesNothing = !items.some((r) => onTheScript.has(r.product.id));
+        if (sharesNothing) {
+          const wasCalled = (rx as any).rx_number || `#${rx.id}`;
+          rx = await writeANewScript();
+          startedFresh = true;
+          toast.ok(`None of these medicines were on ${wasCalled}, so they have `
+                   + `gone on ${rx.rx_number ?? `#${rx.id}`} instead. `
+                   + `${wasCalled} is untouched.`);
+        }
+      }
       // Which of the script's lines to dispense, resolved against the server's
       // OWN item ids rather than against ids this screen is holding.
       //
       // It used to send `i.item_id`, captured when the script was opened. Every
-      // save of a draft replaces its items wholesale — the endpoint deletes and
-      // re-adds them, so they come back with new ids — and finishing a draft
-      // goes through that same save. So the moment somebody pressed "Save for
-      // later" or "Finish capturing", every id on this screen was stale, the
+      // save of a draft replaced its items wholesale — the endpoint deleted
+      // and re-added them, so they came back with new ids — and finishing a
+      // draft went through that same save. So the moment somebody pressed
+      // Save for later, every id on this screen was stale, the
       // `.filter(Boolean)` quietly dropped the lot, and the dispense posted an
       // empty list. The server answered "No valid items selected", which is
       // true and reads as though the dispenser had chosen nothing.
+      //
+      // THAT ENDPOINT RECONCILES BY PRODUCT NOW and a kept line keeps its id,
+      // so the ids are no longer thrown away on every save. The join below
+      // stays as it is: it was right for more reasons than that one, it is
+      // what lets a line swapped at the counter be found at all, and a join
+      // that only works while a second endpoint keeps a promise is a join
+      // waiting to break. See `prescriptions_router.save_draft`, which also
+      // records what the delete-and-rebuild cost: mark 88868388, a 500 at a
+      // counter on a foreign key to `price_overrides`.
       //
       // Matching on the product is stable across all of that, and still honours
       // a line the dispenser took off the screen. Products are unique on a
@@ -7019,8 +7146,8 @@ export default function Dispense() {
       // THE SCRIPT THIS ATTEMPT CREATED, so a refusal can give its number
       // back. Null where the script was already on the worklist: that one is
       // somebody else's record and was not taken for this attempt.
-      const mine: { id: number } | null = already ? null : { id: rx.id };
-      if (!already) {
+      const mine: { id: number } | null = startedFresh ? { id: rx.id } : null;
+      if (startedFresh) {
         // Remembered, so a Try again dispenses this script rather than making
         // another one for the same patient.
         remember({ id: rx.id, rx });
@@ -7085,41 +7212,99 @@ export default function Dispense() {
       // for this and that records who and why - so the script keeps its
       // number, the trail says what changed, and the stock that moves at
       // Finish is the stock on screen.
+      // EVERY DIFFERENCE, NOT ONLY A SWAPPED MEDICINE.
+      //
+      // This used to look for one thing: a row whose product no longer
+      // matched the line it came from. A changed QUANTITY, changed
+      // DIRECTIONS, a corrected DIAGNOSIS, a line taken off the aid and -
+      // worst of all - a medicine ADDED to the table were held on the screen,
+      // shown to the dispenser, and never sent anywhere. The join below then
+      // matched the screen to the script by product and dispensed the
+      // SCRIPT's own figures, so after reversing a claim and correcting it
+      // the second claim went out carrying the first claim's lines. An
+      // addition was not even reported: with one unedited row left on the
+      // table `selected` was non-empty, so the refusal never fired and the
+      // added medicine was silently dropped.
+      //
+      // Measured on production, 16 December 2026: 250 claims reversed since
+      // 14 November, 175 scripts behind them, and `script_changes` holding 40
+      // rows in total - nought of them a quantity, a direction, a diagnosis or
+      // a supply day. A month of people correcting things at a counter, and
+      // one medicine swap reached a script.
+      //
+      // ONE CALL AND ONE CODE. `require_step_up` issues a fresh, single-use
+      // grant, so a loop over `/alter` asks for a PIN per line with a patient
+      // waiting. `/revise` takes the table as it stands and is one decision.
       const lineById = new Map<number, any>(
         (rx.items ?? []).map((i: any) => [i.id, i]));
-      const altered = items.filter((r) => {
-        const was = r.item_id ? lineById.get(r.item_id) : undefined;
-        return !!was && was.product_id !== r.product.id;
+      // COMPARED AGAINST WHAT THE SCREEN WAS FILLED WITH, NOT THE RAW ROW.
+      //
+      // `openQueued` loads a line as `i.icd10_code || DEFAULT_DIAGNOSIS` and
+      // `i.quantity ?? 1`, so a script line holding neither arrives on the
+      // table holding both. Comparing the table with the raw row would then
+      // call every untouched line corrected - and on this estate that is not
+      // an edge case: 335,586 of 337,586 script lines carry NO diagnosis at
+      // all, so 99.4% of reopened scripts would have asked for a step-up code
+      // at Finish for a correction nobody made. A password demanded for
+      // nothing is how people learn to type passwords without reading.
+      //
+      // So this reads a line exactly the way the loader does. An untouched
+      // row is identical; a diagnosis somebody actually typed still differs.
+      const asLoaded = (was: any) => ({
+        quantity: Number(was.quantity ?? 1),
+        directions: String(was.dosage_instructions ?? ""),
+        diagnosis: String(was.icd10_code || DEFAULT_DIAGNOSIS).toUpperCase(),
+        offAid: !!was.no_claim,
       });
-      if (altered.length) {
-        for (const row of altered) {
-          const was = lineById.get(row.item_id!);
-          const done = await guarded(
-            "script.alter",
-            (token) => api.post(`/api/prescriptions/${rx.id}/alter`, {
-              item_id: row.item_id,
-              product_id: row.product.id,
-              quantity: Number(row.quantity || 0) || null,
-              dosage_instructions: row.dosage_instructions || null,
-              reason: `Swapped at the counter for ${row.product.name}`,
-            }, token),
-            `${rx.rx_number}: ${was?.product?.name ?? "a line"} → `
-            + `${row.product.name}`,
-          );
-          // CANCELLING THE CODE STOPS THE DISPENSING, AND SAYS SO.
-          //
-          // Without this the loop carried on, the script still held the old
-          // medicine, and the join below failed - so a dispenser who decided
-          // not to authorise the correction was told their medicine "cannot
-          // be added to a script that is already finished", which is about
-          // something else entirely.
-          if (done === CANCELLED) {
-            throw new Said(
-              `${was?.product?.name ?? "That line"} → `
-              + `${row.product.name} was not authorised, so nothing was `
-              + `dispensed. ${rx.rx_number || "The script"} still has `
-              + `${was?.product?.name ?? "the original medicine"} on it.`);
-          }
+      const same = (r: DraftItem) => {
+        const was = r.item_id ? lineById.get(r.item_id) : undefined;
+        if (!was) return false;            // an added row is never "the same"
+        const had = asLoaded(was);
+        return was.product_id === r.product.id
+          && had.quantity === Number(r.quantity ?? 1)
+          && had.directions === String(r.dosage_instructions ?? "")
+          && had.diagnosis === String(r.icd10_code || DEFAULT_DIAGNOSIS)
+                                 .toUpperCase()
+          && had.offAid === !!r.no_claim;
+      };
+      const changed = items.filter((r) => !same(r));
+      if (changed.length) {
+        const done = await guarded(
+          "script.alter",
+          (token) => api.post(`/api/prescriptions/${rx.id}/revise`, {
+            // THE WHOLE TABLE, not only the rows that differ. The server
+            // reads each row's components as "this is how the line is billed
+            // now", and an empty list is how a dispenser takes the
+            // ingredients off again - so a row left out would be a row whose
+            // billing arrangement silently survived being cleared.
+            lines: items.map((r) => ({
+              item_id: r.item_id ?? null,
+              product_id: r.product.id,
+              quantity: Number(r.quantity || 0) || 1,
+              dosage_instructions: r.dosage_instructions ?? "",
+              icd10_code: r.icd10_code ?? "",
+              no_claim: !!r.no_claim,
+              components: (r.components ?? []).map((c) => ({
+                product_id: c.product_id, quantity: c.quantity,
+                amount: c.amount,
+              })),
+            })),
+            reason: "Corrected at the counter before dispensing",
+          }, token),
+          `${rx.rx_number || "This script"}: `
+          + `${changed.length} line${changed.length === 1 ? "" : "s"} corrected`,
+        );
+        // CANCELLING THE CODE STOPS THE DISPENSING, AND SAYS SO.
+        //
+        // Without this the walk carried on, the script still held the old
+        // lines, and the join below dispensed them - so a dispenser who
+        // decided not to authorise the correction would have had the
+        // UNCORRECTED script dispensed and claimed, which is the one outcome
+        // nobody chose.
+        if (done === CANCELLED) {
+          throw new Said(
+            `The correction was not authorised, so nothing was dispensed. `
+            + `${rx.rx_number || "The script"} is unchanged.`);
         }
         // AND READ BACK, because `selected` below joins on the script's own
         // products and the script has just changed under it. Without this the
@@ -7162,14 +7347,23 @@ export default function Dispense() {
         // script has never held - reopening loses the work and changes
         // nothing. A swap is corrected above; an addition cannot be, because
         // there is no way to add a line to a finished script.
+        // AN ADDITION IS NO LONGER A DEAD END, so this no longer says it is.
+        //
+        // It used to read "a medicine cannot be added to a script that is
+        // already finished. Take it off here and dispense it on its own, or
+        // capture a fresh script." That was true of the endpoints that
+        // existed and false about what the counter needed, and it was only
+        // ever SEEN when every row was new - with one old row left on the
+        // table the addition was dropped in silence. `/revise` above adds the
+        // line, so reaching here now means the revision itself did not
+        // happen.
         const added = items.filter((r) => !r.item_id);
         throw new Said(
           added.length
             ? `${added.map((r) => r.product.name).join(", ")} `
-              + `${added.length === 1 ? "is" : "are"} not on `
-              + `${rx.rx_number || "that script"}, and a medicine cannot be `
-              + `added to a script that is already finished. Take it off here `
-              + `and dispense it on its own, or capture a fresh script.`
+              + `${added.length === 1 ? "is" : "are"} still not on `
+              + `${rx.rx_number || "that script"}, so nothing was dispensed. `
+              + `The correction did not reach the script - try Finish again.`
             : "None of the lines on screen are on that script any more. "
               + "Reopen it and try again.");
       }
@@ -7389,6 +7583,23 @@ export default function Dispense() {
                   .filter((i) => !i.no_claim
                                  && theyPaidOn(i).trim() !== "")
                   .map((i) => [String(i.product.id), Number(theyPaidOn(i))])),
+              /* AND WHICH MONEY THOSE FIGURES ARE IN, SAID OUT LOUD.
+                 The boxes hold the FUND's money - `askingInTheirMoney` seeds
+                 them across the rate and `manualMoney` divides back for the
+                 shortfall - and until now that was a convention written in a
+                 docstring on the server and implemented here, with nothing
+                 on the wire tying the two together.
+                 Those halves do not ship together. The backend deploys on
+                 every push; this file only reaches a till when a release is
+                 published and the till installs it. From release 1.8.186 on
+                 12 December 2026 to 1.8.214 at 20:27 on the 15th the server
+                 read these as the fund's money while every till was still
+                 sending the shop's, so on a ZiG fund the funder's share came
+                 out a thirty-fifth of what was meant: three claims, USD
+                 228.29 over-asked, the largest 162.23 on a 194.00 sale.
+                 One field makes that class of skew impossible rather than
+                 merely currently absent. */
+              paid_currency: fundMoney.code || "",
             } : {}),
             // The print, where one was taken a moment ago on this counter's
             // reader. Sent and then forgotten by both ends: there is no
@@ -11873,13 +12084,18 @@ ${d.action}`}
                           title="Print the quote on the label roll">
                     <Printer size={14} weight="bold" />
                   </button>
-                ) : fromRx?.draft ? (
-                  <BusyButton className="btn primary disp-go" busyLabel="Finishing…"
-                    disabled={!patient || items.length === 0 || doctorId === ""}
-                    onClick={finaliseDraft}><Check size={14} weight="bold" /> 
-                    Finish capturing
-                  </BusyButton>
                 ) : (
+                  /* ONE FINISH, WHATEVER THE SCRIPT IS.
+                     A draft used to get its own primary button - "Finish
+                     capturing" - which finalised the script and then stopped,
+                     leaving the dispenser to press Finish a second time for
+                     the thing they actually wanted. Two buttons for one
+                     intention, and the first of them was the one that threw
+                     the 500 on `PUT /draft`. A draft is now finished exactly
+                     the way every other script is: Finish, the pay-and-
+                     dispense dialog, done. `dispenseTheScript` finalises it
+                     on the way through, which is also the only place that
+                     catches a draft reached by any other route. */
                   <button type="button" className="btn primary disp-go"
                           // Finish only opens a dialog, which commits nothing, so it
                           // stays open to a script that is not ready yet. A held one

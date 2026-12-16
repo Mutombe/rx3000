@@ -13,6 +13,10 @@ from sqlalchemy.orm import Session, joinedload
 
 from .. import helpers, schedule_policy
 from .. import audit
+# At module level because `ReviseLine` names ClaimComponentIn in an
+# annotation that pydantic resolves when the class is built, not when a
+# request arrives - a function-local import is too late for that.
+from .. import schemas
 from ..auth import get_current_user
 from .periods_router import require_step_up
 from ..config import settings
@@ -3113,6 +3117,222 @@ def amend_claim(rx_id: int, claim_id: int = Body(...),
             **out}
 
 
+class ReviseLine(BaseModel):
+    """One row of the console's table, as the dispenser has it now."""
+    #: The script line this row came from, where it came from one. Absent on
+    #: a medicine the dispenser has just added.
+    item_id: int | None = None
+    product_id: int
+    quantity: int
+    dosage_instructions: str | None = None
+    icd10_code: str | None = None
+    supply_days: int | None = None
+    no_claim: bool = False
+    #: What the funder is billed instead of this medicine, where it is billed
+    #: as its ingredients. See `models.ClaimComponent`.
+    #:
+    #: THE SAME SHAPE THE CREATE PATH TAKES, deliberately. `_bill_as_components`
+    #: reads `.product_id`, `.quantity` and `.amount` off whatever it is given,
+    #: so a second declaration here would be a second thing to keep in step
+    #: with it - and the half that drifted would be the half nobody runs.
+    components: list[schemas.ClaimComponentIn] = Field(default_factory=list)
+
+
+@router.post("/prescriptions/{rx_id}/revise")
+def revise_script(rx_id: int, lines: list[ReviseLine] = Body(...),
+                  reason: str = Body(default="Corrected at the counter"),
+                  db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user),
+                  _grant=Depends(require_step_up("script.alter"))):
+    """The whole script, as the counter has just corrected it, in one call.
+
+    WHY THIS EXISTS AND `/alter` WAS NOT ENOUGH
+
+    Reversing a claim brings the script straight back to the console so the
+    person who got it wrong can fix it while the patient is still standing
+    there. That is the whole reason reversal is offered from the console at
+    all. But the console was only ever able to write ONE kind of correction
+    back: a swapped medicine. A changed quantity, changed directions, a
+    corrected diagnosis and - worst - an ADDED medicine were held on the
+    screen, shown to the dispenser, and never sent. `Dispense.tsx` then
+    joined the screen to the script by product and dispensed the script's own
+    figures, so the second claim went out carrying the first claim's lines.
+
+    Measured on production, 16 December 2026: **250 claims reversed since 14
+    November, 175 scripts behind them, and `script_changes` holds 40 rows in
+    total - of which nought are a quantity, a direction, a diagnosis or a
+    supply day.** A month of people correcting things at a counter, and one
+    medicine swap reached a script.
+
+    AND WHY IT IS ONE CALL RATHER THAN A LOOP OVER `/alter`
+
+    `require_step_up` issues a FRESH, SINGLE-USE grant. Correcting three
+    lines through `/alter` is three codes typed with a patient waiting, which
+    is the opposite of the thing being asked for - "the system is not helping
+    them do their shortcuts when they want to rectify mistakes fast". One
+    revision of one script is one decision and takes one authorisation.
+
+    WHAT IT DELIBERATELY WILL NOT DO
+
+    It refuses outright if anything on the script has already gone out. With
+    nothing dispensed there is no register to contradict, no stock to put
+    back and no claim the funder is holding - which is exactly the state a
+    reversal leaves, and exactly why this can be a single simple call. A
+    script that HAS supplied something is a different and much more careful
+    job, and `/alter` is that job: it corrects one line at a time, moves the
+    stock when the medicine changes, refuses a quantity below what has gone,
+    and raises an amendment where the funder was told something untrue. This
+    endpoint sends people there rather than growing a second, shallower copy
+    of those rules.
+    """
+    from ..models import PrescriptionItem, ScriptChange
+    from ..services import sig
+    from .prescriptions_router import _bill_as_components
+
+    rx = db.get(Prescription, rx_id)
+    if not rx:
+        raise HTTPException(status_code=404, detail="Prescription not found")
+    if rx.status == "draft":
+        raise HTTPException(
+            status_code=400,
+            detail="This is still a draft - edit it rather than revising it.")
+    if not reason.strip():
+        raise HTTPException(status_code=400, detail="A revision needs a reason.")
+    if not lines:
+        raise HTTPException(status_code=400,
+                            detail="A revision needs at least one line.")
+
+    held = {i.id: i for i in (rx.items or [])}
+    # NOTHING MAY HAVE GONE OUT, and it is asked of every line on the script
+    # rather than of the lines being revised: a dispenser who takes a supplied
+    # row off the screen and adds another is still revising a script that has
+    # handed medicine over.
+    supplied = [i for i in held.values()
+                if sum((d.quantity or 0) for d in (i.dispensings or []))]
+    if supplied:
+        names = ", ".join(sorted((i.product.name if i.product else f"#{i.id}")
+                                 for i in supplied))
+        raise HTTPException(
+            status_code=400,
+            detail=f"{names} has already been dispensed on "
+                   f"{rx.rx_number or 'this script'}, so it cannot be revised "
+                   f"as a whole. Correct the line itself, or reverse the "
+                   f"dispensing first.")
+
+    wanted = [l.product_id for l in lines]
+    catalogue = {p.id: p for p in db.query(Product)
+                 .filter(Product.id.in_(wanted)).all()}
+    for want in wanted:
+        if want not in catalogue:
+            raise HTTPException(status_code=404,
+                                detail=f"Product {want} not found")
+
+    changes: list[str] = []
+    stamp = datetime.utcnow()
+
+    def record(item_id, field, old_value, new_value):
+        db.add(ScriptChange(
+            prescription_id=rx.id, prescription_item_id=item_id, field=field,
+            old_value=str(old_value if old_value not in (None, "") else ""),
+            new_value=str(new_value if new_value not in (None, "") else ""),
+            reason=reason.strip(), changed_at=stamp, changed_by_id=user.id))
+
+    for row in lines:
+        product = catalogue[row.product_id]
+        policy = schedule_policy.policy_for(product.schedule)
+        if policy.route == "prohibited":
+            raise HTTPException(
+                status_code=400,
+                detail=f"{product.name} is "
+                       f"{schedule_policy.code_for(product.schedule)} and "
+                       f"cannot be prescribed here.")
+        if row.quantity is not None and row.quantity <= 0:
+            raise HTTPException(status_code=400,
+                                detail=f"{product.name}: quantity must be "
+                                       f"positive.")
+        directions = sig.expand(db, row.dosage_instructions or "",
+                                user_id=user.id,
+                                branch_id=getattr(user, "branch_id", None))
+        diagnosis = (row.icd10_code or "").strip().upper()
+
+        line = held.get(row.item_id) if row.item_id else None
+        if line is None:
+            # A MEDICINE THE SCRIPT HAS NEVER HELD. Until now the console
+            # refused this with "a medicine cannot be added to a script that
+            # is already finished", which was true of the endpoints that
+            # existed and false about what the counter needed. Nothing has
+            # gone out, so adding a line here is no different from having
+            # captured it in the first place.
+            line = PrescriptionItem(
+                prescription_id=rx.id, product_id=product.id,
+                dosage_instructions=directions, quantity=row.quantity,
+                repeats_allowed=0, repeats_used=0,
+                icd10_code=diagnosis, supply_days=row.supply_days,
+                no_claim=bool(row.no_claim))
+            db.add(line)
+            db.flush()
+            held[line.id] = line
+            changes.append(f"{product.name} added")
+            record(line.id, "line added", "", product.name)
+            _bill_as_components(db, line, row.components, user)
+            continue
+
+        if line.product_id != product.id:
+            was = line.product.name if line.product else f"#{line.product_id}"
+            changes.append(f"medicine {was} to {product.name}")
+            record(line.id, "product_id", was, product.name)
+            line.product_id = product.id
+            # A PRICE AGREED FOR THE OTHER MEDICINE IS NOT A PRICE FOR THIS
+            # ONE - the same rule `/alter` states at greater length.
+            if line.unit_price_override is not None:
+                record(line.id, "unit_price_override",
+                       line.unit_price_override, "")
+                line.unit_price_override = None
+                changes.append("agreed price cleared with the swap")
+        if row.quantity is not None and row.quantity != line.quantity:
+            changes.append(f"{product.name} quantity {line.quantity} to "
+                           f"{row.quantity}")
+            record(line.id, "quantity", line.quantity, row.quantity)
+            line.quantity = row.quantity
+        if row.dosage_instructions is not None and directions != (
+                line.dosage_instructions or ""):
+            changes.append(f"{product.name} directions changed")
+            record(line.id, "dosage_instructions", line.dosage_instructions,
+                   directions)
+            line.dosage_instructions = directions
+        if row.icd10_code is not None and diagnosis != (line.icd10_code or ""):
+            changes.append(f"{product.name} diagnosis "
+                           f"{line.icd10_code or 'none'} to {diagnosis}")
+            record(line.id, "icd10_code", line.icd10_code, diagnosis)
+            line.icd10_code = diagnosis
+        if row.supply_days is not None and row.supply_days != line.supply_days:
+            changes.append(f"{product.name} supply days {line.supply_days} to "
+                           f"{row.supply_days}")
+            record(line.id, "supply_days", line.supply_days, row.supply_days)
+            line.supply_days = row.supply_days
+        if bool(row.no_claim) != bool(line.no_claim):
+            changes.append(f"{product.name} "
+                           + ("taken off the aid" if row.no_claim
+                              else "put back on the aid"))
+            record(line.id, "no_claim", line.no_claim, row.no_claim)
+            line.no_claim = bool(row.no_claim)
+        # HOW IT IS BILLED, EVERY TIME. An empty list means "bill this as
+        # itself", which is how a dispenser takes the ingredients off again,
+        # so this is not guarded by a difference test.
+        _bill_as_components(db, line, row.components, user)
+
+    if not changes:
+        return {"revised": False, "rx_number": rx.rx_number,
+                "reason": "Nothing on the script was different."}
+
+    rx.notes = (f"{rx.notes}\n[{stamp:%Y-%m-%d %H:%M}] {user.full_name} "
+                f"revised {rx.rx_number or 'this script'}: "
+                f"{'; '.join(changes)}. Reason: {reason.strip()}").strip()
+    db.commit()
+    return {"revised": True, "rx_number": rx.rx_number, "changes": changes,
+            "by": user.full_name, "note": rx.notes.splitlines()[-1]}
+
+
 @router.post("/prescriptions/{rx_id}/alter")
 def alter_script(rx_id: int, item_id: int = Body(...),
                  quantity: int | None = Body(default=None),
@@ -3147,13 +3367,20 @@ def alter_script(rx_id: int, item_id: int = Body(...),
     is a hold presented as a rule, and the way round it was worse than the
     thing it prevented.
 
-    THREE THINGS GENUINELY CANNOT CHANGE once something has gone out, and they
+    TWO THINGS GENUINELY CANNOT CHANGE once something has gone out, and they
     are refused one at a time, each saying what is actually in the way:
 
-    * the MEDICINE. The register says that product left the shelf.
     * the QUANTITY, below what has already gone. Seven cannot have been
       dispensed against a line for five.
     * REMOVING the line. It happened.
+
+    THE MEDICINE USED TO BE A THIRD AND IS NOT ANY MORE - and this list went
+    on saying it was for a fortnight after the code stopped agreeing, which
+    is exactly the kind of comment that sends the next reader the wrong way.
+    A swap on a dispensed line is ANSWERED rather than refused: the stock
+    moves back and forth below, the sale line is corrected to name what
+    actually left, and `claim_to_amend` raises the funder's copy. See
+    `qa/a-dispensed-line-can-still-be-corrected`, which proves all three.
 
     Everything else - the directions, the diagnosis, the days of supply, and a
     quantity raised rather than lowered - is corrected on a dispensed line as

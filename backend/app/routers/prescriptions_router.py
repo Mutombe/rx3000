@@ -1688,6 +1688,7 @@ def _dispense(
             claims_engine.record_by_hand(
                 db, sale, patient,
                 paid_by_line=body.claim.paid_by_line or {},
+                paid_currency=(body.claim.paid_currency or "").strip(),
                 funder_reference=body.claim.funder_reference.strip(),
                 reason=body.claim.manual_reason.strip(),
                 by=(user.username or ""))
@@ -2340,20 +2341,69 @@ def save_draft(rx_id: int, body: schemas.PrescriptionCreate,
     rx.date_prescribed = body.date_prescribed or rx.date_prescribed
     rx.updated_at = datetime.utcnow()
 
-    # THE INGREDIENTS GO WITH THE LINE THEY BELONGED TO. `ClaimComponent`
-    # points at a script line and nothing cascades, so deleting the lines
-    # without this leaves rows pointing at ids that no longer exist - which
-    # Postgres refuses outright and SQLite accepts silently, so it would pass
-    # locally and fail on the live estate. See `sqlite-local-postgres-live`.
-    from ..models import ClaimComponent
-    old_lines = [existing.id for existing in rx.items]
-    if old_lines:
+    # THE LINES ARE RECONCILED, NOT DELETED AND REBUILT.
+    #
+    # This used to delete every line and write the list again, which broke in
+    # two separate ways and both of them reached a counter.
+    #
+    # THE 500. Eight tables point at `prescription_items` and not one of them
+    # cascades. Deleting a line that anything still references is a
+    # ForeignKeyViolation, and on 16 December 2026 at 02:41 that is exactly
+    # what a dispenser got - mark 88868388, "Something went wrong at our end",
+    # on `price_overrides_prescription_item_id_fkey`. They had agreed a price
+    # on a line while capturing, saved the draft, and come back to finish it.
+    # The override pointed at the line; the line was being deleted under it.
+    #
+    # THE STALE IDS. Every save re-issued the ids, so the console's `item_id`
+    # on every row was dead the moment anybody pressed Save for later or
+    # Finish capturing - which `Dispense.tsx` has a long comment about,
+    # because the dispense that followed posted an empty list and was told
+    # "No valid items selected".
+    #
+    # Matching on the PRODUCT is what the console already does everywhere
+    # else, and `addItem` refuses a second row for the same medicine, so a
+    # product names at most one line on a script. A line that stays keeps its
+    # id and everything pointing at it stays valid; a line the screen no
+    # longer holds is released and then deleted, which is what makes "replace
+    # wholesale" still true from the dispenser's side.
+    from ..models import ClaimComponent, PriceOverride
+
+    wanted = {item.product_id: item for item in body.items}
+    held = {existing.product_id: existing for existing in rx.items}
+
+    going = [line for product_id, line in held.items()
+             if product_id not in wanted]
+    if going:
+        ids = [line.id for line in going]
+        # A DRAFT CANNOT HAVE SUPPLIED ANYTHING, and if one somehow has, the
+        # save is refused in words rather than dying on a constraint. A
+        # dispensing or a sale line is a fact about medicine that left the
+        # shelf and it outranks a draft being tidied.
+        from ..models import Dispensing, SaleItem
+        supplied = (db.query(Dispensing)
+                    .filter(Dispensing.prescription_item_id.in_(ids)).first()
+                    or db.query(SaleItem)
+                    .filter(SaleItem.prescription_item_id.in_(ids)).first())
+        if supplied is not None:
+            raise HTTPException(
+                status_code=400,
+                detail="A medicine taken off this draft has already been "
+                       "dispensed or sold, so it cannot simply be removed. "
+                       "Put it back, or reverse the dispensing first.")
+        # The ingredients a line was billed as go with it; a price somebody
+        # authorised does NOT - it is a record of an approval that happened,
+        # and it is released from the line rather than destroyed.
         (db.query(ClaimComponent)
-           .filter(ClaimComponent.prescription_item_id.in_(old_lines))
+           .filter(ClaimComponent.prescription_item_id.in_(ids))
            .delete(synchronize_session=False))
-    for existing in list(rx.items):
-        db.delete(existing)
-    db.flush()
+        (db.query(PriceOverride)
+           .filter(PriceOverride.prescription_item_id.in_(ids))
+           .update({PriceOverride.prescription_item_id: None},
+                   synchronize_session=False))
+        for line in going:
+            db.delete(line)
+        db.flush()
+
     for item in body.items:
         product = db.get(Product, item.product_id)
         if not product:
@@ -2365,31 +2415,41 @@ def save_draft(rx_id: int, body: schemas.PrescriptionCreate,
                                               item.product_id)
         authorised, hand_set = _hand_set_price(db, user, item.price_override_id,
                                                item.product_id, rx_id=rx.id)
-        line = PrescriptionItem(
-            prescription_id=rx.id, product_id=item.product_id,
-            dosage_instructions=sig.expand(db, item.dosage_instructions, user_id=user.id,
-                          branch_id=getattr(user, "branch_id", None)), quantity=item.quantity,
-            repeats_allowed=repeats, repeat_interval_days=item.repeat_interval_days,
-            auto_refill=item.auto_refill and repeats > 0,
-            # Falls back to the pharmacy's default where the line carries
-            # none, so a dispenser corrects one field rather than typing
-            # the same code all day. Blank by default: a pharmacy that
-            # wants every diagnosis deliberate leaves the setting empty.
-            icd10_code=((item.icd10_code or "").strip().upper()
-                        or _default_icd10(db)),
-            supply_days=item.supply_days, no_claim=item.no_claim,
-            not_dispensed=item.not_dispensed,
-            unit_price_override=hand_set,
-            claim_override=claim_set,
-        )
-        db.add(line)
-        if authorised or claim_ok or item.components:
-            db.flush()
-            for stamped in (authorised, claim_ok):
-                if stamped is not None:
-                    stamped.prescription_item_id = line.id
-                    stamped.used_at = datetime.utcnow()
-            _bill_as_components(db, line, item.components, user)
+        line = held.get(item.product_id)
+        if line is None:
+            line = PrescriptionItem(prescription_id=rx.id,
+                                    product_id=item.product_id)
+            db.add(line)
+        line.dosage_instructions = sig.expand(
+            db, item.dosage_instructions, user_id=user.id,
+            branch_id=getattr(user, "branch_id", None))
+        line.quantity = item.quantity
+        line.repeats_allowed = repeats
+        line.repeat_interval_days = item.repeat_interval_days
+        line.auto_refill = item.auto_refill and repeats > 0
+        # Falls back to the pharmacy's default where the line carries
+        # none, so a dispenser corrects one field rather than typing
+        # the same code all day. Blank by default: a pharmacy that
+        # wants every diagnosis deliberate leaves the setting empty.
+        line.icd10_code = ((item.icd10_code or "").strip().upper()
+                           or _default_icd10(db))
+        line.supply_days = item.supply_days
+        line.no_claim = item.no_claim
+        line.not_dispensed = item.not_dispensed
+        # ONLY WHERE ONE WAS AUTHORISED THIS TIME. A line that keeps its id
+        # keeps the price somebody already approved on it; writing `None`
+        # over it because this save mentioned no override would throw an
+        # authorisation away every time the draft was touched.
+        if hand_set is not None:
+            line.unit_price_override = hand_set
+        if claim_set is not None:
+            line.claim_override = claim_set
+        db.flush()
+        for stamped in (authorised, claim_ok):
+            if stamped is not None:
+                stamped.prescription_item_id = line.id
+                stamped.used_at = datetime.utcnow()
+        _bill_as_components(db, line, item.components, user)
     db.commit()
     db.refresh(rx)
     return rx

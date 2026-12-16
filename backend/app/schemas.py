@@ -894,6 +894,29 @@ class DispenseClaim(BaseModel):
     #: and mean completely different things on the record, so they are stored
     #: differently - see `record_by_hand`.
     paid_by_line: dict[str, float] = Field(default_factory=dict)
+    #: WHICH MONEY THOSE FIGURES ARE IN, SAID OUT LOUD.
+    #:
+    #: It used to be a convention: "the fund's currency", written in a
+    #: docstring on one side of the wire and implemented in a React component
+    #: on the other. Those two halves do not ship together. The backend
+    #: deploys on every push; the console only reaches a till when somebody
+    #: publishes a release AND the till installs it.
+    #:
+    #: So there was a four-day window - release 1.8.186 on 12 December 2026 to
+    #: 1.8.214 at 20:27 on the 15th - where the server read these as the
+    #: fund's money and every till was still sending the shop's. On a fund
+    #: that settles in ZiG the funder's share came out a thirty-fifth of what
+    #: was meant and the till asked the patient for the difference. Three
+    #: claims, USD 228.29 over-asked, the largest of them 162.23 on a 194.00
+    #: sale - the dispenser's own words were that the modal's shortfall was
+    #: right and the recorded one was a number he could not understand.
+    #:
+    #: Stating it costs one field and makes that class of skew impossible: a
+    #: client that says "these are dollars" is believed whatever the fund
+    #: settles in. Empty means an older console that did not say, and the
+    #: server keeps the old assumption and writes it on the trail, so the
+    #: guess is visible instead of silent.
+    paid_currency: str = ""
     #: The funder's own number for the claim they already hold.
     #:
     #: Their remittance will quote THEIR reference, not ours, so without this
