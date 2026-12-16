@@ -65,15 +65,26 @@ def faults() -> list[str]:
     db.add(user)
     #: A PACK OF THIRTY, because the whole point of two boxes is a shelf that
     #: holds whole packs and a few loose.
+    #: `pack_size` IS A LABEL AND `units_per_pack` IS THE FIGURE.
+    #:
+    #: `pack_size` is VARCHAR off the supplier's catalogue - "21s", "1000s" -
+    #: and the integer the product counts packs by is `units_per_pack`. The
+    #: worksheet called int() on the label, which raises, and the counting
+    #: form called Number() on it, which is NaN - so the packs field would
+    #: silently never have appeared. Both are set here, and set to DIFFERENT
+    #: values, so a reader that goes back to the label is caught rather than
+    #: quietly agreeing.
     db.add(Product(id=1, pharmacy_id=1, name="AMOXICILLIN 500MG",
                    category_id=1, category="medicine", active=True,
-                   pack_size=30, cost_price=15.0, bin_location="52"))
+                   pack_size="30s", units_per_pack=30,
+                   cost_price=15.0, bin_location="52"))
     db.add(Product(id=2, pharmacy_id=1, name="PARACETAMOL 500MG",
                    category_id=1, category="medicine", active=True,
-                   pack_size=20, cost_price=4.0, bin_location="52"))
+                   pack_size="20s", units_per_pack=20,
+                   cost_price=4.0, bin_location="52"))
     db.add(Product(id=3, pharmacy_id=1, name="LIP BALM", category_id=2,
-                   category="front_shop", active=True, pack_size=1,
-                   cost_price=2.0, bin_location="7"))
+                   category="front_shop", active=True, pack_size="each",
+                   units_per_pack=1, cost_price=2.0, bin_location="7"))
     db.flush()
     soon = date.today() + timedelta(days=20)
     later = date.today() + timedelta(days=400)
@@ -85,6 +96,10 @@ def faults() -> list[str]:
                       batch_number="B5510", expiry_date=later,
                       quantity_received=30, quantity_remaining=30,
                       unit_cost=15.0))
+    db.add(StockBatch(id=3, pharmacy_id=1, product_id=2, branch_id=1,
+                      batch_number="P1000", expiry_date=later,
+                      quantity_received=50, quantity_remaining=50,
+                      unit_cost=4.0))
     take = StockTake(id=1, pharmacy_id=1, branch_id=1, reference="ST000001",
                      status="open", scope_category="DISPENSARY",
                      created_at=datetime.utcnow(), created_by_id=1)
@@ -102,6 +117,21 @@ def faults() -> list[str]:
                    f"every count opened over nothing.")
     if start["standing"]["counted"] != 0:
         out.append("a count that has just opened says lines are counted")
+
+    #: THE PACK FIGURE THE SCREEN COUNTS IN. The console offers a packs box
+    #: beside the loose box and multiplies by this; read off the VARCHAR
+    #: label instead it is 1, the packs box never appears, and somebody
+    #: counting three boxes of thirty types 3 and takes 87 units off a
+    #: shelf.
+    packs = {r["name"]: r.get("per_pack") for r in start["rows"]}
+    if packs.get("AMOXICILLIN 500MG") != 30:
+        out.append(f"a 30-unit pack is reported as "
+                   f"{packs.get('AMOXICILLIN 500MG')} per pack, so the "
+                   f"counting screen cannot offer a packs box and whole "
+                   f"boxes are counted as single units")
+    if packs.get("PARACETAMOL 500MG") != 20:
+        out.append(f"a 20-unit pack is reported as "
+                   f"{packs.get('PARACETAMOL 500MG')} per pack")
 
     # 2. PACKS PLUS LOOSE. The shelf holds three whole boxes of thirty and
     #    seven loose, which is 97 - and 97 is what has to arrive, because
@@ -191,6 +221,18 @@ def faults() -> list[str]:
     if [r["name"] for r in found["rows"]] != ["PARACETAMOL 500MG"]:
         out.append("searching the worksheet does not find a product by name")
 
+    #: AND THE SHELF IS WALKED AGAIN PROPERLY. Step 4 left the breakdown 37
+    #: short on purpose, to prove the gap is reported; a count closed in that
+    #: state must fall back to a product-level posting, and this guard is
+    #: about what happens when the boxes DO account for the count.
+    count_line(1, CountIn(
+        product_id=1, counted=97,
+        batches=[
+            CountedBatch(batch_number="A2291", counted=60),
+            CountedBatch(batch_number="B5510", counted=30, expiry_date=later),
+            CountedBatch(batch_number="Z0001", counted=7, expiry_date=soon),
+        ]), db=db, user=user, acting=user, _may=None)
+
     # 6. A COUNT WITH A LINE STILL BLANK DOES NOT CLOSE. An uncounted line
     #    keeps its old figure while the count claims the shelf was checked.
     from app.routers.stocktake_router import close_take
@@ -204,8 +246,14 @@ def faults() -> list[str]:
             out.append(f"a half-done count was refused for the wrong "
                        f"reason: {refused.detail}")
 
-    count_line(1, CountIn(product_id=2, counted=40),
-               db=db, user=user, acting=user, _may=None)
+    #: COUNTED 40, AND ONLY 25 OF IT BROKEN DOWN. An ordinary half-done
+    #: breakdown: somebody read one carton and did not finish. The boxes do
+    #: NOT account for the total, so closing must fall back to a
+    #: product-level posting rather than treat 25 as the whole shelf.
+    count_line(1, CountIn(
+        product_id=2, counted=40,
+        batches=[CountedBatch(batch_number="P1000", counted=25)]),
+        db=db, user=user, acting=user, _may=None)
 
     # 7. CLOSING DEMANDS A SECOND CREDENTIAL. It is the largest single
     #    adjustment anybody in the building can make.
@@ -244,11 +292,74 @@ def faults() -> list[str]:
     shut = db.query(StockTake).get(1)
     if shut.status != "closed":
         out.append(f"the count is {shut.status} after being closed")
+
+    # 9. AND THE BOXES MOVED, NOT JUST THE TOTAL.
+    #
+    # The whole reason to count box by box is the expiry on the carton. A
+    # close that posts one product-level movement throws that away at the
+    # moment it matters: the shelf total is right and every batch behind it
+    # is still wrong, so the short-dated stock the count FOUND is invisible
+    # again the next morning.
+    db.expire_all()
+    batches = {b.batch_number: b for b in db.query(StockBatch)
+               .filter(StockBatch.product_id == 1)}
+    if "A2291" not in batches or int(batches["A2291"].quantity_remaining) != 60:
+        out.append(f"batch A2291 holds "
+                   f"{batches.get('A2291') and batches['A2291'].quantity_remaining}"
+                   f", not the 60 that were counted on it")
+    if "B5510" not in batches or int(batches["B5510"].quantity_remaining) != 30:
+        out.append(f"batch B5510 holds "
+                   f"{batches.get('B5510') and batches['B5510'].quantity_remaining}"
+                   f", not the 30 that were counted")
+    found = batches.get("Z0001")
+    if found is None:
+        out.append("the carton nobody had booked in was not created, so a "
+                   "box on the shelf is still absent from the record")
+    else:
+        if int(found.quantity_remaining) != 7:
+            out.append(f"the found carton holds {found.quantity_remaining}, "
+                       f"not 7")
+        # THE DATE OFF THE CARTON, which is the point of the exercise. An
+        # over-count used to be booked in as a batch with NO expiry at all -
+        # stock that appears never to go out of date.
+        if found.expiry_date != soon:
+            out.append(f"the found carton expires {found.expiry_date}, not "
+                       f"the {soon} that was read off it. A batch with no "
+                       f"expiry is stock that appears never to go out of "
+                       f"date, which is the opposite of what counting by "
+                       f"box is for.")
+    #: AND THE HALF-DONE BREAKDOWN WAS NOT TREATED AS THE WHOLE SHELF.
+    #: 40 was counted and 25 of it broken down; acting on the 25 would set
+    #: the shelf to 25 and lose fifteen units nobody said were missing.
+    partial = branch_svc.on_hand(db, 2, 1)
+    if partial != 40:
+        out.append(f"a line counted 40 with only 25 of it broken down "
+                   f"settled at {partial}. A breakdown that does not add up "
+                   f"to the count is somebody half way through reading a "
+                   f"shelf, not a statement that the rest is gone.")
+
+    shelf = branch_svc.on_hand(db, 1, 1)
+    if shelf != 97:
+        out.append(f"after posting the boxes the shelf holds {shelf}, not "
+                   f"the 97 that were counted - the batches and the total "
+                   f"disagree, which is two answers to one question")
     db.close()
     return out
 
 
 PLANTS = [
+    (ROUTER, "        if boxed[\"rows\"] and boxed[\"gap\"] == 0:",
+     "        if False:",
+     "the counted boxes stop being posted at all",
+     "was not created"),
+    (ROUTER, "            expiry_date=box.expiry_date,",
+     "            expiry_date=None,",
+     "a found carton is booked in with no expiry",
+     "never to go out of date"),
+    (ROUTER, "        if boxed[\"rows\"] and boxed[\"gap\"] == 0:",
+     "        if boxed[\"rows\"]:",
+     "a partial breakdown is posted as if it were the whole shelf",
+     "half way through reading a shelf"),
     (ROUTER, "    if body.batches is not None:",
      "    if False:", "the boxes stop being recorded",
      "boxes were recorded"),

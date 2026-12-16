@@ -762,10 +762,32 @@ def close_take(take_id: int, partial: bool = False,
     posted = 0
     for line in take.lines:
         variance = line.variance
-        if variance == 0:
-            continue
         product = db.query(Product).get(line.product_id)
         if not product:
+            continue
+
+        # BOX BY BOX, WHERE THE BOXES ACCOUNT FOR THE COUNT.
+        #
+        # Everything below this posts one movement for the product and
+        # nothing else, so a count taken batch by batch threw its batches
+        # away at the moment it mattered: the expiry somebody read off a
+        # carton never reached the record, and an over-count was booked in
+        # as a batch with NO EXPIRY AT ALL - stock that appears never to go
+        # out of date.
+        #
+        # ONLY WHERE THE BOXES ADD UP. `batch_standing` reports the gap
+        # between the batches and the line's own total; a counter who broke
+        # down some of the shelf and not all of it leaves a gap, and acting
+        # on a partial breakdown would zero batches that are simply sitting
+        # there uncounted. Where the gap is nought the breakdown IS the
+        # shelf, and anything not named on it is not on the shelf.
+        boxed = st.batch_standing(line)
+        if boxed["rows"] and boxed["gap"] == 0:
+            if _post_the_boxes(db, line, take, product, user):
+                posted += 1
+            continue
+
+        if variance == 0:
             continue
         if variance > 0:
             # Found more than the system knew about. It goes back as a batch,
@@ -800,6 +822,86 @@ def close_take(take_id: int, partial: bool = False,
             f"a net {summary['variance_value']:.2f} at cost."
         ),
     }
+
+
+def _post_the_boxes(db: Session, line: StockTakeLine, take: StockTake,
+                    product: Product, user: User) -> bool:
+    """Bring this product's batches into line with what was counted.
+
+    Called only where the counted batches add up to the line's own total, so
+    the breakdown is the whole shelf: a batch the system holds and nobody
+    counted is a batch that is not there.
+
+    THE EXPIRY COMES OFF THE CARTON. A batch found on the shelf that no
+    delivery recorded is booked in with the date somebody read, not with
+    none - a batch with no expiry is stock that appears never to go out of
+    date, and the whole reason to count box by box is to find the stock that
+    does.
+    """
+    moved = False
+    counted_ids = {b.stock_batch_id for b in (line.batches or [])
+                   if b.stock_batch_id}
+
+    for box in (line.batches or []):
+        if box.stock_batch_id:
+            batch = db.query(StockBatch).get(box.stock_batch_id)
+            if batch is None:
+                continue
+            was = int(batch.quantity_remaining or 0)
+            now = int(box.counted or 0)
+            if was == now:
+                continue
+            batch.quantity_remaining = now
+            # The product's own running total moves with it, and the
+            # movement says which box it was: a correction nobody can trace
+            # to a carton is a correction nobody can check.
+            helpers.move_stock(
+                db, product, now - was, "stocktake", user.id,
+                reference=take.reference,
+                notes=(f"Counted {now} of batch "
+                       f"{batch.batch_number or 'with no number'}, "
+                       f"the record said {was}."))
+            moved = True
+            continue
+
+        # A CARTON NO DELIVERY RECORDED, which is the most useful thing a
+        # count turns up and the thing a product-level posting cannot say.
+        if int(box.counted or 0) <= 0:
+            continue
+        helpers.receive_stock_batch(
+            db, product, int(box.counted), user.id,
+            batch_number=(box.batch_number or f"{take.reference}-FOUND")[:60],
+            expiry_date=box.expiry_date,
+            unit_cost=product.cost_price or None,
+            reference=take.reference,
+            movement_type="stocktake",
+            notes=("Found on the shelf during the count with no record "
+                   "behind it."),
+            branch_id=take.branch_id,
+        )
+        moved = True
+
+    # AND THE BOXES NOBODY FOUND. The breakdown accounts for the whole
+    # count, so a batch still holding stock that was not named on it is not
+    # on that shelf. Emptied rather than deleted, because the batch is the
+    # history of a delivery and that history is still true.
+    others = (db.query(StockBatch)
+              .filter(StockBatch.product_id == product.id,
+                      StockBatch.quantity_remaining > 0))
+    if take.branch_id:
+        others = others.filter(StockBatch.branch_id == take.branch_id)
+    for batch in others:
+        if batch.id in counted_ids:
+            continue
+        was = int(batch.quantity_remaining or 0)
+        batch.quantity_remaining = 0
+        helpers.move_stock(
+            db, product, -was, "stocktake", user.id,
+            reference=take.reference,
+            notes=(f"Batch {batch.batch_number or 'with no number'} was not "
+                   f"on the shelf when it was counted box by box."))
+        moved = True
+    return moved
 
 
 @router.post("/{take_id}/abandon")
