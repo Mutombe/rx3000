@@ -21868,6 +21868,62 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
                     transition: width var(--m) var(--m-ease); }
 
 .st-shelves { display: flex; flex-direction: column; gap: var(--s2); }
+
+/* THE SHELVES ALONG, NOT DOWN.
+   A stack of accordions put the box you type into a screen and a half below
+   the fold in any shop with more than a few bins, and expanding one pushed it
+   further. A row is read the way a shop is walked. It scrolls sideways on its
+   own rather than widening the card. */
+.st-shelf-strip {
+  display: flex; gap: var(--s2);
+  overflow-x: auto; overflow-y: hidden;
+  padding-bottom: var(--s2);
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+.st-shelf-chip {
+  flex: 0 0 auto; scroll-snap-align: start;
+  display: flex; flex-direction: column; gap: 2px;
+  align-items: stretch;
+  min-width: 9.5rem; max-width: 16rem;
+  /* HEIGHT OFF THE CONTENT, NOT OFF THE CONTROL HEIGHT.
+     This is a <button>, so it took the product's one control height - 40px -
+     and a two-line chip does not fit in it. A flex column that is too short
+     does not overflow, it CRUSHES its children: the shelf name rendered at
+     5px against an 18.85px line-height, which on screen is the top sliver of
+     the letters and nothing else. Measured, because it looks like a colour
+     problem and is a height problem. See
+     an-overconstrained-flex-column-crushes-its-children. */
+  height: auto; min-height: 0;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface-sunk);
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+/* Neither line gives way: the name is what the chip is for and the count is
+   why you would choose it. */
+.st-shelf-chip > b,
+.st-shelf-chip > span { flex: 0 0 auto; }
+.st-shelf-chip > b {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.st-shelf-chip > span { font-size: var(--t-xs); color: var(--ink-soft); }
+.st-shelf-chip:hover { background: var(--surface); }
+/* THE ONE BEING WALKED, unmistakably. The list underneath belongs to it, and
+   a selected tab that only differs by a shade leaves somebody wondering which
+   shelf they are reading. */
+.st-shelf-chip.is-on {
+  background: var(--ink); border-color: var(--ink);
+}
+.st-shelf-chip.is-on > b { color: #ffffff; }
+.st-shelf-chip.is-on > span { color: rgba(255, 255, 255, 0.72); }
+/* The lines for the shelf in hand, under the row rather than inside it, so
+   choosing another shelf swaps the list instead of moving the page. */
+.st-shelf-open {
+  margin-top: var(--s2);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  overflow: hidden;
+}
 .st-shelf { border: 1px solid var(--line); border-radius: var(--r-sm);
             overflow: hidden; }
 /* The head is the whole row, so a thumb in an aisle does not have to find a
@@ -29119,10 +29175,74 @@ tbody[aria-busy="true"] td {
 .st-boxes-why { margin: 0; }
 .st-box-rows { list-style: none; margin: 0; padding: 0;
                display: flex; flex-direction: column; gap: var(--s2); }
+/* FIVE COLUMNS, THE SAME FIVE ON EVERY ROW INCLUDING THE HEAD.
+   Batch takes the slack; the rest are fixed at the width of their longest
+   honest value - a date field, a quantity with "of 117" inside it, a short
+   verdict, and a × to drop the row. The quantity column was 7rem with "117
+   expected" as its placeholder, so it rendered as "117 expecte" and the
+   column heads lined up with nothing. */
 .st-box-rows > li {
-  display: grid; grid-template-columns: 1fr 10rem 7rem auto;
+  display: grid;
+  /* The batch column takes the slack, but not all of it: left as `1fr` it
+     grew to 608px on a wide card for a value like "E76444", so the row read
+     as one enormous field and three afterthoughts. Capped, and what is left
+     over sits at the end of the row rather than inside a field. */
+  grid-template-columns: minmax(9rem, 22rem) 11rem 8.5rem 1.75rem;
+  justify-content: start;
   gap: var(--s2); align-items: center;
 }
+/* What the system says about the box: expired, short dated, or nothing. */
+.st-box-mark {
+  font-size: var(--t-xs); color: var(--ink-soft);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.st-box-mark.is-bad { color: var(--danger); font-weight: 600; }
+/* The fifth column, only where a box on this product has something to say. */
+.st-box-rows.has-marks > li {
+  grid-template-columns: minmax(9rem, 22rem) 11rem 8.5rem 6.5rem 1.75rem;
+}
+.st-box-rows:not(.has-marks) .st-box-mark,
+.st-box-rows:not(.has-marks) .st-box-heads > span:nth-child(4) { display: none; }
+/* Dropping a row is a small, quiet act beside four fields - a word saying
+   "Remove" in that gap is wider than the column and louder than the job. */
+.st-box-drop {
+  width: 1.75rem; height: 1.75rem; line-height: 1;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: transparent; color: var(--ink-faint);
+  cursor: pointer; font-size: 15px;
+}
+.st-box-drop:hover { color: var(--danger); border-color: var(--danger); }
+
+/* THREE FIELDS OF EQUAL WIDTH. `.form-row` is a two-up grid, so the third
+   field dropped to a second line at half the width of the pair above it and
+   the card read as two layouts stacked. */
+.st-count-row {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s4); align-items: start;
+}
+@media (max-width: 900px) {
+  .st-count-row { grid-template-columns: minmax(0, 1fr); }
+}
+/* THE UNIT WORD INSIDE THE BOX, not captioned under it.
+   A caption under one field of three is what made this crooked, and unlike a
+   placeholder it is still readable while somebody is typing into the box. */
+/* STRETCHES TO ITS COLUMN. `.adj-part` carried `flex: 1 1 0` and the
+   suffixed box that replaced it did not, so a product with no pack size has
+   one box in a two-box row and it sat at its content width - 289px in a
+   348px column, which is the whole card looking crooked for want of one
+   declaration. */
+.st-suffixed { position: relative; display: block; flex: 1 1 0; min-width: 0; }
+.st-suffixed > input { width: 100%; padding-right: 6.5rem; }
+.st-suffix {
+  position: absolute; right: var(--s3); top: 50%; transform: translateY(-50%);
+  font-size: var(--t-xs); color: var(--ink-faint); pointer-events: none;
+  white-space: nowrap; max-width: 6rem;
+  overflow: hidden; text-overflow: ellipsis;
+}
+/* The quantity boxes in a batch row are narrow, so the word inside them has
+   to be narrower still. */
+.st-box-rows .st-suffixed > input { padding-right: 3.4rem; }
+.st-box-rows .st-suffix { max-width: 3rem; }
 /* COLUMN HEADS, drawn once above the rows. Three bare fields in a line make
    somebody guess which is which, and the guess that goes wrong here puts an
    expiry date into a quantity. Not placeholders: those vanish at the first
@@ -29134,11 +29254,9 @@ tbody[aria-busy="true"] td {
 }
 /* What the system believes, under the box it is about. It spans the row so
    it reads as a note on the line rather than as a fifth column. */
-.st-box-says {
-  grid-column: 1 / -1;
-  display: flex; align-items: center; gap: var(--s2);
-  margin-top: -0.15rem;
-}
+/* `.st-box-says` was a line under each row repeating the placeholder. The
+   fact lives on the row now - see `.st-box-mark` and the suffix inside the
+   quantity box - so every row is one row tall and the heads line up. */
 /* A box that is out of date or nearly is worth seeing before the quantity is
    typed, not after. The tint is on the row, so the whole line carries it. */
 /* The tokens that exist. `--danger-tint` and `--warn-tint` do not, and a

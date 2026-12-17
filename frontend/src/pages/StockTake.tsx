@@ -41,7 +41,7 @@ import PageHead from "../components/PageHead";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
 import InfoHint from "../components/InfoHint";
-import { ArrowCounterClockwise, PencilSimple,
+import { ArrowCounterClockwise, PencilSimple, Plus,
          Warning } from "@phosphor-icons/react";
 import { useSearchParams } from "react-router-dom";
 import SectionNav from "../components/SectionNav";
@@ -1119,24 +1119,6 @@ export default function StockTake() {
               onSaved={() => setSheetKey((n) => n + 1)} />
           )}
 
-          {take && (
-            <CountWorksheet
-              takeId={take.id} reloadKey={sheetKey}
-              onCount={(row: SheetRow) => {
-                // Straight into the count box with the product chosen.
-                // Searching for a line the screen has just listed is work
-                // the screen can do.
-                setPicked({
-                  id: row.product_id, name: row.name,
-                  units_per_pack: row.per_pack, bin_location: row.bin,
-                } as unknown as Product);
-                setLastCount(null); setCounted(""); setPacks("");
-                setNote(""); setExpired(""); setBatches([]);
-                setTimeout(() => countBox.current?.focus(), 0);
-              }}
-              onPrice={(row: SheetRow) => setPricing(row)} />
-          )}
-
           <div className="card">
             <div className="card-head">
               <h3>Still to count</h3>
@@ -1167,27 +1149,49 @@ export default function StockTake() {
                 Every line this count covers has been counted.
               </div>
             ) : (
-              <div className="st-shelves">
-                {shelves.map((shelf) => (
-                  <div key={shelf.bin} className="st-shelf">
-                    <button type="button" className="st-shelf-head"
-                            aria-expanded={walking === shelf.bin}
+              <>
+                {/* THE SHELVES ALONG, NOT DOWN.
+                    Asked for from the counter: "it should be lined
+                    horizontally, I can scroll to see the bins, and then if I
+                    select a bin I can see at the bottom the medicine that has
+                    not been counted yet."
+
+                    It was a stack of accordions, so a shop with twenty
+                    shelves pushed the box you actually type into a screen and
+                    a half down the page - and expanding one pushed it further
+                    still. A row of shelves is read the way a shop is walked:
+                    left to right, one of them at a time, and the lines for
+                    the one you are standing at underneath. */}
+                <div className="st-shelf-strip" role="tablist"
+                     aria-label="Shelves still to count">
+                  {shelves.map((shelf) => (
+                    <button key={shelf.bin} type="button" role="tab"
+                            aria-selected={walking === shelf.bin}
+                            className={`st-shelf-chip${
+                              walking === shelf.bin ? " is-on" : ""}`}
                             onClick={() => setWalking(
                               walking === shelf.bin ? "" : shelf.bin)}>
                       <b>{shelf.bin}</b>
-                      <span className="muted small">
-                        {shelf.lines.length} to count
-                      </span>
+                      <span>{shelf.lines.length} to count</span>
                     </button>
-                    {walking === shelf.bin && shelf.bin === NO_SHELF && (
-                      <p className="muted small st-noshelf">
-                        These are not on any shelf on record, so they cannot be
-                        walked to. Counting them means finding them. Setting a
-                        bin location on each one turns this pile into a round
-                        somebody can do in order.
-                      </p>
-                    )}
-                    {walking === shelf.bin && (
+                  ))}
+                </div>
+                {/* THE LINES FOR THE ONE YOU ARE AT, under the row rather
+                    than inside it, so choosing a different shelf swaps the
+                    list instead of moving everything below it. */}
+                {walking && (() => {
+                  const shelf = shelves.find((x) => x.bin === walking);
+                  if (!shelf) return null;
+                  return (
+                    <div className="st-shelf-open">
+                      {shelf.bin === NO_SHELF && (
+                        <p className="muted small st-noshelf">
+                          These are not on any shelf on record, so they cannot
+                          be walked to. Counting them means finding them.
+                          Setting a bin location on each one turns this pile
+                          into a round somebody can do in order.
+                        </p>
+                      )}
                       <ul className="st-results st-shelf-lines">
                         {shelf.lines.map((line) => (
                           <li key={line.product_id}>
@@ -1213,10 +1217,10 @@ export default function StockTake() {
                           </li>
                         ))}
                       </ul>
-                    )}
-                  </div>
-                ))}
-              </div>
+                    </div>
+                  );
+                })()}
+              </>
             )}
           </div>
 
@@ -1248,7 +1252,18 @@ export default function StockTake() {
                     batch numbers. They are the fields now - see the seeding
                     effect above - so this list would be the same facts twice,
                     and the second copy is the one somebody types from. */}
-                <div className="form-row">
+                {/* THREE FIELDS, ONE ROW, EQUAL WIDTHS.
+                    `.form-row` is a two-up grid, so the note dropped onto a
+                    second line at half the width of the pair above it and the
+                    card read as two different layouts stacked. Asked for
+                    directly: "the fields have to be perfect and symmetrical."
+
+                    The unit words sit INSIDE their boxes rather than as
+                    captions underneath. A caption under one field of three
+                    is the thing that made this crooked, and a word inside
+                    the box is still there while somebody is typing into it -
+                    which a placeholder is not. */}
+                <div className="st-count-row">
                   <div className="field">
                     <label>Counted on the shelf</label>
                     {/* PACKS AND LOOSE, in the order a shelf is read: the
@@ -1258,17 +1273,17 @@ export default function StockTake() {
                         control that does nothing. */}
                     <div className="adj-two">
                       {perPack > 1 && (
-                        <label className="adj-part">
+                        <div className="st-suffixed">
                           <input type="number" min={0} step={1} autoFocus
                             aria-label={`Whole packs of ${perPack}`}
                             value={packs}
                             onChange={(e) => setPacks(e.target.value)} />
-                          <span className="adj-part-what">
+                          <span className="st-suffix">
                             pack{Number(packs) === 1 ? "" : "s"} of {perPack}
                           </span>
-                        </label>
+                        </div>
                       )}
-                      <label className="adj-part">
+                      <div className="st-suffixed">
                         <input
                           ref={countBox} type="number" min={0} step={1}
                           autoFocus={perPack <= 1}
@@ -1276,12 +1291,11 @@ export default function StockTake() {
                             ? "Units beside the whole packs" : "Units counted"}
                           value={counted}
                           onChange={(e) => setCounted(e.target.value)} />
-                        {/* "units", not "loose". Asked for from the counter,
-                            and it is the better word anyway: a shelf holds
-                            boxes and units, and "loose" is a thing you have
-                            to have been taught. */}
-                        <span className="adj-part-what">units</span>
-                      </label>
+                        {/* "units", not "loose": a shelf holds boxes and
+                            units, and "loose" is a word somebody has to have
+                            been taught. */}
+                        <span className="st-suffix">units</span>
+                      </div>
                     </div>
                     {perPack > 1 && saidSomething && (
                       <p className="st-units">
@@ -1302,9 +1316,12 @@ export default function StockTake() {
                         decision by a different person.
                       </InfoHint>
                     </label>
-                    <input type="number" min={0} step={1} value={expired}
-                      onChange={(e) => setExpired(e.target.value)}
-                      placeholder="0" />
+                    <div className="st-suffixed">
+                      <input type="number" min={0} step={1} value={expired}
+                        onChange={(e) => setExpired(e.target.value)}
+                        placeholder="0" />
+                      <span className="st-suffix">units</span>
+                    </div>
                   </div>
                   <div className="field">
                     <label>Note <span className="muted">(optional)</span></label>
@@ -1324,11 +1341,12 @@ export default function StockTake() {
                 <div className="st-boxes">
                   <div className="st-boxes-head">
                     <span>Box by box <span className="muted">(optional)</span></span>
-                    <button type="button" className="linkish small"
+                    <button type="button" className="btn sm ghost"
                             onClick={() => setBatches((b) => [...b, {
                               batch_id: null, batch_number: "",
                               expiry_date: "", counted: "",
                               on_system: null, standing: "" }])}>
+                      <Plus size={13} weight="bold" />{" "}
                       A box it does not know about
                     </button>
                   </div>
@@ -1339,7 +1357,16 @@ export default function StockTake() {
                       still holding it.
                     </p>
                   ) : (
-                    <ul className="st-box-rows">
+                    <ul
+                      /* THE VERDICT COLUMN ONLY EXISTS WHERE THERE IS A
+                         VERDICT. Held open on every row it is a 104px hole
+                         between the quantity and the ×, and a gap with
+                         nothing in it reads as something that failed to
+                         load. Kept as a COLUMN rather than squeezed into
+                         the row, so that when one box is expired every row
+                         still lines up. */
+                      className={`st-box-rows${
+                        batches.some((b) => b.standing) ? " has-marks" : ""}`}>
                       {/* COLUMN HEADS, because three bare fields in a row
                           make somebody guess which is which, and the guess
                           that goes wrong here puts an expiry in a quantity.
@@ -1348,7 +1375,8 @@ export default function StockTake() {
                       <li className="st-box-heads" aria-hidden="true">
                         <span>Batch</span>
                         <span>Expires</span>
-                        <span>On the shelf</span>
+                        <span>Counted</span>
+                        <span />
                         <span />
                       </li>
                       {batches.map((b, i) => (
@@ -1365,30 +1393,41 @@ export default function StockTake() {
                             onChange={(e) => setBatches((rows) => rows.map(
                               (r, j) => j === i
                                 ? { ...r, expiry_date: e.target.value } : r))} />
-                          <input type="number" min={0} step={1} value={b.counted}
-                            placeholder={b.on_system != null
-                              ? `${b.on_system} expected` : "Units"}
-                            aria-label={`Units counted, box ${i + 1}`}
-                            onChange={(e) => setBatches((rows) => rows.map(
-                              (r, j) => j === i
-                                ? { ...r, counted: e.target.value } : r))} />
-                          <button type="button" className="linkish small"
-                            aria-label={`Remove box ${i + 1}`}
-                            onClick={() => setBatches((rows) =>
-                              rows.filter((_, j) => j !== i))}>Remove</button>
-                          {/* WHAT THE SYSTEM BELIEVES, BESIDE THE BOX IT IS
-                              ABOUT. It used to be a separate read-only list
-                              above these fields, so somebody read a batch
-                              number off one and typed it into the other. */}
-                          {(b.standing || b.on_system != null) && (
-                            <span className="st-box-says muted small">
+                          {/* WHAT THE SYSTEM BELIEVES, INSIDE THE BOX IT IS
+                              ABOUT. It was a line of text under the row -
+                              "55 on the system" - repeating what the
+                              placeholder already said, so every row was two
+                              rows tall and the column heads stopped lining
+                              up with anything. */}
+                          <div className="st-suffixed">
+                            <input type="number" min={0} step={1}
+                              value={b.counted}
+                              aria-label={`Units counted, box ${i + 1}`}
+                              onChange={(e) => setBatches((rows) => rows.map(
+                                (r, j) => j === i
+                                  ? { ...r, counted: e.target.value } : r))} />
+                            <span className="st-suffix">
                               {b.on_system != null
-                                && `${b.on_system} on the system`}
-                              {b.standing && (
-                                <span className="badge">{b.standing}</span>
-                              )}
+                                ? `of ${b.on_system}` : "units"}
                             </span>
-                          )}
+                          </div>
+                          {/* Expired or nearly, said on the row rather than
+                              under it, because it is a fact about the box
+                              and the row is the box. */}
+                          {/* ALWAYS THE SAME ELEMENT, empty or not. A bare
+                              <span/> for the rows with nothing to say was a
+                              different element, so the rule that collapses
+                              this column did not reach it and the hole
+                              stayed. Same class, same cell, hidden as one. */}
+                          <span className={`st-box-mark${
+                            b.standing === "EXPIRED" ? " is-bad" : ""}`}>
+                            {b.standing || ""}
+                          </span>
+                          <button type="button" className="st-box-drop"
+                            aria-label={`Remove box ${i + 1}`}
+                            title="Take this box off the count"
+                            onClick={() => setBatches((rows) =>
+                              rows.filter((_, j) => j !== i))}>×</button>
                         </li>
                       ))}
                       {/* SAID WHILE IT CAN STILL BE FIXED. The boxes and the
@@ -1484,6 +1523,31 @@ export default function StockTake() {
               </p>
             )}
           </div>
+
+          {/* THE LEDGER, UNDER THE WORK, NOT OVER IT.
+              This table is 117 rows at this pharmacy and it sat directly
+              beneath the progress card, so the shelves to walk and the box
+              you type into were both below a screen and a half of it. The
+              order a counter needs is: how far am I, which shelf next, type
+              the number - and only then, if they want it, the whole sheet.
+              Asked for in those words from the counter. */}
+          {take && (
+            <CountWorksheet
+              takeId={take.id} reloadKey={sheetKey}
+              onCount={(row: SheetRow) => {
+                // Straight into the count box with the product chosen.
+                // Searching for a line the screen has just listed is work
+                // the screen can do.
+                setPicked({
+                  id: row.product_id, name: row.name,
+                  units_per_pack: row.per_pack, bin_location: row.bin,
+                } as unknown as Product);
+                setLastCount(null); setCounted(""); setPacks("");
+                setNote(""); setExpired(""); setBatches([]);
+                setTimeout(() => countBox.current?.focus(), 0);
+              }}
+              onPrice={(row: SheetRow) => setPricing(row)} />
+          )}
 
           <div className="card">
             <h3>Counted so far</h3>
