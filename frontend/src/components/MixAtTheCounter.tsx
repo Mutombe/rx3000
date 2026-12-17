@@ -385,7 +385,7 @@ export default function MixAtTheCounter(
           <button type="button"
                   className={`mix-what-chip${chosen ? " is-known" : ""}`
                     + `${refused ? " is-refused" : ""}`}
-                  aria-expanded={fixing}
+                  aria-expanded={fixing || !chosen}
                   onClick={() => setFixing(!fixing)}
                   title={chosen
                     ? "What this appears to be. Press to correct it."
@@ -418,7 +418,32 @@ export default function MixAtTheCounter(
 
         {/* The three things the heading stands for, on screen only while
             somebody is putting them right. */}
-        {fixing && (
+        {/* ASKED WHILE THE ANSWER IS NOT KNOWN, collapsed once it is.
+            WHY THIS IS NOT JUST `fixing`.
+
+            Reported from the counter: "I was not seeing the Q.S. features in
+            the UI in the mix modal." They were there, three disclosures down.
+            The q.s. button renders only under `byStrength`; `byStrength` is
+            true only once a `basis` is set; the basis is set by choosing what
+            is being made - and that field lived in here, behind a chip
+            reading "What is this?".
+
+            The chip is the right idea and the default was the wrong way
+            round. The reading comes from the NAME - type "Calamine lotion"
+            and the form, the route and the basis all follow, which is the
+            whole point of `guessPreparation`. But a name it cannot read, or
+            ingredients added before a name is typed, leaves nothing known,
+            and then the one thing on screen about it is a chip that does not
+            say it is standing in front of the strengths. Somebody weighing a
+            cream never learns the bench can work the vehicle out for them.
+
+            So: while nothing is known the question is on screen, because
+            that is when it needs asking. The moment it IS known - read or
+            said - this collapses back to the chip and the ingredients get
+            the room, which is what the comment above asked for.
+
+            Guarded by `a-mixing-bench-asks-what-it-is-making`. */}
+        {(fixing || !chosen) && (
           <div className="mix-fix">
             <div className="field">
               <label htmlFor="mix-form">What is being made</label>

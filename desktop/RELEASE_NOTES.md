@@ -1,62 +1,72 @@
-# 1.8.221
+# 1.8.222
 
-**The stock take is a job you can finish.** Four counts had been opened at
-this pharmacy and one line had ever been counted. Three things were wrong,
-and all three are fixed.
+**The drawer is counted against what it took, not what the bill said.** A
+sale of $154.00 where the scheme covered all but $21.00 put $21.00 in the
+drawer. The cash-up asked the cashier for $154.00 and called her $133.00
+short. Seventeen claimed sales over three weeks, **$814.36 of shortage the
+software invented**, all at the one branch that answers claims at the till.
 
-- **A count opened over a department covered nothing.** The department
-  picker offers the names in your department list; the count matched a
-  different column, which only ever holds two values. So none of the twelve
-  departments matched a single product. A DISPENSARY count now covers its
-  2,817 lines.
-- **Starting a count appeared to do nothing.** The page was handed whichever
-  open count the database returned first — in one case a three-week-old one
-  over a different shelf. It now takes this branch's newest.
-- **There was no way to see how far through you were.** Every product in
-  scope is now listed with what is counted, what is left, what disagreed and
-  what it is worth, searchable, scannable and in shelf order.
+That was the symptom. The cause was that **half of all sales recorded nothing
+about what they took.** The till had two ways of settling: one wrote down each
+payment, the other stamped a figure on the sale and wrote nothing, and a
+comment explained that this was safe because "nothing asks it again". Seven
+things ask it again, and each had grown its own way of guessing. Three of
+those guesses had already been wrong in production - $254.25 missing from a
+month's takings, every ordinary cash sale filed as "On account", and the
+shortage above.
 
-**Counting in packs and loose.** A bay holding three full boxes of thirty
-and seven loose tablets is neither "3" nor "97" to the person looking at it.
-Two fields, in the order a shelf is read, with the total said underneath.
-The same on the Inventory adjust dialog, which had a switch between the two.
+- **Every way of taking money now records itself**: the cash handed over, the
+  change given back, the card, and the shortfall on a claimed sale. Nothing at
+  all when the bill goes on account, because nothing went into a drawer.
+- **A part payment finished later** recorded only the first half. The balance
+  went into a drawer no sheet could see.
+- **The figure on an open drawer** disagreed with the cash-up sheet behind it.
+  One rule now, asked the same way twice.
+- 411 of the 918 settled sales at the live pharmacy had recorded nothing.
+  Those are still read the old way; nothing settled from here on is guessed
+  at.
 
-**Counting box by box.** Record the batch number and expiry off each carton.
-Short-dated stock is found while somebody is still holding it, a carton no
-delivery recorded is kept as the finding it is, and committing the count
-brings the batches into line — including booking in a found carton with the
-date off its own label. Where the boxes do not add up to the count, the
-screen says so and the commit falls back to a whole-product correction.
+## Mixing at the counter
 
-**Prices found while counting.** Correct a cost or a price with the box in
-your hand. It is applied when the count is committed, beside the stock it
-was found with, and the row says what the commit will do before it does it.
-A shelf location is saved at once.
+- **The bench could not reach its own raw materials.** The ingredient search
+  was the dispensary's, which since September has offered only dispensable
+  departments - so every aqueous cream, every paraffin and 8,197 other lines
+  were invisible to the one screen that exists to weigh them. Searching
+  "aqueous" at Chinamano found 9 things; it now finds 36.
+- **The strength and q.s. tools were there and could not be found.** A
+  percentage means nothing until the bench knows whether it is by weight or
+  by volume, so the strength columns - and the **q.s.** button that makes one
+  ingredient up to the final weight - wait until it knows what is being made.
+  It reads that from the name: type "Salicylic acid 2% in aqueous cream" and
+  it settles on a cream, w/w, made up to grams. But a name it cannot read, or
+  ingredients added before a name is typed, left nothing on screen but a small
+  chip reading "What is this?", and nobody could tell that it stood in front
+  of the calculator. **The question is now asked while the answer is unknown,
+  and folds away the moment it is known.**
 
-**Two sheets a count leaves behind**: the variance report a manager signs,
-worst first and priced at cost, and the batch trail that answers "where did
-that expiry come from" six weeks later.
+## Exports and reports
 
-## At the counter
+- **Every export and printed report came out headed with the wrong branch.**
+  The branch you are looking at is sent with every request in the product -
+  except the one that downloads a file, which carried only your sign-in. The
+  server then headed the paper with the business's own address, which at this
+  group is the same street as one of the shops, so a document that had quietly
+  lost its branch looked like it belonged to another one. Standing in
+  Chinamano now prints Chinamano.
 
-- **A manual claim's shortfall could vanish.** If the funder's figure was
-  typed in the fund's money against a claim held in the shop's, the
-  patient's share was floored to nothing: no money on the till, blank labels
-  on the result page. It is now refused at the counter, naming both figures.
-- **155 patients were pointed at a fund in the wrong currency** — every one
-  a ZiG scheme pointing at a US dollar fund — so their claims were
-  denominated in the wrong money. They now follow their own scheme's fund.
-- **A corrected claim could leave the till showing the old one.** A sale
-  with more than one claim returned whichever row came back first, so a
-  reversed claim could be read as the live one.
+## Who sees the Command Centre
 
-## Elsewhere
+- **The Command Centre was open to everybody signed in** - takings, margin,
+  cost and profit, every branch, to a cashier or a dispenser. It now answers
+  the people it is for: the owner, the manager and the bookkeeper. Pharmacists
+  keep the reports and what the shop spent, as before. The same applies to the
+  **Today** screen on the phone.
 
-- **The awaiting-payment list has its pager back on the tab that holds it.**
-- **Older account statements** now itemise what was taken, line by line, and
-  export to Excel. Balances carried over from the previous system can be
-  imported and read in date order with the rest.
-- **The accounts list stopped hiding a quarter of itself** — 416 accounts
-  against a cap of 300, with the search running over what was in hand.
-- **The dispensary history** says whether a script was a repeat, opens its
-  attachments from the row, and marks cash scripts as well as claims.
+## Staff
+
+- **A till operator asked for is looked for first.** Creating a second account
+  for somebody who already has one splits their history in two and leaves a
+  sign-in nobody answers for.
+- **A new password is handed over on paper, never on a screen**, and the till
+  code is cleared with it so a forgotten code cannot be used to take the
+  account back.
