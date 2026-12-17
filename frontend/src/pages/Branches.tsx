@@ -729,28 +729,43 @@ export default function Branches() {
             stood in for a list still being fetched. It waits on the load now,
             at the seven columns the table below actually has. */}
         {list.loading && !branches.length ? (
-          <TableSkeleton cols={7}
-            headers={["Code", "Branch", "City", "Responsible pharmacist",
-                      "Registration", "Licences", ""]} />
+          <TableSkeleton cols={5}
+            headers={["Branch", "City", "Responsible pharmacist",
+                      "Licences", ""]} />
         ) : (
           <div className="cu-scroll">
             <table>
               <thead>
+                {/* FIVE COLUMNS, NOT SEVEN, BECAUSE SEVEN DID NOT FIT.
+                    Code 7rem + Branch 13 + City 8.5 + Pharmacist 13 +
+                    Registration 13 + Licences 13 + three action buttons 19
+                    is 86rem of declared width in a card that is about 65 on
+                    a laptop. The table did not clip any cell - the sweep in
+                    a-cell-is-not-cut-off agrees - it scrolled sideways, and
+                    the actions were the half that went off the edge. A row
+                    of buttons you have to find by scrolling is a row of
+                    buttons nobody presses.
+
+                    The code and the registration number are how a branch is
+                    IDENTIFIED, not how it is read: nobody scans down a
+                    column of MCAZ numbers. They belong under the name, which
+                    is where you look once you have found the row. That frees
+                    20rem and the five that are left are all things somebody
+                    actually compares between shops. */}
                 <tr>
-                  <Th className="col-code">Code</Th><Th className="col-name">Branch</Th><Th className="col-city">City</Th>
-                  <Th className="col-name">Responsible pharmacist</Th><Th className="col-name">Registration</Th>
+                  <Th className="br-col-who">Branch</Th><Th className="col-city">City</Th>
+                  <Th className="br-col-who-pharmacist">Responsible pharmacist</Th>
                   {/* Whether the shop may lawfully open. It was three sections
                       away under its own sidebar entry, so a manager reading
                       this table had no way to know that the branch on row two
                       has no premises licence on file. */}
-                  <Th className="col-name">Licences</Th><th className="actions" />
+                  <Th className="br-col-who-licences">Licences</Th><th className="actions" />
                 </tr>
               </thead>
               <tbody>
                 {branches.map((b) => (
                   <tr key={b.id}
                       className={`${b.active ? "" : "is-off"} ${rowClass(list.stateOf(b))}`.trim()}>
-                    <td className="mono">{b.code}</td>
                     <td className="br-name">
                       {/* A way into the shop. The table offered a row of
                           actions and no way to look at the thing they act
@@ -758,6 +773,15 @@ export default function Branches() {
                       <EntityLink kind="branch" id={b.id}>{b.name}</EntityLink>
                       {b.is_default && <span className="badge ok">Default</span>}
                       {!b.active && <span className="badge muted">Closed</span>}
+                      {/* WHAT IDENTIFIES IT, under what it is called. Two
+                          columns of reference data nobody reads down, put
+                          where somebody looks once they have the row. */}
+                      <span className="br-ref mono">
+                        {b.code}
+                        {b.registration_no
+                          ? <> · {b.registration_no}</>
+                          : <span className="muted"> · no registration number</span>}
+                      </span>
                     </td>
                     <td><span className="clip" title={b.city}>
                       {b.city || <span className="muted">None</span>}</span></td>
@@ -771,7 +795,6 @@ export default function Branches() {
                         )}
                       </span>
                     </td>
-                    <td className="mono muted">{b.registration_no || "none"}</td>
                     <td>
                       {/* The one figure that decides whether the shop opens,
                           linked to the register that explains it. Silent while

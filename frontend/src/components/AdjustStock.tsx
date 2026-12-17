@@ -125,7 +125,22 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
    * second kind of stock, and `quantity_on_hand` is units - so the two
    * boxes are added together here and nothing downstream learns a new
    * number. */
-  const each = perPackOf(product);
+  /* THE PACK SIZE, WHICH IS OFTEN NOT RECORDED AND THEN NOTHING CAN SPLIT.
+   *
+   *  `each` comes off the product and is 1 for anything nobody has told us
+   *  about - 8,693 of this pharmacy's active lines, which is why the two
+   *  fields below appear on only three lines in ten. Asked for again from
+   *  the counter as "an option for packs and units separately on quantity",
+   *  when the fields were already there and simply had no divisor.
+   *
+   *  Held in state rather than read straight off the product, so answering
+   *  it splits the boxes immediately instead of after a reload. */
+  const [learned, setLearned] = useState<number | null>(null);
+  const each = learned ?? perPackOf(product);
+  const [saying, setSaying] = useState(false);
+  const [perPackSaid, setPerPackSaid] = useState("");
+  const [savingPack, setSavingPack] = useState(false);
+  const mayPrice = useCan("stock.price");
   const [packs, setPacks] = useState("");
   const [count, setCount] = useState(String(here));
   const [batch, setBatch] = useState("");
@@ -146,7 +161,34 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
     setCount(mode === "set"
       ? String(packsMatter(each) ? split.loose : here)
       : "");
-  }, [mode]);
+  }, [mode, each]);
+
+  /** Say how many units are in a pack, and split the boxes from then on.
+   *
+   *  WHY THE PRICE IS NAMED BEFORE IT IS PRESSED. `per_unit()` on the server
+   *  is the pack price over this number, so answering 30 on a line priced at
+   *  14.25 moves one tablet from 14.25 to 0.475. That is the right
+   *  arithmetic and it is still a price change, which is why the server
+   *  gates it on `stock.price` and why the sentence under the field says
+   *  what the new figure will be rather than letting somebody find out at a
+   *  till.
+   */
+  async function sayThePack() {
+    const n = Math.floor(Number(perPackSaid));
+    if (!Number.isFinite(n) || n < 1) return;
+    setSavingPack(true);
+    try {
+      const said = await api.post<{ units_per_pack: number; message: string }>(
+        `/api/products/${product.id}/pack-size`, { units_per_pack: n });
+      setLearned(said.units_per_pack);
+      setSaying(false);
+      toast.ok(said.message);
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setSavingPack(false);
+    }
+  }
 
   const looseRaw = count.trim() === "" ? 0 : Number(count);
   const packsRaw = packs.trim() === "" ? 0 : Number(packs);
@@ -357,6 +399,59 @@ export default function AdjustStock({ product, onClose, onAdjusted, prescription
               </label>
             </div>
           </div>
+
+          {/* NOBODY HAS SAID WHAT A PACK IS, so there is nothing to split by.
+              Offered here because this is where somebody is holding the box,
+              and the product form - where this field has always lived - is
+              not somewhere a person counting a shelf is going to go.
+
+              Only to whoever may change a price, because that is what this
+              is: the pack price divided by the number given. */}
+          {!packsMatter(each) && mayPrice && (
+            saying ? (
+              <div className="adj-learn">
+                <label className="adj-part">
+                  <input className="adj-count" type="number" min={1} autoFocus
+                         inputMode="numeric"
+                         aria-label="How many units in one pack"
+                         value={perPackSaid}
+                         onChange={(e) => setPerPackSaid(e.target.value)} />
+                  <span className="adj-part-what">units in a pack</span>
+                </label>
+                <p className="muted small">
+                  {Number(perPackSaid) > 1 && product.unit_price
+                    ? `One unit would price at `
+                      + `${(product.unit_price / Math.floor(Number(perPackSaid)))
+                           .toFixed(4)} rather than `
+                      + `${Number(product.unit_price).toFixed(4)}, because the `
+                      + `price on file is what a whole pack sells for.`
+                    : "The price on file is what a whole pack sells for, so "
+                      + "this also decides what one unit costs."}
+                </p>
+                <div className="btn-row">
+                  <button type="button" className="btn sm primary"
+                          disabled={savingPack || !(Number(perPackSaid) >= 1)}
+                          onClick={sayThePack}>
+                    {savingPack ? "Saving…" : "Save the pack size"}
+                  </button>
+                  <button type="button" className="btn sm ghost"
+                          onClick={() => setSaying(false)}>
+                    Not now
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="muted small adj-learn-offer">
+                No pack size is recorded for this, so it is counted in single
+                units.{" "}
+                <button type="button" className="linkish"
+                        onClick={() => { setPerPackSaid(""); setSaying(true); }}>
+                  Say how many are in a pack
+                </button>{" "}
+                to count it in boxes and loose.
+              </p>
+            )
+          )}
 
           {/* The other figure, worked out rather than left to be worked out.
               This is the whole point of the switch: a person holding three

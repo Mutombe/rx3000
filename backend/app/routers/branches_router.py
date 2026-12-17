@@ -154,7 +154,23 @@ def make_default(branch_id: int, db: Session = Depends(get_db),
         raise HTTPException(404, "Branch not found")
     if not branch.active:
         raise HTTPException(400, "A closed branch cannot be the default.")
-    db.query(Branch).update({Branch.is_default: False}, synchronize_session=False)
+    # THIS PHARMACY'S BRANCHES, NAMED IN THE FILTER.
+    #
+    # It was `db.query(Branch).update(...)` with nothing else, and a bulk
+    # UPDATE does not go through the session's tenancy filter the way a
+    # SELECT does. So making a branch the default here cleared `is_default`
+    # for EVERY pharmacy in the deployment. The others did not notice at
+    # once: `branches.default_branch` finds nothing flagged, falls to
+    # `order_by(Branch.id).first()` and flags whichever is lowest - so their
+    # default silently moved to a shop nobody chose, and that function is
+    # what decides where a stock take lands and whose address heads a
+    # document.
+    #
+    # Proved by running this against two pharmacies: B's default was cleared
+    # by a press at A.
+    (db.query(Branch)
+       .filter(Branch.pharmacy_id == branch.pharmacy_id)
+       .update({Branch.is_default: False}, synchronize_session=False))
     branch.is_default = True
     db.commit()
     return {"message": f"{branch.name} is now the default branch."}
