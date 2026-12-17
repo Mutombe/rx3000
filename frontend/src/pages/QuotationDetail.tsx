@@ -39,6 +39,7 @@ import {
   FilePdf,
   PaperPlaneTilt,
   Plus,
+  Receipt,
   TextAa,
   Trash,
 } from "@phosphor-icons/react";
@@ -115,7 +116,18 @@ interface Quote {
   tax_percent?: number | null;
   tax?: number | null;
   due?: number;
+  /** What the customer has already handed over, and how. A deposit is a
+   *  fact about the document - no drawer in this system moved - so it is
+   *  printed and subtracted, never recorded as a payment. */
+  paid?: number;
+  paid_note?: string;
+  /** What is left. Equal to `due` where nothing has been paid. */
+  balance?: number;
+  /** A deposit larger than the bill, said as itself rather than as a
+   *  negative balance that invites a refund at a confused counter. */
+  overpaid?: number;
   also_total: number | null;
+  also_balance?: number | null;
   banking: string;
   terms: string;
   notes: string;
@@ -182,6 +194,36 @@ export default function QuotationDetail() {
    *  arithmetic rather than its own. The totals on a quotation are the thing
    *  a customer argues about; two places working them out is one place to be
    *  wrong in. */
+  /** Bill an accepted quotation.
+   *
+   *  NOT THROUGH `push`, WHICH IS THE TRAP HERE. `push` takes whatever comes
+   *  back and puts it in state as the quotation - every other call on this
+   *  page answers with one - and this answers with a SALE. Pushed through
+   *  there, the screen would quietly replace the quotation it is showing
+   *  with an invoice shaped nothing like it, and every field on the page
+   *  would read undefined.
+   *
+   *  So it reloads instead, which is also what the screen needs: the
+   *  quotation's own status has changed to invoiced and the buttons above
+   *  depend on it.
+   */
+  async function bill() {
+    setBusy(true);
+    try {
+      const said = await api.post<{ sale_number: string; message: string }>(
+        `/api/quotations/${quoteId}/invoice`);
+      toast.ok(said.message || `${q?.number} is now ${said.sale_number}.`);
+      load();
+    } catch (e) {
+      //: The refusal here is a sentence worth reading - it names the line
+      //: that has to be picked from the catalogue before this can work - so
+      //: it is shown as it was written rather than replaced with a generic.
+      toast.error(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function push<T>(call: () => Promise<T>, said?: string) {
     setBusy(true);
     try {
@@ -474,6 +516,30 @@ export default function QuotationDetail() {
           >
             <PaperPlaneTilt size={15} /> Mark as sent
           </BusyButton>
+        )}
+        {/* THE QUOTE IS ACCEPTED, SO BILL IT.
+            It raises a SALE that nobody has paid, which joins the
+            awaiting-payment list and is settled at a till like anything
+            else - so every machinery that counts money already applies to
+            it, and there is no second kind of document with its own
+            numbering to disagree with the first.
+            Offered once it has been sent, because billing a draft is
+            billing something the customer has not seen; and never again
+            afterwards, because a second invoice for one quotation is a
+            customer billed twice. */}
+        {mayQuote && q.status === "sent" && (
+          <BusyButton
+            className="btn primary"
+            busyLabel="Raising the invoice…"
+            onClick={bill}
+          >
+            <Receipt size={15} /> Make it an invoice
+          </BusyButton>
+        )}
+        {q.status === "invoiced" && (
+          <span className="badge ok qd-billed">
+            <Receipt size={13} /> Invoiced
+          </span>
         )}
       </div>
 
@@ -815,14 +881,47 @@ export default function QuotationDetail() {
                 <b>{q.currency} {money(q.tax)}</b>
               </div>
             )}
+            {/* WHAT THEY HAVE ALREADY HANDED OVER. Drawn only where there
+                IS one: a quotation with no deposit must not carry a line
+                reading "less paid 0.00", which reads as a mistake in the
+                document rather than as the absence of one. The same rule as
+                the PDF, because this strip IS the PDF on screen. */}
+            {!!q.paid && (
+              <div className="qd-tot-row qd-tot-paid">
+                <span>
+                  Less paid{q.paid_note ? ` · ${q.paid_note}` : ""}
+                </span>
+                <b>-{q.currency} {money(q.paid)}</b>
+              </div>
+            )}
             <div className="qd-tot-bar">
-              <span>Total</span>
-              <b>{q.currency} {money(q.due ?? q.total)}</b>
+              {/* The band changes its WORD, not just its figure. "Total
+                  70.00" under lines adding to 110.00 reads as a document
+                  that cannot add up. */}
+              <span>{q.paid ? "Balance due" : "Total"}</span>
+              <b>
+                {q.currency}{" "}
+                {money(q.paid ? (q.balance ?? 0) : (q.due ?? q.total))}
+              </b>
             </div>
-            {q.also_total != null && q.also_currency && (
+            {/* A DEPOSIT BIGGER THAN THE BILL, said rather than hidden. The
+                balance is floored at nought, so without this the screen
+                would simply show nothing owing and nobody would know the
+                customer is owed money back. */}
+            {!!q.overpaid && (
+              <div className="qd-tot-row qd-tot-over">
+                <span>Paid more than the quotation by</span>
+                <b>{q.currency} {money(q.overpaid)}</b>
+              </div>
+            )}
+            {q.also_currency
+              && (q.paid ? q.also_balance != null : q.also_total != null) && (
               <div className="qd-tot-row qd-tot-also">
                 <span>{q.also_currency}, at {q.also_rate}</span>
-                <b>{q.also_currency} {money(q.also_total)}</b>
+                <b>
+                  {q.also_currency}{" "}
+                  {money(q.paid ? (q.also_balance ?? 0) : (q.also_total ?? 0))}
+                </b>
               </div>
             )}
           </div>
@@ -878,6 +977,35 @@ export default function QuotationDetail() {
                      disabled={locked || !q.also_currency}
                      onBlur={(e) => Number(e.target.value || 0) !== (q.also_rate || 0)
                        && head({ also_rate: e.target.value })} />
+            </label>
+            {/* ALREADY PAID, beside the other money settings rather than
+                in the document body: it is a figure ABOUT the quotation,
+                like the tax rate and the second currency, and the line it
+                produces on the paper is drawn from it. */}
+            <label>
+              <span className="qd-lbl">Already paid</span>
+              <input className="qd-in" type="number" min="0" step="0.01"
+                     defaultValue={q.paid ? String(q.paid) : ""}
+                     disabled={locked} placeholder="nothing yet"
+                     aria-label="What the customer has already paid"
+                     onBlur={(e) => {
+                       const typed = e.target.value.trim();
+                       if (Number(typed || 0) !== (q.paid ?? 0)) {
+                         head({ amount_paid: typed });
+                       }
+                     }} />
+            </label>
+            <label>
+              <span className="qd-lbl">How it was paid</span>
+              {/* Their words, printed beside the figure. "Deposit, EcoCash,
+                  12 Dec" is what makes the line answerable three weeks
+                  later; an amount on its own is not. */}
+              <input className="qd-in" defaultValue={q.paid_note ?? ""}
+                     disabled={locked || !q.paid}
+                     placeholder={q.paid ? "deposit, EcoCash" : "—"}
+                     aria-label="How the deposit was paid"
+                     onBlur={(e) => e.target.value !== (q.paid_note ?? "")
+                       && head({ paid_note: e.target.value })} />
             </label>
             <label>
               <span className="qd-lbl">Tax %</span>

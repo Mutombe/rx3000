@@ -5632,6 +5632,22 @@ class Quotation(Base, TenantMixin):
     #: than not and the line is simply absent when it is. A hard-coded rate
     #: would put VAT on a quotation that should carry none.
     tax_percent = Column(Float, nullable=True)
+    #: WHAT THE CUSTOMER HAS ALREADY HANDED OVER against this quotation.
+    #:
+    #: A deposit, a part payment, a trade-in allowance. It is not a tender -
+    #: no drawer has moved in this system and a quotation is not a sale - it
+    #: is a FACT ABOUT THE DOCUMENT: "you have paid this much, this is what
+    #: is left". Printed on the quotation because that is the figure the
+    #: customer reads, and kept here rather than typed into the notes so the
+    #: balance can be arithmetic rather than prose.
+    #:
+    #: Nought by default, which prints nothing: a quotation with no deposit
+    #: should not carry a line saying "less paid 0.00".
+    amount_paid = Column(Float, default=0.0)
+    #: How and when, in their words - "deposit by EcoCash, 12 Dec". Free
+    #: text on purpose: this is a receipt somebody else issued and we are
+    #: repeating it, not a payment we are recording.
+    paid_note = Column(String(120), default="")
 
     quoted_on = Column(Date, default=date.today, nullable=False, index=True)
     #: HOW LONG THE PRICES HOLD. Never blank in practice: a quotation with no

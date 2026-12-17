@@ -43,6 +43,11 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "quotations": {
         "subject": "VARCHAR(160) DEFAULT ''",
         "tax_percent": "FLOAT",
+        # A deposit already taken, and how it was taken. See the note on
+        # `Quotation.amount_paid`: the document has to be able to say "you
+        # have paid this much and this is what is left".
+        "amount_paid": "FLOAT DEFAULT 0",
+        "paid_note": "VARCHAR(120) DEFAULT ''",
     },
     # Where a shorthand code is read two ways, said beside the code.
     "dosage_abbreviations": {

@@ -27137,6 +27137,18 @@ textarea.qd-in {
   font-weight: 700; color: var(--qd-body);
   font-variant-numeric: tabular-nums;
 }
+/* A DEPOSIT ALREADY TAKEN. It subtracts, so it is drawn as a subtraction -
+   the minus is on the figure and the row sits directly above the bar whose
+   number it changed, which is the order the paper puts them in. */
+.qd-tot-paid > b { color: var(--danger); }
+/* Paid more than the bill. The balance floors at nought, so without a line
+   of its own an overpayment is simply invisible and the customer is owed
+   money nobody on this screen can see. */
+.qd-tot-over {
+  color: var(--warn, var(--qd-soft));
+}
+.qd-tot-over > b { color: var(--warn, var(--qd-body)); }
+
 /* THE DOCUMENT'S OWN EMPHASIS: a solid navy bar, because the total is the one
    figure on the page that is read first and argued about afterwards. */
 .qd-tot-bar {

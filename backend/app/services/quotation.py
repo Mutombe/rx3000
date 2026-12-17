@@ -268,6 +268,22 @@ def facts(db: Session, row: Quotation) -> dict:
     tax = (round(total * float(tax_pct) / 100.0, 2)
            if tax_pct not in (None, "") else None)
     due = round(total + (tax or 0), 2)
+
+    # ---- WHAT THEY HAVE ALREADY HANDED OVER, AND WHAT IS LEFT ------------
+    #
+    # Worked out HERE, with the rest of the money, because the screen, the
+    # PDF and the Word file all read this one dictionary. A balance computed
+    # on the editor and again in the document is two subtractions that agree
+    # until somebody changes the tax rate.
+    #
+    # Capped at the bill. A deposit larger than the quotation is somebody
+    # typing, or a quotation that shrank after a deposit was taken, and
+    # printing "balance due -40.00" invites the customer to ask for forty
+    # dollars at a counter that has no idea what they are talking about.
+    # The overpayment is reported separately so the screen can say so.
+    paid = round(min(max(float(row.amount_paid or 0.0), 0.0), due), 2)
+    over = round(max(float(row.amount_paid or 0.0) - due, 0.0), 2)
+    balance = round(due - paid, 2)
     return {
         #: THE ROW'S OWN ID, which this did not carry and should have.
         #:
@@ -325,10 +341,26 @@ def facts(db: Session, row: Quotation) -> dict:
         "tax_percent": tax_pct,
         "tax": tax,
         "due": due,
+        #: Nought prints nothing: a quotation with no deposit must not carry
+        #: a line reading "less paid 0.00", which looks like a mistake.
+        "paid": paid,
+        "paid_note": row.paid_note or "",
+        #: What the customer actually owes now. Equal to `due` where nothing
+        #: has been paid, so a document can print this line always and a
+        #: screen can decide whether the pair above it is worth showing.
+        "balance": balance,
+        #: A deposit bigger than the bill, said rather than hidden in a
+        #: negative balance. Nought in the ordinary case.
+        "overpaid": over,
         #: The same money in the currency they will actually transfer. Off
         #: `due` rather than `total`, because a clinic transferring locally
         #: transfers the whole bill and not the part before tax.
         "also_total": (round(due * rate, 2) if rate > 0 else None),
+        #: The same conversion for what is actually left to transfer. A
+        #: customer who has paid a deposit transfers the balance, and a
+        #: document that converts only the full bill makes them do the sum
+        #: in the wrong currency.
+        "also_balance": (round(balance * rate, 2) if rate > 0 else None),
         "banking": row.banking or "",
         "terms": row.terms or "",
         "notes": row.notes or "",

@@ -320,10 +320,49 @@ def as_pdf(f: dict) -> bytes:
         flow.append(lead)
         flow.append(Spacer(1, 1.5 * mm))
 
+    # WHAT THEY HAVE ALREADY HANDED OVER, AND WHAT IS LEFT.
+    #
+    # Drawn only where there IS a deposit: a quotation with nothing paid
+    # against it must not carry a line reading "less paid 0.00", which looks
+    # like a mistake in the document rather than an absence of one.
+    #
+    # The band at the bottom then says BALANCE DUE rather than TOTAL, because
+    # the figure in it has changed meaning - and a customer reading "TOTAL
+    # 70.00" under lines adding to 110.00 would reasonably think the paper
+    # was wrong.
+    paid = float(f.get("paid") or 0.0)
+    if paid:
+        note = (f" · {f['paid_note']}" if f.get("paid_note") else "")
+        after = Table(
+            [["", Paragraph(f"Less paid{note}", styles["body"]),
+              Paragraph(f"-{_money(paid, cur)}",
+                        ParagraphStyle("s3", parent=styles["strong"],
+                                       alignment=2))]],
+            # WIDER THAN THE ROWS ABOVE IT, because this label carries the
+            # note with it - "Less paid · deposit, EcoCash" - and at the
+            # 0.24 the tax rows use it wrapped onto a second line, leaving
+            # the amount stranded beside the wrap. Rendered and looked at.
+            colWidths=[wide * 0.34, wide * 0.42, wide * 0.24])
+        after.setStyle(TableStyle([
+            ("LEFTPADDING", (0, 0), (-1, -1), 7),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ]))
+        flow.append(after)
+        flow.append(Spacer(1, 1.5 * mm))
+
     grand = Table(
-        [["", Paragraph("TOTAL", styles["totl"]),
-          Paragraph(_money(f["due"], cur), styles["totw"])]],
-        colWidths=[wide * 0.52, wide * 0.18, wide * 0.30])
+        [["", Paragraph("BALANCE DUE" if paid else "TOTAL", styles["totl"]),
+          Paragraph(_money(f["balance"] if paid else f["due"], cur),
+                    styles["totw"])]],
+        # "BALANCE DUE" IS TWO WORDS AND "TOTAL" IS ONE. The band was sized
+        # for the short one, so the longer label broke over two lines inside
+        # a solid colour block - which on the one figure the customer is
+        # going to pay looks like a fault in the paper. Measured by
+        # rendering it, not by reading the table.
+        colWidths=([wide * 0.40, wide * 0.30, wide * 0.30] if paid
+                   else [wide * 0.52, wide * 0.18, wide * 0.30]))
     grand.setStyle(TableStyle([
         ("BACKGROUND", (1, 0), (-1, -1), brand.INK),
         ("VALIGN", (1, 0), (-1, -1), "MIDDLE"),
@@ -334,10 +373,16 @@ def as_pdf(f: dict) -> bytes:
     ]))
     flow.append(grand)
 
-    if f["also_total"] is not None and f["also_currency"]:
+    #: FOLLOWS THE FIGURE ABOVE IT. Where a deposit has been taken the band
+    #: says BALANCE DUE, so converting the whole bill here would have the
+    #: customer transfer the wrong amount in the other currency - and that
+    #: is the number a clinic's accounts department actually types.
+    shown = (f.get("also_balance") if paid and f.get("also_balance") is not None
+             else f["also_total"])
+    if shown is not None and f["also_currency"]:
         flow.append(Spacer(1, 2.5 * mm))
         flow.append(Paragraph(
-            f"<b>{f['also_currency']} {f['also_total']:,.2f}</b> at "
+            f"<b>{f['also_currency']} {shown:,.2f}</b> at "
             f"{f['also_rate']:,.4f} {f['also_currency']} to the "
             f"{f['currency']}, the rate on {f['quoted_on']}.",
             ParagraphStyle("alt", parent=styles["small"], alignment=2)))
@@ -589,9 +634,23 @@ def as_docx(f: dict) -> bytes:
     if f.get("tax") is not None:
         _money_row("Subtotal", f["total"], bold=False)
         _money_row(f"Tax ({f['tax_percent']:g}%)", f["tax"], bold=False)
-    _money_row("TOTAL", f["due"])
+    #: The same three lines as the PDF, in the same order, because the two
+    #: are the same document in two formats and a customer may hold both.
+    paid = float(f.get("paid") or 0.0)
+    if paid:
+        note = (f" · {f['paid_note']}" if f.get("paid_note") else "")
+        _money_row(f"Less paid{note}", -paid, bold=False)
+    _money_row("BALANCE DUE" if paid else "TOTAL",
+               f["balance"] if paid else f["due"])
 
-    if f["also_total"] is not None and f["also_currency"]:
+    #: THE CONVERSION FOLLOWS THE FIGURE ABOVE IT. A customer who has paid
+    #: a deposit transfers the balance, so converting the whole bill would
+    #: have them send the wrong amount in the other currency.
+    if paid and f.get("also_balance") is not None and f["also_currency"]:
+        d.add_paragraph(
+            f"{f['also_currency']} {f['also_balance']:,.2f} at "
+            f"{f['also_rate']:g} to the {f['currency']}")
+    elif f["also_total"] is not None and f["also_currency"]:
         d.add_paragraph(
             f"{f['also_currency']} {f['also_total']:,.2f} at "
             f"{f['also_rate']:,.4f} {f['also_currency']} to the "

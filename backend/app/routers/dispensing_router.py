@@ -8,7 +8,7 @@ Three distinct workflows:
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
-from sqlalchemy import and_, case, func, or_, true
+from sqlalchemy import and_, case, func, not_, or_, true
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import auth, helpers, schedule_policy, schemas
@@ -1240,6 +1240,27 @@ def _history_base(db: Session, *, q: str = "", patient_id: int = 0,
     return query
 
 
+def _taken_back():
+    """A claim or a dispensing that was withdrawn, however it was withdrawn.
+
+    TWO DIFFERENT REVERSALS, AND A DISPENSER MEANS EITHER.
+
+    Measured on the real data: 0 dispensings carry `reversed_at` and 20
+    claims do. Written as the dispensing's own reversal alone - which is how
+    the Reversed chip read first - that tab was permanently empty while
+    twenty reversals sat in the system with nowhere to be seen.
+
+    WRITTEN ONCE because two chips now ask it. The Reversed chip shows these
+    and "Rx unlinked (claims)" must not count them, and the file above
+    already says what happens when one question is answered in three places:
+    two chips end up disagreeing about the same row, which on a screen made
+    of chips that are supposed to partition is the whole game.
+    """
+    return or_(Dispensing.reversed_at.isnot(None),
+               Claim.reversed_at.isnot(None),
+               Claim.status == "reversed")
+
+
 def _paper_on_file(db: Session):
     """The claim ids whose paper is on file, as a scalar subquery.
 
@@ -1287,15 +1308,7 @@ def view_condition(view: str, paper: str = "", db: Session | None = None):
         where = and_(Claim.status.in_(("approved", "settled")),
                      Claim.patient_liable <= 0.005)
     elif view == "reversed":
-        # TWO DIFFERENT REVERSALS, AND A DISPENSER MEANS EITHER.
-        #
-        # Measured on the real data: 0 dispensings carry `reversed_at` and 20
-        # claims do. Written as the dispensing's own reversal alone - which
-        # is how it read first - this tab was permanently empty while twenty
-        # reversals sat in the system with nowhere to be seen.
-        where = or_(Dispensing.reversed_at.isnot(None),
-                    Claim.reversed_at.isnot(None),
-                    Claim.status == "reversed")
+        where = _taken_back()
     elif view == "rx_claim" and db is not None:
         where = and_(Claim.id.isnot(None), Claim.id.in_(_paper_on_file(db)))
     elif view == "rx_cash" and db is not None:
@@ -1322,8 +1335,16 @@ def view_condition(view: str, paper: str = "", db: Session | None = None):
         # has no funder and so cannot be rejected by one, and the page it
         # wants filed is the pharmacy's own record - which is wanted whatever
         # anybody said about money.
+        #: AND NOT ONE THAT WAS TAKEN BACK. 256 of the 397 claims in this
+        #: pile at CareXpress are reversed - nearly two thirds of a worklist
+        #: made of rows nobody will ever be asked about. A funder does not
+        #: ring up for the prescription behind a claim that was withdrawn
+        #: any more than for one they refused, and the Reversed chip beside
+        #: this one is where they belong. Same expression as that chip, so
+        #: the two cannot disagree about a row.
         where = and_(Claim.id.isnot(None),
                      Claim.status != "rejected",
+                     not_(_taken_back()),
                      Claim.id.notin_(_paper_on_file(db)))
     elif view == "rx_cash_unlinked" and db is not None:
         # NOT "no ClaimDocumentLink": a cash sale has no claim, so it could

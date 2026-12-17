@@ -22,7 +22,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..auth import get_current_user
 from ..database import get_db
-from ..models import Company, Product, Quotation, QuotationItem, User
+from .. import helpers
+from ..models import (Company, Product, Quotation, QuotationItem,
+                      Sale, SaleItem, User)
 from ..services import permissions, quotation as quotes, quotation_doc
 
 router = APIRouter(prefix="/api/quotations", tags=["quotations"])
@@ -178,8 +180,24 @@ def edit_quotation(quotation_id: int, payload: dict = Body(...),
                     400, "The tax rate has to be a number of percent, or "
                          "left empty where no tax applies.")
 
+    #: WHAT THEY HAVE ALREADY PAID. Refused rather than coerced where it is
+    #: not a number: a deposit silently read as nought prints a balance for
+    #: the whole bill and the customer is asked twice for the same money.
+    if "amount_paid" in payload:
+        raw = payload.get("amount_paid")
+        if raw in (None, ""):
+            row.amount_paid = 0.0
+        else:
+            try:
+                row.amount_paid = max(0.0, round(float(raw), 2))
+            except (TypeError, ValueError):
+                raise HTTPException(
+                    400, "What has been paid has to be an amount, or left "
+                         "empty where nothing has.")
+
     for field in ("customer_name", "customer_address", "customer_contact",
-                  "their_reference", "subject", "banking", "terms", "notes"):
+                  "their_reference", "subject", "banking", "terms", "notes",
+                  "paid_note"):
         if field in payload:
             setattr(row, field, (payload[field] or ""))
     if "company_id" in payload:
@@ -395,6 +413,121 @@ def mark_sent(quotation_id: int, db: Session = Depends(get_db),
 
 
 # -------------------------------------------------------------- the wording
+@router.post("/{quotation_id}/invoice")
+def make_it_an_invoice(quotation_id: int, db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user)):
+    """Turn an accepted quotation into a bill the till can take money for.
+
+    WHAT AN INVOICE IS HERE, AND WHAT IT IS NOT.
+
+    It is a SALE, raised and not yet paid - the same row the dispensary and
+    the counter already make, so it appears on the awaiting-payment list, is
+    settled at a till like anything else, and every piece of machinery that
+    counts money already applies to it. It is deliberately NOT a second kind
+    of document with its own numbering and its own totals: two systems that
+    both think they are the bill is how a pharmacy ends up chasing one that
+    was already paid.
+
+    SO IT IS NOT SETTLED HERE. The deposit on the quotation is a receipt
+    somebody else issued and we are repeating - see `Quotation.amount_paid` -
+    and writing it in as a tender would put money in a drawer nobody opened.
+    It travels on the sale as what the customer has already handed over, and
+    the till collects the balance.
+
+    A LINE THAT IS NOT A PRODUCT STOPS THIS, BY NAME. A sale line must name
+    something in the catalogue - `SaleItem.product_id` is NOT NULL, because a
+    sale moves stock - and a quotation may carry free text. Skipping those
+    silently would bill the customer for less than they agreed to and nobody
+    would see it until the money did not match. So it refuses and says which
+    line, which is a thirty-second fix on the quotation.
+    """
+    _may_price(db, user)
+    row = _get(db, quotation_id)
+    if (row.status or "") == "invoiced":
+        raise HTTPException(
+            400, f"{row.number} has already been invoiced. A second invoice "
+                 f"for the same quotation is a customer billed twice.")
+
+    lines = [l for l in sorted(row.items, key=lambda x: (x.sort_order or 0, x.id))
+             if not l.is_heading]
+    if not lines:
+        raise HTTPException(
+            400, f"{row.number} has nothing on it to bill.")
+    loose = [l for l in lines if not l.product_id]
+    if loose:
+        which = "; ".join((l.description or "a line without a description")[:60]
+                          for l in loose[:3])
+        raise HTTPException(
+            400,
+            f"{len(loose)} line(s) on {row.number} are typed in rather than "
+            f"chosen from the catalogue, and a bill has to name what it is "
+            f"selling: {which}. Pick the product on those lines, or take "
+            f"them off, and invoice it again.")
+
+    facts = quotes.facts(db, row)
+    sale = Sale(
+        sale_number=helpers.next_number(db, Sale, "INV", "sale_number"),
+        branch_id=row.branch_id,
+        pharmacy_id=row.pharmacy_id,
+        cashier_id=user.id,
+        #: RAISED, NOT PAID. It joins the awaiting-payment list, which is
+        #: where a bill waits, and the till settles it like any other.
+        status="pending",
+        currency_code=row.currency_code or "USD",
+        subtotal=float(facts["total"] or 0.0),
+        vat_amount=float(facts["tax"] or 0.0),
+        total=float(facts["due"] or 0.0),
+        amount_tendered=0.0,
+        change_due=0.0,
+        #: Where it came from, so the invoice and the quotation can always be
+        #: put back together - by a person, and by a query.
+        client_ref=f"QT:{row.number}",
+        created_at=datetime.utcnow(),
+    )
+    #: DELIBERATELY NOT PUT ON AN ACCOUNT. The obvious thing is to find the
+    #: customer's credit account and charge it, and it cannot be done
+    #: honestly: `CreditAccount` has no link to `Company`, so the only way
+    #: to pair them is by matching names - and an account number here is
+    #: reissued between customers, which is why the house rule is to match
+    #: on the name TOO rather than instead. Guessing would charge a bill to
+    #: somebody else's ledger.
+    #:
+    #: So the invoice waits on the awaiting-payment list, which is a bill
+    #: nobody has paid, truthfully. Putting it on an account is a deliberate
+    #: act with a screen of its own.
+    db.add(sale)
+    db.flush()
+
+    for line in lines:
+        db.add(SaleItem(
+            sale_id=sale.id,
+            product_id=line.product_id,
+            description=line.description or "",
+            quantity=int(line.quantity or 0) or 1,
+            unit_price=float(line.unit_price or 0.0),
+            line_total=float(line.line_total or 0.0),
+            pharmacy_id=row.pharmacy_id,
+        ))
+
+    row.status = "invoiced"
+    db.commit()
+    db.refresh(sale)
+    paid = float(facts.get("paid") or 0.0)
+    return {
+        "sale_id": sale.id,
+        "sale_number": sale.sale_number,
+        "total": sale.total,
+        "paid": paid,
+        "balance": float(facts.get("balance") or sale.total),
+        "message": (
+            f"{row.number} is now {sale.sale_number}, "
+            f"{sale.total:.2f} on the awaiting-payment list"
+            + (f" with {paid:.2f} already paid, "
+               f"{float(facts.get('balance') or 0.0):.2f} to collect."
+               if paid else ".")),
+    }
+
+
 @router.get("/settings/wording")
 def read_wording(db: Session = Depends(get_db),
                  user: User = Depends(get_current_user)):

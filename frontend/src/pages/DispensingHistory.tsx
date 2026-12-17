@@ -1226,7 +1226,25 @@ export default function DispensingHistory() {
                         <span className="icon-btn is-gap" aria-hidden="true" />
                       )}
 
-                      {r.claim_id ? (
+                      {/* NOT ON A CLAIM THAT WAS REFUSED, WHERE THERE IS
+                          NOTHING ON FILE YET.
+
+                          The pile this button serves is "Rx unlinked
+                          (claims)", and that chip excludes refused claims
+                          for a reason it states: nobody rings up asking for
+                          the prescription behind a claim they declined. A
+                          button offering to file one against a refusal is
+                          work the screen itself says is not work.
+
+                          WHERE PAPER IS ALREADY ON FILE IT STAYS. Opening
+                          what is there is a different act from adding to
+                          it, and a rejected claim is exactly the one
+                          somebody goes back to when they appeal it.
+
+                          Reversed never reaches here - the whole cell is
+                          answered above - so this is the refused case
+                          alone. */}
+                      {r.claim_id && (said?.word !== "Rejected" || r.documents) ? (
                         <button
                           /* QUIET AT REST, like every other action icon in
                              the app. `.icon-btn`'s own comment says why: a
