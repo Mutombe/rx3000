@@ -1492,9 +1492,17 @@ export default function StockTake() {
       <div className="card">
         <div className="card-head">
           <div>
-            <h3>Counts already done</h3>
+            {/* NOT "ALREADY DONE", BECAUSE IT LISTS OPEN ONES TOO.
+                The request carries no status filter, so every count this
+                shop has ever raised is here - and the empty state under it
+                said "No counts have been closed yet", which is a different
+                claim from the one the rows make. Seven counts were open at
+                one pharmacy and they all sat in a panel announcing finished
+                work. */}
+            <h3>Every count</h3>
             <span className="muted small">
-              What each one found, and what it was worth.
+              What each one found, and what it was worth. One still open is
+              worked on from the top of this screen.
             </span>
           </div>
         </div>
@@ -1523,9 +1531,22 @@ export default function StockTake() {
                 {past.map((t) => (
                   <tr key={t.id}>
                     <td>
-                      <EntityLink to={`/stock-takes/${t.id}`}>{t.reference}</EntityLink>
+                      {/* AN OPEN COUNT GOES TO THE WORK, NOT TO THE ARCHIVE.
+                          `/stock-takes/:id` is the record kept for months
+                          afterwards and is read-only, which is right for a
+                          closed count and a dead end for one somebody is
+                          standing in the middle of. */}
+                      {t.status === "open" ? (
+                        <EntityLink to="/stock-take">{t.reference}</EntityLink>
+                      ) : (
+                        <EntityLink to={`/stock-takes/${t.id}`}>{t.reference}</EntityLink>
+                      )}
                     </td>
-                    <td><span className="badge muted">{sentence(t.status)}</span></td>
+                    <td>
+                      <span className={`badge ${t.status === "open" ? "ok" : "muted"}`}>
+                        {sentence(t.status)}
+                      </span>
+                    </td>
                     <td className="small">
                       <span className="clip">
                       {t.closed_at ? fmtDateTime(t.closed_at)

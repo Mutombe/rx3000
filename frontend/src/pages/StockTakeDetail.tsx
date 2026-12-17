@@ -17,7 +17,7 @@
  */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft } from "@phosphor-icons/react";
+import { ArrowLeft, ClipboardText } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDateTime, money , sentence} from "../api";
 import { EntityLink } from "../components/Filters";
@@ -79,9 +79,30 @@ export default function StockTakeDetail() {
       loading={!row && !error}
       error={error}
       actions={
-        <Link to="/stock-take" className="btn secondary">
-          <ArrowLeft size={13} weight="bold" /> Stock take
-        </Link>
+        /* A COUNT THAT IS STILL OPEN IS WORK, NOT A RECORD.
+         *
+         * This page was written for a count months later - "the record a
+         * pharmacy is most likely to be asked to produce long after the
+         * count" - and it is read-only, which is right for that. But the
+         * list on the Stock Take screen does not filter by status, so an
+         * OPEN count is listed there too and clicking it landed somebody
+         * here: a page of figures about a count they are standing in the
+         * middle of, with a back button and nothing to press.
+         *
+         * Reported from the counter as "I get taken to its detail page, but
+         * then how do I actually start counting." The counting is on the
+         * Stock Take screen and always was; what was missing was any way to
+         * know that from here.
+         */
+        row?.status === "open" ? (
+          <Link to="/stock-take" className="btn primary">
+            <ClipboardText size={13} weight="bold" /> Count on this
+          </Link>
+        ) : (
+          <Link to="/stock-take" className="btn secondary">
+            <ArrowLeft size={13} weight="bold" /> Stock take
+          </Link>
+        )
       }
       facts={[
         /* Lines, over, short, worth: what a count is read for, whatever it
@@ -112,6 +133,18 @@ export default function StockTakeDetail() {
           they are true before the request is sent. Withholding them meant the
           page arrived empty and then jumped to full height in one step, which
           made a slow count look like a broken screen. */}
+      {/* SAID WHERE SOMEBODY IS LOOKING, not only on the button. A page
+          that is read-only for a reason should say the reason, or the next
+          person wonders whether the screen is broken. */}
+      {row?.status === "open" && (
+        <p className="alert info">
+          This count is still open. Counting is done on the{" "}
+          <Link to="/stock-take">Stock Take</Link> screen, where the shelf
+          list and the barcode box are; what is below is what it has found so
+          far.
+        </p>
+      )}
+
       <Panel title="The count">
         <dl className="kv">
           <dt>Status</dt>
