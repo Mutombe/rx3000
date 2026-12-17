@@ -1145,9 +1145,34 @@ export default function Layout({ children }: { children: ReactNode }) {
    *  `where` only keys the element, because the same screen legitimately
    *  appears twice - once under Most used and once in its own section.
    */
+  /** The links that are a PARENT of another link in this rail.
+   *
+   *  WHY THIS IS COMPUTED AND NOT A FLAG ON EACH ENTRY.
+   *
+   *  `end` was `l.to === "/"`, so every other link matched on prefix.
+   *  Opening Branch Transfers lit up Branch Transfers AND Branches, because
+   *  "/branches/transfers" starts with "/branches" - two sections of the
+   *  rail claiming to be where you are, which is a rail you stop reading.
+   *  Reported as exactly that, and it was true of five screens, not one:
+   *  /branches over its transfers and its differences, /people over its
+   *  diary, its holidays and its leave.
+   *
+   *  Derived from NAV itself so it cannot go stale. A flag would have to be
+   *  remembered by whoever adds the next nested screen, and the person
+   *  adding /stock/whatever next year is not reading this comment.
+   */
+  const hasChildren = React.useMemo(() => {
+    const all = NAV.flatMap((s) => s.links.map((l) => l.to));
+    return new Set(all.filter(
+      (a) => a !== "/" && all.some((b) => b !== a && b.startsWith(`${a}/`))));
+  }, []);
+
   function navLink(l: NavLinkDef, where = "nav") {
     return (
-    <NavLink key={`${where}:${l.to}`} to={l.to} end={l.to === "/"}
+    <NavLink key={`${where}:${l.to}`} to={l.to}
+      /* Exact for the root, and for any link another link sits beneath -
+         otherwise a parent stays lit while you are on its child. */
+      end={l.to === "/" || hasChildren.has(l.to)}
       // Named whatever the sheet is doing with the label.
       //
       // The visible label is hidden by CSS in two places now: the

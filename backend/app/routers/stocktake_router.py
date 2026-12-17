@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from .. import helpers
+from .. import branch_scope, helpers
 from .. import auth as _auth
 from ..auth import get_current_user
 from ..database import get_db
@@ -97,6 +97,12 @@ def _out(db: Session, take: StockTake) -> dict:
         "id": take.id,
         "reference": take.reference,
         "status": take.status,
+        # WHICH SHOP'S SHELVES. Not here before, so a screen could not say,
+        # and seven counts opened on the wrong branch looked like nothing
+        # happening rather than like a count over somebody else's stock.
+        "branch_id": take.branch_id,
+        "branch": (take.branch.name if getattr(take, "branch", None)
+                   else ""),
         "scope": {"category": take.scope_category or "",
                   "bin": take.scope_bin or "",
                   "schedule": take.scope_schedule or "",
@@ -133,13 +139,18 @@ def open_take(body: OpenIn, db: Session = Depends(get_db),
               user: User = Depends(get_current_user),
               _may=Depends(_auth.requires("stock.count"))):
     """Open a count. Only one may be open at a time per branch."""
-    branch_id = body.branch_id or branch_svc.default_branch(db).id
-    existing = (
-        db.query(StockTake)
-        .filter(StockTake.status == "open")
-        .filter(StockTake.branch_id == branch_id)
-        .first()
-    )
+    branch_id = standing_in(db, body.branch_id)
+    # ASKED ACROSS EVERY BRANCH, because the row being looked for may be on a
+    # shop this request is not scoped to - which is exactly how seven counts
+    # came to be open at once. The branch is named in the filter, so lifting
+    # the scope cannot widen the answer; it only stops the scope hiding it.
+    with branch_scope.every_branch():
+        existing = (
+            db.query(StockTake)
+            .filter(StockTake.status == "open")
+            .filter(StockTake.branch_id == branch_id)
+            .first()
+        )
     if existing:
         # Two open counts over the same shelves would each capture their own
         # "expected" and disagree, and whichever closed second would post
@@ -177,6 +188,65 @@ def open_take(body: OpenIn, db: Session = Depends(get_db),
                 f"{take.reference} open over {lines} line(s): "
                 f"{st.says(st.scope_of(take))}. Nothing is adjusted until it "
                 f"is closed.")}
+
+
+def standing_in(db: Session, asked: int | None) -> int:
+    """The shelves this count is about: the shop the person is standing in.
+
+    THIS WAS `default_branch`, AND THE DEFAULT IS SOMEBODY ELSE'S SHOP.
+
+    Both opening a count and asking for the open one did
+    `branch_id or branches.default_branch(db).id`, and `default_branch` means
+    the row flagged `is_default` - at this group, Central Avenue. The screen
+    sends no branch, so a dispenser standing in Chinamano opened a count over
+    Central Avenue's shelves and then could not see it, because the page reads
+    back under her own branch scope and the count was not in it.
+
+    Pressed again, as anybody would. SEVEN counts are open at CareXpress, all
+    seven on Central Avenue, and every one of them was opened by somebody
+    placed at Chinamano - two of today's twenty-nine seconds apart.
+
+    And the "only one open per branch" guard could not stop it: that check
+    runs through the same scoped session, so the branch-5 rows it is looking
+    for are invisible to a branch-6 request, and it finds nothing to refuse.
+
+    The request already knows the answer. `branch_scope` holds the branches
+    this person may see, narrowed by the `X-Branch` header where they picked
+    one, and where that is exactly one shop it IS where they are standing.
+    Where it is several - an area manager, head office - there is no single
+    answer and guessing is what produced the seven, so the caller is asked to
+    say. `default_branch` stays for the single-shop pharmacy that has never
+    placed anybody.
+
+    Guarded by `a-count-is-opened-where-you-are-standing`.
+    """
+    seen = branch_scope.visible_branch_ids()
+    if asked:
+        #: AND IT HAS TO BE A SHOP THEY CAN SEE. Named rather than inferred is
+        #: fine - an area manager picks one. Naming a shop outside your reach
+        #: is not: the count would be invisible to you the moment it existed,
+        #: which is the fault this function was written for, and the duplicate
+        #: check would be looking for it through a scope that hides it.
+        if seen is not None and int(asked) not in seen:
+            raise HTTPException(
+                status_code=403,
+                detail=("That is not one of your shops, and a count belongs "
+                        "to the shelves somebody is standing at."))
+        return int(asked)
+    if seen and len(seen) == 1:
+        return int(next(iter(seen)))
+    if seen is None or len(seen) > 1:
+        # Several shops in reach and none of them named. A count is a physical
+        # act on one set of shelves, so this is a real question.
+        only = branch_scope.the_only_branch(db)
+        if only:
+            return int(only)
+        raise HTTPException(
+            status_code=400,
+            detail=("Say which shop this count is over. You can see more than "
+                    "one, and a count belongs to the shelves somebody is "
+                    "standing at."))
+    return branch_svc.default_branch(db).id
 
 
 def _in_scope(db: Session, take: StockTake):
@@ -291,12 +361,13 @@ def current(branch_id: int | None = None, db: Session = Depends(get_db)):
     where the guard has been beaten the one somebody just opened is the one
     they are standing in front of.
     """
-    branch_id = branch_id or branch_svc.default_branch(db).id
-    take = (db.query(StockTake)
-            .filter(StockTake.status == "open")
-            .filter(StockTake.branch_id == branch_id)
-            .order_by(StockTake.created_at.desc(), StockTake.id.desc())
-            .first())
+    branch_id = standing_in(db, branch_id)
+    with branch_scope.every_branch():
+        take = (db.query(StockTake)
+                .filter(StockTake.status == "open")
+                .filter(StockTake.branch_id == branch_id)
+                .order_by(StockTake.created_at.desc(), StockTake.id.desc())
+                .first())
     return _out(db, take) if take else None
 
 
@@ -1060,6 +1131,57 @@ def abandon(take_id: int, db: Session = Depends(get_db),
     take.closed_by_id = user.id
     db.commit()
     return {"ok": True, "message": f"{take.reference} abandoned. No stock was adjusted."}
+
+
+@router.delete("/{take_id}")
+def discard(take_id: int, db: Session = Depends(get_db),
+            user: User = Depends(get_current_user),
+            _may=Depends(_auth.requires("stock.count"))):
+    """Throw away a count nobody has worked on.
+
+    ABANDON AND DELETE ARE NOT THE SAME ACT, and only one of them was here.
+
+    `abandon` keeps the row, and says why: "an abandoned count is still a
+    record of what was counted, which is worth keeping - somebody spent an
+    afternoon on it." That reasoning is exactly right, and it stops applying
+    the moment nobody counted anything. A count opened by a misfire holds no
+    afternoon. Keeping it files a record of a button press.
+
+    And they accumulate. Seven were open at this pharmacy, every one of them
+    opened over the wrong shop by the branch fault above, none of them
+    touched - which is "a list of dumb opened stock takes" to the person who
+    has to look past it to find the real one.
+
+    So: nothing counted, nothing to remember, the row goes. One line counted
+    and this refuses and names `abandon`, because the afternoon is the thing
+    worth keeping and this is the one action that cannot be undone.
+
+    Guarded by `a-count-is-opened-where-you-are-standing`.
+    """
+    with branch_scope.every_branch():
+        take = db.query(StockTake).get(take_id)
+    if not take:
+        raise HTTPException(status_code=404,
+                            detail="That stock take no longer exists.")
+    if take.status != "open":
+        raise HTTPException(
+            status_code=400,
+            detail=(f"{take.reference} is already {take.status}, so it is "
+                    f"part of the record now."))
+    counted = len(take.lines)
+    if counted:
+        raise HTTPException(
+            status_code=400,
+            detail=(f"{take.reference} has {counted} line(s) counted on it. "
+                    f"Somebody walked those shelves, so it is abandoned "
+                    f"rather than thrown away - the count stays readable and "
+                    f"no stock is adjusted."))
+    reference = take.reference
+    db.delete(take)
+    db.commit()
+    return {"ok": True,
+            "message": (f"{reference} discarded. Nothing had been counted on "
+                        f"it and nothing was adjusted.")}
 
 
 @router.get("/{take_id}")

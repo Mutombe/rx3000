@@ -599,6 +599,45 @@ export default function StockTake() {
     }
   }
 
+  /** Throw away a count nobody has worked on.
+   *
+   *  NOT ABANDON, AND THE DIFFERENCE IS WHETHER THERE IS AN AFTERNOON TO KEEP.
+   *
+   *  Abandoning keeps the row, because somebody counted on it and that is a
+   *  record. A count opened by a misfire holds nothing, and keeping it files
+   *  a record of a button press. Seven of those were open at this pharmacy -
+   *  all opened over the wrong shop by the branch fault, none of them
+   *  touched - and a list of counts nobody meant to open is something you
+   *  have to read past to find the real one.
+   *
+   *  Only offered while nothing is counted. The server refuses it anyway and
+   *  names `abandon` instead, but a button that is going to be refused is a
+   *  button that should not be there.
+   */
+  async function discard() {
+    if (!take) return;
+    const ok = await confirm({
+      title: `Throw away ${take.reference}?`,
+      body: "Nothing has been counted on it, so there is nothing to keep. "
+          + "The count is removed outright rather than filed as abandoned, "
+          + "and no stock is adjusted.",
+      confirmLabel: "Throw it away",
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusy("discard");
+    try {
+      const said = await api.delete<{ message: string }>(
+        `/api/stock-takes/${take.id}`);
+      toast.ok(said.message);
+      load();
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function abandon() {
     if (!take) return;
     const ok = await confirm({
@@ -919,10 +958,22 @@ export default function StockTake() {
             </div>
 
             <div className="cu-actions">
-              <button className="btn ghost small"
-                      disabled={!take || busy === "abandon"} onClick={abandon}>
-                {busy === "abandon" ? "Abandoning…" : "Abandon"}
-              </button>
+              {/* NOTHING COUNTED, SO NOTHING TO ABANDON. One or the other is
+                  offered, never both: they read as alternatives and they are
+                  not - one keeps the record and one removes it, and which is
+                  right is decided by whether anybody walked the shelves, not
+                  by the person in a hurry to clear the screen. */}
+              {take && !take.counted_lines ? (
+                <button className="btn ghost small"
+                        disabled={busy === "discard"} onClick={discard}>
+                  {busy === "discard" ? "Throwing it away…" : "Throw it away"}
+                </button>
+              ) : (
+                <button className="btn ghost small"
+                        disabled={!take || busy === "abandon"} onClick={abandon}>
+                  {busy === "abandon" ? "Abandoning…" : "Abandon"}
+                </button>
+              )}
               <button className="btn primary"
                       disabled={!take || busy === "close"} onClick={close}>
                 {busy === "close" ? "Closing…" : "Close and adjust stock"}

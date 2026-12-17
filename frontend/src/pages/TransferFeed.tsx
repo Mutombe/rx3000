@@ -20,6 +20,8 @@
  * so the tab is the whole query.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { CardListSkeleton } from "../components/Skeleton";
 import { Link } from "react-router-dom";
 import {
   Check, ClipboardText, FilePdf, Plus, Prohibit, Scales, Truck,
@@ -266,8 +268,20 @@ export default function TransferFeed() {
 
       {failed !== "" && <div className="alert error">{failed}</div>}
 
+      {/* SCOPED, which is this product's rule: everything that is OURS is
+          already drawn - the heading, the hint, the two tabs, the button
+          that starts a transfer - and only the notes, which are the fetched
+          part, are ghosted. "Opening the list…" stood here instead: one line
+          of grey text where a column of cards was about to appear, so the
+          page arrived twice and the second arrival moved everything.
+
+          Four cards, because a shop with any traffic has more than that and
+          a ghost shorter than the content it stands in for still jumps. The
+          note cards are genuinely variable height - a note carries as many
+          lines as it carries - so this reserves a typical one rather than
+          claiming an exactness it cannot have. */}
       {notes === null && failed === "" && (
-        <p className="muted">Opening the list…</p>
+        <CardListSkeleton rows={4} lines={3} />
       )}
 
       {notes !== null && sorted.length === 0 && (
