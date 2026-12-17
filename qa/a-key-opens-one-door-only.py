@@ -81,8 +81,22 @@ def a_world():
         driver = Driver(pharmacy_id=shop.id, full_name="Tapiwa Moyo",
                         phone="+263771555222", active=True,
                         licence_expiry=date.today() + timedelta(days=365))
+        #: A MANAGER, AND THE ROLE IS NOT ARBITRARY ANY MORE.
+        #:
+        #: This was a pharmacist, chosen when the guard only needed "some real
+        #: staff session". The control at the bottom then asks this token for
+        #: /api/reports/command-centre and insists on a 200, which is what
+        #: stops every refusal above being true for the boring reason that the
+        #: endpoint refuses everybody.
+        #:
+        #: The Command Centre is now gated on `reports.money` - admin, manager
+        #: and accountant - because a cashier signing in was being handed the
+        #: whole business. So a pharmacist is refused it on purpose, and the
+        #: positive control has to be somebody the screen is actually for, or
+        #: it stops proving anything. See
+        #: `the-command-centre-is-for-whoever-runs-the-shop`.
         staff = User(pharmacy_id=shop.id, username=STAFF_USER,
-                     full_name="Tendai Zuze", role="pharmacist", active=True,
+                     full_name="Tendai Zuze", role="manager", active=True,
                      password_hash=auth.hash_password(STAFF_PASS))
         db.add_all([patient, driver, staff])
         db.commit()

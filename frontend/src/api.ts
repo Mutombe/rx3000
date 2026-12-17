@@ -439,6 +439,60 @@ function stillWaking(status: number): boolean {
 
 const napTime = (ms: number) => new Promise((go) => setTimeout(go, ms));
 
+/** Who is asking, from where, as whom, on what — on EVERY call that leaves here.
+ *
+ *  WHY THIS IS A FUNCTION AND NOT FIVE LINES INSIDE `request`.
+ *
+ *  It was five lines inside `request`, and `request` is not the only thing
+ *  that calls `fetch`. `blob` — which every export, every printed report and
+ *  every downloaded document goes through — built its own header object
+ *  carrying the Authorization and nothing else, and `prefetch` did the same.
+ *
+ *  So the branch picker worked on every screen and stopped at the moment
+ *  somebody pressed Export. The server saw no `X-Branch`, found no single
+ *  shop in force, and fell back to the business's own details — which at a
+ *  group whose head office IS one of the shops reads as that shop. Standing
+ *  in Chinamano, every spreadsheet and every PDF came out headed Central
+ *  Avenue, and nothing anywhere said why.
+ *
+ *  The comment on `X-Branch` below had already said what would happen: "a
+ *  branch that applies to the dashboard but not to the report opened from it
+ *  gives two different answers and explains neither." It was right, and the
+ *  reason it happened anyway is that there were two copies of the header
+ *  list. There is one now.
+ */
+function sessionHeaders(stepUp?: string): Record<string, string> {
+  return {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(stepUp ? { "X-Step-Up": stepUp } : {}),
+      /* Which branch this person is looking at, where they have a choice.
+         On every request rather than the screens that appear to need it: a
+         branch that applies to the dashboard but not to the report opened from
+         it gives two different answers and explains neither.
+
+         The server intersects this with what the token allows, so it can only
+         ever narrow — sending it by hand cannot reach a branch somebody does
+         not already hold. */
+      ...(viewingBranch() ? { "X-Branch": viewingBranch() } : {}),
+      /* Who is standing at the keyboard, where somebody has said.
+         On reads as well as writes, deliberately: the name on screen and the
+         roster behind the prompt are both reads, and a header that appeared
+         only on writes would mean the till could not show whose name it is
+         about to record. The server treats an actor as naming, never as
+         granting - it can only ever narrow what is permitted, because
+         authority follows the named person and not the session. */
+      ...(actingToken() ? { "X-Actor": actingToken() } : {}),
+      /* Which machine this is, where the pharmacy has vouched for it.
+         Sent on every request rather than only where a code is offered: the
+         server decides whether a name already confirmed is still good here,
+         and a header that appeared only on the unlock call would let a
+         confirmation minted at the till be carried off the shop floor for the
+         twenty minutes it lives. It grants nothing on its own - see
+         services/terminals.py - so there is nothing to withhold. */
+      ...(terminalToken() ? { "X-Terminal": terminalToken() } : {}),
+  };
+}
+
 async function request<T>(
   method: string,
   path: string,
@@ -472,33 +526,7 @@ async function request<T>(
          server cannot split back apart. Letting fetch fill it in is the only
          correct thing to do here. */
       ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(stepUp ? { "X-Step-Up": stepUp } : {}),
-      /* Which branch this person is looking at, where they have a choice.
-         On every request rather than the screens that appear to need it: a
-         branch that applies to the dashboard but not to the report opened from
-         it gives two different answers and explains neither.
-
-         The server intersects this with what the token allows, so it can only
-         ever narrow — sending it by hand cannot reach a branch somebody does
-         not already hold. */
-      ...(viewingBranch() ? { "X-Branch": viewingBranch() } : {}),
-      /* Who is standing at the keyboard, where somebody has said.
-         On reads as well as writes, deliberately: the name on screen and the
-         roster behind the prompt are both reads, and a header that appeared
-         only on writes would mean the till could not show whose name it is
-         about to record. The server treats an actor as naming, never as
-         granting - it can only ever narrow what is permitted, because
-         authority follows the named person and not the session. */
-      ...(actingToken() ? { "X-Actor": actingToken() } : {}),
-      /* Which machine this is, where the pharmacy has vouched for it.
-         Sent on every request rather than only where a code is offered: the
-         server decides whether a name already confirmed is still good here,
-         and a header that appeared only on the unlock call would let a
-         confirmation minted at the till be carried off the shop floor for the
-         twenty minutes it lives. It grants nothing on its own - see
-         services/terminals.py - so there is nothing to withhold. */
-      ...(terminalToken() ? { "X-Terminal": terminalToken() } : {}),
+      ...sessionHeaders(stepUp),
     },
     body: body === undefined ? undefined
       : body instanceof FormData ? body : JSON.stringify(body),
@@ -920,9 +948,10 @@ export const api = {
   blob: async (path: string,
                onProgress?: (bytes: number, share: number | null) => void,
              ): Promise<{ body: Blob; filename: string }> => {
-    const res = await fetch(BASE + path, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
+    //: THE BRANCH COMES TOO. This carried the Authorization alone, so every
+    //: export and every printed report was the one request in the product
+    //: that did not say which shop it came from.
+    const res = await fetch(BASE + path, { headers: sessionHeaders() });
     if (!res.ok) {
       /* THREE FAULTS IN FIVE LINES, AND ALL THREE LOSE THE SENTENCE.
        *
@@ -1269,10 +1298,11 @@ export function prefetch(path: string) {
   const seen = prefetched.get(path);
   if (seen && now - seen < PREFETCH_TTL) return;
   prefetched.set(path, now);
-  // Warm the HTTP cache. The page's own request will hit it.
-  fetch(BASE + path, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  }).catch(() => {
+  // Warm the HTTP cache. The page's own request will hit it - which is
+  // exactly why this has to be the SAME request. Warmed without the branch
+  // header, the entry sitting in the cache is another shop's answer under the
+  // same URL, and the page that asked properly is handed it.
+  fetch(BASE + path, { headers: sessionHeaders() }).catch(() => {
     // Silent by design: nobody asked for this yet.
     prefetched.delete(path);
   });

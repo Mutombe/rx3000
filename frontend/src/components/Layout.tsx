@@ -532,7 +532,17 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
   {
     section: "Insight",
     links: [
-      { to: "/", label: "Command Centre", icon: SquaresFour },
+      /* WHOEVER RUNS THE SHOP, which is what this screen is about.
+         It carried no `needs`, and the type above says what that means:
+         absent means everybody sees it. Every other entry in this section
+         is gated on `reports.money` - the receivables, the ledger, the
+         trackers - and the one screen that shows all of it at once was
+         open to the whole staff. A cashier signed in and found a wall of
+         the business's takings, margin and profit in her sidebar.
+         The server refuses it now too, which is the half that matters; this
+         stops the link being offered and then answering 403. */
+      { to: "/", label: "Command Centre", icon: SquaresFour,
+        needs: "reports.money" },
       // The owner's view: which shop is working and which is quietly not.
       // It was filed under Stock, between the stock take and the recall,
       // because it reads branch data, but the question it answers is not a

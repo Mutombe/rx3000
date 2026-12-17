@@ -4,11 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+from .. import auth
 from ..auth import get_current_user
 from ..config import settings
 from ..database import get_db
 from ..models import (
     Claim, Dispensing, Message, Patient, PrescriptionItem, Product, Sale, SaleItem, StockBatch,
+    User,
 )
 
 router = APIRouter(prefix="/api/reports", tags=["reports"], dependencies=[Depends(get_current_user)])
@@ -24,12 +26,34 @@ def _range(date_from: str, date_to: str) -> tuple[datetime, datetime]:
 
 
 @router.get("/command-centre")
-def command_centre(days: int = 14, db: Session = Depends(get_db)):
+def command_centre(days: int = 14, db: Session = Depends(get_db),
+                   _: User = Depends(auth.requires("reports.money"))):
     """Everything the owner's first screen of the morning needs, in one call.
 
     Not a set of counts. Every figure is money or leads to money, is compared
     with the same period before it so it can be read as good or bad, and is
     attached to the screen that can act on it.
+
+    AND IT IS THE OWNER'S, WHICH WAS NEVER CHECKED.
+
+    This router is declared `dependencies=[Depends(get_current_user)]` and
+    nothing more, and this endpoint added nothing of its own, so being signed
+    in was the whole test. A cashier could call it and be handed the business:
+    takings, margin, cost and profit, every branch of it, in one response.
+    Reported from the counter as "pharmacists and cashiers should not be able
+    to see the Command Centre page" - and the sidebar was the smaller half of
+    it, because a link can be ignored and an endpoint cannot.
+
+    `reports.money` is already exactly this capability and already narrow:
+    admin, manager and accountant, deliberately NOT pharmacist - the matrix
+    grants a pharmacist `reports.read` instead, for the reports and what the
+    shop spent, and says in writing that the books stay where they were.
+    `session.tsx` already used `reports.money` as its stand-in for this screen
+    when deciding where somebody lands. Every piece of the answer was here
+    except the check.
+
+    Guarded by `the-command-centre-is-for-whoever-runs-the-shop`, which signs
+    each role in and asks the server rather than reading this line.
     """
     from ..services import command_centre as cc
     data = cc.overview(db, days=max(7, min(days, 90)))
