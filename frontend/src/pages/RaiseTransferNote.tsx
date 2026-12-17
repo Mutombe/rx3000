@@ -41,7 +41,25 @@ type Branch = { id: number; name: string; active: boolean };
  *  the pack IS the unit. */
 type Product = { id: number; name: string; stock_code?: string;
                  units_per_pack?: number };
-type Line = { product: Product; quantity: string };
+/** `quantity` is LOOSE UNITS and `packs` is whole boxes. What is sent is
+ *  always units - `unitsOn` multiplies the boxes out - because branch stock
+ *  is summed from `StockBatch.quantity_remaining` and that is units.
+ *
+ *  TWO BOXES AND NOT A DECIMAL. "Two packs and two units" cannot be written
+ *  as 2.2: on a pack of 30 it is 62 units and 2.2 packs is 66, and two packs
+ *  and twelve units would be "2.12", which as a number is 63.6. The same
+ *  string means 62 on a pack of 30 and 202 on a pack of 100. */
+type Line = { product: Product; quantity: string; packs: string };
+
+/** What a line actually moves, in units. */
+function unitsOn(l: Line): number {
+  const each = Math.max(1, Math.floor(Number(l.product.units_per_pack) || 1));
+  return (Number(l.packs || 0) || 0) * each + (Number(l.quantity || 0) || 0);
+}
+
+function saidOn(l: Line): boolean {
+  return l.quantity.trim() !== "" || l.packs.trim() !== "";
+}
 
 export default function RaiseTransferNote() {
   const toast = useToast();
@@ -121,7 +139,7 @@ export default function RaiseTransferNote() {
       toast.error(`${p.name} is already on this note.`);
       return;
     }
-    setLines((was) => [...was, { product: p, quantity: "" }]);
+    setLines((was) => [...was, { product: p, quantity: "", packs: "" }]);
     setQuery("");
     setFound([]);
     setCursor(0);
@@ -133,6 +151,12 @@ export default function RaiseTransferNote() {
       (l) => (l.product.id === id ? { ...l, quantity: cleaned } : l)));
   }
 
+  function setPacks(id: number, value: string) {
+    const cleaned = value.replace(/[^0-9]/g, "");
+    setLines((was) => was.map(
+      (l) => (l.product.id === id ? { ...l, packs: cleaned } : l)));
+  }
+
   // Which of the two acts this person is here to perform. `stock.transfer`
   // sends; without it, `stock.request_transfer` asks. Both are checked again
   // on the server - this only decides what the screen says and where it posts.
@@ -141,7 +165,7 @@ export default function RaiseTransferNote() {
 
   const ready =
     fromId !== "" && toId !== "" && lines.length > 0
-    && lines.every((l) => l.quantity.trim() !== "" && Number(l.quantity) > 0);
+    && lines.every((l) => saidOn(l) && unitsOn(l) > 0);
 
   async function send() {
     if (!ready || busy) return;
@@ -164,7 +188,7 @@ export default function RaiseTransferNote() {
             from_branch_id: fromId,
             to_branch_id: toId,
             lines: lines.map((l) => ({
-              product_id: l.product.id, quantity: Number(l.quantity),
+              product_id: l.product.id, quantity: unitsOn(l),
             })),
             notes,
           });
@@ -181,7 +205,7 @@ export default function RaiseTransferNote() {
             from_branch_id: fromId,
             to_branch_id: toId,
             lines: lines.map((l) => ({
-              product_id: l.product.id, quantity: Number(l.quantity),
+              product_id: l.product.id, quantity: unitsOn(l),
             })),
             station_no: stationNo,
             driver_name: driver,
@@ -364,10 +388,28 @@ export default function RaiseTransferNote() {
                   </td>
                   <td><span className="tone-medicine">{l.product.name}</span></td>
                   <td className="num">
+                    {/* WHOLE BOXES FIRST, then what is loose beside them -
+                        the order a shelf is read. Only where a pack is more
+                        than one unit: on a bottle the two are the same
+                        thing and a second box would do nothing. */}
+                    {Number(l.product.units_per_pack || 1) > 1 && (
+                      <input
+                        className="count-input tn-packs"
+                        inputMode="numeric"
+                        placeholder="packs"
+                        aria-label={`Whole packs of ${l.product.units_per_pack} of ${l.product.name}`}
+                        value={l.packs}
+                        onChange={(e) => setPacks(l.product.id, e.target.value)}
+                      />
+                    )}
                     <input
                       className="count-input"
                       inputMode="numeric"
-                      aria-label={`Quantity of ${l.product.name}`}
+                      placeholder={Number(l.product.units_per_pack || 1) > 1
+                        ? "units" : ""}
+                      aria-label={Number(l.product.units_per_pack || 1) > 1
+                        ? `Loose units of ${l.product.name}`
+                        : `Quantity of ${l.product.name}`}
                       value={l.quantity}
                       onChange={(e) => setQty(l.product.id, e.target.value)}
                     />
@@ -377,19 +419,14 @@ export default function RaiseTransferNote() {
                         worked out rather than left to them - which is also
                         how they can see that half a pack needs no decimal
                         point. */}
-                    {Number(l.product.units_per_pack || 1) > 1
-                      && l.quantity.trim() !== "" && (
+                    {/* THE FIGURE NOBODY TYPED. Two boxes of thirty and
+                        two loose is sixty-two, and sixty-two is what moves.
+                        Said here so it is never worked out in somebody's
+                        head - and so the answer to "what about half a pack"
+                        is on the screen rather than in a decimal point. */}
+                    {Number(l.product.units_per_pack || 1) > 1 && saidOn(l) && (
                       <span className="tn-in-packs">
-                        {(() => {
-                          const each = Math.max(
-                            1, Math.floor(Number(l.product.units_per_pack) || 1));
-                          const units = Number(l.quantity) || 0;
-                          const whole = Math.floor(units / each);
-                          const over = units - whole * each;
-                          if (!whole) return `${over} of a pack of ${each}`;
-                          return `${whole} pack${whole === 1 ? "" : "s"} of ${each}`
-                            + (over ? ` and ${over}` : "");
-                        })()}
+                        is {unitsOn(l)} unit{unitsOn(l) === 1 ? "" : "s"}
                       </span>
                     )}
                   </td>

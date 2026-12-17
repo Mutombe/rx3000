@@ -29341,6 +29341,16 @@ tbody[aria-busy="true"] td {
    uncounted line carries. */
 .cw-agrees { font-size: var(--t-xs); color: var(--ok); font-weight: 600; }
 
+/* The boxes box, beside the units one. Narrower, because a shop moves tens
+   of boxes and thousands of units. */
+/* TWO BOXES NEED THE ROOM FOR TWO BOXES. `.col-count` is 5.5rem, sized for
+   a single count, so the packs box pushed the units box out of the cell and
+   the heading rendered as "QUANTIT...". Widened on THIS table only: every
+   other screen using `.col-count` still holds one figure. */
+.tn-lines .col-count { width: 13.5rem; }
+.tn-lines .col-count input { max-width: 5.5rem; display: inline-block; }
+.tn-packs { margin-right: var(--s1); }
+
 /* The pack reading under a transfer quantity. A shelf is read in boxes and
    the figure moved is units, so the one nobody typed is worked out - which
    is also how somebody sees that half a pack is 15 and not 0.5. */

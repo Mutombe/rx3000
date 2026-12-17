@@ -91,6 +91,19 @@ export default function CountTransferIn() {
   // Kept as strings, not numbers. A number state cannot hold "not counted
   // yet" apart from nought, and that distinction is the point of the screen.
   const [counts, setCounts] = useState<Record<number, string>>({});
+  /** WHOLE BOXES, BESIDE THE UNITS.
+   *
+   *  "What if they receive 2 packs of something and 2 units - don't you
+   *  think decimals are necessary?" The need is real and a decimal cannot
+   *  carry it: on a pack of 30, two packs and two units is 62, while 2.2
+   *  packs is 66 - and two packs and twelve units would be "2.12", which as
+   *  a number is 2.12 packs, or 63.6. The same string means 62 on a pack of
+   *  30 and 202 on a pack of 100. It looks like a figure and is not one.
+   *
+   *  Two boxes carry it exactly, which is what the adjustment dialog and the
+   *  count sheet already do. What is stored and sent stays UNITS - the boxes
+   *  are multiplied out here and nowhere else. */
+  const [boxes, setBoxes] = useState<Record<number, string>>({});
   const [whys, setWhys] = useState<Record<number, string>>({});
   /** The expiry read off the pack, for a lot that travelled without one. */
   const [dates, setDates] = useState<Record<number, string>>({});
@@ -155,10 +168,12 @@ export default function CountTransferIn() {
     let entered = 0;
     let disagreeing = 0;
     for (const line of lines) {
-      const raw = (counts[line.id] ?? "").trim();
-      if (raw === "") continue;
+      //: BOTH BOXES, not the loose one. A line counted as two whole packs
+      //: and nothing loose has an empty units box, and reading only that
+      //: would call it uncounted.
+      if (!saidOn(line)) continue;
       entered += 1;
-      if (Number(raw) !== line.sent) disagreeing += 1;
+      if (unitsOn(line) !== line.sent) disagreeing += 1;
     }
     // A DATE THE SHEET ASKED FOR IS PART OF THE COUNT.
     //
@@ -167,9 +182,7 @@ export default function CountTransferIn() {
     // dispense it. Leaving it optional here means the one person holding
     // the pack walks away and nobody can supply it afterwards.
     const undated = lines.filter(
-      (l) => l.needs_expiry
-        && (counts[l.id] ?? "").trim() !== ""
-        && Number(counts[l.id]) > 0
+      (l) => l.needs_expiry && saidOn(l) && unitsOn(l) > 0
         && (dates[l.id] ?? "").trim() === "");
     return {
       entered, disagreeing, undated,
@@ -185,8 +198,33 @@ export default function CountTransferIn() {
     setCounts((was) => ({ ...was, [lineId]: cleaned }));
   }
 
+  function setBox(lineId: number, value: string) {
+    setBoxes((was) => ({ ...was, [lineId]: value.replace(/[^0-9]/g, "") }));
+  }
+
+  /** What this line actually counted, in units: the boxes multiplied out
+   *  plus the loose ones. The only figure that leaves this screen. */
+  function unitsOn(line: Line): number {
+    const each = Math.max(1, Math.floor(Number(line.pack_size) || 1));
+    const packs = Number(boxes[line.id] || 0) || 0;
+    const loose = Number(counts[line.id] || 0) || 0;
+    return packs * each + loose;
+  }
+
+  /** Whether anything has been said about this line at all. Two empty boxes
+   *  is nobody having typed yet, which is not a count of nought. */
+  function saidOn(line: Line): boolean {
+    return (counts[line.id] ?? "").trim() !== ""
+        || (boxes[line.id] ?? "").trim() !== "";
+  }
+
   function sameAsSent(line: Line) {
-    setCounts((was) => ({ ...was, [line.id]: String(line.sent) }));
+    // Put it in the boxes the way the shelf reads it, so "same as sent"
+    // and a hand count are comparing like with like.
+    const each = Math.max(1, Math.floor(Number(line.pack_size) || 1));
+    const whole = each > 1 ? Math.floor(line.sent / each) : 0;
+    setBoxes((was) => ({ ...was, [line.id]: whole ? String(whole) : "" }));
+    setCounts((was) => ({ ...was, [line.id]: String(line.sent - whole * each) }));
   }
 
   function allSameAsSent() {
@@ -203,8 +241,11 @@ export default function CountTransferIn() {
       const got = await api.post<{ says: string; disagreements: number }>(
         `/api/transfers/notes/${id}/count`,
         {
+          //: UNITS ON THE WIRE, always. The boxes are a way of counting
+          //: and are multiplied out here; nothing downstream learns a
+          //: second way to read a quantity.
           counts: Object.fromEntries(
-            lines.map((l) => [l.id, Number(counts[l.id])])),
+            lines.map((l) => [l.id, unitsOn(l)])),
           notes: Object.fromEntries(
             Object.entries(whys).filter(([, v]) => v.trim() !== "")),
           // The dates read off the packs. Who received it is the signed-in
@@ -422,8 +463,8 @@ export default function CountTransferIn() {
               ))
             ) : (
               lines.map((line) => {
-                const raw = (counts[line.id] ?? "").trim();
-                const differs = raw !== "" && Number(raw) !== line.sent;
+                const said = saidOn(line);
+                const differs = said && unitsOn(line) !== line.sent;
                 return (
                   <tr key={line.id} className={differs ? "row-differs" : ""}>
                     <td className="mono">{line.stock_code || "no code"}</td>
@@ -439,10 +480,23 @@ export default function CountTransferIn() {
                         </strong>
                       ) : (
                         <div className="count-cell">
+                          {/* PACKS AND UNITS, in the order a box is read.
+                              Only where a pack is more than one unit; on a
+                              bottle the two are the same thing. */}
+                          {Number(line.pack_size) > 1 && (
+                            <input
+                              className="count-input tn-packs"
+                              inputMode="numeric"
+                              aria-label={`Whole packs of ${line.pack_size} counted of ${line.product}`}
+                              placeholder="packs"
+                              value={boxes[line.id] ?? ""}
+                              onChange={(e) => setBox(line.id, e.target.value)}
+                            />
+                          )}
                           <input
                             className="count-input"
                             inputMode="numeric"
-                            placeholder=""
+                            placeholder={Number(line.pack_size) > 1 ? "units" : ""}
                             aria-label={`Counted quantity of ${line.product}`}
                             value={counts[line.id] ?? ""}
                             onChange={(e) => set(line.id, e.target.value)}
@@ -463,8 +517,7 @@ export default function CountTransferIn() {
                           shelf where the branch figure will not count it and
                           the counter will not dispense it, and by then
                           nobody can read the date off anything. */}
-                      {!done && line.needs_expiry
-                        && Number(counts[line.id] ?? 0) > 0 && (
+                      {!done && line.needs_expiry && unitsOn(line) > 0 && (
                         <label className="count-expiry">
                           <span>
                             This lot travelled with no expiry. Read it off the
