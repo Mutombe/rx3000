@@ -1,72 +1,72 @@
-# 1.8.222
+# 1.8.223
 
-**The drawer is counted against what it took, not what the bill said.** A
-sale of $154.00 where the scheme covered all but $21.00 put $21.00 in the
-drawer. The cash-up asked the cashier for $154.00 and called her $133.00
-short. Seventeen claimed sales over three weeks, **$814.36 of shortage the
-software invented**, all at the one branch that answers claims at the till.
+**A stock take is opened over the shelves you are standing at.** Pressing
+"Open a stock take" at Chinamano opened a count over CENTRAL AVENUE's shelves
+and then could not show it to you, because the page reads back the counts for
+the shop you are in and the count was not in one of them. From the counter
+that is a button that does nothing, so it gets pressed again.
 
-That was the symptom. The cause was that **half of all sales recorded nothing
-about what they took.** The till had two ways of settling: one wrote down each
-payment, the other stamped a figure on the sale and wrote nothing, and a
-comment explained that this was safe because "nothing asks it again". Seven
-things ask it again, and each had grown its own way of guessing. Three of
-those guesses had already been wrong in production - $254.25 missing from a
-month's takings, every ordinary cash sale filed as "On account", and the
-shortage above.
+Seven counts were open at this pharmacy. All seven were on Central Avenue,
+and every one of them had been opened by somebody working at Chinamano - two
+of them twenty-nine seconds apart. The rule that is supposed to allow only
+one open count per branch could not stop it either: it was looking for the
+earlier one through the same shop-scoped view that was hiding it.
 
-- **Every way of taking money now records itself**: the cash handed over, the
-  change given back, the card, and the shortfall on a claimed sale. Nothing at
-  all when the bill goes on account, because nothing went into a drawer.
-- **A part payment finished later** recorded only the first half. The balance
-  went into a drawer no sheet could see.
-- **The figure on an open drawer** disagreed with the cash-up sheet behind it.
-  One rule now, asked the same way twice.
-- 411 of the 918 settled sales at the live pharmacy had recorded nothing.
-  Those are still read the old way; nothing settled from here on is guessed
-  at.
+- **The count now opens where you are**, says which shop it is over, and is
+  found again by the screen that opened it.
+- **Only one per branch**, which is the point: two counts over the same
+  shelves each record their own "expected" figure, and whichever is closed
+  second posts differences against stock the first one already corrected.
+- **Naming a shop you cannot see is refused**, because that count would be
+  invisible to you from the moment it existed.
+- **A count nobody has worked on can be thrown away.** Abandoning keeps the
+  record, which is right when somebody spent an afternoon on it and wrong for
+  one opened by mistake. A count with a single line on it still goes to
+  Abandon; an untouched one is simply removed, so a list of counts nobody
+  meant to open stops building up in front of the real one.
 
-## Mixing at the counter
+## Packs and units, where you are holding the box
 
-- **The bench could not reach its own raw materials.** The ingredient search
-  was the dispensary's, which since September has offered only dispensable
-  departments - so every aqueous cream, every paraffin and 8,197 other lines
-  were invisible to the one screen that exists to weigh them. Searching
-  "aqueous" at Chinamano found 9 things; it now finds 36.
-- **The strength and q.s. tools were there and could not be found.** A
-  percentage means nothing until the bench knows whether it is by weight or
-  by volume, so the strength columns - and the **q.s.** button that makes one
-  ingredient up to the final weight - wait until it knows what is being made.
-  It reads that from the name: type "Salicylic acid 2% in aqueous cream" and
-  it settles on a cream, w/w, made up to grams. But a name it cannot read, or
-  ingredients added before a name is typed, left nothing on screen but a small
-  chip reading "What is this?", and nobody could tell that it stood in front
-  of the calculator. **The question is now asked while the answer is unknown,
-  and folds away the moment it is known.**
+The two fields for packs and loose have been in the adjustment dialog for a
+while. They only appear once the system knows how many units are in a pack,
+and **8,693 of this pharmacy's lines have never been told** - which is why
+seven stocked lines in ten offered a single box.
 
-## Exports and reports
+- **The dialog now asks.** "Say how many are in a pack", answered at the
+  shelf by whoever is holding it, and from that moment the line counts in
+  boxes and loose like everything else.
+- **It says what that does to the price first.** The price on file is what a
+  whole pack sells for, so a pack of 30 on a line priced at 14.25 makes one
+  tablet 0.475. That is the right arithmetic and it is still a price change,
+  so it is shown before the button and limited to whoever may change prices.
+- **152 lines could have been filled in automatically and deliberately were
+  not.** Checked against what they really sold for, the answer goes both
+  ways: one is priced per pack and sold per unit, where the correction helps;
+  another is priced and sold per pack, where the same correction would
+  quarter a real sale. 136 of them have never been sold at all. That is a
+  judgement for a person with the box in their hand, not a sweep.
 
-- **Every export and printed report came out headed with the wrong branch.**
-  The branch you are looking at is sent with every request in the product -
-  except the one that downloads a file, which carried only your sign-in. The
-  server then headed the paper with the business's own address, which at this
-  group is the same street as one of the shops, so a document that had quietly
-  lost its branch looked like it belonged to another one. Standing in
-  Chinamano now prints Chinamano.
+## Screens
 
-## Who sees the Command Centre
+- **Exports and printed reports carried the wrong branch** - fixed in the
+  previous release and worth repeating, because the same fault was behind the
+  stock take above: the shop you are looking at was not being sent with the
+  request, and the system fell back to the business's own address, which at
+  this group is the same street as one of the shops.
+- **The sidebar lit up twice.** Opening Branch Transfers marked Branch
+  Transfers *and* Branches as where you were. True of five screens, not one.
+- **The branches table did not fit its card** - seven columns in the space
+  for five - so it scrolled sideways and the buttons at the end of each row
+  went off the edge. The code and the registration number now sit quietly
+  under the branch name, where you read them once, rather than taking a
+  column each.
+- **Stock between branches** draws its heading, tabs and buttons at once and
+  ghosts only the list, instead of one line of grey text where a page of
+  notes is about to appear.
 
-- **The Command Centre was open to everybody signed in** - takings, margin,
-  cost and profit, every branch, to a cashier or a dispenser. It now answers
-  the people it is for: the owner, the manager and the bookkeeper. Pharmacists
-  keep the reports and what the shop spent, as before. The same applies to the
-  **Today** screen on the phone.
+## Underneath
 
-## Staff
-
-- **A till operator asked for is looked for first.** Creating a second account
-  for somebody who already has one splits their history in two and leaves a
-  sign-in nobody answers for.
-- **A new password is handed over on paper, never on a screen**, and the till
-  code is cleared with it so a forgotten code cannot be used to take the
-  account back.
+- **Making a branch the default cleared every other pharmacy's default.** No
+  error was shown anywhere; the next thing to ask simply picked a shop nobody
+  had chosen, and that choice decides where a stock take is opened and whose
+  address heads a document. Your own branches were unaffected.
