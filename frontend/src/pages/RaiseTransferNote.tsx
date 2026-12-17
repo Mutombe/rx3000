@@ -35,7 +35,12 @@ import { useCan, useSession } from "../session";
 import InfoHint from "../components/InfoHint";
 
 type Branch = { id: number; name: string; active: boolean };
-type Product = { id: number; name: string; stock_code?: string };
+/** `units_per_pack` is on `ProductOut` and was simply not declared here, so
+ *  this screen could not say what a quantity was in boxes. Optional because
+ *  most of this catalogue has never been told - 84% of it - and one means
+ *  the pack IS the unit. */
+type Product = { id: number; name: string; stock_code?: string;
+                 units_per_pack?: number };
 type Line = { product: Product; quantity: string };
 
 export default function RaiseTransferNote() {
@@ -336,7 +341,18 @@ export default function RaiseTransferNote() {
               <tr>
                 <th className="col-code">Stock code</th>
                 <th>Description</th>
-                <th className="num col-count">Quantity</th>
+                {/* WHAT THE NUMBER COUNTS, SAID. It read "Quantity" and
+                    nothing else, and a transfer quantity is DISPENSABLE
+                    UNITS - branch stock is summed from
+                    `StockBatch.quantity_remaining` and this moves that.
+                    Asked from the counter: "the quantity to be transferred
+                    is not a whole pack but a few loose units, say 0.5 packs
+                    - we are unable to capture fractionated decimals."
+                    Nothing fractional is needed: fifteen tablets out of a
+                    pack of thirty is 15. 102 of this pharmacy's 2,806
+                    transfer lines on packed products are already part-pack
+                    and went through fine. The field simply never said so. */}
+                <th className="num col-count">Quantity <span className="muted">(units)</span></th>
                 <th className="col-bin"><span className="sr-only">Remove</span></th>
               </tr>
             </thead>
@@ -355,6 +371,27 @@ export default function RaiseTransferNote() {
                       value={l.quantity}
                       onChange={(e) => setQty(l.product.id, e.target.value)}
                     />
+                    {/* AND WHAT THAT IS IN BOXES, for the person holding
+                        them. A shelf is read in packs and the figure moved
+                        is units, so the one the dispenser did not type is
+                        worked out rather than left to them - which is also
+                        how they can see that half a pack needs no decimal
+                        point. */}
+                    {Number(l.product.units_per_pack || 1) > 1
+                      && l.quantity.trim() !== "" && (
+                      <span className="tn-in-packs">
+                        {(() => {
+                          const each = Math.max(
+                            1, Math.floor(Number(l.product.units_per_pack) || 1));
+                          const units = Number(l.quantity) || 0;
+                          const whole = Math.floor(units / each);
+                          const over = units - whole * each;
+                          if (!whole) return `${over} of a pack of ${each}`;
+                          return `${whole} pack${whole === 1 ? "" : "s"} of ${each}`
+                            + (over ? ` and ${over}` : "");
+                        })()}
+                      </span>
+                    )}
                   </td>
                   <td className="num">
                     <button

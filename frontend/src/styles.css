@@ -29340,3 +29340,11 @@ tbody[aria-busy="true"] td {
    numeric column is indistinguishable at a glance from the empty cell an
    uncounted line carries. */
 .cw-agrees { font-size: var(--t-xs); color: var(--ok); font-weight: 600; }
+
+/* The pack reading under a transfer quantity. A shelf is read in boxes and
+   the figure moved is units, so the one nobody typed is worked out - which
+   is also how somebody sees that half a pack is 15 and not 0.5. */
+.tn-in-packs {
+  display: block; font-size: var(--t-xs); color: var(--ink-faint);
+  margin-top: 2px; white-space: nowrap;
+}
