@@ -78,7 +78,7 @@ import { ConnectionProvider } from "./components/Connection";
 import { ScannerProvider } from "./components/ScannerHub";
 import { TakeItBackHost } from "./components/TakeItBack";
 import { watchForNames } from "./lib/caps";
-import { SessionProvider } from "./session";
+import { SessionProvider, landingFor, useSession } from "./session";
 import { useFieldFlow } from "./hooks/useFieldFlow";
 
 /* Every page is split out of the initial bundle. A till on a mobile
@@ -114,6 +114,38 @@ const CaseDetail = lazy(() => import("./pages/CaseDetail"));
 const ContactDetail = lazy(() => import("./pages/ContactDetail"));
 const CrmReports = lazy(() => import("./pages/CrmReports"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
+
+/** The root, which is not everybody's home.
+ *
+ *  THE SIGN-IN ALREADY KNEW THIS AND NOTHING ELSE DID.
+ *
+ *  `landingFor` sends a pharmacist to the dispensary and a cashier to the
+ *  till, and it was consulted in exactly one place: the moment somebody
+ *  signed in. Every later arrival at "/" - a reload with the root in the
+ *  address bar, a bookmark, the browser's back button, any `navigate("/")` -
+ *  rendered the Command Centre regardless of whose screen it is.
+ *
+ *  That was survivable while the Command Centre answered everybody. It
+ *  stopped being survivable when it was gated on `reports.money`, which is
+ *  right - it is the whole business's takings, margin and profit - because
+ *  the page then loads and the server refuses it, and a pharmacist is told
+ *  "A pharmacist may not do this. It belongs to: admin, manager,
+ *  accountant." on a screen they did not ask for.
+ *
+ *  Reported exactly that way from the counter. So the root asks the same
+ *  question the sign-in asks, and sends them where they work instead.
+ *
+ *  `replace` so the refused screen never enters the history: a Back press
+ *  that returns you to a refusal is its own small trap.
+ */
+function Home() {
+  const { can, role, loading, known } = useSession();
+  // WAIT FOR THE ANSWER. Before the session lands `can` refuses everything,
+  // so deciding now would bounce the owner off their own first screen.
+  if (loading || !known) return <PageSkeleton />;
+  const where = landingFor(can, role);
+  return where === "/" ? <Dashboard /> : <Navigate to={where} replace />;
+}
 const DealDetail = lazy(() => import("./pages/DealDetail"));
 const DeferredClaims = lazy(() => import("./pages/DeferredClaims"));
 const Scorecard = lazy(() => import("./pages/Scorecard"));
@@ -282,7 +314,7 @@ export default function Staff() {
                   the whole application on every navigation. */}
               <Suspense fallback={<PageSkeleton />}>
               <Routes>
-                <Route path="/" element={<Dashboard />} />
+                <Route path="/" element={<Home />} />
                 <Route path="/patients" element={<Patients />} />
                 <Route path="/patients/:id" element={<PatientDetail />} />
                 <Route path="/dispense" element={

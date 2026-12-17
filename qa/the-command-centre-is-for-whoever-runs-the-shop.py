@@ -30,6 +30,11 @@ WHAT IS CHECKED, by signing each role in and asking the server
   cashier, pharmacist          are refused it.
   assistant, supervisor, sales are refused it.
   the refusal is a refusal      403, not a 200 holding zeroes and not a 500.
+  and nobody is sent there      "/" renders the Command Centre only for
+                                somebody it is for; everybody else is
+                                forwarded to the screen they work on, so a
+                                reload at the root cannot greet a pharmacist
+                                with a refusal.
 
 Run: python qa/the-command-centre-is-for-whoever-runs-the-shop.py [--plant]
 """
@@ -45,6 +50,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ROUTER = ROOT / "backend" / "app" / "routers" / "reports_router.py"
 LAYOUT = ROOT / "frontend" / "src" / "components" / "Layout.tsx"
+SHELL = ROOT / "frontend" / "src" / "Staff.tsx"
 
 sys.path.insert(0, str(ROOT / "backend"))
 
@@ -160,6 +166,28 @@ def faults() -> list[str]:
                 "the Command Centre link carries no reports.money - the type "
                 "in Layout.tsx says an absent `needs` means everybody sees "
                 "it, so it is drawn for a cashier and then refused")
+
+    #: AND THE ROOT DOES NOT DELIVER PEOPLE TO IT.
+    #:
+    #: Gating the endpoint is half of it. `/` rendered the Command Centre
+    #: for everybody, and `landingFor` - which knows a pharmacist works in
+    #: the dispensary - was consulted at sign-in and nowhere else. So a
+    #: reload with the root in the address bar, a bookmark or any
+    #: navigate("/") put a pharmacist on a screen that then answered "A
+    #: pharmacist may not do this." Reported from the counter in those words.
+    shell = SHELL.open(encoding="utf-8", newline="").read()
+    if 'path="/" element={<Dashboard />}' in shell:
+        bad.append(
+            "the root route renders the Command Centre for everybody, so "
+            "anybody who may not see it is delivered to a refusal by a "
+            "reload - the sign-in knows better and nothing else asks it")
+    elif 'path="/" element={<Home />}' not in shell:
+        bad.append("the root route no longer goes through anything that "
+                   "decides whose screen it is")
+    elif "landingFor" not in shell:
+        bad.append("the root decides where to send people without asking "
+                   "`landingFor`, so it is a second opinion about where "
+                   "somebody works and will drift from the sign-in's")
     return bad
 
 
@@ -170,6 +198,11 @@ PLANTS = [
      'def command_centre(days: int = 14, db: Session = Depends(get_db)):',
      "the capability comes off the endpoint again",
      "was handed the Command Centre"),
+    (SHELL,
+     '                <Route path="/" element={<Home />} />',
+     '                <Route path="/" element={<Dashboard />} />',
+     "the root goes back to showing everybody the Command Centre",
+     "delivered to a refusal by a reload"),
     #: The sidebar half, put back the way it was found.
     (LAYOUT,
      '      { to: "/", label: "Command Centre", icon: SquaresFour,\n'

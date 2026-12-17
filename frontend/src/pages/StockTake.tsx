@@ -266,10 +266,48 @@ export default function StockTake() {
   const [batches, setBatches] = useState<{
     batch_id: number | null; batch_number: string;
     expiry_date: string; counted: string;
+    /** What the system believes about this box. Display only - never sent,
+     *  because the count is what the shelf says and not what we told it. */
+    on_system?: number | null; standing?: string;
   }[]>([]);
   /* Bumped whenever a line is recorded, so the worksheet follows the work
      rather than waiting to be refreshed by hand. */
   const [sheetKey, setSheetKey] = useState(0);
+
+  /** THE BOXES THE SYSTEM THINKS ARE THERE, AS ROWS YOU COUNT INTO.
+   *
+   *  This screen knew every batch, its expiry and what it believed was left,
+   *  and it PRINTED them - a read-only list above a set of empty fields in
+   *  which you typed the same batch numbers again. "I'm not seeing anywhere
+   *  to put expiry dates" was the report, and it was fair twice over: the
+   *  fields only appeared after pressing "Add a box", and even then they
+   *  asked you to copy what was already on the screen.
+   *
+   *  The point of a count is to tell the system what is actually on the
+   *  shelf. So it now opens with one row per box it believes in, each
+   *  carrying its own batch number and expiry already, and one empty space
+   *  to write what you found. Anything it does not know about is added
+   *  underneath and says so.
+   *
+   *  Seeded on the product, not on every change of the sheet, so a line
+   *  being recorded elsewhere cannot wipe what somebody is halfway through
+   *  typing.
+   */
+  useEffect(() => {
+    if (!picked) { setBatches([]); return; }
+    const line = sheet?.lines.find((l) => l.product_id === picked.id);
+    setBatches((line?.batches ?? []).map((b) => ({
+      batch_id: null,
+      batch_number: b.batch || "",
+      // Already ISO off the server - see `shelf_batches` - so it drops
+      // straight into a date field without being parsed back out of words.
+      expiry_date: b.expires || "",
+      counted: "",
+      on_system: b.left,
+      standing: b.standing,
+    })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked?.id]);
   /* The product being corrected from a worksheet row, if any. A count is the
      one occasion anybody holds every box, so a wrong cost or a missing shelf
      is cheapest to fix here rather than on another screen. */
@@ -1205,36 +1243,11 @@ export default function StockTake() {
                     Change
                   </button>
                 </div>
-                {/* THE BOXES ON THIS SHELF AND THEIR DATES.
-                    Shown at the moment somebody is holding them, which is the
-                    only moment it is any use. A count is the one occasion
-                    anybody looks at every box, so an out-of-date batch found
-                    now is found; found on a report in three weeks it has been
-                    dispensed. */}
-                {(() => {
-                  const line = sheet?.lines.find(
-                    (l) => l.product_id === picked.id);
-                  if (!line || !line.batches.length) return null;
-                  return (
-                    <ul className="st-batches">
-                      {line.batches.map((b, i) => (
-                        <li key={i} className={
-                          b.standing === "EXPIRED" ? "is-bad"
-                          : b.standing === "short dated" ? "is-warn" : ""}>
-                          <b>{b.batch || "no batch number"}</b>
-                          <span className="muted">
-                            {b.expires ? ` · expires ${b.expires}`
-                                       : " · no expiry recorded"}
-                            {` · ${b.left} on the system`}
-                          </span>
-                          {b.standing && (
-                            <span className="badge">{b.standing}</span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  );
-                })()}
+                {/* The boxes the system believes in used to be printed here,
+                    read-only, above a set of empty fields asking for the same
+                    batch numbers. They are the fields now - see the seeding
+                    effect above - so this list would be the same facts twice,
+                    and the second copy is the one somebody types from. */}
                 <div className="form-row">
                   <div className="field">
                     <label>Counted on the shelf</label>
@@ -1259,12 +1272,15 @@ export default function StockTake() {
                         <input
                           ref={countBox} type="number" min={0} step={1}
                           autoFocus={perPack <= 1}
-                          aria-label={perPack > 1 ? "Loose units" : "Units counted"}
+                          aria-label={perPack > 1
+                            ? "Units beside the whole packs" : "Units counted"}
                           value={counted}
                           onChange={(e) => setCounted(e.target.value)} />
-                        <span className="adj-part-what">
-                          {perPack > 1 ? "loose" : "units"}
-                        </span>
+                        {/* "units", not "loose". Asked for from the counter,
+                            and it is the better word anyway: a shelf holds
+                            boxes and units, and "loose" is a thing you have
+                            to have been taught. */}
+                        <span className="adj-part-what">units</span>
                       </label>
                     </div>
                     {perPack > 1 && saidSomething && (
@@ -1307,23 +1323,38 @@ export default function StockTake() {
                     done. */}
                 <div className="st-boxes">
                   <div className="st-boxes-head">
-                    <span>Batches counted <span className="muted">(optional)</span></span>
+                    <span>Box by box <span className="muted">(optional)</span></span>
                     <button type="button" className="linkish small"
                             onClick={() => setBatches((b) => [...b, {
                               batch_id: null, batch_number: "",
-                              expiry_date: "", counted: "" }])}>
-                      Add a box
+                              expiry_date: "", counted: "",
+                              on_system: null, standing: "" }])}>
+                      A box it does not know about
                     </button>
                   </div>
                   {batches.length === 0 ? (
                     <p className="muted small st-boxes-why">
-                      Record the batch number and expiry off each box to find
-                      short-dated stock while somebody is still holding it.
+                      Nothing is on the system for this line. Add a box to
+                      record its batch number and expiry while somebody is
+                      still holding it.
                     </p>
                   ) : (
                     <ul className="st-box-rows">
+                      {/* COLUMN HEADS, because three bare fields in a row
+                          make somebody guess which is which, and the guess
+                          that goes wrong here puts an expiry in a quantity.
+                          Drawn once, above the rows, not repeated as
+                          placeholders that vanish the moment you type. */}
+                      <li className="st-box-heads" aria-hidden="true">
+                        <span>Batch</span>
+                        <span>Expires</span>
+                        <span>On the shelf</span>
+                        <span />
+                      </li>
                       {batches.map((b, i) => (
-                        <li key={i}>
+                        <li key={i} className={
+                          b.standing === "EXPIRED" ? "is-bad"
+                          : b.standing === "short dated" ? "is-warn" : ""}>
                           <input value={b.batch_number} placeholder="Batch number"
                             aria-label={`Batch number, box ${i + 1}`}
                             onChange={(e) => setBatches((rows) => rows.map(
@@ -1335,7 +1366,9 @@ export default function StockTake() {
                               (r, j) => j === i
                                 ? { ...r, expiry_date: e.target.value } : r))} />
                           <input type="number" min={0} step={1} value={b.counted}
-                            placeholder="Units" aria-label={`Units, box ${i + 1}`}
+                            placeholder={b.on_system != null
+                              ? `${b.on_system} expected` : "Units"}
+                            aria-label={`Units counted, box ${i + 1}`}
                             onChange={(e) => setBatches((rows) => rows.map(
                               (r, j) => j === i
                                 ? { ...r, counted: e.target.value } : r))} />
@@ -1343,6 +1376,19 @@ export default function StockTake() {
                             aria-label={`Remove box ${i + 1}`}
                             onClick={() => setBatches((rows) =>
                               rows.filter((_, j) => j !== i))}>Remove</button>
+                          {/* WHAT THE SYSTEM BELIEVES, BESIDE THE BOX IT IS
+                              ABOUT. It used to be a separate read-only list
+                              above these fields, so somebody read a batch
+                              number off one and typed it into the other. */}
+                          {(b.standing || b.on_system != null) && (
+                            <span className="st-box-says muted small">
+                              {b.on_system != null
+                                && `${b.on_system} on the system`}
+                              {b.standing && (
+                                <span className="badge">{b.standing}</span>
+                              )}
+                            </span>
+                          )}
                         </li>
                       ))}
                       {/* SAID WHILE IT CAN STILL BE FIXED. The boxes and the

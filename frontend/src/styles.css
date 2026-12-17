@@ -29108,8 +29108,42 @@ tbody[aria-busy="true"] td {
 .st-box-rows { list-style: none; margin: 0; padding: 0;
                display: flex; flex-direction: column; gap: var(--s2); }
 .st-box-rows > li {
-  display: grid; grid-template-columns: 1fr 10rem 6rem auto;
+  display: grid; grid-template-columns: 1fr 10rem 7rem auto;
   gap: var(--s2); align-items: center;
+}
+/* COLUMN HEADS, drawn once above the rows. Three bare fields in a line make
+   somebody guess which is which, and the guess that goes wrong here puts an
+   expiry date into a quantity. Not placeholders: those vanish at the first
+   keystroke, which is exactly when the second row is being filled in. */
+.st-box-heads {
+  font-size: var(--t-xs); color: var(--ink-soft);
+  text-transform: uppercase; letter-spacing: 0.04em;
+  padding-bottom: 0.1rem; border-bottom: 1px solid var(--line);
+}
+/* What the system believes, under the box it is about. It spans the row so
+   it reads as a note on the line rather than as a fifth column. */
+.st-box-says {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; gap: var(--s2);
+  margin-top: -0.15rem;
+}
+/* A box that is out of date or nearly is worth seeing before the quantity is
+   typed, not after. The tint is on the row, so the whole line carries it. */
+/* The tokens that exist. `--danger-tint` and `--warn-tint` do not, and a
+   custom property that is not defined falls back silently - so the row was
+   styled `transparent` and the expired box looked like every other one.
+   Nothing warns about this; see a-mixed-calc-is-a-dead-column-width for the
+   same shape of mistake. */
+.st-box-rows > li.is-bad {
+  background: var(--danger-soft); box-shadow: inset 2px 0 0 var(--danger);
+}
+.st-box-rows > li.is-warn {
+  background: var(--warn-soft); box-shadow: inset 2px 0 0 var(--warn-line);
+}
+.st-box-rows > li.is-bad,
+.st-box-rows > li.is-warn {
+  border-radius: var(--r-snug, 8px);
+  padding: var(--s2); margin: 0 calc(-1 * var(--s2));
 }
 /* The reconciliation, said while somebody can still fix it: the boxes and
    the total are two answers to one question and picking one silently is the
