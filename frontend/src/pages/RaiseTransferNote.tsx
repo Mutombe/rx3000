@@ -376,7 +376,20 @@ export default function RaiseTransferNote() {
                     pack of thirty is 15. 102 of this pharmacy's 2,806
                     transfer lines on packed products are already part-pack
                     and went through fine. The field simply never said so. */}
-                <th className="num col-count">Quantity <span className="muted">(units)</span></th>
+                {/* A COLUMN EACH, BECAUSE A TABLE'S LABELS ARE ITS HEADERS.
+                    Both boxes in one cell read "[2] [2]" the moment somebody
+                    typed - the placeholders saying which was which are gone
+                    by then, and two bare numbers side by side on a document
+                    two shops argue about later is the ambiguity this was
+                    meant to remove.
+
+                    WHAT TRAVELS IS UNITS: branch stock is summed from
+                    `StockBatch.quantity_remaining`. The total is a column
+                    because it is the figure that moves, and nobody should
+                    work it out in their head. */}
+                <th className="num col-packs">Packs</th>
+                <th className="num col-count">Units</th>
+                <th className="num col-count">Total</th>
                 <th className="col-bin"><span className="sr-only">Remove</span></th>
               </tr>
             </thead>
@@ -388,47 +401,42 @@ export default function RaiseTransferNote() {
                   </td>
                   <td><span className="tone-medicine">{l.product.name}</span></td>
                   <td className="num">
-                    {/* WHOLE BOXES FIRST, then what is loose beside them -
-                        the order a shelf is read. Only where a pack is more
-                        than one unit: on a bottle the two are the same
-                        thing and a second box would do nothing. */}
-                    {Number(l.product.units_per_pack || 1) > 1 && (
+                    {/* EMPTY, NOT ABSENT, where a pack is one unit: the cell
+                        holds the column open so the Units box stays under
+                        Units on every row of the table. */}
+                    {Number(l.product.units_per_pack || 1) > 1 ? (
                       <input
-                        className="count-input tn-packs"
+                        className="count-input"
                         inputMode="numeric"
-                        placeholder="packs"
                         aria-label={`Whole packs of ${l.product.units_per_pack} of ${l.product.name}`}
                         value={l.packs}
                         onChange={(e) => setPacks(l.product.id, e.target.value)}
                       />
+                    ) : (
+                      <span className="tn-no-packs"
+                            title="This comes as single units, so there are no packs to count">
+                        &mdash;
+                      </span>
                     )}
+                  </td>
+                  <td className="num">
                     <input
                       className="count-input"
                       inputMode="numeric"
-                      placeholder={Number(l.product.units_per_pack || 1) > 1
-                        ? "units" : ""}
-                      aria-label={Number(l.product.units_per_pack || 1) > 1
-                        ? `Loose units of ${l.product.name}`
-                        : `Quantity of ${l.product.name}`}
+                      aria-label={`Units of ${l.product.name}`}
                       value={l.quantity}
                       onChange={(e) => setQty(l.product.id, e.target.value)}
                     />
-                    {/* AND WHAT THAT IS IN BOXES, for the person holding
-                        them. A shelf is read in packs and the figure moved
-                        is units, so the one the dispenser did not type is
-                        worked out rather than left to them - which is also
-                        how they can see that half a pack needs no decimal
-                        point. */}
-                    {/* THE FIGURE NOBODY TYPED. Two boxes of thirty and
-                        two loose is sixty-two, and sixty-two is what moves.
-                        Said here so it is never worked out in somebody's
-                        head - and so the answer to "what about half a pack"
-                        is on the screen rather than in a decimal point. */}
-                    {Number(l.product.units_per_pack || 1) > 1 && saidOn(l) && (
-                      <span className="tn-in-packs">
-                        is {unitsOn(l)} unit{unitsOn(l) === 1 ? "" : "s"}
-                      </span>
-                    )}
+                  </td>
+                  <td className="num">
+                    {/* THE FIGURE THAT TRAVELS. Two boxes of twenty and two
+                        loose is forty-two, and forty-two is what moves - so
+                        it is never worked out in somebody's head, and the
+                        answer to "what about half a pack" is on the screen
+                        rather than in a decimal point. */}
+                    <span className="tn-total">
+                      {saidOn(l) ? unitsOn(l) : ""}
+                    </span>
                   </td>
                   <td className="num">
                     <button

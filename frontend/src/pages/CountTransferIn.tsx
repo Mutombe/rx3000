@@ -446,9 +446,20 @@ export default function CountTransferIn() {
             <tr>
               <th>Stock code</th>
               <th>Description</th>
-              <th className="num">Pack</th>
+              {/* "Pack size", not "Pack". It sat immediately left of the
+                  "Packs" box and the two mean different things - one is how
+                  many units are in a box, the other is how many boxes you
+                  counted - so two near-identical headings side by side on a
+                  counting sheet is a miscount waiting to happen. */}
+              <th className="num">Pack size</th>
               <th className="num">Sent</th>
-              <th className="num count-col">You counted</th>
+              {/* A COLUMN EACH, as on the note that raised this. Two
+                  boxes in one cell read "[2] [2]" once somebody has typed,
+                  and the placeholders that said which was which are gone by
+                  then. A table labels its fields in its headers. */}
+              <th className="num col-packs count-col">Packs</th>
+              <th className="num count-col">Units</th>
+              <th className="num count-col">Counted</th>
               <th>Anything to note</th>
             </tr>
           </thead>
@@ -456,7 +467,7 @@ export default function CountTransferIn() {
             {note === null ? (
               [0, 1, 2].map((i) => (
                 <tr key={i}>
-                  {[0, 1, 2, 3, 4, 5].map((c) => (
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((c) => (
                     <td key={c}><span className="sk sk-line" /></td>
                   ))}
                 </tr>
@@ -471,6 +482,23 @@ export default function CountTransferIn() {
                     <td><span className="tone-medicine">{line.product}</span></td>
                     <td className="num">{line.pack_size}</td>
                     <td className="num">{line.sent}</td>
+                    <td className="num col-packs count-col">
+                      {done ? <span className="muted">&mdash;</span>
+                       : Number(line.pack_size) > 1 ? (
+                        <input
+                          className="count-input"
+                          inputMode="numeric"
+                          aria-label={`Whole packs of ${line.pack_size} counted of ${line.product}`}
+                          value={boxes[line.id] ?? ""}
+                          onChange={(e) => setBox(line.id, e.target.value)}
+                        />
+                      ) : (
+                        <span className="tn-no-packs"
+                              title="This comes as single units, so there are no packs to count">
+                          &mdash;
+                        </span>
+                      )}
+                    </td>
                     <td className="num count-col">
                       {done ? (
                         <strong>
@@ -480,24 +508,10 @@ export default function CountTransferIn() {
                         </strong>
                       ) : (
                         <div className="count-cell">
-                          {/* PACKS AND UNITS, in the order a box is read.
-                              Only where a pack is more than one unit; on a
-                              bottle the two are the same thing. */}
-                          {Number(line.pack_size) > 1 && (
-                            <input
-                              className="count-input tn-packs"
-                              inputMode="numeric"
-                              aria-label={`Whole packs of ${line.pack_size} counted of ${line.product}`}
-                              placeholder="packs"
-                              value={boxes[line.id] ?? ""}
-                              onChange={(e) => setBox(line.id, e.target.value)}
-                            />
-                          )}
                           <input
                             className="count-input"
                             inputMode="numeric"
-                            placeholder={Number(line.pack_size) > 1 ? "units" : ""}
-                            aria-label={`Counted quantity of ${line.product}`}
+                            aria-label={`Units counted of ${line.product}`}
                             value={counts[line.id] ?? ""}
                             onChange={(e) => set(line.id, e.target.value)}
                           />
@@ -531,6 +545,14 @@ export default function CountTransferIn() {
                           />
                         </label>
                       )}
+                    </td>
+                    <td className="num count-col">
+                      {/* THE FIGURE THAT GOES ON THE SHELF. The boxes and
+                          the loose ones multiplied out, so nobody counting
+                          a pallet does the arithmetic twice. */}
+                      <span className="tn-total">
+                        {done ? "" : saidOn(line) ? unitsOn(line) : ""}
+                      </span>
                     </td>
                     <td>
                       {done ? (

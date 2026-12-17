@@ -29343,13 +29343,19 @@ tbody[aria-busy="true"] td {
 
 /* The boxes box, beside the units one. Narrower, because a shop moves tens
    of boxes and thousands of units. */
-/* TWO BOXES NEED THE ROOM FOR TWO BOXES. `.col-count` is 5.5rem, sized for
-   a single count, so the packs box pushed the units box out of the cell and
-   the heading rendered as "QUANTIT...". Widened on THIS table only: every
-   other screen using `.col-count` still holds one figure. */
-.tn-lines .col-count { width: 13.5rem; }
-.tn-lines .col-count input { max-width: 5.5rem; display: inline-block; }
-.tn-packs { margin-right: var(--s1); }
+/* A COLUMN EACH: Packs, Units, Total. Both boxes in one cell read "[2] [2]"
+   the moment somebody typed, because the placeholders naming them are gone
+   by then - and a table labels its fields in its headers. */
+.col-packs { width: 6rem; }
+/* The figure that travels, read not typed. Tabular so a column of them lines
+   up on the digit, which is the whole reason to put it in a column. */
+.tn-total {
+  font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+/* A product that comes as single units has no packs to count, and an empty
+   cell reads as a field somebody forgot. */
+.tn-no-packs { color: var(--ink-faint); }
 
 /* The pack reading under a transfer quantity. A shelf is read in boxes and
    the figure moved is units, so the one nobody typed is worked out - which
