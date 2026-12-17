@@ -2,7 +2,6 @@ from datetime import date, datetime, time, timedelta
 
 from fastapi import (APIRouter, Body, Depends, File, Form, Header,
                      HTTPException, Request, UploadFile)
-from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -759,58 +758,6 @@ def create_product(body: schemas.ProductCreate, db: Session = Depends(get_db),
 def _bin_field(slot: int) -> str:
     """The column for one of a product's three shelves."""
     return "bin_location" if slot == 1 else f"bin_location_{slot}"
-
-
-class PackSizeIn(BaseModel):
-    units_per_pack: int = Field(..., ge=1, le=100000)
-
-
-@router.post("/products/{product_id}/pack-size")
-def set_pack_size(product_id: int, body: PackSizeIn,
-                  db: Session = Depends(get_db),
-                  user: User = Depends(get_current_user),
-                  _may=Depends(auth.requires("stock.price"))):
-    """Say how many dispensable units are in one pack.
-
-    WHY THIS IS ITS OWN ENDPOINT AND NOT A FIELD ON THE PRODUCT FORM.
-
-    It is already a field on the product form, and the person who needs to
-    answer it is not on the product form - they are at a shelf with the box
-    in their hand, adjusting stock, and the adjustment dialog cannot offer
-    packs and units separately until somebody has said what a pack is.
-    8,693 of this pharmacy's active lines have never been told, which is why
-    that dialog shows one field on seven lines out of ten.
-
-    `PUT /products/{id}` would do it and rewrites every field it is sent, so
-    a dialog that knows one fact would have to send the other thirty back and
-    would overwrite whatever changed while it was open.
-
-    GATED ON `stock.price`, WHICH IS NOT OVER-CAUTIOUS. `per_unit()` is the
-    pack price divided by this number, so answering "30" on a product priced
-    at 14.25 moves what a patient is charged for one tablet from 14.25 to
-    0.475. That is the correct arithmetic and it is still a price change, so
-    it belongs to whoever may change prices, and the screen says what the
-    new unit price will be before it is pressed.
-
-    The old and new unit price are returned for exactly that reason.
-    """
-    product = db.get(Product, product_id)
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
-    was = product.per_unit()
-    product.units_per_pack = max(1, int(body.units_per_pack))
-    db.commit()
-    db.refresh(product)
-    return {
-        "ok": True,
-        "units_per_pack": product.units_per_pack,
-        "unit_price_was": round(was, 4),
-        "unit_price_now": round(product.per_unit(), 4),
-        "message": (
-            f"{product.name}: {product.units_per_pack} per pack. "
-            f"One unit now prices at {product.per_unit():.4f} rather than "
-            f"{was:.4f}."),
-    }
 
 
 @router.put("/products/{product_id}", response_model=schemas.ProductOut)

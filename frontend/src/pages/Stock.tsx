@@ -390,6 +390,20 @@ export default function Stock() {
     setAdjNotes("");
   }
   const [adjQty, setAdjQty] = useState("0");
+  /** WHOLE BOXES, BESIDE THE UNITS. Asked for from the counter: "I just need
+   *  the quantity field to be split into units and packs."
+   *
+   *  The shelf is kept in dispensable units and always will be - a tub of a
+   *  thousand capsules is 1000 - so this box is a way of COUNTING and not a
+   *  second kind of stock. What is sent is still units; this is multiplied
+   *  by the pack size and added to the box beside it.
+   *
+   *  Signed, like the box it sits next to: this dialog's adjustment type
+   *  says "use negative to write off", and two boxes where only one of them
+   *  could carry the minus would be a trap. Minus two packs of thirty is
+   *  minus sixty, which is what somebody writing off two broken boxes
+   *  means. */
+  const [adjPacks, setAdjPacks] = useState("");
   const [adjType, setAdjType] = useState("receive");
   const [adjNotes, setAdjNotes] = useState("");
   const [adjBatch, setAdjBatch] = useState("");
@@ -1214,7 +1228,11 @@ export default function Stock() {
   async function applyAdjust(e: FormEvent) {
     e.preventDefault();
     if (!adjusting) return;
-    const delta = Number(adjQty);
+    //: UNITS, WHICH IS THE ONLY THING THE SHELF UNDERSTANDS. The packs box
+    //: is multiplied out here and nowhere else, so nothing downstream has
+    //: to learn a second way of counting.
+    const each = Math.max(1, Math.floor(Number(adjusting.units_per_pack) || 1));
+    const delta = (Number(adjPacks || 0) || 0) * each + (Number(adjQty || 0) || 0);
     const receiving = adjType === "receive" || adjType === "return" || delta > 0;
     const moved = adjType === "receive" || adjType === "return"
       ? Math.abs(delta) : delta;
@@ -1229,10 +1247,11 @@ export default function Stock() {
 
     // What is being put back if the server says no.
     const was = adjusting;
-    const draft = { type: adjType, qty: adjQty, notes: adjNotes,
-                    batch: adjBatch, expiry: adjExpiry };
+    const draft = { type: adjType, qty: adjQty, packs: adjPacks,
+                    notes: adjNotes, batch: adjBatch, expiry: adjExpiry };
 
-    setAdjusting(null); setAdjQty("0"); setAdjNotes(""); setAdjBatch(""); setAdjExpiry("");
+    setAdjusting(null); setAdjQty("0"); setAdjPacks("");
+    setAdjNotes(""); setAdjBatch(""); setAdjExpiry("");
 
     const show = (by: number) => setProducts((rows) => rows.map((r) => (r.id !== was.id
       ? r
@@ -1254,7 +1273,8 @@ export default function Stock() {
       toast.error(errorText(err,
         `${was.name} was not adjusted. What was typed is still here.`));
       setAdjusting(was);
-      setAdjType(draft.type); setAdjQty(draft.qty); setAdjNotes(draft.notes);
+      setAdjType(draft.type); setAdjQty(draft.qty); setAdjPacks(draft.packs);
+      setAdjNotes(draft.notes);
       setAdjBatch(draft.batch); setAdjExpiry(draft.expiry);
     }
   }
@@ -1756,9 +1776,63 @@ export default function Stock() {
                   ]}
                 />
               </div>
+              {/* PACKS AND UNITS, in the order a shelf is read: the boxes
+                  first, then what is loose beside them.
+
+                  The second box appears only where a pack is more than one
+                  unit. On a bottle of syrup the two are the same thing and a
+                  second field would be a control that does nothing - and 84%
+                  of this catalogue has no pack size recorded, so offering it
+                  everywhere would be a box that is meaningless far more
+                  often than it is useful.
+
+                  The shelf is still kept in UNITS. This is a way of counting,
+                  not a second kind of stock: the packs are multiplied out in
+                  `applyAdjust` and what the server receives is what it
+                  always received. */}
               <div className="field">
-                <label>Quantity {adjType === "adjustment" ? "(use negative to write off)" : ""}</label>
-                <input type="number" value={adjQty} onChange={(e) => setAdjQty(e.target.value)} />
+                <label>
+                  Quantity{" "}
+                  {adjType === "adjustment" ? "(use negative to write off)" : ""}
+                </label>
+                <div className="adj-two">
+                  {Number(adjusting.units_per_pack || 1) > 1 && (
+                    <label className="adj-part">
+                      <input type="number" step={1} value={adjPacks}
+                             aria-label={`Whole packs of ${adjusting.units_per_pack}`}
+                             onChange={(e) => setAdjPacks(e.target.value)} />
+                      <span className="adj-part-what">
+                        pack{Number(adjPacks) === 1 ? "" : "s"} of{" "}
+                        {adjusting.units_per_pack}
+                      </span>
+                    </label>
+                  )}
+                  <label className="adj-part">
+                    <input type="number" step={1} value={adjQty}
+                           aria-label="Units"
+                           onChange={(e) => setAdjQty(e.target.value)} />
+                    <span className="adj-part-what">units</span>
+                  </label>
+                </div>
+                {/* THE FIGURE NOBODY TYPED, worked out while it can still be
+                    corrected. Two boxes of thirty and seven loose is
+                    sixty-seven, and sixty-seven is what moves. */}
+                {Number(adjusting.units_per_pack || 1) > 1
+                  && (adjPacks.trim() !== "" || adjQty.trim() !== "") && (
+                  <p className="adj-in-other">
+                    {(() => {
+                      const each = Math.max(
+                        1, Math.floor(Number(adjusting.units_per_pack) || 1));
+                      const packs = Number(adjPacks || 0) || 0;
+                      const units = Number(adjQty || 0) || 0;
+                      const all = packs * each + units;
+                      return `${packs ? `${packs} pack${packs === 1 ? "" : "s"} of ${each}` : ""}`
+                        + `${packs && units ? " and " : ""}`
+                        + `${units ? `${units} unit${Math.abs(units) === 1 ? "" : "s"}` : ""}`
+                        + ` is ${all} unit${Math.abs(all) === 1 ? "" : "s"}`;
+                    })()}
+                  </p>
+                )}
               </div>
               {(adjType === "receive" || adjType === "return") && adjusting.category !== "airtime" && (
                 <div className="form-row">
