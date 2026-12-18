@@ -415,9 +415,35 @@ function logFailure(
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** The server's own name for this refusal, where it sent one.
+   *
+   *  A refusal used to arrive as a sentence and nothing else, so the only
+   *  thing a screen could do with it was print it. A dispenser standing in
+   *  front of a patient was shown "it cannot be revised as a whole. Correct
+   *  the line itself, or reverse the dispensing first" - two ways out, named
+   *  and neither offered.
+   *
+   *  A handler that wants to ACT on a particular refusal had the choice of
+   *  matching the sentence, which breaks the first time somebody improves
+   *  the wording, or doing nothing. `code` is the stable half: FastAPI's
+   *  `detail` may be an object, and when it carries a `code` it lands here
+   *  while `message` goes on being the words a person reads.
+   *
+   *  Empty for every refusal that does not name itself, which is most. */
+  code: string;
+  /** The rest of a named refusal, for a handler that needs the particulars.
+   *
+   *  `code` says which refusal this is; this is what it was about. Kept as
+   *  the server's own object rather than unpacked into fields, because
+   *  every refusal that names itself carries something different and this
+   *  class should not have to know them all. */
+  detail: Record<string, unknown>;
+  constructor(status: number, message: string, code = "",
+              detail: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
+    this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -727,7 +753,12 @@ async function request<T>(
     const clean = detail.trim();
     const shown = clean && !isUseless(clean) ? clean : statusWording(res.status, path);
     logFailure(method, path, res.status, raw, shown);
-    throw new ApiError(res.status, shown);
+    const body = (raw as any)?.detail;
+    const named = body?.code;
+    throw new ApiError(
+      res.status, shown,
+      typeof named === "string" ? named : "",
+      body && typeof body === "object" && !Array.isArray(body) ? body : {});
   }
 
   // A 204, or any empty body, is a success with nothing to parse. Calling

@@ -3301,12 +3301,51 @@ def revise_script(rx_id: int, lines: list[ReviseLine] = Body(...),
     if supplied:
         names = ", ".join(sorted((i.product.name if i.product else f"#{i.id}")
                                  for i in supplied))
+        # A REFUSAL THE CONSOLE CAN ACT ON, not only one it can print.
+        #
+        # This was a sentence and nothing else, so the only thing the screen
+        # could do with it was show it. It named two ways out - correct the
+        # line, or reverse the dispensing - and offered neither, in front of
+        # a patient, which is how it was photographed on 17 December 2026 and
+        # reported as "INSTEAD OF BUGGING THE USER WITH [this], HE WANTS TO
+        # SERVE A SICK PATIENT WAITING IN LINE".
+        #
+        # THE REFUSAL ITSELF IS RIGHT AND STAYS. Medicine physically left the
+        # shelf; revising the script as a whole would contradict a register
+        # that has already been written, and `/alter` is the careful job that
+        # handles a script which has supplied something.
+        #
+        # What changes is that the answer is machine-readable. `code` lets
+        # the console take the one way out that needs no decision from the
+        # dispenser - put the corrected table on a new script and carry on
+        # dispensing - instead of printing a dead end. `message` is the same
+        # sentence as before, and `readableDetail` in `api.ts` already
+        # prefers it, so anything that only prints the error is unchanged.
         raise HTTPException(
             status_code=400,
-            detail=f"{names} has already been dispensed on "
-                   f"{rx.rx_number or 'this script'}, so it cannot be revised "
-                   f"as a whole. Correct the line itself, or reverse the "
-                   f"dispensing first.")
+            detail={
+                "code": "ALREADY_DISPENSED",
+                "message": f"{names} has already been dispensed on "
+                           f"{rx.rx_number or 'this script'}, so it cannot be "
+                           f"revised as a whole.",
+                "rx_number": rx.rx_number or "",
+                "names": sorted((i.product.name if i.product else f"#{i.id}")
+                                for i in supplied),
+                # WHICH MEDICINES ACTUALLY WENT OUT, by id.
+                #
+                # The console carries the corrected table onto a new script
+                # rather than printing this refusal - but only where that
+                # cannot become a SECOND SUPPLY of the same medicine. The
+                # duplicate check that would otherwise catch it,
+                # `already_at_the_till.waiting_for`, keys on
+                # `prescription_item_id`: a new script has new line ids, so
+                # it would not see the first supply at all.
+                #
+                # By id and not by the names above, because the names are
+                # for reading and a product is not reliably found from one.
+                "product_ids": sorted({i.product_id for i in supplied
+                                       if i.product_id}),
+            })
 
     wanted = [l.product_id for l in lines]
     catalogue = {p.id: p for p in db.query(Product)

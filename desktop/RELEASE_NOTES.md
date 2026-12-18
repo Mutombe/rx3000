@@ -1,31 +1,62 @@
-# 1.8.227
+# 1.8.228
 
-## Branch transfers count in packs and units
+Five blocks were reported from the counter on 17 December. Three of them
+turned out to be one mechanism.
 
-Asked from the counter: *"the quantity to be transferred is not a whole pack
-but a few loose units — say 0.5 packs, 15 tablets out of a standard pack of
-30. We are unable to capture fractionated decimals."*
+## A beneficiary is found by the fields the funder actually sends
 
-**No decimal is needed, and one would be worse than the problem.** A transfer
-quantity is dispensable units, so fifteen tablets out of a pack of thirty is
-**15** — which is more exact than "0.5", because it does not depend on the
-reader knowing the pack size. Of 2,806 transfer lines on products that come
-in packs, 102 already carry part-packs and every one of them went through.
+NH263 answer a membership enquiry with **one** beneficiary — the one asked
+about — and they send **no surname and no date of birth** for them.
 
-What was missing was the arithmetic. Two packs of twenty and two loose is
-forty-two, and nobody should be working that out in their head — nor writing
-it as "2.2", which on a pack of 30 would mean 66 rather than 62, and on a
-pack of 100 would mean something else again.
+RX5000 already knew that a wrong dependant code is never refused: the funder
+answers truthfully about whoever that code belongs to. It carried a
+correction for exactly that. The correction could not fire, twice over: it
+searched the roster inside the reply, which on these funders holds the wrong
+person and nobody else; and it matched on a surname and a date of birth that
+are never sent.
 
-**So both transfer screens now take packs and units in their own columns.**
+**What that cost.** One patient on a First Mutual membership was filed under
+dependant 00. 00 is the principal — a different person. Every lookup, every
+claim and every biometric demand for her was about him. First Mutual, asked
+to match a fingerprint belonging to the principal while she stood at the
+counter, refused her script: **161, claim requires a biometric link**. The
+fingerprint demand was never RX5000's to make or to withdraw.
 
-- **Sending**: Packs, Units, Total. Type 2 and 2 against a pack of 20 and the
-  Total reads 42, which is the figure that moves.
-- **Receiving**: Pack size, Sent, Packs, Units, Counted. "Same as sent" fills
-  the boxes the way the shelf reads them, so a hand count and the expected
-  figure are compared like with like. A line that disagrees still tints.
-- A product that comes as single units shows a dash under Packs, and its
-  figure sits under Units like every other row.
+Now: the matcher uses the fields that are actually sent, and where the reply
+cannot settle it **the dependant codes are asked** — the only way to learn a
+code the funder was never asked about. Two relatives sharing a first name
+still give no answer, which is the rule that keeps this safe.
 
-Underneath, nothing changed: what travels is units, exactly as before, so
-every note, receipt and shelf figure reads as it always did.
+## The whole family is offered, not the first few
+
+One PSMAS membership has **seven** beneficiaries. The console offered three.
+The codes were asked one after another inside a twelve-second budget; a
+blank first code costs a 2.8-second refusal, three answered, and the budget
+was gone. Two more were outside the range it could ask about at all.
+
+They are asked **all at once** now, 00 to 09, so the whole sweep costs the
+slowest single enquiry instead of the sum of them. Seven of seven.
+
+## A price authorisation is spent when the medicine goes out
+
+An approval was refused the moment the line it was given for sat on a
+different script. So: authorise a price, the funder refuses the claim, press
+**Put these on a new script** — and every line comes back *"That price
+authorisation has already been used."* Nothing had been used.
+
+It is spent when medicine has actually been handed over, which is the
+question the till has always asked.
+
+## A script that has already supplied is no longer a dead end
+
+Correcting a script that has dispensed something is refused — rightly, since
+the register is already written. But the refusal named two ways out and
+offered neither, with a patient waiting.
+
+The corrected lines now go onto a **new script automatically**, and the
+console says which number it used. The old script is untouched.
+
+**Except where that would hand the same medicine over twice.** A medicine
+that is itself one of the ones already dispensed stops and asks, because
+whether a patient is given it a second time is not something to infer from a
+table somebody was editing.

@@ -7292,6 +7292,38 @@ export default function Dispense() {
       // `revise_script`, which matches an unidentified row by product before
       // adding - and this is the other half: there is nothing to correct on
       // a script that was written from this exact table a moment ago.
+      // A SCRIPT THAT HAS ALREADY SUPPLIED SOMETHING IS NOT A DEAD END.
+      //
+      // `/revise` refuses outright when any line on the script has gone out,
+      // and that refusal is RIGHT: medicine left the shelf, the register
+      // says so, and rewriting the script as a whole would contradict a
+      // record that is already written.
+      //
+      // What was wrong is what happened next. The refusal reached the
+      // counter as a red sentence naming two ways out - correct the line, or
+      // reverse the dispensing - and offering neither, with a patient
+      // waiting. Photographed on 17 December 2026 at 12:53, one minute after
+      // the dispenser had already hit a different refusal on the same
+      // script.
+      //
+      // THERE IS ONLY ONE WAY OUT THAT NEEDS NO DECISION FROM ANYBODY. The
+      // corrections on the table cannot go onto a script that has supplied -
+      // so they go onto a new one, which is what the dispenser would have
+      // done by hand: copy the lines, press New script, paste them back.
+      // The console does it instead and says which number it used.
+      //
+      // DELIBERATELY NOT A CHOICE DIALOG. "Correct the line itself" is
+      // `/alter`, one line and one code at a time, and it is still there on
+      // the script for somebody who wants it later. Asking a dispenser to
+      // pick between two routes at the moment they are trying to serve
+      // somebody is the same interruption in a politer coat.
+      //
+      // The old script is untouched - that is the point of taking a new
+      // number rather than forcing the correction through.
+      let revisionRefused = false;
+      //: The medicines that have ALREADY gone out on this script, as the
+      //: server named them. What decides whether carrying on is safe.
+      let alreadyOut: number[] = [];
       if (changed.length && !startedFresh) {
         const done = await guarded(
           "script.alter",
@@ -7317,7 +7349,16 @@ export default function Dispense() {
           }, token),
           `${rx.rx_number || "This script"}: `
           + `${changed.length} line${changed.length === 1 ? "" : "s"} corrected`,
-        );
+        ).catch((err: any) => {
+          // Only this one refusal, by the server's own name for it. Anything
+          // else - a closed period, a stock rule, a lost session - is not
+          // ours to reinterpret and goes to the caller as it always did.
+          if (err?.code !== "ALREADY_DISPENSED") throw err;
+          revisionRefused = true;
+          alreadyOut = Array.isArray(err?.detail?.product_ids)
+            ? (err.detail.product_ids as number[]) : [];
+          return undefined;
+        });
         // CANCELLING THE CODE STOPS THE DISPENSING, AND SAYS SO.
         //
         // Without this the walk carried on, the script still held the old
@@ -7330,12 +7371,62 @@ export default function Dispense() {
             `The correction was not authorised, so nothing was dispensed. `
             + `${rx.rx_number || "The script"} is unchanged.`);
         }
+        if (revisionRefused) {
+          // AND ONLY WHERE A NEW SCRIPT CANNOT BECOME A SECOND SUPPLY.
+          //
+          // The refusal fires when ANY line on the script has gone out, and
+          // the commonest reason to be here is a medicine ADDED to a script
+          // whose other lines were dispensed - nothing on the table has been
+          // supplied, so a new script hands over nothing twice.
+          //
+          // A medicine that IS one of the ones already dispensed is a
+          // different act. `already_at_the_till.waiting_for` would normally
+          // catch a repeat press, but it keys on `prescription_item_id` and
+          // a new script has new line ids, so it would not see the first
+          // supply at all. Nothing downstream would stop it.
+          //
+          // So that one case is handed back to the dispenser, naming the
+          // medicine and both routes. It is the only case where the answer
+          // is genuinely theirs: whether this patient is to be given the
+          // same medicine a second time is not a thing to infer from a
+          // table somebody was editing.
+          const supplied = new Set(alreadyOut);
+          const repeats = items.filter((r) => supplied.has(r.product.id));
+          if (repeats.length) {
+            throw new Said(
+              `${repeats.map((r) => r.product.name).join(", ")} `
+              + `${repeats.length === 1 ? "has" : "have"} already been `
+              + `dispensed on ${(rx as any).rx_number || "this script"}, so `
+              + `nothing was dispensed now. To hand it over again, start a `
+              + `new script for it. To fix what was recorded, correct that `
+              + `line on the script itself.`);
+          }
+          const wasCalled = (rx as any).rx_number || `#${rx.id}`;
+          rx = await writeANewScript();
+          startedFresh = true;
+          adoptIds(rx);
+          // The rows are on a new script now, so nothing on the table is
+          // still "being altered" - the same clearing the revision path
+          // does below, for the same reason.
+          setItems((rows) => rows.map((r) => (r.alteredFrom
+            ? { ...r, alteredFrom: undefined } : r)));
+          toast.ok(`${wasCalled} has already dispensed something, so it `
+                   + `cannot be changed as a whole. These lines have gone on `
+                   + `${rx.rx_number ?? `#${rx.id}`} instead, and `
+                   + `${wasCalled} is untouched.`);
+        }
         // AND READ BACK, because `selected` below joins on the script's own
         // products and the script has just changed under it. Without this the
         // join still misses and the refusal still fires - on a script that is
         // now correct.
-        rx = await api.get<Prescription>(`/api/prescriptions/${rx.id}`);
-        adoptIds(rx);
+        //
+        // Not after a refusal: `writeANewScript` has just returned the whole
+        // script and `adoptIds` has taken its ids, so re-reading it would be
+        // a round trip for what is already in hand.
+        if (!revisionRefused) {
+          rx = await api.get<Prescription>(`/api/prescriptions/${rx.id}`);
+          adoptIds(rx);
+        }
         // AND THE TABLE IS NO LONGER BEING ALTERED - IT HAS BEEN.
         //
         // Cleared here and not left to the console clearing on success,
