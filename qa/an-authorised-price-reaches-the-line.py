@@ -146,6 +146,24 @@ def faults() -> list[str]:
                 "moment they are written." % field.split(":")[0])
 
     # ---- and the server rule the whole reconciliation depends on --------
+    #
+    # THIS ASKED FOR A LINE OF SOURCE AND HAS BEEN MOVED TO ASK FOR THE RULE.
+    #
+    # It required the literal `held.prescription_id != rx_id` inside each
+    # function. That text WAS the rule when this was written, and then the
+    # rule had to change: refusing on "a different script" also refused an
+    # approval whose line had never been dispensed, so a claim the funder
+    # turned down could not be put on a new script without a supervisor
+    # typing the same code again (see
+    # `an-authorisation-is-spent-when-the-medicine-goes-out`). The comparison
+    # moved into `_already_spent`, inverted, and this guard failed a correct
+    # change - which is `a-guard-on-a-proxy-is-not-a-guard` exactly.
+    #
+    # What matters here is unchanged and is what is asked for: BOTH doors go
+    # through one decision, and that decision still lets a script re-send an
+    # approval to its own line. The behaviour itself is proved by calling the
+    # function, in the guard named above; this stays static because the rest
+    # of this file is.
     router = read(ROUTER)
     for guard in ("def _hand_set_price", "def _hand_set_claim"):
         start = router.find(guard)
@@ -154,13 +172,21 @@ def faults() -> list[str]:
                         % guard.split()[-1])
             continue
         body = router[start:router.find("\n\n\n", start)]
-        if "held.prescription_id != rx_id" not in body:
+        if "_already_spent(" not in body:
             said.append(
-                "`%s` no longer lets an authorisation be re-sent to the script "
-                "it is already on. A draft is saved by replacing its items and "
-                "the reconciliation re-sends on every attempt, so every "
-                "ordinary dispensing would now fail with \"already been "
-                "used\"." % guard.split()[-1])
+                "`%s` no longer asks `_already_spent` whether the "
+                "authorisation was used. The two doors must reach one "
+                "decision, or a price accepted at the counter is refused in "
+                "the dispensary." % guard.split()[-1])
+
+    spent = router[router.find("def _already_spent"):]
+    spent = spent[:spent.find("\n\n\n")]
+    if "held.prescription_id == rx_id" not in spent:
+        said.append(
+            "`_already_spent` no longer lets an authorisation be re-sent to "
+            "the script it is already on. A draft is saved by replacing its "
+            "items and the reconciliation re-sends on every attempt, so every "
+            "ordinary dispensing would now fail with \"already been used\".")
 
     return said
 

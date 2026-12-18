@@ -49,6 +49,50 @@ from ..services import export_name
 router = APIRouter(prefix="/api", tags=["prescriptions"])
 
 
+def _already_spent(db: Session, row, rx_id: int | None) -> bool:
+    """Has this authorisation actually been used on something?
+
+    IT IS SPENT WHEN THE MEDICINE WENT OUT, NOT WHEN A LINE WAS CREATED.
+
+    This used to refuse the moment the line it was issued against sat on a
+    DIFFERENT script - which is sound against a second line helping itself to
+    one approval, and wrong in the case the counter actually hits:
+
+      1. a price is authorised on a line, somebody typing their code for it
+      2. the claim is refused by the funder - 161, a biometric link, whatever
+      3. the counter presses "Put these on a new script", which is the button
+         this product offers them for exactly this
+      4. the new script's lines are new rows, the authorisation still points
+         at the old ones, and every line comes back "That price authorisation
+         has already been used."
+
+    Nothing was used. The old script dispensed nothing, claimed nothing and
+    will never be touched again. The approval was spent on a refusal, and the
+    dispenser has to fetch a supervisor to type the same code a second time
+    with a sick patient at the counter.
+
+    Measured on production, 17 December 2026: 1,925 authorisations are bound
+    to a line and 246 of those lines NEVER DISPENSED.
+
+    So the question asked is the one the till has always asked - `pos_router`
+    checks `sale_item_id or used_at`, which is a real spend - expressed for a
+    script: has the line it was issued against handed medicine over? If it
+    has, this is a second line reaching for one approval and is refused. If
+    it has not, the approval is still unspent and travels with the dispenser.
+    """
+    if not row.prescription_item_id:
+        return False
+    held = db.get(PrescriptionItem, row.prescription_item_id)
+    if held is None:
+        return False
+    # The same line being rewritten - a draft is saved by replacing every
+    # item, and a script is temp-saved and then finished.
+    if rx_id is not None and held.prescription_id == rx_id:
+        return False
+    return any((d.quantity or 0) > 0 and getattr(d, "reversed_at", None) is None
+               for d in (held.dispensings or []))
+
+
 def _hand_set_price(db: Session, user: User, override_id, product_id: int,
                     rx_id: int | None = None):
     """Turn "this line was authorised at another price" into the price itself.
@@ -87,13 +131,11 @@ def _hand_set_price(db: Session, user: User, override_id, product_id: int,
         raise HTTPException(
             status_code=400,
             detail="That price authorisation was given for a different medicine.")
-    if row.prescription_item_id:
-        held = db.get(PrescriptionItem, row.prescription_item_id)
-        # Gone, or on this very script: this is the same line being rewritten,
-        # not a second line helping itself to one approval.
-        if held is not None and (rx_id is None or held.prescription_id != rx_id):
-            raise HTTPException(status_code=409,
-                                detail="That price authorisation has already been used.")
+    if _already_spent(db, row, rx_id):
+        raise HTTPException(
+            status_code=409,
+            detail="That price authorisation was already used on a line that "
+                   "has been dispensed.")
     return row, float(row.now)
 
 
@@ -121,11 +163,11 @@ def _hand_set_claim(db: Session, user, override_id, product_id: int,
         raise HTTPException(
             status_code=400,
             detail="That claim authorisation was given for a different medicine.")
-    if row.prescription_item_id:
-        held = db.get(PrescriptionItem, row.prescription_item_id)
-        if held is not None and (rx_id is None or held.prescription_id != rx_id):
-            raise HTTPException(status_code=409,
-                                detail="That claim authorisation has already been used.")
+    if _already_spent(db, row, rx_id):
+        raise HTTPException(
+            status_code=409,
+            detail="That claim authorisation was already used on a line that "
+                   "has been dispensed.")
     return row, float(row.now)
 
 

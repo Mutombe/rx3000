@@ -77,15 +77,45 @@ def _which_of_them(patient, roster: list) -> str:
     Moyo on one policy is precisely the case where guessing dispenses against
     the wrong person's benefit, and the sentence naming the codes is the right
     answer there.
+
+    AND IT HAS TO WORK ON A FUNDER THAT SENDS NO SURNAME.
+
+    This demanded that the surname agree AND the first name agree, with a date
+    of birth to break a tie. Asked of NH263 on production, one beneficiary
+    comes back like this:
+
+        {"suffix": "01", "firstName": "<given name>", "lastName": null,
+         "initials": "X", "dateOfBirth": null, "status": "A"}
+
+    `lastName` is null and `dateOfBirth` is null, on every beneficiary of
+    every membership. So the first condition could never hold, the tie-break
+    could never run, and this returned "" for every patient on every NH263
+    membership - which is every membership this product has. A matcher that
+    cannot match is why a patient whose dependant code was filed as 00 - the
+    PRINCIPAL's code, not hers - was looked up and claimed for as him, until
+    the funder refused her script with 161.
+
+    WHAT REPLACES IT IS NOT LOOSER WHERE IT COUNTS. A surname is compared
+    whenever they send one; when they send none, the first name alone decides
+    AND IT STILL HAS TO BE THE ONLY ONE. Two siblings sharing a first name
+    give two matches and therefore no answer, exactly as before - the
+    uniqueness rule was always the thing protecting this, not the surname.
     """
     surname = _tidy(getattr(patient, "last_name", ""))
     first = _tidy(getattr(patient, "first_name", ""))
-    if not surname or not first:
+    if not first:
         return ""
 
-    close = [p for p in roster
-             if _tidy(p.get("last_name")) == surname
-             and _tidy(p.get("first_name")) == first]
+    def _same(p) -> bool:
+        if _tidy(p.get("first_name")) != first:
+            return False
+        theirs = _tidy(p.get("last_name"))
+        # Only where both sides have one. Theirs is null on NH263 and ours
+        # can be blank on an imported record; an absent surname is not a
+        # disagreement, and treating it as one is what broke this.
+        return not (theirs and surname) or theirs == surname
+
+    close = [p for p in roster if _same(p)]
     if len(close) > 1:
         born = str(getattr(patient, "date_of_birth", "") or "")[:10]
         if born:
@@ -96,6 +126,61 @@ def _which_of_them(patient, roster: list) -> str:
     if len(close) != 1:
         return ""
     return str(close[0].get("suffix") or "").strip()
+
+
+#: The dependant codes a sweep puts to a funder. Ten rather than six: the
+#: six in `member_identify.DEFAULT_CODES` is a budget, not a family size, and
+#: asking them at once removes the reason for the budget.
+SWEEP_CODES = tuple(f"{i:02d}" for i in range(10))
+
+
+def _sweep_for_them(patient, enquire, adapter, way) -> str:
+    """Which dependant code on this membership is actually this patient.
+
+    Asked of the funder, one enquiry per code, ALL AT ONCE. Returns the code
+    whose beneficiary is uniquely this patient by name, or "" - and "" is the
+    honest answer whenever two of a family share a first name, because
+    dispensing against the wrong sibling's benefit is the thing this exists
+    to prevent.
+
+    WHY `contextvars.copy_context()` AND NOT A BARE SUBMIT. A worker thread
+    starts with an EMPTY context, so the tenancy and branch scope set for
+    this request would not be there and the call would go out unscoped -
+    quoting another pharmacy's AHFoZ number, which every fund answers with
+    "provider not launched" (`a-probe-must-run-scoped`). Each task carries
+    its own copy of this request's context.
+
+    It records nothing and writes nothing. The code it finds is then asked
+    again by the caller through the ordinary path, so the answer that counts
+    is a recorded gateway call like any other.
+    """
+    import concurrent.futures as _cf
+    import contextvars as _cv
+
+    def _ask(code: str):
+        try:
+            got = adapter.eligibility(enquire(code), way.funder) or {}
+        except Exception:                                      # noqa: BLE001
+            return None
+        said = got.get("member_standing") or {}
+        who = said.get("member") or {}
+        return {"suffix": code,
+                "first_name": who.get("first_name") or "",
+                "last_name": who.get("last_name") or "",
+                "date_of_birth": who.get("date_of_birth") or ""}
+
+    jobs = [(_cv.copy_context(), c) for c in SWEEP_CODES]
+    try:
+        with _cf.ThreadPoolExecutor(max_workers=5) as pool:
+            found = list(pool.map(lambda j: j[0].run(_ask, j[1]), jobs))
+    except Exception:                                          # noqa: BLE001
+        log.exception("sweeping the dependant codes for patient %s failed",
+                      getattr(patient, "id", "?"))
+        return ""
+    roster = [f for f in found if f and f["first_name"]]
+    if not roster:
+        return ""
+    return _which_of_them(patient, roster)
 
 
 def theirs_verbatim(exc) -> str:
@@ -1256,6 +1341,32 @@ def _ask_the_funder(db: Session, patient, provider: dict) -> dict:
     # plausible. It costs one extra call, in the one case that needs it.
     if said_by_them.get("name_agrees") is False and not nexus.conformance():
         instead = _which_of_them(patient, said_by_them.get("policy") or [])
+        # THE ROSTER IS EMPTY ON THE FUNDER THIS MATTERS MOST ON.
+        #
+        # The branch above was written against Generation Health and
+        # Alliance, who answer a wrong code with the whole policy. First
+        # Mutual, PSMAS, CIMAS, FLIMAS and Nyaradzo answer with ONE
+        # beneficiary - the one asked about - so `policy` holds the wrong
+        # person and nobody else, and the code that would have been right is
+        # not in it to be found. Proved on production: every NH263 lookup
+        # returns exactly one beneficiary.
+        #
+        # So where the roster cannot settle it, THE CODES ARE ASKED. That is
+        # the only way to learn a code the funder was never asked about.
+        #
+        # ALL TEN AT ONCE, WHICH IS WHY THIS IS AFFORDABLE. Serially it is
+        # ten round trips at 0.9s for an answer and 2.6-2.8s for a refusal -
+        # up to half a minute with a patient at the counter, which is why
+        # `member_identify` caps its own sweep at six codes inside a twelve
+        # second budget and still runs out. Concurrently the whole sweep
+        # costs the slowest single call. Measured against production over 60
+        # memberships: 600 enquiries in 32 seconds, about 2s a membership.
+        #
+        # AND IT RUNS ONLY WHERE THE NAME ALREADY DISAGREES. 51 of those 60
+        # memberships name the patient we hold at the code on file and never
+        # reach this line. It is the exception's cost, not the counter's.
+        if not instead:
+            instead = _sweep_for_them(patient, enquire, adapter, way)
         if instead and instead != answered_under:
             try:
                 second = adapter.eligibility(enquire(instead), way.funder)

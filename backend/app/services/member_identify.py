@@ -68,7 +68,15 @@ log = logging.getLogger(__name__)
 #: order because that is how a family is numbered. Six is not a guess at
 #: family size: it is what fits inside the budget when a funder is answering
 #: slowly, and the sweep reports what it reached either way.
-DEFAULT_CODES = ("00", "01", "02", "03", "04", "05")
+#
+#: TEN, NOT SIX. Six was never a guess at family size - the comment above
+#: said so - it was what fitted inside a twelve-second budget when the codes
+#: were asked one at a time. They are asked together now, so the budget is
+#: no longer what decides it, and a membership with somebody at 07 is no
+#: longer a membership whose seventh beneficiary does not exist. One PSMAS
+#: membership has two people out there, at 07 and 08.
+DEFAULT_CODES = ("00", "01", "02", "03", "04",
+                 "05", "06", "07", "08", "09")
 
 
 class CannotIdentify(Exception):
@@ -531,7 +539,18 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
     #: One membership, one fund: the first code that learns it tells the rest.
     fund_so_far = ""
 
-    def ask(number: str, code: str) -> dict:
+    def ask(number: str, code: str, db=db) -> dict:
+        """One code, on the session given.
+
+        `db` IS A PARAMETER BECAUSE THE CODES ARE ASKED AT ONCE. A
+        SQLAlchemy Session is not thread-safe and `look_up` writes through
+        it - a `gateway_transactions` row and a commit per enquiry - so ten
+        workers sharing this function's session put ten inserts down one
+        connection. One of them fails, the transaction is poisoned, and
+        every other code reports `InFailedSqlTransaction` and comes back as
+        a blank: a sweep that is FASTER AND FINDS FEWER PEOPLE, which is
+        worse than the slowness it replaced. Each worker opens its own.
+        """
         nonlocal fund_so_far
         said = member_standing.look_up(
             db,
@@ -571,8 +590,13 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
             # `fresh=True` and still reaches them, which is what that button
             # is for.
             provider, fresh=fresh)
-        if not fund_so_far:
-            fund_so_far = str(said.get("fund_code") or "").strip().upper()
+        # Set once, by whichever worker answers first. Every enquiry on
+        # one membership is answered with the same fund, so a race here
+        # picks between identical values; the guard is only against writing
+        # a blank over a good one.
+        got = str(said.get("fund_code") or "").strip().upper()
+        if got and not fund_so_far:
+            fund_so_far = got
         return said
 
     bare, glued = nexus_member.split_membership(policy)
@@ -599,15 +623,85 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
     nearly: list[str] = []
     approximate = False
 
-    for code in to_try:
-        if time.monotonic() - started >= gateway.LOOKUP_BUDGET_SECONDS:
-            complete = False
-            break
+    # EVERY CODE AT ONCE, AND THEN READ IN ORDER.
+    #
+    # This asked them one after another and gave up when
+    # `LOOKUP_BUDGET_SECONDS` ran out. An answer takes 0.9s and a refusal
+    # 2.6-2.8s, so twelve seconds buys about four codes - and the roster a
+    # counter picks a person from was whatever four happened to fit.
+    #
+    # Measured on production, 17 December 2026. One PSMAS membership has
+    # SEVEN beneficiaries, at codes 01-05 and 07 and 08. The console offered
+    # THREE. 00 is blank and costs a 2.8s refusal, 01-03 answered, and the
+    # budget was gone - and 07 and 08 were outside `DEFAULT_CODES` besides.
+    # The complaint was "some are 10 or 6 but you're just putting 3 or 4".
+    #
+    # Asked together, the whole sweep costs the slowest single call rather
+    # than the sum of all of them. The budget stops being what decides how
+    # much of a family a pharmacist can see.
+    #
+    # THE ORDER AND EVERY DECISION BELOW ARE UNTOUCHED. The results are read
+    # in the order the codes were going to be asked in, so "stop the moment
+    # it is this person" still picks the same beneficiary it always did - it
+    # simply no longer saves a round trip, because there was no queue to
+    # save it from.
+    #
+    # `copy_context()` per task because a worker thread starts with an EMPTY
+    # context: the tenancy and branch scope set for this request would not be
+    # there, and the enquiry would go out quoting another pharmacy's AHFoZ
+    # number, which every fund answers with "provider not launched".
+    import concurrent.futures as _cf
+    import contextvars as _cv
+
+    _answers: dict[str, object] = {}
+    _jobs = [(_cv.copy_context(), c) for c in to_try]
+
+    def _fetch(ctx, code):
+        from ..database import SessionLocal as _Session
+        from .. import branch_scope as _bs, tenancy as _tn
+
+        def _run():
+            own = _Session()
+            try:
+                # Inside the copied context, so these read the pharmacy and
+                # the branches this request is scoped to rather than none.
+                _tn.stamp(own)
+                _bs.stamp(own)
+                return ask(number, code, own)
+            finally:
+                own.close()
+
         try:
-            calls += 1
-            answer = ask(number, code)
-        except Exception:                                      # noqa: BLE001
-            log.exception("sweep: %s/%s could not be asked", number, code)
+            return code, ctx.run(_run)
+        except Exception as exc:                               # noqa: BLE001
+            return code, exc
+
+    if to_try:
+    # ONE WAVE, NOT TWO. Capped at five, the ten codes went in two rounds
+    # and the whole sweep took LONGER than the budget it replaced - the
+    # worker count multiplies the wall clock directly. Each worker holds a
+    # connection only for the length of its enquiry, the pool is 10 deep
+    # with 40 of overflow behind it, and overflow is there for exactly this.
+        with _cf.ThreadPoolExecutor(max_workers=min(10, len(to_try))) as _pool:
+            for code, got in _pool.map(lambda j: _fetch(*j), _jobs):
+                _answers[code] = got
+        calls += len(to_try)
+
+    # AND NOTHING ALREADY PAID FOR IS THROWN AWAY.
+    #
+    # The budget check stood here, where it belonged while this loop was
+    # also what put the enquiries on the wire. Left here after the asking
+    # moved above it, it measured the fetch and then discarded answers that
+    # were already in hand - the sweep came back with SEVEN beneficiaries
+    # fetched and offered NONE, which is worse than either version of it.
+    #
+    # Reading a dict costs nothing, so there is nothing here to bound. What
+    # the budget protected - a counter standing still - is now bounded by
+    # the one wave above and by `LOOKUP_TIMEOUT_SECONDS` on each call in it.
+    for code in to_try:
+        answer = _answers.get(code)
+        if isinstance(answer, Exception) or answer is None:
+            log.warning("sweep: %s/%s could not be asked", number, code)
             blanks.append(code)
             continue
 
@@ -712,6 +806,14 @@ def who_is_on_this_card(db: Session, *, scheme_id: int, member_number: str,
         # the remaining codes redundant.
         if len(answer.get("policy") or []) > 1:
             break
+
+    # COMPLETE MEANS EVERY CODE WAS ACTUALLY PUT TO THEM. It used to mean
+    # "the budget did not run out", which was the same thing while the
+    # budget was what stopped the asking. Every code is asked now, so the
+    # only way to be incomplete is for one to have failed on the wire - and
+    # telling a counter the family may be longer than this is the honest
+    # answer there.
+    complete = not any(isinstance(v, Exception) for v in _answers.values())
 
     # AND EVERYBODY ON IT IS OFFERED, NOT ONLY THE ONE BEING LOOKED FOR.
     #
