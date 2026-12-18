@@ -1,62 +1,32 @@
-# 1.8.228
+# 1.8.229
 
-Five blocks were reported from the counter on 17 December. Three of them
-turned out to be one mechanism.
+## Dispensing again after "not dispensed" takes a new number
 
-## A beneficiary is found by the fields the funder actually sends
+Marking a script **not dispensed** is the right undo, and it does the right
+things: the dispensings are removed, the repeat it consumed is handed back,
+any open hold is cleared, and the script is **cancelled** with a note saying
+the patient did not go through with it.
 
-NH263 answer a membership enquiry with **one** beneficiary — the one asked
-about — and they send **no surname and no date of birth** for them.
+The console went on holding that script. So dispensing again — same patient,
+same lines, a fresh authorisation code — was dispensing against a cancelled
+record.
 
-RX5000 already knew that a wrong dependant code is never refused: the funder
-answers truthfully about whoever that code belongs to. It carried a
-correction for exactly that. The correction could not fire, twice over: it
-searched the roster inside the reply, which on these funders holds the wrong
-person and nobody else; and it matched on a surname and a date of birth that
-are never sent.
+It did not even fail cleanly. The attempt got all the way to putting the
+authorised prices onto the lines before anything noticed, so the supervisor's
+code had already been spent by the time the screen said:
 
-**What that cost.** One patient on a First Mutual membership was filed under
-dependant 00. 00 is the principal — a different person. Every lookup, every
-claim and every biometric demand for her was about him. First Mutual, asked
-to match a fingerprint belonging to the principal while she stood at the
-counter, refused her script: **161, claim requires a biometric link**. The
-fingerprint demand was never RX5000's to make or to withdraw.
+> Nothing has been dispensed. A price approved at the counter could not be
+> put on the script, and charging the shelf price instead is not this
+> screen's to decide: … (This script is cancelled. Its prices are what it was
+> dispensed at.)
 
-Now: the matcher uses the fields that are actually sent, and where the reply
-cannot settle it **the dependant codes are asked** — the only way to learn a
-code the funder was never asked about. Two relatives sharing a first name
-still give no answer, which is the rule that keeps this safe.
+Nothing about the second attempt was wrong. The script under it was.
 
-## The whole family is offered, not the first few
+**Now the console takes a new number**, the same way it already does for a
+script that shares none of its medicines, and says which one it used. The
+cancelled script keeps its record of having been cancelled — that record is
+the whole reason "not dispensed" writes one, and reviving the script would
+erase the only trace of the first attempt.
 
-One PSMAS membership has **seven** beneficiaries. The console offered three.
-The codes were asked one after another inside a twelve-second budget; a
-blank first code costs a 2.8-second refusal, three answered, and the budget
-was gone. Two more were outside the range it could ask about at all.
-
-They are asked **all at once** now, 00 to 09, so the whole sweep costs the
-slowest single enquiry instead of the sum of them. Seven of seven.
-
-## A price authorisation is spent when the medicine goes out
-
-An approval was refused the moment the line it was given for sat on a
-different script. So: authorise a price, the funder refuses the claim, press
-**Put these on a new script** — and every line comes back *"That price
-authorisation has already been used."* Nothing had been used.
-
-It is spent when medicine has actually been handed over, which is the
-question the till has always asked.
-
-## A script that has already supplied is no longer a dead end
-
-Correcting a script that has dispensed something is refused — rightly, since
-the register is already written. But the refusal named two ways out and
-offered neither, with a patient waiting.
-
-The corrected lines now go onto a **new script automatically**, and the
-console says which number it used. The old script is untouched.
-
-**Except where that would hand the same medicine over twice.** A medicine
-that is itself one of the ones already dispensed stops and asks, because
-whether a patient is given it a second time is not something to infer from a
-table somebody was editing.
+A script that is already *dispensed* is untouched by this: that is a repeat,
+and a repeat keeps its number.

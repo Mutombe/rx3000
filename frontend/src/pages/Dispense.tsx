@@ -7106,6 +7106,41 @@ export default function Dispense() {
       // script, and `/revise` above is what writes those corrections back.
       // Taking a new number for an edit would scatter one script across two.
       let startedFresh = !already;
+
+      // A CANCELLED SCRIPT IS NOT A SCRIPT TO DISPENSE AGAINST.
+      //
+      // "Not dispensed" cancels the script - `non_dispense` deletes the
+      // dispensings, hands the repeat back and sets the status, which is
+      // the right undo. But the console goes on holding that script, so
+      // dispensing again went out against a cancelled record.
+      //
+      // It did not even fail cleanly. The walk got as far as putting the
+      // authorised prices on, and `set_a_line_price` is the one endpoint
+      // that checks: "This script is cancelled. Its prices are what it was
+      // dispensed at." Reported at 09:45 on 18 December as - exactly - "why
+      // are we getting this error after non dispensing and then dispensing
+      // again, everything the same, except the authorisation code". Nothing
+      // about the second attempt was wrong. The script under it was.
+      //
+      // So it takes a new number, the way it already does for a script that
+      // shares none of its medicines. The cancelled one keeps its record of
+      // having been cancelled, which is the whole reason "not dispensed"
+      // writes one.
+      //
+      // DELIBERATELY ONLY `cancelled`. A script that is `dispensed` and
+      // being dispensed again is a repeat, and repeats have their own route
+      // through this screen; taking a number from one would scatter a
+      // patient's supply across two records.
+      if (already && String((rx as any).status || "") === "cancelled") {
+        const wasCalled = (rx as any).rx_number || `#${rx.id}`;
+        rx = await writeANewScript();
+        startedFresh = true;
+        adoptIds(rx);
+        toast.ok(`${wasCalled} was cancelled when it was marked not `
+                 + `dispensed, so these lines have gone on `
+                 + `${rx.rx_number ?? `#${rx.id}`} instead.`);
+      }
+
       if (already && (rx.items ?? []).length > 0) {
         const onTheScript = new Set((rx.items ?? []).map((i: any) => i.product_id));
         const sharesNothing = !items.some((r) => onTheScript.has(r.product.id));
