@@ -1,60 +1,38 @@
-# 1.8.234
+# 1.8.235
 
-Six things asked for on one pass.
+## The IBT notes and receipts download as PDFs again
 
-## Scripts open on the newest
+They always were PDFs. They arrived **unnamed**, which is not the same thing
+and looks exactly like a broken file.
 
-This was a real fault, not a preference. The list ordered on `created_at`
-and its docstring said "newest first" — but every **imported** script has
-`created_at` empty, and the database sorts empties *first*. So the page
-opened on **April 2025** and the recent scripts were pages away. 103,541 of
-179,601 scripts sat in the wrong place.
+`Content-Disposition` — the header that carries a download's filename — is
+not a "simple" response header, so a browser hides it from the application
+unless the API explicitly exposes it. This API never did, and **every front
+end here is cross-origin to it**. So the filename always came back empty and
+the download fell through to its last resort: the button's own label with
+the spaces hyphenated.
 
-It sorts on the date the row actually shows now.
+An inter-branch transfer note therefore saved as **`the-IBT-note`** — no
+extension. Windows will not open that, and it reads as a corrupt or unknown
+file rather than as a naming fault.
 
-## Suppliers are paged
+The API exposes the header now, so **every** download in the product gets the
+proper name the server already chose — `IBT-20261217-0001-note.pdf`. The
+exports that escaped this were the ones whose own screen happened to pass a
+filename as well; the transfer screens now pass one too, so a proxy that
+strips the header cannot bring it back.
 
-212 wholesalers were all drawn on open. Paged at 25. The supplier dropdowns
-on the ordering screens still see the whole list — it was the drawing that
-needed bounding, not the data.
+## And the note itself reads properly
 
-## The distribution category is off the label
+Three things on the page were confusing, and all three were real:
 
-HR, P and PIM say how a medicine may be **distributed** — who may sell it,
-and whether a pharmacist must be involved. That is decided long before the
-box reaches the counter, so on a sticker it tells the patient nothing and
-costs the medicine's name its width. Off all three label paths.
-
-*This takes it off every sticker, including the controlled ones. Say the
-word and it comes back for those alone.*
-
-## Every claim state is coloured, not just the bad ones
-
-The dispensary history washed rejected, reversed and shortfall rows and left
-the rest bare — and a bare row reads as "nothing to see". Every state has
-its own subtle wash now: **fully claimed** green, **manual** blue,
-**shortfall** amber, **rejected and reversed** red, **cash** grey.
-
-When every row is coloured, none of them is emphasis — the colour stops
-meaning "look here" and starts meaning "this is what happened".
-
-## The console rail swaps its default and its hover
-
-The border was only there under the pointer, so the rail looked unfinished
-until you touched it. It is there always now, and **hovering washes the card
-in its status colour** — the same colours the history table carries, read
-from one definition so the two can never disagree.
-
-## Manual claims have their own three chips
-
-A claim the switch answered and a claim somebody keyed off a printed advice
-read identically once both say "approved". They are not the same thing: one
-is the funder's word, the other is ours. **59 of this pharmacy's claims are
-hand-keyed.**
-
-Three chips: **Manual claims**, **Manual (Rx linked)** and **Manual (Rx
-unlinked)** — linked meaning the prescription is on file, the same sense the
-four chips beside them use.
-
-Blue outranks the good news and never the bad: a hand-keyed claim that went
-well shows blue rather than green, but a rejected one stays red.
+- **The first fact had a line under it and the five below it did not.** The
+  notes block was using the shared table style, which rules under row 0
+  because every other table in the product has a heading there. This one
+  does not — it is a list of pairs, and none of them is a heading.
+- **The signature strip was one continuous rule with five captions under
+  it**, which reads as a single field somebody has annotated rather than as
+  five places to sign. Five separate rules now, each over its own label.
+- **`Cost`, `Retail` and `Nett` sat together unlabelled**, and the first two
+  are per unit while the third is the line total. The only way to find that
+  out was to divide. They read **Cost ea** and **Retail ea** now.

@@ -34,7 +34,7 @@ import PageHead from "../components/PageHead";
 import PageTabs from "../components/PageTabs";
 import Pagination, { Paged } from "../components/Pagination";
 import { useToast } from "../components/Toast";
-import { documentsFor, noteFileCalled, noteFilePath }
+import { documentsFor, noteFileCalled, noteFileFallback, noteFilePath }
   from "../transferDocuments";
 import { useDownloads } from "../downloads";
 import { useCan } from "../session";
@@ -201,7 +201,8 @@ export default function TransferFeed() {
     // route that works inside the desktop shell as well as a browser tab -
     // the shell has no downloads folder of its own, so a bare anchor lands
     // and does nothing at all.
-    await fetchFile(noteFilePath(note.id, which), noteFileCalled(which));
+    await fetchFile(noteFilePath(note.id, which), noteFileCalled(which),
+                    noteFileFallback(note.reference, which));
   }
 
   /** Waiting on somebody first, then moving, then done. */

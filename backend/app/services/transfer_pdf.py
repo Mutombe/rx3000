@@ -108,11 +108,24 @@ def _meta(st, pairs: list[tuple[str, str]]) -> Table:
     this document - an order number nobody recorded is a thing the receiving
     branch will ask about.
     """
+    from reportlab.platypus import TableStyle
+
     rows = [[Paragraph(f"<b>{label}</b>", st["small"]),
              Paragraph(value or "not recorded", st["small"])]
             for label, value in pairs]
     table = Table(rows, colWidths=[30 * mm, 60 * mm], hAlign="LEFT")
-    table.setStyle(brand.table_style(len(rows), tint_alternate=False))
+    # NOT `brand.table_style`. That one rules under ROW 0 because every other
+    # table in the product has a heading there - and this one does not. So the
+    # first fact on the note, the document number, was drawn with a line under
+    # it and the five below it were not, which reads as a heading or as a
+    # printing fault. It is a list of pairs; none of them is a heading.
+    table.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+    ]))
     return table
 
 
@@ -131,21 +144,44 @@ def _signatures(st, pairs: list[tuple[str, str]]) -> Table:
     """
     from reportlab.platypus import TableStyle
 
-    names = [Paragraph(value or "&nbsp;", st["small"]) for _l, value in pairs]
-    labels = [Paragraph(f"<font size=7 color='#8a8a99'>{label}</font>",
-                        st["small"]) for label, _v in pairs]
-    width = 178.0 / max(1, len(pairs))
-    table = Table([names, labels], colWidths=[width * mm] * len(pairs),
-                  hAlign="LEFT")
-    table.setStyle(TableStyle([
+    # FIVE RULES, NOT ONE RULE WITH FIVE CAPTIONS UNDER IT.
+    #
+    # `LINEBELOW (0,0)-(-1,0)` draws one continuous line the width of the
+    # page, and five labels sat under it. That does not read as five places
+    # to sign; it reads as one field somebody has annotated, and it is most
+    # of "I don't understand the format of the IBT notes".
+    #
+    # A gap column between each pair separates them. It has to be a real
+    # column because reportlab's LINEBELOW spans the whole cell including
+    # its padding, so padding alone cannot break the line.
+    gap = 4.0
+    span = (178.0 - gap * (len(pairs) - 1)) / max(1, len(pairs))
+    widths: list[float] = []
+    names: list = []
+    labels: list = []
+    signing: list[int] = []
+    for i, (label, value) in enumerate(pairs):
+        if i:
+            widths.append(gap * mm)
+            names.append(Paragraph("&nbsp;", st["small"]))
+            labels.append(Paragraph("&nbsp;", st["small"]))
+        signing.append(len(widths))
+        widths.append(span * mm)
+        names.append(Paragraph(value or "&nbsp;", st["small"]))
+        labels.append(Paragraph(f"<font size=7 color='#8a8a99'>{label}</font>",
+                                st["small"]))
+    table = Table([names, labels], colWidths=widths, hAlign="LEFT")
+    style = [
         ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-        ("TOPPADDING", (0, 0), (-1, 0), 10),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, 0), 14),
         ("BOTTOMPADDING", (0, 0), (-1, 0), 2),
-        # The line somebody signs over, under the name and above its label.
-        ("LINEBELOW", (0, 0), (-1, 0), 0.5, brand.RULE),
-    ]))
+    ]
+    # The line somebody signs over, under the name and above its label - one
+    # per signing column, so each has its own place to put a pen.
+    style += [("LINEBELOW", (c, 0), (c, 0), 0.5, brand.RULE) for c in signing]
+    table.setStyle(TableStyle(style))
     return table
 
 
@@ -185,8 +221,14 @@ def note_bytes(said: dict, *, pharmacy: str) -> bytes:
         Spacer(1, 6 * mm),
     ]
 
-    head = ["Stock code", "Description", "P/Size", "Qty", "Cost", "Retail",
-            "Nett"]
+    # "ea" ON THE TWO THAT ARE PER UNIT, because the third is not and the
+    # three sat together unlabelled. A line read `Cost 128.00`, `Retail
+    # 190.00`, `Nett 5,376.00` and nothing on the page said that the first
+    # two are each and the third is the line - so the only way to find out
+    # was to divide 5,376 by 42 and see whether it came to 128. Part of "I
+    # don't understand the format of the IBT notes".
+    head = ["Stock code", "Description", "P/Size", "Qty", "Cost ea",
+            "Retail ea", "Nett"]
     body = [[Paragraph(f"<b>{h}</b>", st["small"]) for h in head]]
     sent_total = 0
     nett_total = 0.0

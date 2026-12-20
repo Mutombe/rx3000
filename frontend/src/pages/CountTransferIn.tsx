@@ -37,7 +37,8 @@ import { api, errorText } from "../api";
 import DateField from "../components/DateField";
 import { useToast } from "../components/Toast";
 import { useCan, useSession } from "../session";
-import { noteFileCalled, noteFilePath } from "../transferDocuments";
+import { noteFileCalled, noteFileFallback, noteFilePath }
+  from "../transferDocuments";
 import { useDownloads } from "../downloads";
 
 type Line = {
@@ -330,7 +331,8 @@ export default function CountTransferIn() {
    */
   async function paper(which: "sent" | "received") {
     if (!note) return;
-    await fetchFile(noteFilePath(note.id, which), noteFileCalled(which));
+    await fetchFile(noteFilePath(note.id, which), noteFileCalled(which),
+                    noteFileFallback(note.reference, which));
   }
 
   if (missing) {

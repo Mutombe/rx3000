@@ -120,6 +120,27 @@ export function noteFileCalled(which: "sent" | "received"): string {
   return which === "sent" ? "the IBT note" : "the receipt";
 }
 
+/** What to save it as if the server's own name does not survive the trip.
+ *
+ *  IT DID NOT, FOR THE WHOLE LIFE OF THIS FEATURE. `Content-Disposition` is
+ *  not a simple response header, so a browser hides it from cross-origin
+ *  JavaScript unless the API lists it in `expose_headers` - and this API did
+ *  not. `fetchFile` fell through to its last resort, the button's own label
+ *  with the spaces hyphenated, and an IBT note saved as "the-IBT-note" with
+ *  NO EXTENSION. Windows will not open that, and it reads as a corrupt file
+ *  rather than as a naming fault: "I don't understand the format of the IBT
+ *  notes and receipts, why don't you just make them PDFs". They were PDFs.
+ *
+ *  The API exposes the header now, so the server's name - which carries the
+ *  reference, and is the better one - comes through. This stays as the
+ *  belt: a proxy that strips the header, or an older API behind a newer
+ *  app, must not produce an extensionless file again. */
+export function noteFileFallback(reference: string,
+                                 which: "sent" | "received"): string {
+  const safe = (reference || "transfer").replace(/[^\w.-]+/g, "-");
+  return `${safe}-${which === "sent" ? "note" : "received"}.pdf`;
+}
+
 /* `printNoteDocument` WAS HERE, and it is gone rather than kept beside
    the download. It fetched the note, built the letterhead and rendered
    one of the two documents in the browser for the print dialogue - the

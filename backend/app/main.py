@@ -570,7 +570,30 @@ app.add_middleware(
                     # here, all of which are cross-origin - so a refusal
                     # that could have been escalated arrived looking like a
                     # flat no, and the screen's only move was to say no too.
-                    "X-Needs-Approval"],
+                    "X-Needs-Approval",
+                    # THE NAME EVERY DOWNLOAD IS SAVED UNDER.
+                    #
+                    # `Content-Disposition` is not a simple response header,
+                    # so a browser hides it from cross-origin JavaScript
+                    # unless it is listed here - and EVERY front end in this
+                    # product is cross-origin to this API. So
+                    # `res.headers.get("Content-Disposition")` has always
+                    # come back null in the browser, `api.blob` has always
+                    # parsed an empty filename, and `downloads.fetchFile`
+                    # has always fallen through to its last resort: the
+                    # BUTTON'S LABEL with the spaces hyphenated.
+                    #
+                    # An inter-branch transfer note therefore saved as
+                    # "the-IBT-note" - no extension - which Windows will
+                    # not open and which reads as a corrupt file. Reported
+                    # as "I don't understand the format of the IBT notes
+                    # and receipts, why don't you just make them PDFs".
+                    # They were PDFs the whole time. They arrived unnamed.
+                    #
+                    # The exports that escaped it are the ones whose caller
+                    # passes a filename of its own; that argument is a
+                    # belt, and this is the braces it was standing in for.
+                    "Content-Disposition"],
 )
 
 for router_module in (
