@@ -13,7 +13,8 @@
 import { useEffect, useMemo, useState } from "react";
 import SectionNav from "../components/SectionNav";
 import { CLAIMING_TABS } from "../reconTabs";
-import { api, fmtDateTime, money, errorText, prefetchRoute } from "../api";
+import { api, fmtDateTime, errorText, prefetchRoute } from "../api";
+import { inCurrency } from "../money";
 import { EntityLink , TableSearch, useSearch } from "../components/Filters";
 import RowLink, { RowActions } from "../components/RowLink";
 import { useToast } from "../components/Toast";
@@ -35,6 +36,9 @@ interface Deferred {
   patient_name: string;
   medical_aid: string;
   amount_claimed: number;
+  /** The money the claim is in. Without it the screen can only
+   *  guess, and guessing means the base currency. */
+  currency?: string;
   patient_liable: number;
   status: string;
   deferred_reason: string;
@@ -45,6 +49,10 @@ interface Deferred {
 interface Summary {
   held: number;
   value_held: number;
+  /** Held money, split the way it is actually held. See the router: one
+   *  sum across every currency was a figure that could only be read as
+   *  dollars. */
+  held_by_currency?: { currency: string; held: number; value: number }[];
   oldest_held_at: string | null;
   message: string;
 }
@@ -86,7 +94,8 @@ export default function DeferredClaims() {
         try {
       const sent = await api.post<Deferred>(`/api/claims/${claim.id}/submit`);
       toast.ok(
-        `${claim.claim_number} sent. ${sent.status}, ${money(sent.amount_claimed)} claimed.`,
+        `${claim.claim_number} sent. ${sent.status}, `
+        + `${inCurrency(claim.currency || "USD", sent.amount_claimed)} claimed.`,
       );
       load();
     } catch (e: any) {
@@ -240,7 +249,16 @@ export default function DeferredClaims() {
                     )}
                   </td>
                   <td>{c.medical_aid || <span className="muted">None</span>}</td>
-                  <td className="num">{money(c.amount_claimed)}</td>
+                  {/* IN THE MONEY IT IS IN. `money()` falls back to the
+                      BASE symbol when it is not told one, so a held ZWG
+                      claim of 6,370.00 rendered as "$6,370.00" on a list
+                      beside USD claims of forty dollars - which is the
+                      "ZiG figures displaying as USD" the dispensary
+                      reported. `inCurrency` writes US$1,234.56 or
+                      ZWG 6,370.00 and never guesses. */}
+                  <td className="num">
+                    {inCurrency(c.currency || "USD", c.amount_claimed)}
+                  </td>
                   <td>
                     {c.deferred_reason}
                     {c.deferred_at && (

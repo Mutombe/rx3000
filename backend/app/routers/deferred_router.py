@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, joinedload
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import Claim, User
-from ..services import claims_engine
+from ..services import claims_engine, currency as currency_svc
 
 router = APIRouter(prefix="/api/claims", tags=["deferred-claims"],
                    dependencies=[Depends(get_current_user)])
@@ -23,6 +23,21 @@ def _row(claim: Claim) -> dict:
                          if claim.patient else ""),
         "medical_aid": claim.medical_aid.name if claim.medical_aid else "",
         "amount_claimed": claim.amount_claimed,
+        # THE MONEY IT IS IN, WHICH THIS DID NOT SEND.
+        #
+        # Without it the screen has nothing to label the figure with, so it
+        # formatted every amount in the BASE currency - `money()` falls back
+        # to the base symbol when it is not told one. A held ZWG claim of
+        # 6,370.00 therefore read as "$6,370.00" on a list beside USD claims
+        # of forty dollars. Reported from the dispensary as "the numbers are
+        # big - there may be ZiG figures displaying as USD", and on this
+        # screen that is exactly what was happening.
+        #
+        # The claim carries its own currency and falls back to the sale's,
+        # which is the same order `claim_recovery.books` reads them in.
+        "currency": ((claim.currency_code or "").upper()
+                     or (claim.sale.currency_code or "").upper()
+                     if claim.sale else (claim.currency_code or "").upper()),
         "amount_approved": claim.amount_approved,
         "patient_liable": claim.patient_liable,
         "status": claim.status,
@@ -55,18 +70,45 @@ def deferred(limit: int = 200, db: Session = Depends(get_db)):
 
 @router.get("/deferred/summary")
 def deferred_summary(db: Session = Depends(get_db)):
-    count, total = (db.query(func.count(Claim.id),
-                             func.coalesce(func.sum(Claim.amount_claimed), 0.0))
-                    .filter(Claim.status == "deferred").one())
+    """How much is held, PER CURRENCY.
+
+    `value_held` was one `sum(amount_claimed)` over every held claim and the
+    message printed it as `{total:.2f}` with no currency on it at all - so a
+    held ZWG claim was added to the USD ones and the result was shown as a
+    bare number that reads as dollars. Nobody had seen it wrong yet only
+    because every claim held today happens to be USD; the first ZWG one to
+    be held would have made it wrong without changing anything.
+
+    `held_by_currency` is the answer; `value_held` stays, as the total of
+    the BASE currency alone, because that is a figure that means something
+    and the field is already on the wire.
+    """
+    rows = (db.query(
+                func.upper(func.coalesce(func.nullif(Claim.currency_code, ""),
+                                         "")).label("currency"),
+                func.count(Claim.id),
+                func.coalesce(func.sum(Claim.amount_claimed), 0.0))
+            .filter(Claim.status == "deferred")
+            .group_by("currency").all())
+    base = (currency_svc.base_code() or "USD").upper()
+    by_currency = [{"currency": (cur or base), "held": n, "value": round(v, 2)}
+                   for cur, n, v in rows]
+    by_currency.sort(key=lambda r: -r["value"])
+    count = sum(r["held"] for r in by_currency)
+    in_base = sum(r["value"] for r in by_currency if r["currency"] == base)
     oldest = (db.query(Claim).filter(Claim.status == "deferred")
               .order_by(Claim.created_at).first())
+    said = " and ".join(f"{r['held']} worth "
+                        + (f"US${r['value']:,.2f}" if r["currency"] == "USD"
+                           else f"{r['currency']} {r['value']:,.2f}")
+                        for r in by_currency)
     return {
         "held": count,
-        "value_held": round(total, 2),
+        "value_held": round(in_base, 2),
+        "held_by_currency": by_currency,
         "oldest_held_at": oldest.created_at if oldest else None,
         "message": ("" if not count else
-                    f"{count} claim(s) worth {total:.2f} have been dispensed against "
-                    "and not submitted."),
+                    f"{said} have been dispensed against and not submitted."),
     }
 
 
