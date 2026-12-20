@@ -868,8 +868,20 @@ def outstanding_by_currency(db: Session, funder_id: str = "") -> list[dict]:
     and `value` in the base currency is still a figure the ledger wants. What
     changes is that a screen can now say which money it is talking about.
     """
-    rows = (db.query(func.upper(func.coalesce(
-                         func.nullif(Remittance.currency_code, ""), "USD")),
+    # ONE EXPRESSION OBJECT, USED TWICE - NOT TWO THAT READ THE SAME.
+    #
+    # This built `upper(coalesce(nullif(...)))` separately for the SELECT and
+    # for the GROUP BY. They render identically to a human and not to the
+    # database: SQLAlchemy numbers the two literals as different bind
+    # parameters, so Postgres sees two different expressions and refuses -
+    # "column remittances.currency_code must appear in the GROUP BY clause".
+    # A 500 on the remittances page, in production, on open.
+    #
+    # Built once and referenced twice, which is what `claim_recovery.books`
+    # does a few files over and the reason that one has never done this.
+    money = func.upper(func.coalesce(
+        func.nullif(Remittance.currency_code, ""), "USD"))
+    rows = (db.query(money,
                      func.count(RemittanceLine.id),
                      func.coalesce(func.sum(RemittanceLine.variance), 0.0))
             .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
@@ -879,7 +891,6 @@ def outstanding_by_currency(db: Session, funder_id: str = "") -> list[dict]:
     if funder_id:
         rows = rows.filter(Remittance.funder_id == funder_id.strip().upper())
     out = [{"currency": cur, "lines": int(n or 0), "total": round(float(v or 0), 2)}
-           for cur, n, v in rows.group_by(func.upper(func.coalesce(
-               func.nullif(Remittance.currency_code, ""), "USD"))).all()]
+           for cur, n, v in rows.group_by(money).all()]
     out.sort(key=lambda r: -r["total"])
     return out

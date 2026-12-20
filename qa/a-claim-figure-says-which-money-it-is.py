@@ -57,6 +57,7 @@ ROUTER = ROOT / "backend" / "app" / "routers" / "deferred_router.py"
 SCREEN = ROOT / "frontend" / "src" / "pages" / "DeferredClaims.tsx"
 AGING = ROOT / "frontend" / "src" / "pages" / "ClaimAging.tsx"
 REMIT = ROOT / "frontend" / "src" / "pages" / "Remittances.tsx"
+ERA = ROOT / "backend" / "app" / "services" / "era.py"
 sys.path.insert(0, str(ROOT / "backend"))
 
 SCRATCH = (pathlib.Path(tempfile.gettempdir())
@@ -158,6 +159,45 @@ def faults() -> list[str]:
                     f"{sorted({r.get('currency') for r in rows})}")
         db.rollback()
 
+    # ---- AND THE SPLIT ACTUALLY RUNS, NOT JUST READS WELL -------------
+    #
+    # `outstanding_by_currency` was added, source-checked, and shipped
+    # BROKEN: it built `upper(coalesce(nullif(...)))` separately for the
+    # SELECT and for the GROUP BY. The two render identically to a human
+    # and not to the database - SQLAlchemy numbers their literals as
+    # different bind parameters, so Postgres sees two different
+    # expressions and refuses: "column remittances.currency_code must
+    # appear in the GROUP BY clause". A 500 on the remittances page, on
+    # open, in production.
+    #
+    # TWO CHECKS, BECAUSE ONE WOULD NOT HAVE CAUGHT IT. Calling it proves
+    # it runs; but this guard's database is SQLite, which tolerates a
+    # select expression missing from the GROUP BY, so the call alone is
+    # necessary and not sufficient (`sqlite-local-postgres-live`). The
+    # second check is on the shape: one expression object, referenced
+    # twice. That is the thing Postgres cares about and the thing that is
+    # invisible in the rendered SQL.
+    import inspect as _inspect
+    from app.services import era
+
+    try:
+        era.outstanding_by_currency(db)
+    except Exception as exc:                               # noqa: BLE001
+        bad.append("the open shortfalls cannot be split by currency at "
+                   f"all: {type(exc).__name__}: {str(exc)[:160]}")
+
+    split = _inspect.getsource(era.outstanding_by_currency)
+    if split.count("func.nullif(Remittance.currency_code") > 1:
+        bad.append(
+            "the currency expression is built more than once in "
+            "`outstanding_by_currency`. Two expressions that read the same "
+            "get different bind parameters, and Postgres rejects the "
+            "GROUP BY - build it once and reference it twice.")
+    if ".group_by(money)" not in split:
+        bad.append(
+            "`outstanding_by_currency` no longer groups on the same object "
+            "it selects.")
+
     # ---- THE SAME RULE, ON EVERY CLAIMS SCREEN THAT CAN SEE BOTH -------
     #
     # Three screens were adding the two currencies together or drawing one
@@ -226,6 +266,15 @@ PLANTS = [
      '''                        {money(a.total_claimed)}''',
      "a remittance advice goes back to the base symbol",
      "an advice carries the money it was paid in"),
+    # THE BUG THAT WAS ACTUALLY SHIPPED, planted exactly as it was written.
+    (ERA,
+     '''    out = [{"currency": cur, "lines": int(n or 0), "total": round(float(v or 0), 2)}
+           for cur, n, v in rows.group_by(money).all()]''',
+     '''    out = [{"currency": cur, "lines": int(n or 0), "total": round(float(v or 0), 2)}
+           for cur, n, v in rows.group_by(func.upper(func.coalesce(
+               func.nullif(Remittance.currency_code, ""), "USD"))).all()]''',
+     "the currency expression is built twice, as it was when this shipped",
+     "built more than once"),
 ]
 
 
