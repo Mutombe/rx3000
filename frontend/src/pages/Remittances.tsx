@@ -20,6 +20,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, errorText, fmtDate, money, prefetchRoute } from "../api";
+import { inCurrency } from "../money";
 import { useConfirm } from "../components/Confirm";
 import RowLink from "../components/RowLink";
 import { TableSkeleton } from "../components/Skeleton";
@@ -44,6 +45,9 @@ interface Line {
   claim_id: number | null;
   claim_reference: string; member_name: string; service_date: string | null;
   amount_claimed: number; amount_paid: number; variance: number;
+  /** The money this line is in, off the advice that carries it. Without it
+   *  the three figures above can only be drawn in the base currency. */
+  currency?: string;
   reason_code: string; reason: string; status: string;
   written_off: boolean; patient_billed: boolean; resolution_note: string;
 }
@@ -57,6 +61,10 @@ interface Line {
 interface Outstanding extends Paged<Line> {
   outstanding_count: number;
   outstanding_total: number;
+  /** The same money, split by which money it is. A ZiG advice and a USD
+   *  advice are open at once and run about 35:1; their sum is a figure in
+   *  no currency at all. */
+  outstanding_by_currency?: { currency: string; lines: number; total: number }[];
   showing: number;
   lines: Line[];
 }
@@ -333,7 +341,11 @@ export default function Remittances() {
           ) : (
             <>
               <p className="muted">
-                {open.outstanding_count} line(s), {money(open.outstanding_total)} between what was claimed
+                {open.outstanding_count} line(s),{" "}
+                {(open.outstanding_by_currency?.length
+                  ? open.outstanding_by_currency
+                      .map((c) => inCurrency(c.currency, c.total)).join(" and ")
+                  : money(open.outstanding_total))} between what was claimed
                 and what was paid. Each one is owed by the patient, or by nobody.
                 {/* The count and the money are over everything open; the table
                     below is the worst of them. Reporting the cap as the total is
@@ -394,9 +406,15 @@ export default function Remittances() {
                           )}
                         </td>
                         <td>{l.service_date ? fmtDate(l.service_date) : "No date"}</td>
-                        <td className="num">{money(l.amount_claimed)}</td>
-                        <td className="num">{money(l.amount_paid)}</td>
-                        <td className="num cu-diff">{money(l.variance)}</td>
+                        <td className="num">
+                          {inCurrency(l.currency || "USD", l.amount_claimed)}
+                        </td>
+                        <td className="num">
+                          {inCurrency(l.currency || "USD", l.amount_paid)}
+                        </td>
+                        <td className="num cu-diff">
+                          {inCurrency(l.currency || "USD", l.variance)}
+                        </td>
                         <td>
                           <span className="clip clip-2" title={l.reason}>
                             {l.reason || <span className="muted">Not given</span>}
@@ -470,10 +488,22 @@ export default function Remittances() {
                       <td>{a.payment_date ? fmtDate(a.payment_date) : "No date"}</td>
                       <td className="mono muted">{a.payment_reference || "none"}</td>
                       <td className="num">{a.line_count}</td>
-                      <td className="num">{money(a.total_claimed)}</td>
-                      <td className="num">{money(a.total_paid)}</td>
+                      {/* IN THE ADVICE'S OWN MONEY. An advice carries a
+                          `currency_code` and these three figures are in it;
+                          `money()` falls back to the BASE symbol when it is
+                          not told one, so a ZiG advice listed its totals
+                          with a dollar sign on a table sitting next to USD
+                          advices. The two run about 35:1. */}
+                      <td className="num">
+                        {inCurrency(a.currency_code || "USD", a.total_claimed)}
+                      </td>
+                      <td className="num">
+                        {inCurrency(a.currency_code || "USD", a.total_paid)}
+                      </td>
                       <td className={`num${a.shortfall > 0.005 ? " cu-diff" : ""}`}>
-                        {a.shortfall > 0.005 ? money(a.shortfall) : "none"}
+                        {a.shortfall > 0.005
+                          ? inCurrency(a.currency_code || "USD", a.shortfall)
+                          : "none"}
                       </td>
                       <td>
                         {/* A line the advice mentions that we cannot tie to a

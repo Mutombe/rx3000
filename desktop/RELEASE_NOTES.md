@@ -1,34 +1,40 @@
-# 1.8.232
+# 1.8.233
 
-## The quotations list
+## Every claim figure says which money it is
 
-Five things, all on the one screen.
+The dispensary reported that the numbers in claims looked too big, and
+suspected ZiG figures were being shown as USD. They were right about four
+screens. The mechanism is worth stating because it is the same everywhere:
 
-**Pressing "New quotation" twice no longer makes two.** Starting a quotation
-requires nothing — that is deliberate, so somebody can come and just add the
-products — but it meant every press wrote a row: a number spent, a line on
-the list, a draft naming nobody. An **untouched** draft of yours is handed
-back instead. Untouched means what you would have typed: no customer, no
-company, no reference, no lines, still a draft. The moment any of those is
-there, the next press starts a fresh one.
+> `money(n)` takes an **optional** currency and falls back to the **base
+> symbol** when it is not given one.
 
-**Pagination.** The list used to ask for 500 and filter them in the browser,
-so a pharmacy past five hundred quotations had the oldest silently missing
-with nothing on screen saying so. It is a proper paged list now, and the
-search, the dates and the standing filter narrow it **on the server**, so the
-pager counts what you are actually looking at.
+So `money(zwg)` does not fail, does not warn, and does not look wrong — it
+prints a ZiG figure with a dollar sign. The two currencies here run about
+**35:1**, so a held ZiG claim of 6,370.00 appeared as **$6,370.00** on a list
+beside USD claims of forty dollars.
 
-**The whole row opens the quotation.** Click anywhere on it and you are in
-the editor, the same way a dispensing history row opens its script. Before,
-only the quotation number was a link — a target eight characters wide on a
-row forty times that.
+Fixed, and each one is now shown in the money it is actually in:
 
-**A download button**, to the right of Standing, on every row. It fetches the
-PDF without opening the quotation first, and goes through the download
-manager, so on a till it lands in a real folder and tells you where.
+- **Claims held** — the rows carried no currency at all from the server, so
+  the screen had nothing to label them with. It does now, and the held total
+  is split per currency instead of adding the two together.
+- **Remittances** — an advice's claimed, paid and short figures, and every
+  shortfall line, are in the advice's own currency. The "shortfalls not yet
+  settled" headline names each currency rather than summing them.
+- **Aging** — the headline bands totalled *every scheme's row* into one
+  figure, and a row carries its own currency. They are per-currency now. The
+  detail rows read `$6,370.00 ZWG` — a dollar sign and a ZWG label on one
+  number — and now read `ZWG 6,370.00`.
+- **Recovery** was already right, and is the model the others were held to.
 
-**It loads as skeletons, scoped.** The headings, the columns and the filter
-bar are drawn at once; only the figures wait. The count beside the heading
-and the money beside the panel title used to show a confident **0** before
-the answer arrived and then correct themselves — a number drawn instantly is
-believed, so now there is no number until there is one.
+## What was checked and found correct
+
+- **The rate is right.** The system rate is **35 ZWG to US$1** from
+  19 November, and 116 of 138 ZiG claims used exactly that. The earlier ones
+  used 26.58, which was the rate on their date. Every claim that looked like
+  an odd rate divides exactly by 35 — those are part-claims, where only some
+  lines go to the aid.
+- **The conversion is right.** USD claims are 0.98× their sale; ZiG claims
+  are 33.74×. The claim converts and the sale stays in base, by design.
+- **The patient's share reconciles** on 445 of 447 answered claims.

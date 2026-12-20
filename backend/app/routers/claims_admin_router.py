@@ -353,6 +353,14 @@ def outstanding(funder_id: str = "", page: int = 1,
         # Two different quantities need two different names.
         "outstanding_count": count,
         "outstanding_total": total,
+        # AND THE SAME MONEY, SPLIT BY WHICH MONEY IT IS.
+        #
+        # `outstanding_total` adds every open line together. That was right
+        # while this estate settled in one currency; a ZiG advice and a USD
+        # advice are both open at once now and the two run about 35:1, so
+        # their sum is a figure in no currency - and a screen has no choice
+        # but to print it with a dollar sign.
+        "outstanding_by_currency": era.outstanding_by_currency(db, funder_id),
         "showing": len(lines),
         "lines": [{
             "id": l.id, "remittance_id": l.remittance_id,
@@ -364,6 +372,11 @@ def outstanding(funder_id: str = "", page: int = 1,
             "amount_claimed": l.amount_claimed, "amount_paid": l.amount_paid,
             "variance": l.variance, "reason_code": l.reason_code, "reason": l.reason,
             "status": l.status, "claim_id": l.claim_id,
+            # The money this line is in, off the advice that carries it. The
+            # screen had nothing to label these three figures with and so
+            # drew them all in the base currency.
+            "currency": ((l.remittance.currency_code or "USD").upper()
+                         if l.remittance else "USD"),
         } for l in lines],
     }
 

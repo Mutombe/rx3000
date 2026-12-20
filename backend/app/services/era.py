@@ -853,3 +853,33 @@ def outstanding_totals(db: Session, funder_id: str = "") -> tuple[int, float]:
                  .filter(Remittance.funder_id == funder_id.strip().upper()))
     count, total = query.one()
     return int(count or 0), round(float(total or 0), 2)
+
+
+def outstanding_by_currency(db: Session, funder_id: str = "") -> list[dict]:
+    """The same shortfalls, split by the money each advice was paid in.
+
+    `outstanding_totals` above adds every open line into ONE figure. That was
+    right while this estate settled in one currency and is wrong now: a ZiG
+    advice and a USD advice are both open at once, the two run about 35:1,
+    and their sum is a number in no currency at all - shown, inevitably, with
+    a dollar sign.
+
+    The pair is kept rather than replaced because the count is still a count
+    and `value` in the base currency is still a figure the ledger wants. What
+    changes is that a screen can now say which money it is talking about.
+    """
+    rows = (db.query(func.upper(func.coalesce(
+                         func.nullif(Remittance.currency_code, ""), "USD")),
+                     func.count(RemittanceLine.id),
+                     func.coalesce(func.sum(RemittanceLine.variance), 0.0))
+            .join(Remittance, RemittanceLine.remittance_id == Remittance.id)
+            .filter(RemittanceLine.status.in_(("short_paid", "rejected")),
+                    RemittanceLine.written_off.is_(False),
+                    RemittanceLine.patient_billed.is_(False)))
+    if funder_id:
+        rows = rows.filter(Remittance.funder_id == funder_id.strip().upper())
+    out = [{"currency": cur, "lines": int(n or 0), "total": round(float(v or 0), 2)}
+           for cur, n, v in rows.group_by(func.upper(func.coalesce(
+               func.nullif(Remittance.currency_code, ""), "USD"))).all()]
+    out.sort(key=lambda r: -r["total"])
+    return out

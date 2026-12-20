@@ -24,7 +24,8 @@ import {
   DownloadSimple,
   Warning,
 } from "@phosphor-icons/react";
-import { api, errorText, money } from "../api";
+import { api, errorText } from "../api";
+import { inCurrency } from "../money";
 import { Figure, GhostTableRows } from "../components/Skeleton";
 import SectionNav from "../components/SectionNav";
 import { useToast } from "../components/Toast";
@@ -137,6 +138,21 @@ export default function ClaimAging() {
   const worst = data?.matrix[0];
   const codes = Array.from(new Set((data?.detail ?? []).map((d) => d.currency)));
 
+  /** The matrix totalled PER CURRENCY, which is the only way it can be
+   *  totalled at all. Each scheme's row is in its own money and the two
+   *  this estate trades in run about 35:1, so one sum over all of them is
+   *  a number that belongs to neither. */
+  const sumBy = (pick: (row: Cell) => number): [string, number][] => {
+    const by = new Map<string, number>();
+    for (const row of data?.matrix ?? []) {
+      by.set(row.currency, (by.get(row.currency) ?? 0) + pick(row));
+    }
+    return [...by.entries()].sort((a, b) => b[1] - a[1]);
+  };
+  const totalsByCurrency = sumBy((r) => r.total);
+  const oldByCurrency = sumBy(
+    (r) => Number((r as never)[data?.buckets?.[3] ?? ""] ?? 0));
+
   return (
     <div className="page">
       <PageHead
@@ -172,25 +188,34 @@ export default function ClaimAging() {
         </BusyButton>
       </div>
 
+      {/* ONE BAND PER CURRENCY, BECAUSE THESE WERE SUMS ACROSS BOTH.
+          `matrix.reduce((t, c) => t + c.total, 0)` adds every scheme's row
+          together, and a row carries its own currency - so a ZiG scheme's
+          outstanding was added to a USD scheme's and the result drawn with
+          a dollar sign. The two run about 35:1, which is most of why the
+          numbers on this screen looked impossible. */}
       {worst && (
         <div className="wc-bands">
           <div className="wl-stat wc-abandoned">
             <b className="tone-danger">
               <Figure ready={!!data} w="9ch">
-                {money(data!.matrix.reduce((t, c) => t + c.total, 0))}
+                {data && totalsByCurrency.map(
+                  ([cur, sum]) => inCurrency(cur, sum)).join(" · ")}
               </Figure>
             </b>
             <span>Outstanding across every scheme</span>
           </div>
           <div className="wl-stat">
-            <b><Figure ready={!!data} w="9ch">{money(worst.total)}</Figure></b>
+            <b><Figure ready={!!data} w="9ch">
+              {inCurrency(worst.currency, worst.total)}
+            </Figure></b>
             <span>Worst single scheme: {worst.scheme}</span>
           </div>
           <div className="wl-stat">
             <b>
               <Figure ready={!!data} w="9ch">
-                {money(data!.matrix.reduce(
-                  (t, c) => t + Number(c[data!.buckets[3]] ?? 0), 0))}
+                {data && oldByCurrency.map(
+                  ([cur, sum]) => inCurrency(cur, sum)).join(" · ")}
               </Figure>
             </b>
             <span>
@@ -230,11 +255,11 @@ export default function ClaimAging() {
                 {data.buckets.map((b) => (
                   <td key={b} className="num">
                     {Number(c[b] ?? 0) > 0.01
-                      ? money(Number(c[b]))
+                      ? inCurrency(c.currency, Number(c[b]))
                       : <span className="muted">nothing in this band</span>}
                   </td>
                 ))}
-                <td className="num"><b>{money(c.total)}</b></td>
+                <td className="num"><b>{inCurrency(c.currency, c.total)}</b></td>
               </tr>
             ))}
           </tbody>
@@ -275,7 +300,9 @@ export default function ClaimAging() {
                     ? <span className="muted">no date to age it from</span>
                     : d.age_days}
                 </td>
-                <td className="num">{money(d.outstanding)} {d.currency}</td>
+                {/* It read "$6,370.00 ZWG" - a dollar sign and a ZWG
+                    label on one figure, which is worse than either alone. */}
+                <td className="num">{inCurrency(d.currency, d.outstanding)}</td>
               </tr>
             ))}
           </tbody>

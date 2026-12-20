@@ -55,6 +55,8 @@ from datetime import datetime
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ROUTER = ROOT / "backend" / "app" / "routers" / "deferred_router.py"
 SCREEN = ROOT / "frontend" / "src" / "pages" / "DeferredClaims.tsx"
+AGING = ROOT / "frontend" / "src" / "pages" / "ClaimAging.tsx"
+REMIT = ROOT / "frontend" / "src" / "pages" / "Remittances.tsx"
 sys.path.insert(0, str(ROOT / "backend"))
 
 SCRATCH = (pathlib.Path(tempfile.gettempdir())
@@ -156,6 +158,33 @@ def faults() -> list[str]:
                     f"{sorted({r.get('currency') for r in rows})}")
         db.rollback()
 
+    # ---- THE SAME RULE, ON EVERY CLAIMS SCREEN THAT CAN SEE BOTH -------
+    #
+    # Three screens were adding the two currencies together or drawing one
+    # of them with the other's symbol. They are checked by source rather
+    # than by fixture because each needs its own live data to exercise, and
+    # a rule that is only enforced where a fixture happens to reach is a
+    # rule that comes back on the screen nobody wrote a fixture for.
+    for path, forbidden, why in [
+        (AGING, "money(data!.matrix.reduce((t, c) => t + c.total, 0))",
+         "the aging screen totals every scheme's row into one figure, and a "
+         "row carries its own currency - a ZiG scheme added to a USD one"),
+        (AGING, "money(c.total)",
+         "an aging row's total is drawn in the base currency whatever "
+         "currency the row is in"),
+        (AGING, "{money(d.outstanding)} {d.currency}",
+         "an aging detail row is drawn with a dollar sign AND a currency "
+         "label - two currencies on one figure"),
+        (REMIT, "money(a.total_claimed)",
+         "a remittance advice's totals are drawn in the base currency, and "
+         "an advice carries the money it was paid in"),
+        (REMIT, "money(l.amount_claimed)",
+         "a shortfall line is drawn in the base currency, and the line "
+         "belongs to an advice that names its money"),
+    ]:
+        if forbidden in path.open(encoding="utf-8", newline="").read():
+            bad.append(f"{path.name}: {why}.")
+
     # ---- and the screen uses it ----------------------------------------
     page = SCREEN.open(encoding="utf-8", newline="").read()
     if "inCurrency" not in page:
@@ -187,6 +216,16 @@ PLANTS = [
      '''                    {money(c.amount_claimed)}''',
      "the screen goes back to the base-symbol fallback",
      "still formatted with bare `money()`"),
+    (AGING,
+     '''                <td className="num"><b>{inCurrency(c.currency, c.total)}</b></td>''',
+     '''                <td className="num"><b>{money(c.total)}</b></td>''',
+     "the aging row total goes back to the base symbol",
+     "whatever currency the row is in"),
+    (REMIT,
+     '''                        {inCurrency(a.currency_code || "USD", a.total_claimed)}''',
+     '''                        {money(a.total_claimed)}''',
+     "a remittance advice goes back to the base symbol",
+     "an advice carries the money it was paid in"),
 ]
 
 
