@@ -77,6 +77,16 @@ ROUTES = [
     "/remittances", "/money-owed", "/compliance", "/leads", "/scorecard",
     "/reconciliation", "/stock-performance", "/seasons", "/crm-reports",
     "/system", "/stock-categories", "/insights", "/pos",
+    # ADDED BECAUSE IT WAS MISSING AND THAT IS WHY NOBODY NOTICED.
+    #
+    # Quotations opened with a confident "0" beside its heading and another
+    # "0" on its panel, then corrected both once the answer came back. The
+    # rule has been the house rule for a long time; what was absent was
+    # anything checking this screen against it. Asked, fairly: "why do some
+    # screens in the system not have skeletons ... why am I still seeing
+    # some stupid things?" Because a list somebody has to remember to add to
+    # is a list that gets forgotten.
+    "/quotations",
 ]
 
 #: RECORD PAGES, WHICH IS WHERE THIS WAS REPORTED WORST.
@@ -94,6 +104,7 @@ RECORD_PATHS = [
     ("/api/products?limit=1", "/products/{id}"),
     ("/api/suppliers?limit=1", "/suppliers/{id}"),
     ("/api/prescriptions?limit=1", "/scripts/{id}"),
+    ("/api/quotations?limit=1", "/quotations/{id}"),
 ]
 
 

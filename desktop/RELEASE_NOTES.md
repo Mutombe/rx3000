@@ -1,34 +1,34 @@
-# 1.8.231
+# 1.8.232
 
-## Dispensary history filters by who dispensed it
+## The quotations list
 
-The **Not collected** toggle has gone and a **Dispensed by** dropdown stands
-in its place. A bag nobody came for already has its own screen — Will Call,
-which is where somebody goes to chase one — so on this page that toggle was a
-narrow nobody asked for.
+Five things, all on the one screen.
 
-Whose work a row is, on the other hand, is asked for constantly: a supervisor
-checking a pharmacist's day, a query about who signed for a controlled
-medicine, a locum's fortnight. The list offers the people who may dispense —
-pharmacists, managers and admins — and the filter applies to the export as
-well as the screen.
+**Pressing "New quotation" twice no longer makes two.** Starting a quotation
+requires nothing — that is deliberate, so somebody can come and just add the
+products — but it meant every press wrote a row: a number spent, a line on
+the list, a draft naming nobody. An **untouched** draft of yours is handed
+back instead. Untouched means what you would have typed: no customer, no
+company, no reference, no lines, still a draft. The moment any of those is
+there, the next press starts a fresh one.
 
-Nothing was needed on the server: `dispensed_by` has been a parameter on that
-endpoint the whole time. Nothing on the screen had ever sent it.
+**Pagination.** The list used to ask for 500 and filter them in the browser,
+so a pharmacy past five hundred quotations had the oldest silently missing
+with nothing on screen saying so. It is a proper paged list now, and the
+search, the dates and the standing filter narrow it **on the server**, so the
+pager counts what you are actually looking at.
 
-## The coloured left edge is sharp and full height
+**The whole row opens the quotation.** Click anywhere on it and you are in
+the editor, the same way a dispensing history row opens its script. Before,
+only the quotation number was a link — a target eight characters wide on a
+row forty times that.
 
-Asked for: *"do you see how sharp cornered and full fledged and beautiful the
-coloured left area of the notification items in the top nav … I want it to be
-the same for the dispensary history left end colouring, both in the pages and
-in the shortlist in the dispensary console."*
+**A download button**, to the right of Standing, on every row. It fetches the
+PDF without opening the quotation first, and goes through the download
+manager, so on a till it lands in a real folder and tells you where.
 
-It is the same shape now — the notification bar's own rule, applied in both
-places: **4px, square top and bottom, running the whole height of the row.**
-Where several marked rows sit together they read as one continuous stripe,
-which is what makes a run of shortfalls visible at a glance.
-
-The one exception is the first and last row of the table, whose outer corner
-follows the table's own curve. The table cannot clip its contents — doing so
-silently cancels the pinned action column — so the bar is told about the
-corner instead of being cut by it.
+**It loads as skeletons, scoped.** The headings, the columns and the filter
+bar are drawn at once; only the figures wait. The count beside the heading
+and the money beside the panel title used to show a confident **0** before
+the answer arrived and then correct themselves — a number drawn instantly is
+believed, so now there is no number until there is one.

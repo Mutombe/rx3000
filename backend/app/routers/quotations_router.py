@@ -17,7 +17,7 @@ from datetime import date, datetime
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
 from ..auth import get_current_user
@@ -146,8 +146,46 @@ def start_quotation(payload: dict = Body(default={}),
     ask, so a quotation can be started with an empty body and named later -
     demanding a customer first is a form standing between somebody and the
     thing they came to do.
+
+    AND PRESSING IT TWICE DOES NOT MAKE TWO.
+
+    Because nothing is required, every press of "New quotation" wrote a row:
+    a number spent, a line on the list, a draft naming nobody. Somebody who
+    opened one, was interrupted, came back and pressed it again had two. The
+    list is read weeks later by a customer's reference, and a column of empty
+    drafts is noise in the one place that has to stay searchable. Asked for
+    in exactly those terms: "do not duplicate the quotation - if the user has
+    not changed anything, do not duplicate it in the list".
+
+    So an UNTOUCHED draft of this user's is handed back instead of a new one.
+    Untouched is defined narrowly and by what somebody would have typed: no
+    customer, no company, no reference, no lines, still a draft. Everything
+    `quotes.start` fills in by itself - the number, the dates, the banking,
+    the terms - is not somebody's work and does not count as a change.
+
+    DELIBERATELY ONLY THEIR OWN, and deliberately not an idempotency key. A
+    colleague's blank draft is not this person's to take over, and a key
+    would have to come from the browser, which is where the duplicate presses
+    come from in the first place.
     """
     _may_price(db, user)
+
+    if not any((payload or {}).get(k) for k in
+               ("company_id", "customer_name", "branch_id")):
+        spare = (db.query(Quotation)
+                 .outerjoin(QuotationItem,
+                            QuotationItem.quotation_id == Quotation.id)
+                 .filter(Quotation.prepared_by_id == user.id,
+                         Quotation.status == "draft",
+                         Quotation.company_id.is_(None),
+                         func.coalesce(Quotation.customer_name, "") == "",
+                         func.coalesce(Quotation.their_reference, "") == "",
+                         QuotationItem.id.is_(None))
+                 .order_by(Quotation.id.desc())
+                 .first())
+        if spare is not None:
+            return quotes.facts(db, _get(db, spare.id))
+
     row = quotes.start(
         db, user=user,
         company_id=payload.get("company_id"),
