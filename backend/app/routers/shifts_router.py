@@ -8,7 +8,7 @@ from .. import auth, schemas
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import Branch, Sale, Shift, User
-from ..services import currency, till_report, paging
+from ..services import currency, permissions, till_report, paging
 from .periods_router import require_step_up
 
 router = APIRouter(prefix="/api/shifts", tags=["shifts"])
@@ -147,11 +147,31 @@ def _totals(db: Session, shift: Shift) -> dict:
 
 
 @router.get("/{shift_id}/takings")
-def takings(shift_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+def takings(shift_id: int, db: Session = Depends(get_db),
+            _: User = Depends(auth.requires("cash.reconcile"))):
     """Takings split by currency — what each drawer should physically hold.
 
     Cash is net of change, because change leaves the drawer in whichever
     currency it was handed over.
+
+    AND THAT IS WHY IT IS GATED. `get_current` withholds `expected_cash`
+    until a count is committed, with a comment saying the rest "tell you
+    nothing about what should be in the drawer". That is true of everything
+    it sends and false of this route, which is a different one: the opening
+    float is on the Cash Office screen beside these figures, and
+
+        float + cash takings = what the drawer should hold.
+
+    Photographed at Chinamano on 19 December 2026: the tiles read a $100
+    float and $362 cash takings, and the denomination boxes underneath -
+    four hundreds, a fifty, a ten, a two - came to $462.00 exactly. The
+    count was not independent of the figure it was being checked against,
+    which is the whole of what a count is for. Reported as "apparently
+    cashiers can use them to cheat".
+
+    `cash.reconcile` is admin, manager and accountant - the people who CHECK
+    a drawer. `cash.count` is everyone, and counting is untouched: the
+    operator still puts their hands on the money and types what is there.
     """
     shift = db.get(Shift, shift_id)
     if not shift:
@@ -256,6 +276,21 @@ def get_current(db: Session = Depends(get_db), user: User = Depends(get_current_
         if not getattr(shift, "counted_at", None):
             shift.expected_cash = None
             shift.variance = None
+        # AND THE REST OF THE MONEY, TO WHOEVER RECONCILES.
+        #
+        # The comment above says what is left "tells you nothing about what
+        # should be in the drawer". True of the float and the clock; not
+        # true of a row of totals standing over the box somebody types their
+        # count into, which is how the Cash Office screen shows them.
+        #
+        # Blanked rather than refused: the till asks this route only to find
+        # out WHETHER a drawer is open (`POS.askAboutDrawer` reads `!!shift`
+        # and nothing else), and a 403 there would tell a cashier their till
+        # was shut.
+        if not permissions.check(db, user, "cash.reconcile")["allowed"]:
+            shift.card_total = 0.0
+            shift.medical_aid_total = 0.0
+            shift.counted_cash = None
     return shift
 
 

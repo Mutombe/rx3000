@@ -1,32 +1,25 @@
-# 1.8.229
+# 1.8.230
 
-## Dispensing again after "not dispensed" takes a new number
+## What a drawer should hold is for whoever checks it
 
-Marking a script **not dispensed** is the right undo, and it does the right
-things: the dispensings are removed, the repeat it consumed is handed back,
-any open hold is cleared, and the script is **cancelled** with a note saying
-the patient did not go through with it.
+The Cash Office screen opened with a row of tiles — **opening float, cash
+takings, mobile money, card, medical aid, transactions** — and directly
+underneath them sat the box the operator types their count into.
 
-The console went on holding that script. So dispensing again — same patient,
-same lines, a fresh authorisation code — was dispensing against a cancelled
-record.
+Float plus cash takings **is** what the drawer should hold. So the answer was
+in the largest type on the page, six inches above the question.
 
-It did not even fail cleanly. The attempt got all the way to putting the
-authorised prices onto the lines before anything noticed, so the supervisor's
-code had already been spent by the time the screen said:
+Those tiles, and the two money tables below the count, are now shown only to
+whoever holds **`cash.reconcile`** — admin, manager and accountant, the people
+who *check* a drawer. Everyone else still holds `cash.count` and still does
+the counting, which is the whole job: the drawer, the notes and coins, the
+slip and the history are all unchanged.
 
-> Nothing has been dispensed. A price approved at the counter could not be
-> put on the script, and charging the shelf price instead is not this
-> screen's to decide: … (This script is cancelled. Its prices are what it was
-> dispensed at.)
+**The figures are withheld by the server, not merely hidden by the screen.**
+`/shifts/{id}/takings` is refused without the capability, and the money totals
+on the open shift come back blank. Hiding tiles while the endpoint went on
+answering would have been, in the words already written into the cash-up
+screen, *"an honour system with extra steps"*.
 
-Nothing about the second attempt was wrong. The script under it was.
-
-**Now the console takes a new number**, the same way it already does for a
-script that shares none of its medicines, and says which one it used. The
-cancelled script keeps its record of having been cancelled — that record is
-the whole reason "not dispensed" writes one, and reviving the script would
-erase the only trace of the first attempt.
-
-A script that is already *dispensed* is untouched by this: that is a repeat,
-and a repeat keeps its number.
+A till is still told its drawer is **open** — that is how it decides whether
+it may take money, and a refusal there would read as a closed till.

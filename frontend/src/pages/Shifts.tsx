@@ -16,6 +16,7 @@ import { EntityLink } from "../components/Filters";
 import { Figure, GhostRows, Refreshable, TableSkeleton } from "../components/Skeleton";
 import Person from "../components/Person";
 import PageHead from "../components/PageHead";
+import { useSession } from "../session";
 import ReportsPicker from "../components/ReportsPicker";
 import CashUpSlipButton from "../components/CashUpSlipButton";
 import ExportButton from "../components/ExportButton";
@@ -84,6 +85,19 @@ function thisYearShort(when: string): string {
 }
 
 export default function Shifts() {
+  /* WHO MAY SEE WHAT A DRAWER SHOULD HOLD.
+   *
+   * `cash.reconcile` is admin, manager and accountant - the people who CHECK
+   * a drawer. Everyone else counts it, which `cash.count` still allows and
+   * which this screen still does.
+   *
+   * The tiles are hidden here AND the figures are withheld by the server;
+   * this is the second of the two, not the control. `CashUp` says it in its
+   * own words: "a control that relies on the front end choosing not to
+   * display something it was given is not a control, it is an honour system
+   * with extra steps." Hiding them alone would leave `/shifts/{id}/takings`
+   * answering anybody who asked it. */
+  const mayReconcile = useSession().can("cash.reconcile");
   const [current, setCurrent] = useState<Shift | null>(null);
   /* Whether the till has been asked yet, which `current` alone cannot say: a
      null shift before the answer and a null shift after it are the same value
@@ -151,7 +165,10 @@ export default function Shifts() {
       setCurrent(shift);
       setShiftKnown(true);
       // Only meaningful once a shift exists; skipped entirely on single-currency tills.
-      if (shift) {
+      // Not asked for at all without the capability: the server refuses it,
+      // and a refusal this screen went looking for would raise a red toast
+      // on a cashier doing nothing wrong.
+      if (shift && mayReconcile) {
         api.get<ShiftTakings>(`/api/shifts/${shift.id}/takings`)
           .then((t) => { setTakings(t); setTakingsUnknown(false); })
           .catch((e) => {
@@ -366,7 +383,20 @@ export default function Shifts() {
         <>
           {/* SIX TILES IN A FOUR-WIDE GRID put four on one row and two
               on the next, which is the ragged shape this page was
-              criticised for. Its own grid, sized for six. */}
+              criticised for. Its own grid, sized for six.
+
+              AND NOT FOR WHOEVER IS COUNTING. The float sits beside the
+              takings, and float + cash takings is what the drawer should
+              hold - so this row is the expected figure, in the largest type
+              on the page, directly above the box the count is typed into.
+              Photographed at Chinamano on 19 December 2026: tiles reading a
+              $100 float and $362 of cash, and a denomination count
+              underneath coming to $462.00 exactly.
+
+              The page keeps everything the person counting needs: the
+              drawer to count, the notes and coins, the slip. What goes is
+              the answer. */}
+          {mayReconcile && (
           <div className="stat-six">
             <div className="card stat hero">
               {/* This was the expected drawer total, in the largest type on the
@@ -432,6 +462,7 @@ export default function Shifts() {
               </div>
             </div>
           </div>
+          )}
 
           {/* THE COUNT COMES FIRST, under the tiles.
               It used to sit below two tables and the petty cash panel, so
@@ -441,6 +472,15 @@ export default function Shifts() {
               agree, which is afterwards. */}
           {current && <CashUp shiftId={current.id} onCounted={load} />}
 
+          {/* AND THE SAME FIGURES IN A TABLE. Gating the tiles and
+              leaving these would have moved the answer six inches down
+              the page: 'Takings by currency' is cash per drawer, which
+              is the half of float-plus-takings that is not the float.
+
+              Also, without this a cashier would be shown "this shift's
+              takings could not be read" - the page asks for nothing it
+              may not have, so there is nothing to fail. */}
+          {mayReconcile && (<>
           <div className="card">
             <HintedHeading hint="Each currency has its own drawer. Cash is shown net of change, because change leaves the drawer in whichever currency it was given.">
               Takings by currency
@@ -565,6 +605,7 @@ export default function Shifts() {
               </table>
             )}
           </div>
+          </>)}
 
         </>
       ) : (
