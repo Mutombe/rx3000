@@ -120,3 +120,4 @@ backend/fund-sweep-*.csv
 # the script that made the account so it can be handed over and deleted. A
 # real person's live sign-in: never in a repository.
 backend/new-login-*.txt
+qa/_fits.png
