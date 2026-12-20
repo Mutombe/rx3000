@@ -1,40 +1,60 @@
-# 1.8.233
+# 1.8.234
 
-## Every claim figure says which money it is
+Six things asked for on one pass.
 
-The dispensary reported that the numbers in claims looked too big, and
-suspected ZiG figures were being shown as USD. They were right about four
-screens. The mechanism is worth stating because it is the same everywhere:
+## Scripts open on the newest
 
-> `money(n)` takes an **optional** currency and falls back to the **base
-> symbol** when it is not given one.
+This was a real fault, not a preference. The list ordered on `created_at`
+and its docstring said "newest first" — but every **imported** script has
+`created_at` empty, and the database sorts empties *first*. So the page
+opened on **April 2025** and the recent scripts were pages away. 103,541 of
+179,601 scripts sat in the wrong place.
 
-So `money(zwg)` does not fail, does not warn, and does not look wrong — it
-prints a ZiG figure with a dollar sign. The two currencies here run about
-**35:1**, so a held ZiG claim of 6,370.00 appeared as **$6,370.00** on a list
-beside USD claims of forty dollars.
+It sorts on the date the row actually shows now.
 
-Fixed, and each one is now shown in the money it is actually in:
+## Suppliers are paged
 
-- **Claims held** — the rows carried no currency at all from the server, so
-  the screen had nothing to label them with. It does now, and the held total
-  is split per currency instead of adding the two together.
-- **Remittances** — an advice's claimed, paid and short figures, and every
-  shortfall line, are in the advice's own currency. The "shortfalls not yet
-  settled" headline names each currency rather than summing them.
-- **Aging** — the headline bands totalled *every scheme's row* into one
-  figure, and a row carries its own currency. They are per-currency now. The
-  detail rows read `$6,370.00 ZWG` — a dollar sign and a ZWG label on one
-  number — and now read `ZWG 6,370.00`.
-- **Recovery** was already right, and is the model the others were held to.
+212 wholesalers were all drawn on open. Paged at 25. The supplier dropdowns
+on the ordering screens still see the whole list — it was the drawing that
+needed bounding, not the data.
 
-## What was checked and found correct
+## The distribution category is off the label
 
-- **The rate is right.** The system rate is **35 ZWG to US$1** from
-  19 November, and 116 of 138 ZiG claims used exactly that. The earlier ones
-  used 26.58, which was the rate on their date. Every claim that looked like
-  an odd rate divides exactly by 35 — those are part-claims, where only some
-  lines go to the aid.
-- **The conversion is right.** USD claims are 0.98× their sale; ZiG claims
-  are 33.74×. The claim converts and the sale stays in base, by design.
-- **The patient's share reconciles** on 445 of 447 answered claims.
+HR, P and PIM say how a medicine may be **distributed** — who may sell it,
+and whether a pharmacist must be involved. That is decided long before the
+box reaches the counter, so on a sticker it tells the patient nothing and
+costs the medicine's name its width. Off all three label paths.
+
+*This takes it off every sticker, including the controlled ones. Say the
+word and it comes back for those alone.*
+
+## Every claim state is coloured, not just the bad ones
+
+The dispensary history washed rejected, reversed and shortfall rows and left
+the rest bare — and a bare row reads as "nothing to see". Every state has
+its own subtle wash now: **fully claimed** green, **manual** blue,
+**shortfall** amber, **rejected and reversed** red, **cash** grey.
+
+When every row is coloured, none of them is emphasis — the colour stops
+meaning "look here" and starts meaning "this is what happened".
+
+## The console rail swaps its default and its hover
+
+The border was only there under the pointer, so the rail looked unfinished
+until you touched it. It is there always now, and **hovering washes the card
+in its status colour** — the same colours the history table carries, read
+from one definition so the two can never disagree.
+
+## Manual claims have their own three chips
+
+A claim the switch answered and a claim somebody keyed off a printed advice
+read identically once both say "approved". They are not the same thing: one
+is the funder's word, the other is ours. **59 of this pharmacy's claims are
+hand-keyed.**
+
+Three chips: **Manual claims**, **Manual (Rx linked)** and **Manual (Rx
+unlinked)** — linked meaning the prescription is on file, the same sense the
+four chips beside them use.
+
+Blue outranks the good news and never the bad: a hand-keyed claim that went
+well shows blue rather than green, but a rejected one stays red.
