@@ -22065,13 +22065,24 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    Worth putting back beside the script number if anybody asks why a row is
    marked and cannot tell what the mark means. A cash sale gets no mark at
    all, which is itself the answer to "was there a claim on this one". */
-/* A ROUNDED BAR, NOT A SQUARE INSET.
-   Asked for: "the left top and bottom corners should be cornered". An inset
-   shadow is the full height of the cell and square at both ends, so on a
-   table with rounded corners it reads as a printing error on the first and
-   last rows. A short inset bar with its own radius reads as a marker.
-   `position: relative` on the cell rather than the row, because a `<tr>`
-   is not a containing block in every engine and the bar would hang off the
+/* A FULL-HEIGHT SQUARE BAR, THE SAME ONE THE NOTIFICATIONS USE.
+   Asked for: "do you see how sharp cornered and full fledged ... the
+   coloured left area of the notification items in the top nav - I want it to
+   be the same ... for the dispensary history left end colouring both in the
+   pages and in the shortlist in the dispensary console".
+
+   So this is `.bell-row::before` applied here: `top: 0; bottom: 0`, a square
+   end, 4px. One shape for "this row is marked", wherever a row is marked.
+
+   WHAT THE PREVIOUS VERSION WAS RIGHT ABOUT. It read "a short inset bar with
+   its own radius reads as a marker", because `.dt` carries a radius and
+   DELIBERATELY no `overflow: hidden` - clipping there cancels sticky columns
+   - so a square bar running the full height of the first and last rows hangs
+   outside the table's curve. That is a real effect, and it is answered on
+   those two rows only rather than by rounding every one of them.
+
+   `position: relative` on the cell rather than the row, because a `<tr>` is
+   not a containing block in every engine and the bar would hang off the
    table. */
 .dh-row > td:first-child, .wl-past-row { position: relative; }
 .dh-row.is-rejected > td:first-child::before,
@@ -22085,9 +22096,20 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .wl-past-row.is-accepted::before,
 .wl-past-row.is-cash::before {
   content: ""; position: absolute; z-index: 1;
-  left: 0; top: 4px; bottom: 4px; width: 3px;
-  border-radius: 3px; background: var(--ink-faint);
+  left: 0; top: 0; bottom: 0; width: 4px;
+  border-radius: 0; background: var(--ink-faint);
   pointer-events: none;
+}
+/* THE TWO ROWS THAT MEET THE FRAME. Everywhere else the bar is square top
+   and bottom, which is the whole point of it; on the first and last rows the
+   OUTER corner follows the table's own radius, so the colour stops where the
+   table stops instead of sitting proud of it. `.dt` cannot clip - see its own
+   note about sticky columns - so the bar is told about the corner instead. */
+.dh-row:first-child > td:first-child::before {
+  border-top-left-radius: var(--r-md);
+}
+.dh-row:last-child > td:first-child::before {
+  border-bottom-left-radius: var(--r-md);
 }
 .dh-row.is-rejected > td:first-child::before,
 .dh-row.is-reversed > td:first-child::before,

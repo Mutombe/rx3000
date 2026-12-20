@@ -1,25 +1,34 @@
-# 1.8.230
+# 1.8.231
 
-## What a drawer should hold is for whoever checks it
+## Dispensary history filters by who dispensed it
 
-The Cash Office screen opened with a row of tiles — **opening float, cash
-takings, mobile money, card, medical aid, transactions** — and directly
-underneath them sat the box the operator types their count into.
+The **Not collected** toggle has gone and a **Dispensed by** dropdown stands
+in its place. A bag nobody came for already has its own screen — Will Call,
+which is where somebody goes to chase one — so on this page that toggle was a
+narrow nobody asked for.
 
-Float plus cash takings **is** what the drawer should hold. So the answer was
-in the largest type on the page, six inches above the question.
+Whose work a row is, on the other hand, is asked for constantly: a supervisor
+checking a pharmacist's day, a query about who signed for a controlled
+medicine, a locum's fortnight. The list offers the people who may dispense —
+pharmacists, managers and admins — and the filter applies to the export as
+well as the screen.
 
-Those tiles, and the two money tables below the count, are now shown only to
-whoever holds **`cash.reconcile`** — admin, manager and accountant, the people
-who *check* a drawer. Everyone else still holds `cash.count` and still does
-the counting, which is the whole job: the drawer, the notes and coins, the
-slip and the history are all unchanged.
+Nothing was needed on the server: `dispensed_by` has been a parameter on that
+endpoint the whole time. Nothing on the screen had ever sent it.
 
-**The figures are withheld by the server, not merely hidden by the screen.**
-`/shifts/{id}/takings` is refused without the capability, and the money totals
-on the open shift come back blank. Hiding tiles while the endpoint went on
-answering would have been, in the words already written into the cash-up
-screen, *"an honour system with extra steps"*.
+## The coloured left edge is sharp and full height
 
-A till is still told its drawer is **open** — that is how it decides whether
-it may take money, and a refusal there would read as a closed till.
+Asked for: *"do you see how sharp cornered and full fledged and beautiful the
+coloured left area of the notification items in the top nav … I want it to be
+the same for the dispensary history left end colouring, both in the pages and
+in the shortlist in the dispensary console."*
+
+It is the same shape now — the notification bar's own rule, applied in both
+places: **4px, square top and bottom, running the whole height of the row.**
+Where several marked rows sit together they read as one continuous stripe,
+which is what makes a run of shortfalls visible at a glance.
+
+The one exception is the first and last row of the table, whose outer corner
+follows the table's own curve. The table cannot clip its contents — doing so
+silently cancels the pinned action column — so the bar is told about the
+corner instead of being cut by it.

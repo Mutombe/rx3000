@@ -333,12 +333,12 @@ const NARROWS: Record<string, string[]> = {
   // button sat above every search doing nothing but taking width the action
   // icons needed. The rating is still on the row and still exported; what
   // has gone is the tab for filtering to it.
-  claimed: ["schedule", "supply", "payment", "uncollected"],
+  claimed: ["schedule", "supply", "payment", "dispenser"],
 };
 
 /** Everything, for the views that are plain lists of dispensings. */
 const ALL_NARROWS = ["schedule", "unpaid", "supply", "payment",
-                     "uncollected"];
+                     "dispenser"];
 
 /** The claim statuses in the words a dispenser uses for them.
  *
@@ -428,7 +428,21 @@ export default function DispensingHistory() {
   const [days, setDays] = useState("30");
   const [schedule, setSchedule] = useState("-1");
   const [unpaid, setUnpaid] = useState(false);
-  const [uncollected, setUncollected] = useState(false);
+  /* WHO HANDED IT OVER.
+   *
+   * This was a "Not collected" toggle. A bag nobody came for is a real
+   * thing, but it has its own screen - Will Call - which is where somebody
+   * goes to chase one, and on this page it was one more narrow nobody asked
+   * for. What IS asked for here is whose work a row is: a supervisor
+   * checking a pharmacist's day, a query about who signed for a controlled
+   * medicine, a locum's fortnight.
+   *
+   * `dispensed_by` has been a parameter on the endpoint the whole time
+   * (`dispensing_router`, `Dispensing.dispensed_by_id`); nothing on the
+   * screen ever sent it. */
+  const [dispenser, setDispenser] = useState("");
+  const [roster, setRoster] = useState<
+    { id: number; full_name: string; role: string }[] | null>(null);
   const [supply, setSupply] = useState("");
   const [payment, setPayment] = useState("");
   const [failed, setFailed] = useState("");
@@ -491,14 +505,43 @@ export default function DispensingHistory() {
      Switching from "Everything" with "Not collected" set to "Reversed",
      which has no door to collect anything at, would otherwise leave the
      list silently narrowed by a control nobody can see or unset. */
+  /* WHO CAN BE PICKED, ASKED ONCE.
+   *
+   * `/auth/roster` and not `/auth/users`: naming a colleague inside one
+   * pharmacy is not a privilege, and `/users` wants an administrator - so
+   * every pharmacist would have been handed an empty dropdown and a
+   * swallowed 403, which is the exact failure that endpoint was written to
+   * end.
+   *
+   * Narrowed to the roles that may dispense, because a list of everybody
+   * who works here offers a cashier as the answer to "which pharmacist".
+   * `auth.REGISTERED_TO_DISPENSE` is the server's own word for this set.
+   *
+   * A dispenser who has LEFT will not be here - the roster is the people
+   * who still work here - so their past work is found through search rather
+   * than this dropdown. Said out loud because a filter that silently cannot
+   * name somebody is worse than one that never offered to. */
+  useEffect(() => {
+    let gone = false;
+    api.get<{ id: number; full_name: string; role: string }[]>(
+      "/api/auth/roster")
+      .then((all) => {
+        if (gone) return;
+        setRoster((all ?? []).filter(
+          (r) => ["pharmacist", "manager", "admin"].includes(r.role)));
+      })
+      .catch(() => { if (!gone) setRoster([]); });
+    return () => { gone = true; };
+  }, []);
+
   useEffect(() => {
     const may = NARROWS[view] ?? ALL_NARROWS;
     if (!may.includes("schedule") && schedule !== "-1") setSchedule("-1");
     if (!may.includes("unpaid") && unpaid) setUnpaid(false);
     if (!may.includes("supply") && supply) setSupply("");
     if (!may.includes("payment") && payment) setPayment("");
-    if (!may.includes("uncollected") && uncollected) setUncollected(false);
-  }, [view, schedule, unpaid, supply, payment, uncollected]);
+    if (!may.includes("dispenser") && dispenser) setDispenser("");
+  }, [view, schedule, unpaid, supply, payment, dispenser]);
 
   const load = useCallback(() => {
     setSpinning(true);
@@ -506,7 +549,7 @@ export default function DispensingHistory() {
       page: String(page), per_page: "25", days, schedule,
       ...(q.trim() ? { q: q.trim() } : {}),
       ...(unpaid ? { unpaid_only: "true" } : {}),
-      ...(uncollected ? { uncollected_only: "true" } : {}),
+      ...(dispenser ? { dispensed_by: dispenser } : {}),
       ...(supply ? { supply } : {}),
       ...(payment ? { payment } : {}),
     });
@@ -555,7 +598,7 @@ export default function DispensingHistory() {
         setLoading(false);
         window.setTimeout(() => setSpinning(false), 400);
       });
-  }, [page, q, days, schedule, unpaid, uncollected, supply, payment,
+  }, [page, q, days, schedule, unpaid, dispenser, supply, payment,
       view]);
 
   /** The counts on the view chips, under whatever filters are set.
@@ -569,7 +612,7 @@ export default function DispensingHistory() {
       days, schedule,
       ...(q.trim() ? { q: q.trim() } : {}),
       ...(unpaid ? { unpaid_only: "true" } : {}),
-      ...(uncollected ? { uncollected_only: "true" } : {}),
+      ...(dispenser ? { dispensed_by: dispenser } : {}),
       ...(supply ? { supply } : {}),
       ...(payment ? { payment } : {}),
     });
@@ -578,7 +621,7 @@ export default function DispensingHistory() {
       // A COUNT THAT DID NOT ARRIVE IS NOT A ZERO. The chips stay as they
       // were and say nothing rather than claiming there is nothing there.
       .catch(() => setViews(null));
-  }, [q, days, schedule, unpaid, uncollected, supply, payment,
+  }, [q, days, schedule, unpaid, dispenser, supply, payment,
     ]);
 
   useEffect(() => { load(); }, [load]);
@@ -586,7 +629,7 @@ export default function DispensingHistory() {
   // Any filter change starts again at the first page — page 4 of a different
   // question is not a page anybody asked for.
   useEffect(() => { setPage(1); },
-    [q, days, schedule, unpaid, uncollected, supply, payment,
+    [q, days, schedule, unpaid, dispenser, supply, payment,
      view]);
   // A sub-filter belongs to the view above it, so it is dropped when that
   // view is left. Carried along it would silently narrow the next view - a
@@ -738,11 +781,17 @@ export default function DispensingHistory() {
                       options={PAYMENTS.map(([v, l]) => ({ value: v, label: l }))} />
             </span>
           )}
-          {can("uncollected") && (
-            <button className={`btn small ${uncollected ? "" : "ghost"}`}
-                    onClick={() => setUncollected(!uncollected)}>
-              <X size={14} weight="bold" /> Not collected
-            </button>
+          {can("dispenser") && (
+            <span className="filter-dim">
+              <Select
+                value={dispenser} onChange={setDispenser}
+                ariaLabel="Dispensed by"
+                placeholder="Dispensed by"
+                searchable clearable
+                options={(roster ?? []).map((r) => ({
+                  value: String(r.id), label: r.full_name }))}
+              />
+            </span>
           )}
           {/* Three out of five or worse. The ones worth a telephone call,
               which is the only reason to collect a rating at all. */}

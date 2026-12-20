@@ -62,7 +62,19 @@ def faults() -> list[str]:
     if "liable > 0.005" not in shared:
         out.append("an approved claim with a levy on it is no longer a "
                    "shortfall, so the row and the Shortfalls tab disagree")
-    if 'if (!status) return null;' not in shared:
+    # A CASH SALE IS MARKED AS CASH, NOT LEFT BLANK AND NOT GIVEN A VERDICT.
+    #
+    # This asked for `if (!status) return null;` - no mark at all - which was
+    # the rule when it was written and has since been deliberately changed:
+    # "an unmarked row reads as one nobody has got to yet, and cash is most
+    # of the list - so it earns a mark, but grey". The guard went on failing
+    # against correct source, which is a guard that has stopped guarding and
+    # started crying wolf.
+    #
+    # What still matters, and is what this now holds: a dispensing with no
+    # claim behind it must not be given one of the CLAIM verdicts. Cash is
+    # its own answer.
+    if 'row: "is-cash"' not in shared:
         out.append("a dispensing with no claim behind it is given a verdict, "
                    "so a cash sale is marked and the mark stops meaning "
                    "'there was a claim'")
@@ -89,7 +101,20 @@ def faults() -> list[str]:
                    "script with one refusal among four accepted lines is "
                    "drawn as the row a dispenser can ignore")
 
-    # AND THE MARK IS A ROUNDED BAR, which is what was asked for.
+    # AND THE MARK IS THE SAME SHAPE THE NOTIFICATIONS USE.
+    #
+    # THIS CHECK USED TO ASSERT THE OPPOSITE, and it was vacuous either way.
+    # It read `"border-radius" not in bar`, which is satisfied by
+    # `border-radius: 0` just as well as by `border-radius: 3px` - so it
+    # would have passed whichever shape was drawn, while reading as though
+    # it were holding one of them in place.
+    #
+    # What is asked for now, in the pharmacy's words: "do you see how sharp
+    # cornered and full fledged ... the coloured left area of the
+    # notification items in the top nav - I want it to be the same ... for
+    # the dispensary history left end colouring both in the pages and in the
+    # shortlist in the dispensary console". So: `top: 0`, `bottom: 0`,
+    # square, which is `.bell-row::before` exactly.
     css = _read(CSS)
     if ".wl-past-row.is-rejected::before" not in css:
         out.append("the rail's rows have no mark of their own, so the class "
@@ -98,15 +123,36 @@ def faults() -> list[str]:
     if len(bar) < 2:
         out.append("the table's mark is not drawn as its own element, so it "
                    "cannot have corners")
-    elif "border-radius" not in bar[1][:600]:
-        out.append("the mark down the left is square again - asked for as "
-                   "'the left top and bottom corners should be cornered'")
+    else:
+        # bar[1], not bar[-1]: the selector appears twice - once at the head
+        # of the grouped geometry rule and again on its own for the colour -
+        # so the last split lands on the colour and reports the geometry
+        # missing. The window is wide because eight more selectors are
+        # listed between the first one and the declarations.
+        rule = bar[1][:900]
+        if "top: 0; bottom: 0" not in rule:
+            out.append(
+                "the mark down the left no longer runs the full height of "
+                "the row. It was asked to look like the notification items "
+                "in the top nav, which are full height and square.")
+        if "border-radius: 0" not in rule:
+            out.append(
+                "the mark down the left has its corners back. It was asked "
+                "to be sharp, like the notification items in the top nav.")
+    # The two rows that meet the table's own frame are the stated exception:
+    # `.dt` carries a radius and cannot clip without killing sticky columns.
+    for edge in ("first-child", "last-child"):
+        if f".dh-row:{edge} > td:first-child::before" not in css:
+            out.append(
+                f"the {edge.split('-')[0]} row's bar no longer follows the "
+                "table's corner, so a square bar sits proud of the frame.")
     return out
 
 
 PLANTS = [
-    (SHARED, "  if (!status) return null;", "  if (false) return null;",
-     "a cash sale is given a verdict",
+    (SHARED, '    return { word: "Cash", badge: "muted", row: "is-cash" };',
+     '    return { word: "Paid", badge: "ok", row: "is-accepted" };',
+     "a cash sale is drawn as an accepted claim",
      "the mark stops meaning"),
     (SHARED, "  if (liable > 0.005) {", "  if (false) {",
      "a levy stops being a shortfall",
@@ -118,10 +164,14 @@ PLANTS = [
     (PATIENT, 'import { rowTone } from "../claimVerdict";', "",
      "the patient's history stops reading the shared verdict",
      "does not read the shared verdict"),
-    (CSS, "  border-radius: 3px; background: var(--ink-faint);",
-     "  background: var(--ink-faint);",
-     "the mark goes square again",
-     "square again"),
+    (CSS, "  left: 0; top: 0; bottom: 0; width: 4px;",
+     "  left: 0; top: 4px; bottom: 4px; width: 3px;",
+     "the mark shrinks off the top and bottom of its row",
+     "full height of the row"),
+    (CSS, "  border-radius: 0; background: var(--ink-faint);",
+     "  border-radius: 3px; background: var(--ink-faint);",
+     "the mark gets its rounded corners back",
+     "corners back"),
 ]
 
 
@@ -167,6 +217,6 @@ if __name__ == "__main__":
         print(f"FAIL: {p}")
     if not problems:
         print("PASS: one verdict, read by the dispensing history, the "
-              "worklist rail and the patient's history, drawn as a rounded "
-              "bar down the left of the row.")
+              "worklist rail and the patient's history, drawn as a "
+              "full-height square bar down the left of the row.")
     raise SystemExit(1 if problems else 0)
