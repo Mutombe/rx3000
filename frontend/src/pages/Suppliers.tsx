@@ -20,6 +20,7 @@
  *  stops appearing on the ageing is a debt nobody pays.
  */
 import { useEffect, useMemo, useState } from "react";
+import Pagination from "../components/Pagination";
 import { Archive, ArrowCounterClockwise, Barcode, PencilSimple, Plus, Warning, X } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
@@ -89,6 +90,17 @@ export default function Suppliers() {
   const toast = useToast();
   const confirm = useConfirm();
   const [q, setQ] = useState("");
+  /* A PAGE AT A TIME. CareXpress has 212 wholesalers on file and every one
+   * was drawn on open - a table nobody scrolls to the end of, and 212 rows
+   * of league figures rendered to show eleven.
+   *
+   * Paged HERE rather than at `/suppliers`, deliberately: that endpoint is
+   * what every order screen's supplier dropdown reads, and a dropdown that
+   * silently offers the first 25 wholesalers is a worse fault than the one
+   * being fixed. The list is small enough to hold; it is the DRAWING that
+   * needed bounding. */
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
   const [showRetired, setShowRetired] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Supplier | null>(null);
@@ -149,6 +161,20 @@ export default function Suppliers() {
       () => api.put(`/api/suppliers/${s.id}`, { active: true }),
       `${s.name} is back on the list.`);
   }
+
+  /* A NARROWED LIST STARTS AT ITS FIRST PAGE, or typing a search while on
+   * page 4 shows nothing and reads as "no supplier matches that". */
+  useEffect(() => { setPage(1); }, [q, showRetired, perPage]);
+
+  const pages = Math.max(1, Math.ceil(shown.length / perPage));
+  const here = useMemo(
+    () => shown.slice((page - 1) * perPage, page * perPage),
+    [shown, page, perPage]);
+  const meta = {
+    total: shown.length, page, pages, per_page: perPage,
+    showing_from: shown.length === 0 ? 0 : (page - 1) * perPage + 1,
+    showing_to: Math.min(shown.length, page * perPage),
+  };
 
   /* Ticks, the bar and the export. The rows passed are the ones ON
      SCREEN, so a filter or a page turn drops the ticks for anything
@@ -281,7 +307,7 @@ export default function Suppliers() {
                   </tr>
                 </thead>
                 <tbody>
-                  {shown.map((s) => (
+                  {here.map((s) => (
                     <tr key={s.id}
                         className={[s.active === false ? "is-muted" : "",
                                     rowClass(list.stateOf(s))]
@@ -349,6 +375,15 @@ export default function Suppliers() {
                 </tbody>
                     {pick.bar}
       </table>
+            {/* Under the table, on its own answer. The whole filtered list
+                is what the pager counts, because that is what somebody is
+                paging THROUGH - the tick-all above deliberately still
+                reaches every filtered row, which is why it says how many. */}
+            {shown.length > perPage && (
+              <Pagination meta={meta} onPage={setPage}
+                          onPerPage={(size) => { setPerPage(size); setPage(1); }}
+                          noun="supplier" />
+            )}
             </div>
           )}
         </Refreshable>

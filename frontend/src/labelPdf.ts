@@ -305,10 +305,15 @@ function layout(l: Label, sticker: Sticker, scale = 1, dress: Dressing = "ruled"
 
   // The medicine, with the quantity and the classification beside it. The name
   // gets the width left over after them, so it wraps rather than runs under.
-  const badge = [
-    handedOver(l),
-    l.schedule_code || (l.schedule ? `S${l.schedule}` : ""),
-  ].filter(Boolean).join("   ");
+  /* WHAT IS IN THE BOX, AND NOT HOW IT MAY BE SOLD.
+
+     Asked for: "remove the Categories for Distribution in the drug label
+     [HR, PM etc], they are not necessary to put there". HR, P and PIM say
+     how a medicine may be DISTRIBUTED - who may sell it, and whether a
+     pharmacist must be involved. That decision is taken before the box
+     reaches the counter, so by the time a sticker prints it tells the
+     patient nothing and costs the medicine's name its width. */
+  const badge = [handedOver(l)].filter(Boolean).join("   ");
   const badgeW = badge ? widthOf(badge, "bold", s(7.0)) + 6 : 0;
   // THE NAME WITHOUT SAYING THE STRENGTH TWICE.
   //

@@ -456,7 +456,9 @@ function drawnAt(l: Label, spot: LabelSpot): string {
     // The preview has to show what the roll will print, or a dispenser
     // proof-reads one sentence and a patient gets another.
     case "name": return onTheLabel(l);
-    case "sched": return l.schedule ? (l.schedule_code || `S${l.schedule}`) : "";
+    /* Nothing: the distribution category is off the sticker, and this
+       preview has to show what the roll will actually print. */
+    case "sched": return "";
     case "qty": return l.quantity ? String(l.quantity) : "";
     case "dose": return l.dosage_instructions || "";
     case "warn": return l.warnings || "";

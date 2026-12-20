@@ -818,8 +818,12 @@ export function labelSheetHtml(labels: Label[], copies = 1,
                 schedule 4 medicine is a PP - a South African classification on
                 a Zimbabwean pharmacy's own sticker. Falls back to the old form
                 only for a label built before the code existed. */ ""}
-          ${spot("sched", l.schedule ? (l.schedule_code || `S${l.schedule}`) : "",
-                 "span", "sched")}
+          ${/* EMPTY, NOT GONE. The distribution category is off the
+                sticker - see labelPdf.ts - but the spot itself stays wired,
+                because a label somebody has edited refers to it by
+                `data-spot` and deleting the element would strip their
+                saved override rather than the letters. */ ""}
+          ${spot("sched", "", "span", "sched")}
           ${spot("qty", qty, "span", "price")}
         </div>
         ${spot("dose", l.dosage_instructions || "", "div", "dose")}

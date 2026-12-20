@@ -150,7 +150,23 @@ def search(db: Session, *, q: str = "", status: str = "", patient_id: int = 0,
         # an inspection, and previously answerable only by reading a report.
         query = query.filter(Prescription.id.in_(
             db.query(ScriptChange.prescription_id).distinct()))
-    return query.order_by(Prescription.created_at.desc())
+    # NEWEST FIRST MEANS THE DATE ON THE SCREEN, AND NULLS LAST.
+    #
+    # This ordered on `created_at` alone, which is right only for scripts
+    # this product wrote. Every imported script has created_at NULL, and
+    # Postgres sorts NULLS FIRST under DESC - so the "newest first" list
+    # opened on the OLDEST scripts in the estate, April 2025, and the
+    # genuinely recent ones were pages away. 103,541 of 179,601 scripts sit
+    # in a different place under the two orderings.
+    #
+    # `date_prescribed` is the date the row actually shows, so it is the one
+    # to sort on; `created_at` breaks a tie between scripts written on the
+    # same day, and the id breaks the last tie so paging is stable - without
+    # a total order the same row can appear on two pages and another on
+    # none.
+    return query.order_by(Prescription.date_prescribed.desc().nullslast(),
+                          Prescription.created_at.desc().nullslast(),
+                          Prescription.id.desc())
 
 
 def rows(db: Session, prescriptions: list[Prescription]) -> list[dict]:
