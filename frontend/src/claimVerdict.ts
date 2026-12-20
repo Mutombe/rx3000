@@ -24,7 +24,26 @@ import { sentence } from "./api";
  */
 export interface Verdict { word: string; badge: string; row: string }
 
-export function verdict(status: string, liable: number): Verdict | null {
+export function verdict(status: string, liable: number,
+                        byHand = false): Verdict | null {
+  /* KEYED BY HAND IS ITS OWN ANSWER, and it outranks the good news.
+   *
+   * Two claims reading "Accepted" got there by different routes: one the
+   * funder answered on the switch, one somebody typed off a printed advice.
+   * That is the difference between "they said so" and "we said so", and it
+   * is the first thing an auditor separates - so a hand-keyed claim that
+   * went well is BLUE rather than green. Asked for: "manual claims, which
+   * should be blue of course".
+   *
+   * It does NOT outrank bad news. A rejected claim is rejected whoever
+   * recorded it, and a reversal is a reversal; those are the rows somebody
+   * has to act on, and dressing them in the quieter colour would hide the
+   * work behind a provenance note. So this sits after the refusals and
+   * before the approvals, which is exactly where it belongs: it changes how
+   * a settled claim reads, and never how an unsettled one does.
+   */
+  const manual = (): Verdict => ({ word: "By hand", badge: "info",
+                                   row: "is-manual" });
   /* NO CLAIM IS AN ANSWER, NOT AN ABSENCE.
    *
    * This returned null and the row was drawn exactly as it always was, on
@@ -54,6 +73,9 @@ export function verdict(status: string, liable: number): Verdict | null {
   if (status === "submitted") {
     return { word: "With the funder", badge: "waiting", row: "" };
   }
+  // Past the refusals: from here the claim settled, and HOW it settled is
+  // the useful thing to say.
+  if (byHand) return manual();
   /* APPROVED WITH A LEVY ON IT IS A SHORTFALL to the person at the counter,
      whatever the funder called it - the same reading the Shortfalls tab
      takes, so the row and the tab cannot disagree. */
@@ -72,7 +94,8 @@ export function verdict(status: string, liable: number): Verdict | null {
  *  a claim on this one" - so a row with no claim behind it returns just the
  *  base class and is drawn exactly as it always was.
  */
-export function rowTone(status: string, liable: number): string {
-  const said = verdict(status || "", liable || 0);
+export function rowTone(status: string, liable: number,
+                        byHand = false): string {
+  const said = verdict(status || "", liable || 0, byHand);
   return `dh-row${said?.row ? ` ${said.row}` : ""}`;
 }

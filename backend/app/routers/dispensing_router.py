@@ -1112,6 +1112,27 @@ VIEWS: list[tuple[str, str, str]] = [
      "script behind one - and they keep their own chip."),
     ("rx_cash_unlinked", "Rx unlinked (cash)",
      "Paid for by the patient with no prescription on file."),
+    # KEYED BY HAND, AND WHETHER THE PAPER IS BEHIND IT.
+    #
+    # A claim the switch answered and a claim somebody typed off a printed
+    # advice read identically once they are both "approved" - and they are
+    # not the same thing. One is the funder's word; the other is ours, and
+    # ours is the one an auditor asks to see the advice for. 59 of
+    # CareXpress's claims are hand-keyed.
+    #
+    # Partitioned the same way the four chips above are, and by the same
+    # question: linked means THE PRESCRIPTION IS ON FILE, in all of them.
+    # A third sense of "linked" on one screen is how the first cut of those
+    # four came to have two.
+    ("manual", "Manual claims",
+     "Recorded by hand off a printed advice rather than answered by the "
+     "switch. The figure is ours, not theirs."),
+    ("manual_linked", "Manual (Rx linked)",
+     "Keyed by hand, with the prescription on file. If the advice is "
+     "queried, the script behind it can be produced."),
+    ("manual_unlinked", "Manual (Rx unlinked)",
+     "Keyed by hand with no prescription on file - the figure is ours and "
+     "there is no page behind it. The pile to work down."),
 ]
 
 #: What may sit UNDER a view rather than beside it. Only the claim views have
@@ -1309,6 +1330,21 @@ def view_condition(view: str, paper: str = "", db: Session | None = None):
                      Claim.patient_liable <= 0.005)
     elif view == "reversed":
         where = _taken_back()
+    elif view == "manual":
+        where = Claim.recorded_by_hand.is_(True)
+    elif view == "manual_linked" and db is not None:
+        where = and_(Claim.recorded_by_hand.is_(True),
+                     Claim.id.in_(_paper_on_file(db)))
+    elif view == "manual_unlinked" and db is not None:
+        # THE SAME TWO EXCLUSIONS THE OTHER UNLINKED CHIP CARRIES, and for
+        # the same reason: this is a worklist, and a refused or withdrawn
+        # claim is not work. Written as the same expressions rather than
+        # re-stated, so three chips cannot come to disagree about what
+        # "refused" means.
+        where = and_(Claim.recorded_by_hand.is_(True),
+                     Claim.status != "rejected",
+                     not_(_taken_back()),
+                     ~Claim.id.in_(_paper_on_file(db)))
     elif view == "rx_claim" and db is not None:
         where = and_(Claim.id.isnot(None), Claim.id.in_(_paper_on_file(db)))
     elif view == "rx_cash" and db is not None:
@@ -1835,6 +1871,16 @@ def dispensing_history(
             # there is a funder would say it is a claims matter.
             "alterations": altered_count.get(rx.id, 0) if rx else 0,
             "claim_status": claim.status if claim else "",
+            # KEYED BY HAND, OR ADJUDICATED BY THE SWITCH.
+            #
+            # Two claims with the same status got there by different routes:
+            # one the funder answered, one somebody typed off a printed
+            # advice. For a counter reading a list that is the difference
+            # between "they said so" and "we said so", and it is the first
+            # thing an auditor separates. 59 of CareXpress's claims are
+            # keyed by hand.
+            "recorded_by_hand": bool(
+                getattr(claim, "recorded_by_hand", False)) if claim else False,
             "scheme_pays": round(claim.amount_approved, 2) if claim else 0.0,
             # WHAT THE FUNDER LEFT ON THE PATIENT, which is not the same
             # number as `outstanding` below: that one is what is still owed

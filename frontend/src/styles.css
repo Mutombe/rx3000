@@ -22090,11 +22090,13 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
 .dh-row.is-shortfall > td:first-child::before,
 .dh-row.is-accepted > td:first-child::before,
 .dh-row.is-cash > td:first-child::before,
+.dh-row.is-manual > td:first-child::before,
 .wl-past-row.is-rejected::before,
 .wl-past-row.is-reversed::before,
 .wl-past-row.is-shortfall::before,
 .wl-past-row.is-accepted::before,
-.wl-past-row.is-cash::before {
+.wl-past-row.is-cash::before,
+.wl-past-row.is-manual::before {
   content: ""; position: absolute; z-index: 1;
   left: 0; top: 0; bottom: 0; width: 4px;
   border-radius: 0; background: var(--ink-faint);
@@ -22122,6 +22124,12 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    would turn the column into stripes and hide the row that matters. */
 .dh-row.is-accepted > td:first-child::before,
 .wl-past-row.is-accepted::before { background: var(--ok); opacity: 0.45; }
+/* A CLAIM SOMEBODY KEYED, not one the switch answered. Blue is the only
+   tone here that is not a verdict - it says who established the figure,
+   which is the first thing an auditor separates. Full strength, unlike
+   accepted's 0.45: it is the uncommon row, and 59 of CareXpress's claims. */
+.dh-row.is-manual > td:first-child::before,
+.wl-past-row.is-manual::before { background: var(--info); }
 /* CASH, WHICH IS NOT A VERDICT.
    An unmarked row reads as one nobody has got to yet, and cash is most of
    the list - so it earns a mark, but grey and quieter than accepted's
@@ -22156,17 +22164,61 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
    On the cell rather than the row because `<tr>` backgrounds lose to the
    `<td>` backgrounds this table already sets, and the row's hover and
    selected states have to stay able to paint over this one. */
-.dh-row.is-rejected > td,
-.dh-row.is-reversed > td { background: var(--danger-soft); }
-.dh-row.is-shortfall > td { background: var(--warn-soft); }
+/* EVERY STATE IS WASHED NOW, NOT ONLY THE EXCEPTIONAL ONES.
 
-/* Hover still has to read as hover on a washed row, or the row a cursor is on
-   becomes the one row with no feedback. */
-.dh-row.is-rejected:hover > td,
-.dh-row.is-reversed:hover > td,
-.dh-row.is-shortfall:hover > td {
-  filter: brightness(0.97);
-}
+   The note above argued that washing an accepted claim too "would turn the
+   page into stripes and hide the one row that matters". That was the right
+   call while three states were coloured and two were bare, because a bare
+   row read as "nothing to see". It is being overruled deliberately, and the
+   reasoning changes with it: when EVERY row is washed, none of them is
+   emphasis - the colour stops meaning "look here" and starts meaning "this
+   is what happened", which is what somebody scanning a day's dispensing
+   actually wants. Asked for: "all the other items should also have a full
+   body colour, it should be subtle like the one for the shortfall".
+
+   ONE RULE, FIVE TONES. Each state names its own wash and the painting
+   happens once, so the five can never drift apart and a sixth is one line.
+
+   On the cell rather than the row because `<tr>` backgrounds lose to the
+   `<td>` backgrounds this table already sets, and the row's hover and
+   selected states have to stay able to paint over this one. */
+.dh-row.is-rejected,
+.dh-row.is-reversed  { --row-wash: var(--danger-soft); }
+.dh-row.is-shortfall { --row-wash: var(--warn-soft); }
+.dh-row.is-accepted  { --row-wash: var(--ok-soft); }
+/* Blue, and not green, for a claim somebody keyed off a printed advice.
+   "Accepted" by the switch and "accepted" by hand are different facts. */
+.dh-row.is-manual    { --row-wash: var(--info-soft); }
+/* Grey rather than a colour: nobody adjudicated a cash script and nothing
+   can go wrong with it later. The same neutral the console rail uses. */
+.dh-row.is-cash      { --row-wash: var(--hover); }
+
+.dh-row[class*="is-"] > td { background: var(--row-wash, transparent); }
+
+/* Hover still has to read as hover on a washed row, or the row a cursor is
+   on becomes the one row with no feedback. */
+.dh-row[class*="is-"]:hover > td { filter: brightness(0.97); }
+
+/* THE CONSOLE RAIL: STANDING UP BY DEFAULT, COLOURED ON HOVER.
+ *
+ * Asked for: "the effect that the shortlist has when hovered should be the
+ * default effect, and now the effect that should happen when hovered should
+ * be their status colour covering the whole card body, the way the items in
+ * dispensary history page will be coloured."
+ *
+ * So the two swap. The border and the lift were the hover and are now how a
+ * row sits - a rail of flat rectangles only became a rail of cards under the
+ * pointer, which is a list that looks unfinished until you touch it. And the
+ * colour, which the table now carries permanently, is what the pointer
+ * reveals here: the rail is narrow and eight washed cards in a column would
+ * be a stripe of paint, where one under the cursor is an answer.
+ *
+ * `--row-wash` is already set on these rows - they carry `dh-row` and its
+ * state class as well as `wl-past-row`, which is the whole reason the two
+ * screens cannot drift apart. One definition, read twice. */
+/* The rail's own default and hover live with `.wl-past-row` itself, further
+   down - one class, one home. See the block beginning
+   "THE CONSOLE RAIL: STANDING UP BY DEFAULT". */
 /* Quieter than the other two on purpose. A paid claim is the ordinary case -
    on a good morning it is most of the table - and a mark as loud as the
    rejection's would turn the column into stripes and hide the one row that
@@ -27486,6 +27538,41 @@ textarea.qd-in {
    So this rule keeps only what a container needs. `.wl-row` supplies the
    card, as it does for every other row on the rail. */
 .wl-past-row { display: block; cursor: default; }
+
+/* THE CONSOLE RAIL: STANDING UP BY DEFAULT, COLOURED ON HOVER.
+ *
+ * Asked for: "the effect that the shortlist has when hovered should be the
+ * default effect, and now the effect that should happen when hovered should
+ * be their status colour covering the whole card body, the way the items in
+ * dispensary history page will be coloured."
+ *
+ * So the two swap. The border was the hover and is now how a row sits - a
+ * rail of flat rectangles that only became cards under the pointer reads as
+ * unfinished until you touch it. And the colour, which the table now carries
+ * permanently, is what the pointer reveals here: the rail is narrow, and
+ * eight washed cards in a column would be a stripe of paint where one under
+ * the cursor is an answer.
+ *
+ * THE BORDER, AND NOT A SHADOW. The rule this replaces also set
+ * `box-shadow: var(--e1)` on hover, which did nothing: `--e1` is `none` in
+ * both themes, because this product draws no lift at all - see
+ * qa/nothing-pretends-to-float. The whole of the old hover WAS this border
+ * arriving, so the whole of making it the default is leaving it on.
+ *
+ * `--row-wash` is already set on these rows: they carry `dh-row` and its
+ * state class as well as `wl-past-row`, which is the whole reason the rail
+ * and the history table cannot drift apart. One definition, read twice. */
+.disp-with-worklist .wl .wl-past-row,
+.wl-past-row { border: 1px solid var(--line); }
+
+.disp-with-worklist .wl .wl-past-row:hover,
+.wl-past-row:hover {
+  background: var(--row-wash, var(--surface));
+  border-color: var(--line);
+}
+/* The button fills the card and is what the pointer is actually over, so the
+   wash has to reach through it or the card colours around a white centre. */
+.wl-past-row:hover .wl-past-open { background: transparent; }
 .wl-past-open {
   display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s2);
   /* START, NOT BASELINE. Baseline alignment was here to sit the date on

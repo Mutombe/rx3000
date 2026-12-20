@@ -1049,7 +1049,9 @@ export default function DispensaryWorklist({
                  A script with no claim behind it gets no mark, which is
                  itself the answer to "was there a claim on this one". */
               className={`wl-row wl-past-row `
-                + rowTone(rx.claim_status, rx.patient_liable)}
+                + rowTone(rx.claim_status, rx.patient_liable,
+                          !!(rx as { recorded_by_hand?: boolean })
+                            .recorded_by_hand)}
             >
             <button
               type="button"

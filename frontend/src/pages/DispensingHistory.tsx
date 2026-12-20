@@ -123,6 +123,10 @@ interface Row {
   claim_id: number | null;
   claim_number: string;
   claim_status: string;
+  /** Keyed by hand off a printed advice rather than answered by the switch.
+   *  The figure is ours, not theirs, which is a different fact from the
+   *  status beside it. */
+  recorded_by_hand?: boolean;
   scheme_name: string;
   /** How many pages are filed against this claim. Nought ON A CLAIM is a row
    *  somebody has to act on; nought on a cash sale is nothing at all, so the
@@ -1074,7 +1078,9 @@ export default function DispensingHistory() {
                      the left and the word in the money cell - so the two can
                      never say different things about the same claim. */
                   const said = r.claim_id
-                    ? verdict(r.claim_status, r.patient_liable) : null;
+                    ? verdict(r.claim_status, r.patient_liable,
+                              !!r.recorded_by_hand)
+                    : null;
                   return (
                   <RowLink key={r.id} to={`/dispensings/${r.id}`}
                            className={`dh-row${said?.row ? ` ${said.row}` : ""}`}
