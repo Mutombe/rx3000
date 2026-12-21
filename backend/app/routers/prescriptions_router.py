@@ -1750,6 +1750,41 @@ def _dispense(
             # duplicate against the member's benefit. It is an `if` of its
             # own above the hold rather than a flag inside the send, so
             # there is no path from here into `submit_claim`.
+            # WHICH FUND THEY ARE ON, BEFORE THE MONEY IS DECIDED.
+            #
+            # `record_by_hand` asks `currency.for_a_claim`, which prefers
+            # `patients.funder_fund_code` - the fund the funder's own
+            # platform named - and falls back to the scheme row's label
+            # only when nobody has asked yet. On a patient added at the
+            # front desk that column is EMPTY, so the fallback decided, and
+            # the two can disagree:
+            #
+            #   One patient's scheme row reads FIRST MUTUAL HEALTH ZWG.
+            #   First Mutual's own platform, asked about that membership,
+            #   answers with their USD fund and the product name to match.
+            #   The claim was written as ZWG 595.00 for a USD 17.00 script
+            #   - the rate, 35, apart - and the panel read ZWG595 /
+            #   ZWG524.96 / ZWG70.04 beside a chip that said USD, because
+            #   the chip reads the funder's answer and the claim read ours.
+            #
+            # THIS IS NOT THE GATEWAY CALL THE COMMENT ABOVE FORBIDS. That
+            # one is submitting a claim the funder already has, and it would
+            # double-claim a benefit. This is a MEMBER ENQUIRY - the same
+            # read every console makes when a patient is opened, once per
+            # patient, and only where nobody has asked yet. `claiming_router`
+            # does exactly this before its own claim calls, for exactly this
+            # reason, and a claim recorded by hand needs the answer just as
+            # much: nothing is sent, but the money still has to be right.
+            from ..services import claim_switch as _cs, member_standing as _ms
+            try:
+                _ms.the_fund_before_we_need_it(db, patient, _cs.provider_at(db))
+            except Exception:                              # noqa: BLE001
+                # A funder who cannot be reached must not stop a claim the
+                # counter is recording from a printed advice in their hand.
+                # The fallback below is what this has always used.
+                log.exception("could not ask which fund patient %s is on "
+                              "before recording a claim by hand", patient.id)
+
             try:
                 claims_engine.record_by_hand(
                     db, sale, patient,
