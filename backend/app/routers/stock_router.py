@@ -948,8 +948,48 @@ def adjust_stock(body: schemas.StockAdjust, request: Request,
     product = db.get(Product, body.product_id)
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
-    if product.quantity_on_hand + body.quantity_delta < 0:
-        raise HTTPException(status_code=400, detail="Adjustment would make stock negative")
+
+    # AGAINST THE SHELF THIS PERSON IS STANDING AT, NOT `quantity_on_hand`.
+    #
+    # This refused on `product.quantity_on_hand`, which is a product-level
+    # column and not a shelf - `quantity-on-hand-is-never-a-shelf`. The two
+    # drift, and when they do the refusal is unarguable and wrong:
+    #
+    #   ACETAZOLAMIDE 250MG 100S, 21 December. The modal said "Currently 102
+    #   on hand" - `here`, the branch's own batches, which is what the
+    #   screen has shown all along. A dispenser wrote off one pack of 100.
+    #   `quantity_on_hand` on that row was FOUR, so 4 - 100 came to -96 and
+    #   the adjustment was refused as making stock negative, over a shelf
+    #   that had enough.
+    #
+    # So the check asks the question the screen is answering: the same
+    # branch, the same batches, the same `may_go_out` filter that decides
+    # what can actually leave. One number, read twice, instead of two
+    # numbers disagreeing - and the refusal now says which shelf it means,
+    # because "would make stock negative" over a shelf showing 102 is a
+    # sentence nobody can act on.
+    # THE SAME FUNCTION THE MODAL READS, not a second query that agrees
+    # today. `branch_svc.on_hand_many` is what fills `here`, which is the
+    # figure printed as "Currently N on hand" directly above the box being
+    # typed into - so the check and the sentence cannot come apart.
+    #
+    # IT DELIBERATELY COUNTS EXPIRED STOCK, and that is right here even
+    # though it would be wrong for dispensing: writing off a pack that has
+    # expired is the commonest reason to open this dialog at all, and a
+    # guard that excluded expired stock would refuse exactly the adjustment
+    # somebody came to make. Quarantined stock is already out of it.
+    from ..services import branches as branch_svc
+
+    branch_id = _branch_of(db, user)
+    shelf = int(branch_svc.on_hand_many(
+        db, [product.id], branch_id).get(product.id, 0) or 0)
+    if shelf + body.quantity_delta < 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"There are {shelf} unit(s) of {product.name} on this "
+                   f"branch's shelf, so {body.quantity_delta} cannot come "
+                   f"off it. Adjust by {-shelf} or less, or move stock in "
+                   f"first.")
 
     # A PASSWORD ON THE LARGE ONES, AND ONLY THE LARGE ONES.
     #
