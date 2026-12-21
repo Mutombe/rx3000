@@ -1775,15 +1775,13 @@ def _dispense(
             # does exactly this before its own claim calls, for exactly this
             # reason, and a claim recorded by hand needs the answer just as
             # much: nothing is sent, but the money still has to be right.
-            from ..services import claim_switch as _cs, member_standing as _ms
-            try:
-                _ms.the_fund_before_we_need_it(db, patient, _cs.provider_at(db))
-            except Exception:                              # noqa: BLE001
-                # A funder who cannot be reached must not stop a claim the
-                # counter is recording from a printed advice in their hand.
-                # The fallback below is what this has always used.
-                log.exception("could not ask which fund patient %s is on "
-                              "before recording a claim by hand", patient.id)
+            # THE ASK ITSELF NOW LIVES WHERE EVERY CLAIM IS WRITTEN. It was
+            # put here first, on the one path a counter had complained
+            # about, and a switch claim a few feet away still never asked -
+            # which is the same fault with a different caller. See
+            # `claims_engine.the_money_this_claim_is_in`, which all three
+            # claim-writing paths go through, so it cannot be remembered on
+            # one and forgotten on the next.
 
             try:
                 claims_engine.record_by_hand(

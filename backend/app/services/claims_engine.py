@@ -5,6 +5,7 @@ integration (e.g. MediSwitch / Healthbridge) would use — swap `submit_claim`
 for a real HTTP call when credentials are available.
 """
 import json
+import logging
 from datetime import datetime
 
 from sqlalchemy.orm import Session
@@ -15,6 +16,8 @@ from . import claim_trail, currency
 # moment a held claim is written, and `nexus` imports nothing from
 # this module, so there is no cycle to avoid.
 from . import nexus
+
+log = logging.getLogger("rx5000.claims")
 
 
 def _next_claim_number(db: Session) -> str:
@@ -84,6 +87,49 @@ def asked_of_the_funder(sale: Sale) -> float:
     return round(sum(asked_for(item) for item in claimable_lines(sale)), 2)
 
 
+def the_money_this_claim_is_in(db: Session, patient: Patient) -> tuple[str, float]:
+    """The fund's currency and its rate, with the funder asked first.
+
+    ONE QUESTION, ASKED ONCE, IN FRONT OF EVERY CLAIM THIS FILE WRITES.
+
+    `currency.for_a_claim` prefers `patients.funder_fund_code` - the fund the
+    funder's own platform named for that membership - and falls back to what
+    this side can work out only when nobody has asked yet. That column is
+    filled by `member_standing.the_fund_before_we_need_it`, and until now the
+    only things that called it were the two fingerprint paths and a claim
+    recorded by hand. A SWITCH CLAIM NEVER ASKED.
+
+    So a patient whose fingerprint had not been taken reached the funder
+    denominated by our own record of their scheme. MEASURED at Care Xpress on
+    21 December 2026: of 207 claims whose patient the funder has since named a
+    fund for, 36 carry a currency that fund disagrees with, and the four most
+    recent - 17, 19 and 21 December, two of them sent to the switch - are
+    exactly this: the column was empty when the claim was written and filled
+    afterwards. CLM261200517 asked a ZiG vault for a membership First Mutual
+    place on FMGUZW, their US dollar fund.
+
+    It is not a second answer to the question. `for_a_claim` is still the only
+    thing that decides, and this only makes sure the best evidence is on the
+    patient record before it is asked. The three claim-writing paths in this
+    file call it instead of `for_a_claim` so the ask cannot be remembered on
+    one path and forgotten on the next - which is how this happened.
+
+    CHEAP, AND IT NEVER RAISES. `the_fund_before_we_need_it` returns at once
+    when the column is filled or was asked recently, so this is one member
+    enquiry per patient and none thereafter; a funder who cannot be reached
+    leaves exactly what this file concluded before it existed.
+    """
+    from . import claim_switch, member_standing
+    try:
+        member_standing.the_fund_before_we_need_it(
+            db, patient, claim_switch.provider_at(db))
+    except Exception:                                          # noqa: BLE001
+        # A claim at a counter is not held up because a lookup would not go.
+        log.exception("could not ask which fund patient %s is on before "
+                      "pricing their claim", getattr(patient, "id", None))
+    return currency.for_a_claim(db, patient)
+
+
 def defer_claim(db: Session, sale: Sale, patient: Patient, reason: str) -> Claim:
     """Hold a claim rather than lose it.
 
@@ -94,7 +140,7 @@ def defer_claim(db: Session, sale: Sale, patient: Patient, reason: str) -> Claim
     """
     # Resolved once rather than per field: it reads the funder row and the
     # rate, and three fields below want the same answer.
-    code, rate = currency.for_a_claim(db, patient)
+    code, rate = the_money_this_claim_is_in(db, patient)
     claim = Claim(
         claim_number=_next_claim_number(db),
         sale_id=sale.id,
@@ -208,7 +254,7 @@ def record_by_hand(db: Session, sale: Sale, patient: Patient, *,
     button - but it is handled here rather than rejected, because a part
     recorded claim is better than a dispensing that would not finish.
     """
-    code, rate = currency.for_a_claim(db, patient)
+    code, rate = the_money_this_claim_is_in(db, patient)
     claimable = claimable_lines(sale)
     base = currency.base_code()
 
@@ -855,7 +901,7 @@ def submit_claim(db: Session, sale: Sale, patient: Patient, *, user=None,
     # funder's approved amount - which arrives in the fund's currency - from
     # `amount_claimed`. A base-currency figure on that line of arithmetic
     # subtracts ZiG from dollars and the difference is handed to a patient.
-    code, rate = currency.for_a_claim(db, patient)
+    code, rate = the_money_this_claim_is_in(db, patient)
 
     claim = Claim(
         claim_number=_next_claim_number(db),
