@@ -261,29 +261,64 @@ def record_by_hand(db: Session, sale: Sale, patient: Patient, *,
     def in_fund(amount: float) -> float:
         return round(currency.from_base(float(amount), code, rate), 2)
 
-    #: WHAT THE PERSON SAID THEY WERE TYPING IN.
+    #: WHAT THE PERSON SAID THEY WERE TYPING IN - ANY MONEY THIS SHOP CAN
+    #: PRICE, NOT TWO.
     #:
-    #: Only two answers mean anything here - the fund's own money, which is
-    #: what is read off the funder's screen, and the shop's, which is what a
-    #: till shows. Anything else is a console this build has never met, and
-    #: guessing a third rate from it would be inventing the very thing this
-    #: field exists to stop; it falls back to the fund, which is the
-    #: documented contract, and says so on the trail.
+    #: This used to understand exactly two answers: the fund's own money and
+    #: the shop's. That held while a scheme row decided the fund, because the
+    #: two were then the only moneys in the room.
+    #:
+    #: IT STOPPED HOLDING ON 21 DECEMBER 2026, when a claim began asking the
+    #: funder which fund the member is on. First Mutual answer ELIGIBLE on
+    #: FMGUZW - their US DOLLAR fund - for members whose row here reads FIRST
+    #: MUTUAL HEALTH ZWG. The claim is then held in USD and the till is in
+    #: USD, so "the fund's money" and "the shop's money" became the SAME
+    #: CODE - and a dispenser reading a ZiG figure off the funder's screen
+    #: had no way left to say so. Four claims were refused at the counter
+    #: that morning with "the funder cannot have allowed 210.00 on a line
+    #: billed at 8.00" and nothing on the screen to answer it with.
+    #:
+    #: The refusal was RIGHT: nobody allows USD 210 on a USD 8.00 line, and
+    #: the old behaviour took that 210 as ZWG against ZWG 280 and billed the
+    #: patient from it. What was wrong was that it could not be answered.
+    #:
+    #: So any currency with a rate on record is accepted and converted. A
+    #: code this shop cannot price is still refused rather than guessed -
+    #: inventing a rate is the exact thing this field exists to stop - and
+    #: the trail says what was assumed.
     stated = currency.tidy_code(paid_currency)
-    in_the_shops_money = bool(stated) and stated == currency.tidy_code(base) \
-        and currency.tidy_code(base) != currency.tidy_code(code)
-    assumed = "" if stated in (currency.tidy_code(code),
-                               currency.tidy_code(base)) and stated else (
-        f"The console did not say which money these figures were in"
+    typed_in = ""
+    if stated:
+        try:
+            typed_rate = (1.0 if stated == currency.tidy_code(base)
+                          else currency.current_rate(db, stated))
+            typed_in = stated
+        except currency.CurrencyError:
+            typed_rate = 0.0
+    else:
+        typed_rate = 0.0
+    if not typed_in:
+        # Nothing usable was said, so the documented contract stands: the
+        # figures are in the fund's own money.
+        typed_in, typed_rate = currency.tidy_code(code), float(rate)
+    assumed = "" if stated == typed_in and stated else (
+        "The console did not say which money these figures were in"
         if not stated else
-        f"The console said {stated}, which is neither this fund's money nor "
-        f"the shop's")
+        f"The console said {stated}, which this shop has no rate for, so "
+        f"the figures were read as {typed_in}")
+    #: Kept because the trail and the screens below both read it: whether
+    #: what was typed was the till's money rather than the fund's.
+    in_the_shops_money = (typed_in == currency.tidy_code(base)
+                          and typed_in != currency.tidy_code(code))
 
     def as_the_fund_sees_it(amount: float) -> float:
         """One typed figure, in the money this claim is held in."""
-        if in_the_shops_money:
-            return round(currency.from_base(float(amount), code, rate), 2)
-        return round(float(amount), 2)
+        if typed_in == currency.tidy_code(code):
+            return round(float(amount), 2)
+        # Through base, because that is the only rate either currency has.
+        return round(currency.from_base(
+            currency.to_base(float(amount), typed_in, typed_rate),
+            code, rate), 2)
 
     lines: list[dict] = []
     allowed = 0.0
@@ -321,15 +356,36 @@ def record_by_hand(db: Session, sale: Sale, patient: Patient, *,
             # because rounding across a rate genuinely lands there - see
             # CLM261100075, 770.76 against 770.75.
             if nett > gross + 0.01:
+                # THE REFUSAL NAMES THE CLAIM'S MONEY, ALWAYS, AND SAYS
+                # WHAT TO TYPE.
+                #
+                # It used to explain only where the fund's money differed
+                # from the till's, on the reasoning that there was nothing
+                # to confuse otherwise. Since a claim began asking the
+                # funder which fund a member is on, the commonest cause of
+                # this refusal is a claim held in the TILL's own currency -
+                # First Mutual answer ELIGIBLE on their US DOLLAR fund for
+                # members whose row here reads ZWG - so the two agreed, the
+                # sentence was suppressed, and a dispenser copying ZiG off
+                # the funder's portal got a bare contradiction.
+                #
+                # Reported from a counter on 21 December 2026: "the funder
+                # cannot have allowed 210.00 on a line billed at 8.00",
+                # four times in a morning, with the scheme chip reading USD
+                # a few inches above it and nothing joining the two up.
+                #
+                # IT DOES NOT OFFER TO CONVERT, and that is deliberate.
+                # 210.00 against 8.00 is 26.25 to the dollar, which is
+                # First Mutual's own rate; this pharmacy's is 35. Doing the
+                # arithmetic for them would record 6.00 where the funder
+                # allowed 8.00 and send the patient to the till for the
+                # difference - the same fault in a politer coat. It names
+                # the money and lets the person holding the advice answer.
                 raise ValueError(
-                    f"{item.description or 'This line'}: the funder cannot "
-                    f"have allowed {nett:,.2f} on a line billed at "
-                    f"{gross:,.2f}. "
-                    + (f"This claim is held in {code} and the till is in "
-                       f"{base}; if you read {said:,.2f} off the funder's "
-                       f"screen in {base}, say so on the console. "
-                       if code != base else "")
-                    + "Nothing has been recorded.")
+                    f"{item.description or 'This line'}: "
+                    f"{nett:,.2f} is more than the {gross:,.2f} this line is "
+                    f"billed at. This claim is in {code} - enter what the "
+                    f"funder allowed in {code}. Nothing has been recorded.")
             allowed += nett
             pays = round(max(gross - nett, 0.0), 2)
         script = getattr(item, "prescription_item", None)

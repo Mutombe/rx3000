@@ -7749,6 +7749,11 @@ export default function Dispense() {
                  228.29 over-asked, the largest 162.23 on a 194.00 sale.
                  One field makes that class of skew impossible rather than
                  merely currently absent. */
+              // THE FUND'S OWN MONEY, which is what a figure copied off a
+              // funder's screen is in and what the head above now names.
+              // Deliberately not a question put to the dispenser - see the
+              // note on `typedMoney` for the rate that makes a picker here
+              // produce a wrong claim rather than a converted one.
               paid_currency: fundMoney.code || "",
             } : {}),
             // The print, where one was taken a moment ago on this counter's
@@ -8652,6 +8657,34 @@ export default function Dispense() {
   /** Whether the fund settles in a different money from the till. */
   const twoMonies = !!fundMoney.code && !!fundMoney.base
     && fundMoney.code !== fundMoney.base;
+
+  /** THE MONEY A HAND-RECORDED FIGURE IS IN: THE FUND'S, AND ONLY THE
+   *  FUND'S.
+   *
+   *  A picker was built here on 21 December 2026 and taken out the same
+   *  afternoon, which is worth recording so nobody builds it again.
+   *
+   *  The case looked compelling. Since a claim began asking the funder
+   *  which fund a member is on, First Mutual answer ELIGIBLE on their US
+   *  DOLLAR fund for members whose row here reads ZWG - so the claim is in
+   *  USD, the till is in USD, and a dispenser copying ZiG off the funder's
+   *  portal had no way to say which money they meant.
+   *
+   *  THE RATES ARE THE REASON IT CANNOT BE A PICKER. Measured off the
+   *  counter's own screen: First Mutual quote 210.00 against a line billed
+   *  at 8.00, which is 26.25 to the dollar. This pharmacy's rate is 35.
+   *  Converting their 210 at our rate gives 6.00, not 8.00 - the claim
+   *  understated by a quarter and the patient asked for the difference,
+   *  which is the exact class of fault the asking was meant to end.
+   *
+   *  So the figure is typed in the money the claim is held in, the head
+   *  below NAMES that money whether or not it differs from the till's, and
+   *  the server's refusal says which money it is arguing about. No
+   *  arithmetic is done on anybody's behalf at a rate they did not use.
+   */
+  const typedMoney = fundMoney.code;
+
+
 
   /** What a line is being asked for, in the shop's money. */
   const askingOn = (i: typeof items[number]): number => {
@@ -13126,8 +13159,26 @@ ${d.action}`}
                                       <span />
                                       <span>Price{fundMoney.base ? ` (${fundMoney.base})` : ""}</span>
                                       <span>
-                                        They paid{twoMonies && fundMoney.code
-                                                   ? ` (${fundMoney.code})` : ""}
+                                        {/* THE CLAIM'S MONEY IS NAMED
+                                            WHETHER OR NOT IT DIFFERS FROM
+                                            THE TILL'S, and that is the
+                                            change. It read "They paid" bare
+                                            whenever the two agreed - which
+                                            is exactly the case that became
+                                            dangerous when a claim began
+                                            asking the funder which fund the
+                                            member is on. A First Mutual
+                                            member whose row here says ZWG
+                                            is answered on their US DOLLAR
+                                            fund, so the claim is in USD and
+                                            the till is in USD and the head
+                                            said nothing - while the figure
+                                            on the funder's screen was ZiG.
+                                            Four claims were refused at a
+                                            counter before anybody could see
+                                            why. */}
+                                        They paid{typedMoney
+                                                   ? ` (${typedMoney})` : ""}
                                       </span>
                                     </div>
                                   )}

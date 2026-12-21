@@ -68,15 +68,25 @@ def _read(path: Path) -> str:
     return path.open(encoding="utf-8", newline="").read()
 
 
-def _shop(db, products, user):
-    """One sale of SALE dollars on a scheme whose fund settles in ZiG."""
+def _shop(db, products, user, aid_currency="ZWG"):
+    """One sale of SALE dollars on a scheme whose fund settles in `aid_currency`.
+
+    The money is a parameter because of 21 December 2026. Until then a claim
+    was denominated off the scheme ROW, so a ZiG scheme meant a ZiG claim and
+    one fixture covered the question. A claim now asks the funder which fund
+    the member is on, and First Mutual answer ELIGIBLE on their US DOLLAR
+    fund for members whose row here reads ZWG - so the claim comes out in the
+    TILL's own currency while the dispenser is reading ZiG off the funder's
+    screen. That case cannot be built from a ZiG fixture at all.
+    """
     from app.models import (ExchangeRate, MedicalAid, Patient, Prescription,
                             PrescriptionItem, Sale, SaleItem)
     # NO `pharmacy_id`: MedicalAid and Funder are the two tables in this
     # schema that are NOT tenanted, so naming one is a TypeError rather than
     # a scoping mistake. `scheme_code` is NOT NULL.
-    aid = MedicalAid(name="GUARD ZIG SCHEME", scheme_code="GRDZIG",
-                     currency_code="ZWG", active=True)
+    aid = MedicalAid(name=f"GUARD {aid_currency} SCHEME",
+                     scheme_code=f"GRD{aid_currency}",
+                     currency_code=aid_currency, active=True)
     db.add(aid); db.flush()
     db.add(ExchangeRate(pharmacy_id=1, currency_code="ZWG",
                         units_per_base=RATE, effective_from=date.today(),
@@ -187,6 +197,59 @@ def _behaviour() -> list[str]:
                    f"money the figures were in, so the assumption is silent: "
                    f"{trail[:160]!r}")
 
+    # 5. THE CASE THAT BROKE A COUNTER: THE CLAIM IS IN THE TILL'S OWN
+    #    MONEY AND THE FIGURE IS NOT.
+    #
+    #    First Mutual answer ELIGIBLE on their US dollar fund for a
+    #    membership whose row here reads ZWG, so the claim is USD and the
+    #    till is USD - and the dispenser is still copying ZiG off the
+    #    funder's screen. 167 ZiG is USD 4.77, so 189.23 stays at the till.
+    #    Before this, the two moneys being the same code meant the statement
+    #    was ignored and 167 was read as dollars - which is refused, because
+    #    nobody allows 167 dollars of a 194 dollar sale... and when the
+    #    figure is smaller than the line it is simply WRONG and silent.
+    sale, patient = _shop(db, [product], user, aid_currency="USD")
+    db.commit()
+    code2, _rate2 = currency.for_a_claim(db, patient)
+    if code2 != "USD":
+        out.append(f"the USD fixture's claim is held in {code2}, so this "
+                   f"guard is not testing the case it was written for")
+    else:
+        claim = claims_engine.record_by_hand(
+            db, sale, patient, paid_by_line={"1": TYPED}, paid_currency="ZWG",
+            by="guard")
+        db.commit()
+        if abs(float(claim.patient_liable) - 189.23) > 0.02:
+            out.append(
+                f"a ZiG figure typed against a claim held in the till's own "
+                f"money was not converted: it left {claim.patient_liable} at "
+                f"the till instead of 189.23. When the fund's money and the "
+                f"till's are the same code there is nothing else that can "
+                f"carry the dispenser's statement, and a figure read off a "
+                f"ZiG screen is then taken as dollars.")
+
+    # 6. AND THE REFUSAL SAYS WHICH MONEY IT IS ARGUING ABOUT.
+    #
+    #    "the funder cannot have allowed 210.00 on a line billed at 8.00" is
+    #    unanswerable on its own - the dispenser is looking at 210 on the
+    #    funder's screen. It has to name the claim's money and the figure's.
+    sale, patient = _shop(db, [product], user, aid_currency="USD")
+    db.commit()
+    try:
+        claims_engine.record_by_hand(
+            db, sale, patient, paid_by_line={"1": SALE * 3}, paid_currency="USD",
+            by="guard")
+        out.append("a funder was allowed to pay three times the bill without "
+                   "a word - that is the shortfall floored to nothing again")
+    except ValueError as refused:
+        said = str(refused)
+        db.rollback()
+        if "in USD" not in said or "allowed in USD" not in said:
+            out.append(f"the refusal does not name the claim's money and say "
+                       f"to enter the figure in it, so a dispenser copying "
+                       f"another currency off the funder's portal cannot act "
+                       f"on it: {said!r}")
+
     # 4. AND A MONEY THIS BUILD HAS NEVER HEARD OF IS NOT A THIRD RATE.
     sale, patient = _shop(db, [product], user)
     db.commit()
@@ -210,6 +273,20 @@ def faults() -> list[str]:
         out.append("the console does not send paid_currency, so the money its "
                    "figures are in is a convention again and the next version "
                    "skew repeats the 228.29")
+
+    #: AND THE HEAD NAMES THAT MONEY WHETHER OR NOT IT DIFFERS FROM THE
+    #: TILL'S.
+    #:
+    #: It read "They paid" bare wherever the two agreed, which was harmless
+    #: while a scheme row decided the fund. Since a claim began asking the
+    #: funder, a membership on a row marked ZWG is routinely answered on a
+    #: US DOLLAR fund - so the claim is in USD, the till is in USD, the head
+    #: said nothing, and a dispenser copying ZiG off the funder's portal had
+    #: no way to know. Four claims refused at a counter in one morning.
+    if "They paid{typedMoney" not in console:
+        out.append("the 'They paid' head no longer names the money the claim "
+                   "is held in, so a figure copied off a funder's portal in "
+                   "another currency looks right until the server refuses it")
 
     if "paid_currency: str = \"\"" not in _read(SCHEMA):
         out.append("the claim payload no longer accepts paid_currency, so the "
@@ -243,6 +320,12 @@ PLANTS = [
      "              // paid_currency dropped",
      "the console stops saying which money it is sending",
      "does not send paid_currency"),
+    #: And the head going quiet about which money that is.
+    (CONSOLE,
+     "                                        They paid{typedMoney",
+     "                                        They paid{false && typedMoney",
+     "the head stops naming the claim's money",
+     "no longer names the money"),
     (SCHEMA,
      '    paid_currency: str = ""',
      '    paid_currency_: str = ""',
@@ -253,12 +336,23 @@ PLANTS = [
      "",
      "the handler takes the statement and drops it",
      "taken and thrown away"),
-    #: The conversion inverted - the direction that over-asks.
+    #: The conversion skipped - every typed figure read as the fund's own
+    #: money whatever was said, which is the direction that over-asks.
     (ENGINE,
-     "            return round(currency.from_base(float(amount), code, rate), 2)\n        return round(float(amount), 2)",
-     "            return round(float(amount), 2)\n        return round(float(amount), 2)",
-     "a figure typed in dollars is read as the fund's money",
+     """        if typed_in == currency.tidy_code(code):
+            return round(float(amount), 2)""",
+     """        if True:
+            return round(float(amount), 2)""",
+     "a figure typed in another money is read as the fund's",
      "was not read as the shop's money"),
+    #: And the refusal going quiet about which money it is arguing about,
+    #: which is what made four of these unanswerable at a counter.
+    (ENGINE,
+     'f"billed at. This claim is in {code} - enter what the "\n'
+     '                    f"funder allowed in {code}. Nothing has been recorded.")',
+     'f"billed at. Nothing has been recorded.")',
+     "the refusal stops naming the claim's money",
+     "does not name the claim's money"),
     #: And the assumption going unrecorded.
     (ENGINE,
      '''              + (f" {assumed}, so they were read as {code}."''',
