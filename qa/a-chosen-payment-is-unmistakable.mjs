@@ -50,7 +50,15 @@ const plantingSource = process.argv.includes("--plant-source");
 /** A till screen, a small laptop, and the width the grid falls to one column. */
 const WIDTHS = [1100, 760, 520];
 
-const METHODS = [["cash", "Cash"], ["mobile_money", "Mobile"], ["card", "Card"]];
+/* FOUR, NOT THREE, SINCE 21 DECEMBER 2026. The collect dialog gained
+   "Account" - putting the bill on the customer's account instead of
+   collecting it - and a fourth key is the whole reason this guard measures
+   at 520px: three keys fitted comfortably and four is where a row starts
+   making one of them narrower than the rest, which is the recommendation
+   this file exists to forbid. Mirrors `Tenders.METHODS` in the order it
+   draws them. */
+const METHODS = [["cash", "Cash"], ["card", "Card"],
+                 ["mobile_money", "Mobile money"], ["account", "Account"]];
 
 function markup(chosen) {
   const keys = METHODS.map(([value, label], n) => {
@@ -73,13 +81,31 @@ function markup(chosen) {
 
 /** The planted fault is the stylesheet as a careless hand would write it:
  *  the chosen key differs by colour and nothing else. Every product this
- *  guard exists for still looks fine on the author's monitor. */
+ *  guard exists for still looks fine on the author's monitor.
+ *
+ *  THE PLANT HAD NEVER PLANTED ANYTHING, found 21 December 2026. The needle
+ *  was written with `\n` and `styles.css` is CRLF on disk - the repository
+ *  is LF in git with an autocrlf checkout - so `.replace` matched nothing,
+ *  returned the stylesheet untouched, and the harness dutifully reported
+ *  that correct source had not been caught. A plant that plants nothing is
+ *  the one kind of guard failure that looks exactly like a guard working.
+ *
+ *  So the needle is tried both ways and the swap is ASSERTED. Silence is
+ *  what hid this for the life of the file. */
 function planted(source) {
-  return source
-    .replace("  border-color: var(--ok);\n  border-width: 2px;\n"
-           + "  padding: calc(var(--s3) - 1px) calc(var(--s2) - 1px);\n"
-           + "  background: var(--ok-soft);\n  color: var(--ok);",
-             "  color: var(--ok);");
+  for (const nl of ["\n", "\r\n"]) {
+    const needle =
+      ["  border-color: var(--ok);",
+       "  border-width: 2px;",
+       "  padding: calc(var(--s3) - 1px) calc(var(--s2) - 1px);",
+       "  background: var(--ok-soft);",
+       "  color: var(--ok);"].join(nl);
+    if (source.includes(needle))
+      return source.replace(needle, "  color: var(--ok);");
+  }
+  throw new Error(
+    "the stylesheet plant found nothing to plant: `.pay-method.on` has "
+    + "moved, so this guard has been reporting on source it never changed.");
 }
 
 /* ------------------------------------------------------------------ source
@@ -260,10 +286,12 @@ if (planting || plantingSource) {
 if (!findings.length) {
   console.log(`ok  the collect dialog chooses nothing for anybody: no method `
     + `is handed to it by POS or the counter call, and with none chosen all `
-    + `three keys at ${WIDTHS.join("px, ")}px are drawn identically`);
+    + `${METHODS.length} keys at ${WIDTHS.join("px, ")}px are drawn `
+    + `identically`);
   console.log(`ok  a chosen method is said four ways - a heavier border, a `
     + `different border colour, a wash and the word "Selected" - at every `
-    + `width, with the three keys the same size and no smaller than a `
+    + `width, with the ${METHODS.length} keys the same size and no `
+    + `smaller than a `
     + `thumb`);
   process.exit(0);
 }

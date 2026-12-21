@@ -2997,6 +2997,45 @@ export default function POS() {
     }
   }
 
+  /** Put a bag awaiting payment on the customer's account.
+   *
+   *  THE THIRD ANSWER TO "HOW IS THE PATIENT PAYING?", and until now the
+   *  dialog could not give it. The customer is a regular, or their company
+   *  settles monthly, or they have come without their wallet - and a cashier
+   *  had to choose between recording money nobody handed over and sending
+   *  them away with no record of the debt. The row behind the dialog could
+   *  already do it; the dialog in front of them could not.
+   *
+   *  Nothing goes in the drawer. The sale stays unpaid and the debt moves
+   *  onto the account, where the aged analysis can see it - which is the
+   *  whole difference between a debt and a shortfall nobody wrote down.
+   */
+  async function putOnAccount(sale: Sale, accountId: number) {
+    setSettling(null);
+    markSettling(sale.id, true);
+    try {
+      const owed = patientOwes(sale);
+      // The server refuses a sale that is not pending and one with no
+      // customer attached, and says which. Its wording is shown as written -
+      // "attach the customer first" is the instruction.
+      const said = await api.post<{ message?: string }>(
+        `/api/pos/sales/${sale.id}/transfer-to-account`,
+        { account_id: accountId });
+      toast.ok(said.message
+        || `${money(owed)} is on the customer's account. ${sale.sale_number} `
+           + "is not paid, and it will age from today.");
+      loadPending();
+      if (tab === "history") loadHistory();
+    } catch (e: any) {
+      // The sale has not moved, so the row is still there to try again.
+      toast.error(errorText(
+        e, `${sale.sale_number} was not put on account. It is still awaiting `
+         + "payment."));
+    } finally {
+      markSettling(sale.id, false);
+    }
+  }
+
   async function settlePending(sale: Sale, method: string,
                               confirmed?: { method: string; currency_code: string;
                                             amount: number; reference: string }[]) {
@@ -5436,6 +5475,12 @@ export default function POS() {
           onCancel={() => setSettling(null)}
           onConfirm={(choice) =>
             settlePending(settling.sale, settling.method, choice.tenders)}
+          /* ONLY WHERE THE SERVER WILL TAKE IT, on the same rule as "Part"
+             above: `transfer-to-account` refuses a sale with nobody on it,
+             because a balance with no customer attached cannot be
+             collected. That is the unattributed debt the aged analysis
+             keeps reporting, and this is where it would come from. */
+          onAccount={(id) => putOnAccount(settling.sale, id)}
           /* WHERE "PART" WENT. The same act, through the same permission and
              the same server call it always used - `sale.part_payment`, which
              is what makes a balance somebody's to chase. Offered only where

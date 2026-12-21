@@ -41,7 +41,8 @@ import { money } from "../api";
 import ModalClose from "./ModalClose";
 import BusyButton from "./BusyButton";
 import Tenders, { TenderLine, blankLine, inBase, METHOD_FACE } from "./Tenders";
-import { HandArrowDown, Warning } from "@phosphor-icons/react";
+import { HandArrowDown, Notebook, Warning } from "@phosphor-icons/react";
+import { useAccountSearch, CreditAccount } from "../hooks/useAccountSearch";
 
 export interface SettleChoice {
   tenders: { method: string; currency_code: string; amount: number; reference: string }[];
@@ -76,7 +77,7 @@ export interface SettleExtra {
 export default function SettleSale({
   sale, owed, alongside = "", method = "", methodFrom = "", patientId,
   currencies, base, rates,
-  aidCovers = 0, extra = [], onCancel, onConfirm, onPart,
+  aidCovers = 0, extra = [], onCancel, onConfirm, onPart, onAccount,
 }: {
   /** The invoice number, so the person can see they are settling the right one. */
   sale: string;
@@ -126,6 +127,26 @@ export default function SettleSale({
    *  payment. It is this payment, for less, and the person at the counter
    *  finds that out while the amount is being typed - which is here. */
   onPart?: (choice: SettleChoice) => Promise<void>;
+  /** PUT IT ON THE CUSTOMER'S ACCOUNT INSTEAD OF COLLECTING IT.
+   *
+   *  A third honest answer to "how is the patient paying?", and the one the
+   *  dialog had no way of giving. The customer is a regular, or the company
+   *  settles monthly, or they have come without their wallet - and the
+   *  cashier's only routes were to take money nobody has handed over or to
+   *  send them away with the bag unpaid and no record of the debt.
+   *
+   *  IT IS NOT A TENDER AND THIS DIALOG MUST NOT PRETEND IT IS. Nothing
+   *  goes into the drawer, nothing comes out of it, and the sale does not
+   *  become `paid` - the pharmacy is simply owed, and the money arrives
+   *  later against the account. `pos_router.HOW_PAID` has said exactly this
+   *  all along, and `transfer-to-account` is the act. So there is no
+   *  amount, no currency, no change and no part: the whole outstanding
+   *  figure moves or none of it does.
+   *
+   *  Passed only where the server will accept it - a sale still awaiting
+   *  payment with a customer on it. Absent, the key is not offered, because
+   *  a key that fails on press is worse than one that is not there. */
+  onAccount?: (accountId: number) => Promise<void>;
 }) {
   /* OPENS BLANK UNLESS SOMEBODY SAID. The amount is still filled to what is
      owed, because that figure is the invoice's and not a guess about the
@@ -136,6 +157,26 @@ export default function SettleSale({
   ]);
   /** Whether the cashier has confirmed an unverified payment really arrived. */
   const [seen, setSeen] = useState(false);
+
+  /* WHOSE ACCOUNT, ASKED RATHER THAN WORKED OUT.
+     A patient is not an account. There are 416 accounts at Care Xpress and
+     exactly ONE names a patient as its holder, so inferring "their account"
+     from the person in front of the cashier would find nobody - and where
+     it did find somebody it would be a guess about whose bill this is. The
+     till has always picked the account by name and so does this. */
+  const [account, setAccount] = useState<CreditAccount | null>(null);
+  const accounts = useAccountSearch();
+
+  /* THE WHOLE SALE, OR NOTHING. One row, method `account`, is the only
+     shape this can take - `Tenders` refuses a second row beside it for the
+     same reason. Read once here because the tally, the faults, the button
+     and what the button does all turn on it. */
+  const onAccountNow = !!onAccount && lines.length === 1
+                       && lines[0].method === "account";
+  /* A CLOSED ACCOUNT IS A CHOICE THE SERVER WILL REFUSE, so it is refused
+     here with the reason rather than on press. `usable` is the account's own
+     word for "anything may be charged to it today". */
+  const accountReady = !!account && account.usable;
 
   const taken = useMemo(
     () => Math.round(lines.reduce((n, l) => n + inBase(l, rates, base), 0) * 100) / 100,
@@ -172,6 +213,10 @@ export default function SettleSale({
       faults.push({ say: "Choose how the money is coming in.",
                     blocking: true, quiet: true });
     }
+    /* AN ACCOUNT LINE HAS NO AMOUNT TO CHECK, by design: the figure is
+       the invoice's and is not typed. Everything below here is about money
+       being handed over, and none of it is happening. */
+    if (l.method === "account") continue;
     if (Number(l.amount) <= 0) continue;
     if (l.method === "mobile_money" && !l.wallet) {
       faults.push({
@@ -211,8 +256,12 @@ export default function SettleSale({
   const mustSee = unverified.length > 0;
 
   const blocked = faults.some((f) => f.blocking)
-    || taken <= 0.005
-    || (short > 0.005 && !onPart)
+    /* NOUGHT TAKEN IS THE WHOLE POINT OF AN ACCOUNT TRANSFER, so the test
+       that stops an empty payment must not stop this one. Every other
+       condition below is about money arriving and none of them apply. */
+    || (onAccountNow && !accountReady)
+    || (!onAccountNow && taken <= 0.005)
+    || (!onAccountNow && short > 0.005 && !onPart)
     || (mustSee && !seen);
 
   /* ONE KEY PER METHOD, AND ENTER TO TAKE THE MONEY.
@@ -230,7 +279,12 @@ export default function SettleSale({
          that drifts the first time either is touched. The X above calls
          `onCancel`, and so does the key. */
       if (typing) return;
-      const pick = { "1": "cash", "2": "mobile_money", "3": "card" }[e.key];
+      /* The keys follow the row, and the row's order is cash, card,
+         mobile money, account - so these were wrong for two of the three
+         before the fourth was added. Read off `METHODS` order. */
+      const pick = ({ "1": "cash", "2": "card", "3": "mobile_money",
+                      ...(onAccount ? { "4": "account" } : {}) } as
+                    Record<string, string>)[e.key];
       if (pick && lines.length === 1) {
         e.preventDefault();
         setLines([{ ...lines[0], method: pick, wallet: undefined,
@@ -315,15 +369,116 @@ export default function SettleSale({
           base={base}
           rates={rates}
           allowAid={false}
+          allowAccount={!!onAccount}
           aidCovers={aidCovers}
           stacked
           showTotal={false}
         />
 
+        {/* WHOSE BILL THIS BECOMES.
+            Asked only once Account is the answer, because until then it is
+            a question about nothing. Searched by name and number through
+            the same hook the till uses - one lookup, one set of rules about
+            a lookup that could not be run, rather than a fourth shallower
+            copy of a question this product already asks well. */}
+        {onAccountNow && (
+          <div className="settle-account">
+            <label htmlFor="settle-account-q">Whose account?</label>
+            {account ? (
+              <div className="settle-account-on">
+                <span className="settle-account-name">
+                  <b>{account.name}</b>
+                  {account.account_number && (
+                    <span className="mono muted"> · {account.account_number}</span>
+                  )}
+                </span>
+                {/* WHAT IS ALREADY ON IT, because adding to a balance is
+                    the decision, not opening one. A cashier who cannot see
+                    it is charging blind. */}
+                <span className="settle-account-bal">
+                  {money(account.balance)} owing
+                  {account.over_limit && <> · over its limit</>}
+                </span>
+                <button type="button" className="btn ghost small"
+                        onClick={() => { setAccount(null); accounts.clear(); }}>
+                  Change
+                </button>
+              </div>
+            ) : (
+              <>
+                <input
+                  id="settle-account-q"
+                  className="settle-account-q"
+                  value={accounts.q}
+                  onChange={(e) => accounts.setQ(e.target.value)}
+                  placeholder="Account name or number"
+                  autoComplete="off"
+                />
+                {/* A LOOKUP THAT COULD NOT RUN IS NOT AN EMPTY ANSWER, and
+                    the difference decides whether a cashier takes cash from
+                    somebody who is meant to be billed. */}
+                {accounts.failed ? (
+                  <div className="alert warn">
+                    The accounts could not be looked up, so this is not an
+                    answer about anybody. Try again.
+                  </div>
+                ) : accounts.hits.length > 0 ? (
+                  <div className="settle-account-hits">
+                    {accounts.hits.map((a) => (
+                      <button key={a.id} type="button"
+                              className="settle-account-hit"
+                              disabled={!a.usable}
+                              onClick={() => { setAccount(a); accounts.clear(); }}>
+                        <span className="settle-account-name">
+                          <b>{a.name}</b>
+                          {a.account_number && (
+                            <span className="mono muted"> · {a.account_number}</span>
+                          )}
+                        </span>
+                        <span className="settle-account-bal">
+                          {a.usable ? <>{money(a.balance)} owing</> : <>closed</>}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : accounts.q.trim().length >= 2 ? (
+                  <div className="muted small">
+                    No account matches that. The name is the account's, which
+                    may be a company rather than the patient.
+                  </div>
+                ) : (
+                  <div className="muted small">
+                    Type two letters of the account's name or number. Nothing
+                    goes on an account until one is chosen.
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
         {/* WHERE THE MONEY IS UP TO, AS ONE THING.
             Three separate alerts used to say this - change here, shortfall
             there, the running total inside the rows - and a cashier had to
-            assemble "am I done" out of all three. */}
+            assemble "am I done" out of all three.
+
+            NOT DRAWN FOR AN ACCOUNT TRANSFER. There is no allocation to
+            report: nothing is being collected, so a bar reading "$0.00 of
+            $3.90" with "Still to collect $3.90" under it would describe
+            the transfer as a failure to pay rather than as the decision it
+            is. What happens instead is said in its own words below. */}
+        {onAccountNow ? (
+          <div className="pay-tally onaccount">
+            <div className="pay-tally-head">
+              <span>Going on account</span>
+              <span className="pay-tally-of"><b>{money(owed)}</b></span>
+            </div>
+            <div className="pay-tally-foot">
+              <span>Nothing is collected at the till</span>
+              <b>{money(0)}</b>
+            </div>
+          </div>
+        ) : (
         <div className={`pay-tally ${tone}`}>
           <div className="pay-tally-head">
             <span>Payment allocation</span>
@@ -359,6 +514,7 @@ export default function SettleSale({
             )}
           </div>
         </div>
+        )}
 
         {/* RECORDING A PAYMENT IS NOT THE SAME AS HAVING BEEN PAID.
             Asked as its own act, not as a tick folded into the amount: the
@@ -389,7 +545,7 @@ export default function SettleSale({
           </div>
         )}
 
-        {short > 0.005 && taken > 0.005 && (
+        {!onAccountNow && short > 0.005 && taken > 0.005 && (
           <div className="alert warn">
             {onPart ? (
               <>
@@ -431,14 +587,29 @@ export default function SettleSale({
             className="btn primary pay-confirm"
             disabled={blocked}
             busyLabel="Taking…"
-            onClick={() => (short > 0.005 && onPart ? onPart : onConfirm)(choice())}
-          ><HandArrowDown size={14} weight="bold" />{" "}
+            /* `onAccountNow` already carries "there is an `onAccount`",
+               so repeating the test here reads to the compiler as a check
+               that cannot fail. The account is the one thing still worth
+               asking about, and `blocked` has already refused without
+               one. */
+            onClick={() => (onAccountNow && account
+              ? onAccount!(account.id)
+              : (short > 0.005 && onPart ? onPart : onConfirm)(choice()))}
+          >{onAccountNow ? <Notebook size={14} weight="bold" />
+                         : <HandArrowDown size={14} weight="bold" />}{" "}
             {/* THE BUTTON SAYS WHAT PRESSING IT DOES, and a short payment is
                 a different thing to do - the sale stays open and somebody is
                 left owing. A button reading "Take $40.00" on a $60.00 bill
                 tells a cashier the truth about the money and nothing about
                 the consequence. */}
-            {short > 0.005 && onPart
+            {/* THE BUTTON SAYS WHOSE MONEY MOVES AND WHOSE DOES NOT.
+                "Confirm payment" over an account transfer would be the one
+                sentence on this dialog that is simply untrue - nobody has
+                paid anything. */}
+            {onAccountNow
+              ? (account ? `Put ${money(owed)} on ${account.name}`
+                         : `Put ${money(owed)} on account`)
+              : short > 0.005 && onPart
               ? `Take ${money(taken)}, leave ${money(short)} owing`
               : `Confirm payment · ${money(taken || owed)}`}
           </BusyButton>

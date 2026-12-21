@@ -8940,9 +8940,10 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   text-align: left;
 }
 .mm-wallet b { font-size: var(--t-base); color: var(--ink); }
-/* The wallet's own wordmark, on the same white plate and for the same reason
-   as `.pay-logo`. Sized to the line the name occupied so choosing a wallet
-   does not move the row below it. */
+/* The wallet's own wordmark, on a white plate because these marks are drawn
+   as dark ink for white paper and would smudge into the dark theme's own
+   surface. Sized to the line the name occupied so choosing a wallet does not
+   move the row below it. */
 .mm-wallet-logo {
   display: inline-flex;
   align-items: center;
@@ -24133,6 +24134,52 @@ td.actions.dh-actions .dh-reversed {
 /* The other two answers on the payment dialog, when it opened by itself.
    Their own row, named in full: next to "Take four dollars" they would be one
    keystroke from the money. */
+/* WHOSE ACCOUNT THE BILL BECOMES.
+   Drawn only once "Account" is the answer, between the method keys and the
+   tally, because that is where the question arises and where the answer is
+   read back before the button is pressed. Held to the dialog's own field
+   rhythm rather than given a panel of its own - it is one more question on
+   a form, not a second dialog inside the first. */
+.settle-account { margin-top: var(--s3); }
+.settle-account > label {
+  display: block; margin-bottom: 6px;
+  font-size: var(--t-sm); font-weight: 600; color: var(--ink);
+}
+.settle-account-q {
+  width: 100%; height: var(--control);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink);
+}
+.settle-account-hits {
+  display: grid; gap: 4px; margin-top: 6px;
+}
+/* THE BALANCE SITS ON THE KEY, not behind a second click. Adding to a debt
+   is the decision; a cashier who cannot see what is already there is
+   charging blind. */
+.settle-account-hit, .settle-account-on {
+  display: flex; align-items: center; gap: var(--s2);
+  width: 100%; text-align: left;
+  padding: var(--s2) var(--s3); min-height: var(--control);
+  border: 1px solid var(--line-soft); border-radius: var(--r-sm);
+  background: var(--surface-sunk); color: var(--ink);
+}
+.settle-account-hit { cursor: pointer; }
+.settle-account-hit:hover:not(:disabled) {
+  border-color: var(--line-strong); background: var(--surface);
+}
+/* A CLOSED ACCOUNT IS SHOWN AND REFUSED, not hidden. Somebody searching for
+   it has a reason to think it is there, and a list that silently omits it
+   sends them looking for a name they will not find. */
+.settle-account-hit:disabled { opacity: 0.55; cursor: not-allowed; }
+.settle-account-on { background: var(--ok-soft); border-color: var(--ok); }
+.settle-account-name { flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settle-account-bal {
+  flex: 0 0 auto; font-size: var(--t-sm); color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
 .settle-else {
   display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2);
   margin-top: var(--s4);
@@ -26368,42 +26415,50 @@ tr.qt-subtotal > td.col-money + td.col-money {
   color: var(--ok);
 }
 
-/* THE MARKS A METHOD CARRIES, AT EXACTLY THE HEIGHT OF THE GLYPH THEY
-   REPLACED.
+/* THE METHOD KEYS CARRY NO MARKS, AND THE RULES FOR THEM ARE GONE.
 
-   22px, which is the size the Phosphor icon was drawn at, so that putting
-   logos on Card and Mobile and leaving Cash with its drawing does not make
-   two of the four buttons taller. A taller button reads as the recommended
-   one, and `.pay-method.on` above exists precisely because the chosen method
-   must be the ONLY thing that looks chosen.
+   `.pay-logos` and `.pay-logo` drew the Visa, Mastercard and ZimSwitch
+   marks on the Card key of the payment panel. Asked for from a counter and
+   then asked to be taken away again - and the second ask is the right one,
+   for the reason the wallet marks came off that same row: a logo answers
+   "is this the thing in the customer's hand?", and the method key is not
+   where that thing is chosen. Three marks of different weights above one
+   word also made that one key read heavier than the three beside it, on a
+   row whose rule is that only the CHOSEN method may look chosen.
 
-   A WHITE PLATE UNDER EVERY MARK, IN BOTH THEMES. These are brand files and
-   half of them are dark ink on nothing - InnBucks is navy, Visa is dark blue,
-   Omari is near-black - so on the dark theme's #191920 surface they would be
-   a smudge. White is also where every one of these logos is designed to sit.
-   On the light theme the plate is the same colour as the panel and simply
-   disappears. */
-.pay-logos {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  max-width: 100%;
+   The rules are removed rather than left empty. A class that styles nothing
+   is read as load-bearing by the next person; see `dead-classes`. Where a
+   network really is picked - inside the slip details - the mark rides on
+   the option through `.sel-option-mark`, whose own note is below.
+
+   ON ACCOUNT HAS NO MARK EITHER, and could not: the thing it names is a
+   customer, not a brand. */
+.pay-onaccount {
+  /* The sentence that stands where the amount box would be. Given the
+     amount row's own room so that choosing Account does not make the card
+     jump shorter than the three methods beside it. */
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-sunk);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  color: var(--ink-soft);
 }
 
-.pay-logo {
-  display: flex;
-  align-items: center;
-  /* Shrinkable, so a cramped button letterboxes its logos rather than
-     pushing one off the edge where it is clipped in half. */
-  min-width: 0;
-  padding: 3px 5px;
-  border-radius: 4px;
-  background: #fff;
-  /* Reads as an edge on a white panel; invisible against the plate on dark,
-     which is correct - there is nothing to separate it from there. */
-  border: 1px solid rgba(0, 0, 0, 0.10);
-}
+.pay-onaccount b { color: var(--ink); }
+
+/* OUTSTANDING, NOT SETTLED - the same amber `.pay-tally.part` uses, and
+   the same tokens, because this is the same claim about the money: the
+   pharmacy is owed and knows it. The green of `.settled` would say the
+   sale is paid, which is the one sentence on this dialog that would not be
+   true.
+
+   WRITTEN OUT RATHER THAN SHARED WITH `.part`. They agree today and they
+   are different facts - one is "some of it came in", the other is "none of
+   it did, on purpose" - so a change to either must not move the other. */
+.pay-tally.onaccount { border-color: var(--warn); background: var(--warn-soft); }
+.pay-tally.onaccount .pay-tally-foot { color: var(--warn); }
 
 /* ==========================================================================
    A MARK SITS WHERE THE THING IT NAMES IS CHOSEN
@@ -26421,7 +26476,7 @@ tr.qt-subtotal > td.col-money + td.col-money {
      - BESIDE the label, never above it. A key row is one control height
        (32px) and the whole product holds to it; stacking a logo over a word
        needs nearly twice that.
-     - A WHITE CHIP behind it, like `.pay-logo`. These marks are supplied as
+     - A WHITE CHIP behind it. These marks are supplied as
        artwork for white paper and several have no transparency, so on a dark
        panel an unbacked logo is a grey rectangle. */
 .choice-mark,
@@ -26456,14 +26511,6 @@ tr.qt-subtotal > td.col-money + td.col-money {
 .choice-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sel-option:has(.sel-option-mark) { display: flex; align-items: center; gap: var(--s2); }
 .sel-trigger:has(.sel-value-mark) { display: flex; align-items: center; gap: var(--s2); }
-
-.pay-logo img {
-  display: block;
-  height: 16px;
-  width: auto;
-  max-width: 100%;
-  object-fit: contain;
-}
 
 .pay-method-name { font-weight: 600; font-size: var(--t-md, 15px); }
 

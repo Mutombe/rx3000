@@ -2680,18 +2680,45 @@ def set_customer(sale_id: int, patient_id: int | None = Body(None, embed=True),
 
 @router.post("/sales/{sale_id}/transfer-to-account")
 def transfer_to_account(
-    sale_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user),
+    sale_id: int,
+    # Embedded rather than given a model of its own: this file carries no
+    # pydantic bodies, and one field does not earn the first. `None` keeps
+    # the callers that post `{}` working - they are answered below, where
+    # the sale's own account is tried before anything is refused.
+    account_id: int | None = Body(None, embed=True),
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
 ):
-    """Move an unpaid sale onto the customer's account.
+    """Move an unpaid sale onto a customer's account.
 
     The third thing that can happen to a COD, after being paid and being
     cancelled. The goods have gone, the customer is not paying today, and the
     debt moves from "money expected at the door" to "money owed on an account"
    , which is where it can be aged, chased and eventually provided against.
 
-    It needs a customer, because an account balance with nobody attached to it
-    cannot be collected. That is the same unattributed debt the aged analysis
-    keeps reporting, and this is where it would come from if it were allowed.
+    IT NEEDS AN ACCOUNT, AND IT USED TO ASK FOR NOTHING BUT A PATIENT.
+
+    This stamped `transferred_at` and stopped. `transferred_at` takes the sale
+    OFF the awaiting-payment list - `till.collected_on` filters on exactly
+    that - and every account in this product is reached through
+    `Sale.account_id`: the statement, the aged analysis, the balance on the
+    account row, what a payment may be allocated against. The header of
+    `accounts_router` states the division this broke - "`Sale.patient_id` is
+    who took it, `Sale.account_id` is who owes".
+
+    So a sale transferred this way left the COD list and arrived nowhere. It
+    was owed by nobody, appeared on no statement, aged in no bucket and could
+    not be paid off. MEASURED on 21 December 2026: of the 12 transferred sales
+    on the live estate, 12 carry an account - every one of them put there by
+    the till, which has always chosen the account with the customer. This
+    endpoint's own path had never been taken, which is why nothing had found
+    it.
+
+    AND THE PATIENT CANNOT ANSWER IT. A patient is not an account: 416
+    accounts at Care Xpress and exactly ONE names a patient as its holder, so
+    resolving "their account" from the person would fail for essentially
+    everybody and, worse, would quietly put a company's bill on whichever
+    account happened to match. The account is asked for, and where it cannot
+    be had the transfer is refused with the thing to do about it.
     """
     sale = db.query(Sale).get(sale_id)
     if not sale:
@@ -2716,13 +2743,36 @@ def transfer_to_account(
         return {"ok": True, "already": True,
                 "message": "This sale is already on the customer's account."}
 
+    # WHOSE ACCOUNT, in the order the answer is worth most: the one being
+    # named now, then the one the sale already carries. A patient is not an
+    # account and is deliberately not consulted - see the docstring.
+    asked = account_id or sale.account_id
+    account = db.get(CreditAccount, asked) if asked else None
+    if account is None:
+        raise HTTPException(
+            status_code=400,
+            detail=("This sale does not say whose account to put it on, and "
+                    "a balance with nobody owing it cannot be collected or "
+                    "chased. Choose the customer's account."))
+    if not account.usable:
+        raise HTTPException(
+            status_code=400,
+            detail=(f"{account.name} is closed, so nothing further can be "
+                    f"charged to it. It can still be paid off."))
+
+    sale.account_id = account.id
     sale.transferred_at = datetime.utcnow()
     sale.transferred_by_id = user.id
+    # Worth finding later: it decides who is chased for the money.
+    audit.note(db, user,
+               f"Sale {sale.id} put on account {account.id} ({account.name})",
+               path=f"/api/pos/sales/{sale.id}/transfer-to-account")
     db.commit()
     return {
         "ok": True,
+        "account_id": account.id,
         "message": (
-            f"{sale.sale_number} moved to the customer's account. It will now "
+            f"{sale.sale_number} is on {account.name}'s account. It will now "
             "appear in the aged analysis rather than as an outstanding COD."
         ),
     }

@@ -19,12 +19,12 @@
  */
 import { useMemo } from "react";
 import { Plus, Trash, Money, DeviceMobile, CreditCard, FirstAidKit,
-  Check } from "@phosphor-icons/react";
+  Notebook, Check } from "@phosphor-icons/react";
 import { money } from "../api";
 import Select from "./Select";
 import Choice from "./Choice";
 import { WALLETS, walletForNumber } from "./MobileMoney";
-import { WALLET_LOGO, cardLogo, logosFor } from "../paymentLogos";
+import { WALLET_LOGO, cardLogo } from "../paymentLogos";
 
 export interface TenderLine {
   /** cash | card | mobile_money | medical_aid */
@@ -137,6 +137,12 @@ export const METHOD_FACE: Record<string, { label: string; Icon: any }> = {
   mobile_money: { label: "Mobile", Icon: DeviceMobile },
   card: { label: "Card", Icon: CreditCard },
   medical_aid: { label: "Medical aid", Icon: FirstAidKit },
+  // ON ACCOUNT IS NOT A WAY OF PAYING, and the word on the key says so: it
+  // is the absence of a payment. `pos_router.HOW_PAID` has always held it -
+  // "No tender is ever written for this: the pharmacy is owed, and the money
+  // arrives later against the account rather than at the till" - and the
+  // whole file's handling of it follows from that one sentence.
+  account: { label: "Account", Icon: Notebook },
 };
 
 /** What a line is worth in the pharmacy's base currency. */
@@ -156,6 +162,7 @@ export interface Scheme { id: number; name: string; scheme_code?: string }
 
 export default function Tenders({
   lines, onChange, owed, currencies, base, rates, allowAid = true, aidCovers = 0,
+  allowAccount = false,
   scheme = null, schemes = [], onScheme, stacked = false, showTotal = true,
 }: {
   /** Lay each payment out as its own card with the method asked first.
@@ -196,6 +203,14 @@ export default function Tenders({
   rates: Record<string, number>;
   /** Whether a medical aid line makes sense here. */
   allowAid?: boolean;
+  /** Whether this sale can go on a customer's account instead of being paid.
+   *
+   *  Off everywhere by default, because it is only true where three things
+   *  hold at once: the sale is still awaiting payment, it has a customer on
+   *  it, and the screen can carry out a transfer rather than write a tender.
+   *  `SettleSale` is the one caller that can promise all three, and it only
+   *  passes this when it has been given something to do about it. */
+  allowAccount?: boolean;
   /** What the scheme has already agreed to carry, if anything. */
   aidCovers?: number;
 }) {
@@ -492,6 +507,13 @@ export default function Tenders({
     { value: "card", label: "Card" },
     { value: "mobile_money", label: "Mobile money" },
     ...(allowAid ? [{ value: "medical_aid", label: "Medical aid" }] : []),
+    // LAST, AND ONLY WHERE SOMEBODY CAN ACTUALLY BE OWED. It is offered on
+    // the dialog that settles a dispensed sale, where the customer is known
+    // and the server will accept the transfer; the till has its own route
+    // onto an account, chosen with the customer rather than with the money.
+    // Offering it where it would be refused is a key that fails on press,
+    // which is worse than a key that is not there.
+    ...(allowAccount ? [{ value: "account", label: "Account" }] : []),
   ];
 
   return (
@@ -545,29 +567,21 @@ export default function Tenders({
               {METHODS.map((m, n) => {
                 const f = METHOD_FACE[m.value];
                 const on = line.method === m.value;
-                const logos = logosFor(m.value);
                 return (
                   <button key={m.value} type="button" role="radio"
                           aria-checked={on}
                           className={`pay-method${on ? " on" : ""}`}
                           onClick={() => pickMethod(m.value)}>
-                    {/* THE MARK ON THE THING IN THE CUSTOMER'S HAND.
-                        Cash and medical aid have no brand, so they keep
-                        their drawing; see `paymentLogos.ts`. The row is
-                        held to the glyph's own height so that putting a
-                        logo on two of the four buttons does not make those
-                        two taller - and a button that is taller reads as
-                        the answer, which is exactly what the comment
-                        above forbids. */}
-                    {logos.length > 0 ? (
-                      <span className="pay-logos">
-                        {logos.map((logo) => (
-                          <span className="pay-logo" key={logo.src}>
-                            <img src={logo.src} alt={logo.name} />
-                          </span>
-                        ))}
-                      </span>
-                    ) : f?.Icon ? (
+                    {/* ONE DRAWING EACH, AND NOTHING HEAVIER ON ONE KEY.
+                        The card key used to carry the Visa, Mastercard and
+                        ZimSwitch marks. It was asked for and then asked to
+                        be taken away, and taking it away is right: the
+                        marks were three different weights above one word,
+                        so that key read heavier than the ones beside it on
+                        a row whose rule is that none may look like the
+                        answer. Where a network IS chosen - in the slip
+                        details - `cardLogo` still puts its mark on it. */}
+                    {f?.Icon ? (
                       <f.Icon size={22} weight={on ? "fill" : "regular"} />
                     ) : null}
                     <span className="pay-method-name">{m.label}</span>
@@ -589,7 +603,20 @@ export default function Tenders({
             {/* Nothing below this until the first question is answered. The
                 fields differ by method, so drawing them early means drawing
                 the wrong ones. */}
-            {line.method ? (
+            {line.method === "account" ? (
+              /* NO AMOUNT, NO CURRENCY, NO CHANGE - because none of them
+                 happen. The whole outstanding figure moves onto the
+                 account; nothing goes in the drawer and nothing comes out
+                 of it. An amount box here would invite somebody to put
+                 part of a bill on account, which is a different operation
+                 the server does not offer and which this dialog must not
+                 appear to. */
+              <div className="pay-onaccount">
+                <b>Nothing is collected now.</b> The whole outstanding
+                amount moves onto the customer's account, where it is aged
+                and chased with the rest of what they owe.
+              </div>
+            ) : line.method ? (
               <>
                 {methodFields(line, i)}
                 <div className="pay-field">
@@ -686,6 +713,11 @@ export default function Tenders({
           The METHOD stays blank in the stacked layout. Prefilling the amount
           answers a question the cashier has already answered; naming a
           method would answer one they have not. */}
+      {/* NOT BESIDE AN ACCOUNT TRANSFER. "On account" is the whole sale
+          going unpaid, so a second row would be money collected against a
+          bill that has already been moved somewhere else - two different
+          answers to one question, and the server takes only one of them. */}
+      {!lines.some((l) => l.method === "account") && (
       <button className={`btn ${stacked ? "secondary pay-add" : "ghost small"}`}
               onClick={() => onChange([...lines, {
                 ...blankLine(base, stacked ? "" : "cash"),
@@ -693,6 +725,7 @@ export default function Tenders({
               }])}>
         <Plus size={13} /> {stacked ? "Add another payment" : "Another payment"}
       </button>
+      )}
 
       {/* NOTHING ON THE COUNTER IS NOT A SETTLED SALE.
           An empty basket gives nought owed and nought taken, which is a

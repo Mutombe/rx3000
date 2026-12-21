@@ -15,7 +15,20 @@
  *  CASH KEEPS ITS DRAWING, deliberately: cash has no brand, and inventing one
  *  for it would be the only made-up mark on the screen. Medical aid keeps its
  *  drawing for the same reason — the scheme is named in words a line below,
- *  and there are thirty-eight of them.
+ *  and there are thirty-eight of them. So does an account: the mark that
+ *  matters there is the customer's name.
+ *
+ *  AND NO MARK RIDES ON A METHOD KEY ANY MORE. This file once put the Visa,
+ *  Mastercard and ZimSwitch marks on the "Card" button of the payment panel.
+ *  It was asked for from a counter and then asked to be taken away again,
+ *  and the second ask is the right one for the same reason the mobile
+ *  wallets' marks came off that row: a logo answers "is this the thing in
+ *  the customer's hand?", and the method key is not where that thing is
+ *  chosen. "Card" is a category; Visa is not chosen until the slip details,
+ *  and `cardLogo` puts the mark there, where the choice is. Three marks of
+ *  different weights crammed above one word also made that one key read
+ *  heavier than the three beside it, on a row whose whole design rule is
+ *  that no key may look like the answer.
  *
  *  ONE PLACE DECIDES. The method buttons and the wallet picker both draw these,
  *  and a logo list written out twice is a logo list that disagrees with itself
@@ -62,40 +75,3 @@ export function cardLogo(scheme: string): PaymentLogo | undefined {
   return CARD_LOGO[(scheme || "").trim().toLowerCase()];
 }
 
-/** The marks a payment METHOD carries — the four keys at the top of the till's
- *  payment panel.
- *
- *  A method with no entry here keeps its glyph. That is the honest default: an
- *  empty row would read as "this method accepts nothing".
- *
- *  MOBILE MONEY USED TO BE IN HERE AND IS NOT ANY MORE, and the reason is the
- *  rule this file is for. A logo answers "is this the thing in the customer's
- *  hand?", and it can only answer it where that thing is actually being
- *  chosen. EcoCash, Omari and InnBucks are not chosen at this step - the step
- *  is "mobile money", and the wallet is the very next question - so three
- *  wallet marks on the category key put InnBucks at the top of the panel,
- *  nowhere near the InnBucks button, and left the InnBucks button itself as a
- *  bare word. Reported from a counter in exactly those terms: the logos are
- *  not in their respective places.
- *
- *  So each wallet's mark now rides on its own key in the wallet picker
- *  (`WALLET_LOGO`, drawn by `Choice`), and the category keeps its phone glyph.
- *
- *  CARD STAYS, and the difference is worth stating because it looks like an
- *  inconsistency. There is no card-network step on the critical path: the
- *  network is part of the slip details, which are deliberately folded away and
- *  optional, so "which cards do you take" has nowhere else to be answered.
- *  Where a network IS named - inside those details - it now carries its own
- *  mark too, via `cardLogo`.
- */
-export const METHOD_LOGOS: Record<string, PaymentLogo[]> = {
-  card: [
-    { src: visaMastercard, name: "Visa and Mastercard" },
-    { src: zimswitch, name: "ZimSwitch" },
-  ],
-};
-
-/** The marks for one method, or none. */
-export function logosFor(method: string): PaymentLogo[] {
-  return METHOD_LOGOS[(method || "").toLowerCase()] ?? [];
-}

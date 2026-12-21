@@ -408,6 +408,40 @@ export default function TillCall() {
     }
   }
 
+  /** Put the bag on the customer's account instead of taking the money.
+   *
+   *  The same act the awaiting-payment list already offers, reached from the
+   *  dialog that is asking the question. Nothing goes in the drawer: the
+   *  sale stays unpaid and the debt moves onto the account, where the aged
+   *  analysis can see it.
+   */
+  async function onAccount(accountId: number) {
+    const call = live;
+    if (!call) return;
+    setDialog(false);
+    setOwedAPop(false);
+    setTaking(true);
+    try {
+      await api.post(`/api/pos/sales/${call.id}/transfer-to-account`,
+                     { account_id: accountId });
+      tillCalls.forget(call.id);
+      setCalling(null);
+      toast.ok(`${money(call.owed)} is on ${call.who || "the customer"}'s `
+        + `account. ${call.sale_number} is not paid, and it will show in `
+        + "the aged analysis until it is.");
+      look();
+    } catch (e: any) {
+      // The bag has not moved, so say so rather than leaving a cashier
+      // wondering whether the debt was recorded twice.
+      toast.error(errorText(
+        e, `${call.sale_number} was not put on account. It is still waiting `
+         + "to be paid for, so it can be tried again."));
+      setDialog(true);
+    } finally {
+      setTaking(false);
+    }
+  }
+
   /** Come back to it. Stays at the top of Awaiting payment, marked fresh. */
   function later() {
     if (!live) return;
@@ -509,6 +543,12 @@ export default function TillCall() {
           // honest way to keep asking.
           onCancel={() => { setDialog(false); setOwedAPop(false); }}
           onConfirm={(choice) => take(choice.tenders)}
+          /* ONLY WHERE THE SERVER WILL TAKE IT. `transfer-to-account`
+             refuses a sale with no customer on it - rightly: a balance
+             with nobody attached cannot be collected, and that is exactly
+             the unattributed debt the aged analysis keeps reporting. A key
+             that fails on press is worse than a key that is not there. */
+          onAccount={live.patient_id ? onAccount : undefined}
           extra={[
             { key: "add", label: "Add more goods",
               hint: "Put shop items on this same receipt",

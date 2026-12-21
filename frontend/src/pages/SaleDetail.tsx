@@ -127,7 +127,11 @@ export default function SaleDetail() {
     // is the instruction, and rewording it here would lose it.
     await work.run(it.id, "Putting it on account…",
       () => api.post<{ message?: string }>(
-        `/api/pos/sales/${it.id}/transfer-to-account`, {}),
+        `/api/pos/sales/${it.id}/transfer-to-account`,
+        // No account named here: the server falls back to the one the sale
+        // already carries and otherwise refuses with what to do about it,
+        // which this page shows as written.
+        {}),
       { ok: (r) => r.message || "On account, and ageing from today.",
         failed: "That sale could not be transferred.",
         after: load });
