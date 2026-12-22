@@ -1,75 +1,82 @@
-# 1.8.237
+# 1.8.238
 
-## A goods received voucher on every inter-branch transfer
+## A delivery label is one sticker
 
-An IBT already produced two documents and both are written for the two
-**branches**: the note says what left and who had custody, the receipt says
-what was counted and where the two disagree. Neither is the one accounts
-need, which is the stock that went onto a shelf — by batch, with its expiry,
-valued — so that it can be posted.
+A delivery label came off the roll in two pieces. The patient's name, their
+address and their telephone number printed on one sticker; the script number,
+the time and the dispenser printed on the next. A driver sticks **one** of
+those on a bag.
 
-So there is a third download, **GRV**, beside the other two on the transfer
-feed and on the count screen. It carries the stock code, the description, the
-**batch number**, the **expiry**, the quantity, the cost each and the value,
-with a total for the lot and a line for accounts to sign.
+Nothing was broken, which is why nobody caught it. The label was built as
+seventeen lines of text, the roll that pharmacy runs holds nine, and the
+drawing split them across two stickers — correctly, quietly, and uselessly.
+Neither half was wrong on its own. There was simply no number passed between
+them, so the part that decides what a label says had no idea how much room it
+had.
 
-It is a third page rather than three more columns on the receipt. The
-receipt's whole job is keeping *agreed*, *differed* and *never counted*
-apart, and a money column buried among them is a figure nobody finds.
+It is told now, and it builds to fit. Four things are never left off, because
+without any one of them the label has failed at the gate:
 
-### It vouchers what went on the shelf, not what was counted
+> who it is for · where it goes · their telephone number · which bag this is
 
-Those are the same number on almost every line and they are **not the same
-fact**. Where eleven are counted against ten sent, ten go on the shelf —
-only what was sent can be received here — and a voucher claiming eleven is a
-stock figure nobody can reconcile. The voucher prints ten, and says on the
-page that eleven were counted and why the difference is on the receipt
-instead. Quietly printing the smaller number would leave two documents
-disagreeing with nothing on either to explain it.
+Everything else is offered in order and left off when the sticker is small:
+the rule under the address, how many items and when it was made up, who it is
+from, the sender's telephone number, who made it up, the sender's street. A
+label with no room for the return address is a worse label. A label whose
+address is still in the printer is not a label.
 
-A transfer that arrived in two parts is vouchered only as far as it has
-actually arrived, by the same arithmetic the system uses to book the stock
-in. Valuing the whole manifest would post a pallet that is still on a lorry.
+Checked on five roll sizes from 38×25mm to 80×50mm, with a short name and a
+long one. One sticker on every one of them.
 
-### What it does when the facts are not there
+## The first letter of every line was being cut off
 
-Most of this pharmacy's transfer history was imported from the old system and
-carries no batch record at all. Those lines say **"no batch recorded"** and
-**"no expiry recorded"** in words rather than leaving the cells empty, and
-the page says how many of them there are. An empty cell reads as a field
-somebody forgot to fill in.
+Visible on the same photograph: `Script` printed as `cript`, `DELIVERY` as
+`ELIVERY`, and the patient's own name missing its first letter.
 
-Where no cost was recorded when the stock left, the voucher falls back to the
-product's cost price today and **says, on the page, that that part of the
-total is an estimate**.
+The white margin round a label was one millimetre, described in the code as
+"the smallest margin that survives without eating a character column". It did
+not survive. A die-cut roll is a millimetre or two out on its own, so a
+one-millimetre margin absorbs none of it. It is two and a half now, which
+costs nothing a reader notices — the type is sized from the drawable width,
+so a wider margin makes the characters very slightly smaller rather than
+pushing any of them off the edge.
 
-### A note nobody has counted has no voucher
+This applies to **every** sticker drawn as a picture, not only the delivery
+label.
 
-And neither has one that was counted with nothing arriving — a page totalling
-nought would be filed as a receipt of nought rather than read as "nothing
-came". Both refusals say which, in words. The receipt is still the right
-document for a count of nothing.
+## Addresses stop printing punctuation where the facts are missing
 
-## The money on the transfer note was overstated, and is corrected
+A live label read:
 
-Found while building the voucher, and it was live.
+```
+16113 MBIZO KWEKWE, , , ,
+0000
+```
 
-A product's cost and retail prices are held **per pack**. A transfer's
-quantity is counted **in units**. The note printed the pack cost in a column
-headed "Cost ea" and multiplied it by a unit quantity to reach "Nett" — so
-every line of a product not sold singly was overstated by its pack size. On a
-1,000-tablet line, the note read **1,216 times what the stock was worth**.
+Four empty fields printed as four commas, and a postal code of `0000`, which
+is how the previous system recorded having none. **17,660 of this pharmacy's
+108,637 patient addresses** carry that shape, because the export joined its
+address columns together whether or not they held anything.
 
-Measured two independent ways against this estate's own records, which agree
-with each other to three decimal places. Both columns are now genuinely per
-unit, and the nett follows them, so the note and the voucher cannot disagree
-about what the same stock is worth.
+Empty fields and placeholder codes are dropped from the label. A real postal
+code is kept — only a run of zeroes is treated as nothing. The patient's
+record is not touched: `0000` is what their old system actually holds, and
+the next import would put it back.
 
-## The page number stops printing through the footer
+## Every delivery label now says where it came from
 
-On every PDF this product makes. The footer sentence and the page number were
-drawn on the same line — the sentence pushed out to the margins, the number
-centred — so any footer long enough to reach the middle had the number
-printed straight through it. A transfer receipt read "another branch1 of the
-same pharmacy", which looks like a typo in the document rather than like a
-page number. The number has its own line now, below the sentence.
+The label has accepted a return address since it was written and neither
+screen ever passed one, so the block was unreachable and every delivery label
+this product has printed went out with no sender on it. A bag found in a taxi
+had nothing on it to return it to.
+
+The pharmacy's name and telephone number now print on the label, on one line
+where they fit, with the street under them when there is room. The reprint
+button carries the same thing, so a replacement sticker says no less than the
+one it replaces.
+
+## Small print that reads like small print
+
+`1 item(s)` now reads `1 item` or `3 items`. The time has lost its seconds
+and the comma a locale puts before it: `22/12/2026, 14:28:28` is a precision
+nobody has ever needed about a bag, on a line that is short of characters.
