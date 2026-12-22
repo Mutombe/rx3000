@@ -492,6 +492,45 @@ def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
     return transfer
 
 
+def units_that_arrived(drawn: list[dict], *, skip: int,
+                       take: int) -> list[dict]:
+    """The slice of a despatch manifest that a given receipt booked in.
+
+    `drawn` is what left the sending branch, batch by batch and in order.
+    Which of it has arrived is NOT stored: the arithmetic is the record, so a
+    receipt is "skip the first `skip` units of the manifest, then take
+    `take`". The manifest is ordered and never changes, so one number -
+    `quantity_received` - answers where the next receipt starts.
+
+    Lifted out of `receive` because the GOODS RECEIVED VOUCHER needs the same
+    walk and must not do its own. A voucher that valued the whole manifest
+    when half the pallet arrived would overstate the stock it put on the
+    shelf, and two walks over one list is how the document and the ledger
+    come to disagree. The voucher asks for `skip=0, take=quantity_received`,
+    which is everything that has arrived so far.
+
+    Quantities on the way out are the TAKEN amount, not the batch's own: a
+    batch of forty, half received, is returned as a batch of twenty.
+    """
+    out: list[dict] = []
+    want = int(take)
+    for line in drawn:
+        have = int(line.get("quantity") or 0)
+        if skip >= have:
+            skip -= have
+            continue
+        usable = have - skip
+        skip = 0
+        taking = min(usable, want)
+        if taking <= 0:
+            break
+        out.append({**line, "quantity": taking})
+        want -= taking
+        if want <= 0:
+            break
+    return out
+
+
 def receive(db: Session, *, transfer_id: int, user_id: int | None,
             quantity: int | None = None,
             expiry: date | None = None) -> BranchTransfer:
@@ -574,23 +613,7 @@ def receive(db: Session, *, transfer_id: int, user_id: int | None,
     # Walk the manifest, skipping what has already been booked in and stopping
     # once this receipt is satisfied. On a transfer received in one go this is
     # the whole list, which is what it always was.
-    skip = already
-    want = taking
-    arriving: list[dict] = []
-    for line in moved:
-        have = int(line.get("quantity") or 0)
-        if skip >= have:
-            skip -= have
-            continue
-        usable = have - skip
-        skip = 0
-        take = min(usable, want)
-        if take <= 0:
-            break
-        arriving.append({**line, "quantity": take})
-        want -= take
-        if want <= 0:
-            break
+    arriving = units_that_arrived(moved, skip=already, take=taking)
 
     for line in arriving:
         # THE DATE THE RECEIVER READ OFF THE PACK, where the manifest has none.

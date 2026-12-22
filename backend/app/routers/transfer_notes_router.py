@@ -332,8 +332,14 @@ def one_note(note_id: int, db: Session = Depends(get_db),
         return _shape(note, db)
 
 
-def _as_a_file(note_id: int, db: Session, *, receipt: bool) -> Response:
-    """The note, or its receipt, as a PDF to keep.
+def _as_a_file(note_id: int, db: Session, *, which: str) -> Response:
+    """One of the note's three documents, as a PDF to keep.
+
+    `which` is "note", "received" or "grv". A string rather than the two
+    booleans this was heading for: "not a receipt and not a voucher" is a
+    state two flags can express and one name cannot, and the day they
+    disagreed the server would have served one document under the other's
+    filename.
 
     WHY A FILE AND NOT A PRINT. Asked for: "the transfer note should be
     downloadable not printed, goes the same for the reciept". An IBT note
@@ -360,23 +366,37 @@ def _as_a_file(note_id: int, db: Session, *, receipt: bool) -> Response:
         said = _shape(note, db)
         shop = pharmacy_identity.name_of(db)
 
-    if receipt and not said.get("counted_at"):
+    if which in ("received", "grv") and not said.get("counted_at"):
         # SAID RATHER THAN SERVED EMPTY. A receipt for a note nobody has
         # counted is a page of blanks that looks like a counted note with
         # nothing in it, and it would be filed as one.
         raise HTTPException(
             409, f"{said.get('reference') or 'This note'} has not been "
-                 f"counted in yet, so there is no receipt to download. The "
-                 f"note itself is available.")
+                 f"counted in yet, so there is no "
+                 f"{'goods received voucher' if which == 'grv' else 'receipt'} "
+                 f"to download. The note itself is available.")
+    if which == "grv" and not any(int(l.get("on_shelf") or 0) > 0
+                                  for l in said.get("lines") or []):
+        # A VOUCHER FOR NOTHING IS A FALSE DOCUMENT. Counted, and none of it
+        # arrived: the stock ledger has no entry to make, and a voucher
+        # totalling nought would be filed as a receipt of nought rather than
+        # read as "nothing came".
+        raise HTTPException(
+            409, f"Nothing on {said.get('reference') or 'this note'} went on "
+                 f"the shelf, so there is no stock to voucher. The receipt "
+                 f"shows what was counted.")
 
-    body = (transfer_pdf.receipt_bytes(said, pharmacy=shop) if receipt
-            else transfer_pdf.note_bytes(said, pharmacy=shop))
+    body = {
+        "grv": transfer_pdf.grv_bytes,
+        "received": transfer_pdf.receipt_bytes,
+        "note": transfer_pdf.note_bytes,
+    }[which](said, pharmacy=shop)
     # A FILENAME SOMEBODY CAN FIND AGAIN. It lands in a downloads folder
     # beside forty other things and is sent on an hour later, so it carries
     # the reference rather than "note.pdf".
     safe = "".join(c for c in (said.get("reference") or "transfer")
                    if c.isalnum() or c in "-_") or "transfer"
-    kind = "received" if receipt else "note"
+    kind = which
     return Response(content=body, media_type="application/pdf", headers={
         "Content-Disposition": f'attachment; filename="{safe}-{kind}.pdf"',
     })
@@ -386,14 +406,36 @@ def _as_a_file(note_id: int, db: Session, *, receipt: bool) -> Response:
 def note_as_a_file(note_id: int, db: Session = Depends(get_db),
                    _user: User = Depends(acting_user)) -> Response:
     """The sender's transfer note, to keep. See `_as_a_file`."""
-    return _as_a_file(note_id, db, receipt=False)
+    return _as_a_file(note_id, db, which="note")
 
 
 @router.get("/notes/{note_id}/received.pdf")
 def receipt_as_a_file(note_id: int, db: Session = Depends(get_db),
                       _user: User = Depends(acting_user)) -> Response:
     """What the receiving branch counted, to keep. See `_as_a_file`."""
-    return _as_a_file(note_id, db, receipt=True)
+    return _as_a_file(note_id, db, which="received")
+
+
+@router.get("/notes/{note_id}/grv.pdf")
+def grv_as_a_file(note_id: int, db: Session = Depends(get_db),
+                  _user: User = Depends(acting_user)) -> Response:
+    """The goods received voucher for what went on the shelf.
+
+    ASKED FOR: "we need a downloadable GRV in our IBT items". The two
+    documents already here are written for the two BRANCHES - what left, and
+    what was counted. Neither is the one accounts need: the stock that went
+    onto a shelf, by batch and expiry, with what it was held at and a value
+    for the lot. See `transfer_pdf.grv_bytes` for why that is a third page
+    rather than three more columns on the receipt.
+
+    NO `GoodsReceipt` ROW IS WRITTEN. The supplier GRVs in `services/grv` are
+    matched against a supplier invoice and chased through payables; a transfer
+    between two of this pharmacy's own shops has no supplier and no invoice,
+    and putting it in that list would ask somebody to match it to a bill that
+    will never arrive. The voucher's own number is the note's reference, which
+    is the number both branches already quote.
+    """
+    return _as_a_file(note_id, db, which="grv")
 
 
 @router.post("/notes/{note_id}/count")

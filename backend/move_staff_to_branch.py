@@ -1,6 +1,7 @@
 """Move one member of staff to another shop.
 
     python -E move_staff_to_branch.py <username> <branch_id> "why" [--write]
+                                      [--cover-old-branch]
 
 WHY THIS EXISTS RATHER THAN A NEW ACCOUNT
 
@@ -16,6 +17,26 @@ the same service call for someone who cannot reach that screen, and it goes
 through `placement.place`, so the move lands on the staff history as a
 `StaffTransfer` with a reason and an actor, exactly like one made in the UI.
 Nothing here writes a branch_id by hand.
+
+AN OPEN DRAWER IS A ROUTE, NOT A WALL
+
+`Shift` is branch-scoped, so a drawer left open at the shop somebody is
+leaving becomes UNREACHABLE the moment they are placed elsewhere:
+`shifts_router.current_open_shift` runs under the new branch's scope and does
+not find it. The cash-up is then owed by a shop the person can no longer see,
+and - because the "you already have a drawer open" check cannot see it either
+- they can open a second one. That is what the refusal below is protecting.
+
+It is a prediction rather than a rule, so there is a way through it.
+`--cover-old-branch` places them at the new shop AND leaves them covering the
+old one, which widens `branch_scope.visible_branch_ids` to include it: the
+open drawer stays visible and countable, while every NEW row they write goes
+to the new shop, because `branches.standing_branch` answers with where they
+are PLACED before it looks at what they can see.
+
+The cover is deliberately given no end date. One that expires before the
+drawer is counted orphans it again, silently, on a day nobody is watching.
+Drop it with `placement.drop_cover` once the count is in.
 
 Dry by default. It prints what would move and changes nothing until --write.
 """
@@ -42,6 +63,7 @@ def main() -> int:
     branch_id = int(sys.argv[2])
     reason = sys.argv[3].strip()
     write = "--write" in sys.argv
+    cover_old = "--cover-old-branch" in sys.argv
 
     os.environ["DATABASE_URL"] = _target()
     os.environ.setdefault("DB_CONNECT_TIMEOUT", "45")
@@ -82,10 +104,19 @@ def main() -> int:
     print(f"till PIN: {'set' if person.pin_hash else 'never set'}")
     print(f"reason:   {reason}")
 
-    if open_now:
-        sys.exit("\nShe has a drawer that is not closed. Close and count it at "
-                 "the shop she is leaving before moving her, or the cash-up "
-                 "belongs to a branch she is no longer in.")
+    if open_now and not cover_old:
+        sys.exit(
+            f"\n{open_now} drawer(s) are still open at "
+            f"{was.name if was else 'the shop being left'}. A shift is "
+            f"branch-scoped, so moving them now puts the cash-up out of their "
+            f"reach: nobody can count it and they can open a second drawer "
+            f"on top of it.\n\nEither count it in first, or pass "
+            f"--cover-old-branch to move them and leave them covering "
+            f"{was.name if was else 'it'} until the count is in.")
+    if open_now and cover_old:
+        print(f"\ncover:    {was.name if was else 'the old shop'} stays "
+              f"reachable, so the open drawer can still be counted. No end "
+              f"date: one that expires before the count orphans it again.")
     if not write:
         print("\nNothing written. Pass --write to move her.")
         return 0
@@ -100,6 +131,11 @@ def main() -> int:
                                reason=reason)
     except placement.PlacementError as exc:
         sys.exit(f"\n{exc}")
+    if cover_old and was is not None:
+        placement.add_cover(
+            db, person, was.id, actor=actor,
+            reason=f"Counting in the drawer left open at {was.name}")
+        print(f"cover:    still reaching {was.name} ({was.code}).")
     db.commit()
 
     fresh = auth.find_by_username(db, username)

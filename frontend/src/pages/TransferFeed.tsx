@@ -34,13 +34,22 @@ import PageHead from "../components/PageHead";
 import PageTabs from "../components/PageTabs";
 import Pagination, { Paged } from "../components/Pagination";
 import { useToast } from "../components/Toast";
+import type { TransferDocument } from "../transferDocuments";
 import { documentsFor, noteFileCalled, noteFileFallback, noteFilePath }
   from "../transferDocuments";
 import { useDownloads } from "../downloads";
 import { useCan } from "../session";
 
 type Line = { id: number; product: string; sent: number;
-              counted: number | null };
+              counted: number | null;
+              // WHAT WENT ON THE SHELF, which the feed has had all along:
+              // `/notes` returns the whole of `_shape`, lines included, and
+              // this type was simply narrower than the payload. Named now
+              // because the goods received voucher turns on it - a note
+              // counted with nothing arriving has no stock to voucher, and
+              // guessing "true" there would offer a document the server is
+              // right to refuse.
+              on_shelf?: number };
 
 type Note = {
   id: number;
@@ -195,7 +204,7 @@ export default function TransferFeed() {
    *  of pricing fetched to draw a summary nobody has asked to print. So the
    *  list stays thin and the document is fetched on the click.
    */
-  async function take(note: Note, which: "sent" | "received") {
+  async function take(note: Note, which: TransferDocument) {
     // DOWNLOADED, NOT PRINTED. See `transferDocuments.noteFilePath`: the file
     // is what the two branches actually need, and `fetchFile` is the one
     // route that works inside the desktop shell as well as a browser tab -
@@ -401,6 +410,17 @@ export default function TransferFeed() {
               <BusyButton className="btn sm ghost" busyLabel="Downloading…"
                           onClick={() => take(note, "received")}>
                 <FilePdf size={14} /> Receipt
+              </BusyButton>
+            )}
+            {/* THE ONE ACCOUNTS FILE, and the third reader of a transfer.
+                 The two above are written for the two branches - what left,
+                 and what was counted. This is the stock that went on a
+                 shelf, by batch and expiry, with a value: "we need a
+                 downloadable GRV in our IBT items". */}
+            {documentsFor(note).grv && (
+              <BusyButton className="btn sm ghost" busyLabel="Downloading…"
+                          onClick={() => take(note, "grv")}>
+                <FilePdf size={14} /> GRV
               </BusyButton>
             )}
           </div>

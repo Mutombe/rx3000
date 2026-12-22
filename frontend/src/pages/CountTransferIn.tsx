@@ -37,6 +37,7 @@ import { api, errorText } from "../api";
 import DateField from "../components/DateField";
 import { useToast } from "../components/Toast";
 import { useCan, useSession } from "../session";
+import type { TransferDocument } from "../transferDocuments";
 import { noteFileCalled, noteFileFallback, noteFilePath }
   from "../transferDocuments";
 import { useDownloads } from "../downloads";
@@ -329,7 +330,7 @@ export default function CountTransferIn() {
    * two could and did drift. `services/transfer_pdf` builds both from the
    * `_shape` this screen is given, and both screens now press the same URL.
    */
-  async function paper(which: "sent" | "received") {
+  async function paper(which: TransferDocument) {
     if (!note) return;
     await fetchFile(noteFilePath(note.id, which), noteFileCalled(which),
                     noteFileFallback(note.reference, which));
@@ -405,6 +406,15 @@ export default function CountTransferIn() {
           {done && (
             <button className="btn ghost" onClick={() => paper("received")}>
               <DownloadSimple size={15} /> Receipt
+            </button>
+          )}
+          {/* THE GOODS RECEIVED VOUCHER, for whoever posts the stock rather
+               than for the two branches arguing about the count. Offered
+               only where something actually went on the shelf: a voucher
+               totalling nought would be filed as a receipt of nought. */}
+          {done && lines.some((l) => (l.on_shelf ?? 0) > 0) && (
+            <button className="btn ghost" onClick={() => paper("grv")}>
+              <DownloadSimple size={15} /> GRV
             </button>
           )}
           {!done && lines.length > 1 && (

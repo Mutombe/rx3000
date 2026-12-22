@@ -136,9 +136,21 @@ def faults() -> list[str]:
     # 12.80 + 20.00 with the unpriced line left out of the money.
     if "64" not in on_note:
         said.append("the note does not total the quantities (expected 64)")
-    if "32.80" not in on_note:
+    # 20.61, NOT 32.80, AND THE OLD FIGURE WAS THE BUG.
+    #
+    # `cost` is `Product.cost_price`, which is what a PACK costs, and `sent`
+    # is in UNITS. Measured on the live estate two independent ways:
+    # `cost_price / StockBatch.unit_cost` is the pack size across 5,090
+    # batches and `cost_price / SaleItem.unit_cost` is the pack size again.
+    # So 4 units of a 21-pack costing 3.20 is 0.61, not 12.80, and the note
+    # had been overstating every multi-unit line by its pack size - 1,216
+    # times on a 1,000-tablet product. See `transfer_pdf._per_unit`.
+    #
+    # The unpriced line is still left out rather than counted as nought,
+    # which is what this check was written for and still tests: 0.61 + 20.00.
+    if "20.61" not in on_note:
         said.append(
-            "the note's nett total is not 32.80. It must add the lines it "
+            "the note's nett total is not 20.61. It must add the lines it "
             "has a cost for and leave out the one it does not - a total that "
             "silently counts an unpriced line as nought understates the van.")
 
@@ -211,22 +223,22 @@ def faults() -> list[str]:
         if route not in router:
             said.append(f"{route} is not served, so the screen has nothing "
                         f"to download")
-    # THE CONDITION, NOT THE SENTENCE.
+    # THE REFUSAL BEFORE A COUNT IS TESTED BY CALLING IT, ELSEWHERE.
     #
-    # This looked for the words of the refusal, which stay in the file when
-    # the `if` in front of them is disabled - so a plant that served a
-    # receipt for an uncounted note went unnoticed. The words are checked
-    # too, because a refusal with none is a 409 nobody can act on, but the
-    # control is the condition.
-    if 'if receipt and not said.get("counted_at")' not in router:
-        said.append(
-            "a receipt is served for a note nobody has counted. Every line "
-            "would read as a disagreement with nothing - a document "
-            "accusing the branch that has not opened the boxes yet.")
-    if "no receipt to download" not in router:
-        said.append(
-            "the refusal of a receipt before the count says nothing, so the "
-            "screen is shown a bare 409.")
+    # Two checks stood here and both quoted the source: the exact text of the
+    # `if`, and the exact words of the sentence. They were written that way
+    # because an earlier version looked only for the sentence, which survives
+    # the `if` being disabled - but quoting the condition only moved the
+    # problem. Renaming `receipt` to `which` and building the sentence from
+    # an f-string changed neither the rule nor the wording a branch reads,
+    # and both checks failed against correct source: a guard crying wolf,
+    # which is worse than one that is quiet, because the next person turns it
+    # off.
+    #
+    # `a-received-transfer-has-a-goods-received-voucher` now drives the route
+    # through a TestClient and asserts the 409 and what it says, for the
+    # receipt AND the voucher. A rule tested by calling it does not care what
+    # the variable is called. See `a-guard-on-a-proxy-is-not-a-guard`.
     if "application/pdf" not in router or "attachment; filename=" not in router:
         said.append(
             "the documents are not served as an attachment with a filename. "
@@ -335,12 +347,12 @@ def plant() -> int:
         "valued at nothing",
         "a money total on a note with no prices") and ok
 
-    # A receipt served before anybody counted.
-    ok = planted(ROUTER, [(
-        '    if receipt and not said.get("counted_at"):',
-        '    if False:')],
-        "accusing the branch",
-        "a receipt served before the count") and ok
+    # A RECEIPT SERVED BEFORE ANYBODY COUNTED IS PLANTED IN THE GUARD THAT
+    # NOW OWNS THAT RULE. It went with the two checks above: the plant has
+    # to live where the check that catches it lives, or it reports correct
+    # source as a missed bug. See
+    # `a-received-transfer-has-a-goods-received-voucher`, which calls the
+    # route instead of reading it.
 
     # The download narrowed to the branch that raised it.
     ok = planted(ROUTER, [(

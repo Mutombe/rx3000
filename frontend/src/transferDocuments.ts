@@ -20,6 +20,16 @@
  *  So the list stays thin and the document is fetched when somebody asks for
  *  it. One call, on a click, for the note they named.
  *
+ *  THE THIRD DOCUMENT IS FOR A THIRD READER.
+ *
+ *  Asked for: "we need a downloadable GRV in our IBT items". The note and the
+ *  receipt are written for the two BRANCHES - what left, and what was counted
+ *  - and neither is what accounts need, which is the stock that went onto a
+ *  shelf, by batch and expiry, valued. That is the goods received voucher,
+ *  and it is a third page rather than three more columns on the receipt
+ *  because the receipt's whole job is keeping "agreed", "differed" and "never
+ *  counted" apart, and a money column buried in it is a figure nobody finds.
+ *
  *  BOTH SIDES GET BOTH DOCUMENTS, which is the point.
  *
  *  A transfer has a sender and a receiver and they argue about it later. The
@@ -43,9 +53,23 @@ export interface FullNoteLine {
   pack_size?: number;
   sent: number;
   counted: number | null;
+  /** What actually went on the shelf. NOT the same fact as `counted`: a line
+   *  where eleven were counted against ten sent puts TEN away, because only
+   *  what was sent can be received here. The voucher is the document that
+   *  turns on this figure, so it is named rather than inferred. */
+  on_shelf?: number;
   cost?: number | null;
   retail?: number | null;
 }
+
+/** Which of the three documents is being asked for.
+ *
+ *  "sent" is the sender's note, "received" the receiving branch's count, and
+ *  "grv" the goods received voucher accounts file. Three names rather than
+ *  two booleans: "not the receipt and not the voucher" is a state a pair of
+ *  flags can express and a name cannot, and the day they disagreed the app
+ *  would ask for one document and save it under the other's name. */
+export type TransferDocument = "sent" | "received" | "grv";
 
 export interface FullNote {
   id: number;
@@ -81,13 +105,25 @@ export interface FullNote {
  *  branch wants to put the list in front of somebody.
  */
 export function documentsFor(note: { status: string; counted_at?: string | null;
-                                     lines?: unknown[] }): {
-  sent: boolean; received: boolean;
+                                     lines?: { on_shelf?: number }[] }): {
+  sent: boolean; received: boolean; grv: boolean;
 } {
   const hasLines = (note.lines?.length ?? 0) > 0;
+  // A VOUCHER FOR NOTHING IS A FALSE DOCUMENT. Counted, and none of it
+  // arrived: there is no stock to post and a page totalling nought would be
+  // filed as a receipt of nought rather than read as "nothing came". The
+  // receipt still says what was counted, which is the true document there.
+  //
+  // Only where the lines are to hand. The feed carries them thin and does
+  // not know what went on a shelf, so there the button shows and the server
+  // says why in words - which is the same bargain the note itself makes.
+  const wentOnAShelf = hasLines
+    ? note.lines!.some((l) => (l.on_shelf ?? 0) > 0)
+    : true;
   return {
     sent: hasLines || note.status !== "cancelled",
     received: Boolean(note.counted_at),
+    grv: Boolean(note.counted_at) && wentOnAShelf,
   };
 }
 
@@ -110,14 +146,16 @@ export function documentsFor(note: { status: string; counted_at?: string | null;
  *  each call site is a path that gets changed in one of them.
  */
 export function noteFilePath(noteId: number,
-                             which: "sent" | "received"): string {
-  return `/api/transfers/notes/${noteId}/`
-    + (which === "sent" ? "note.pdf" : "received.pdf");
+                             which: TransferDocument): string {
+  const file = { sent: "note.pdf", received: "received.pdf",
+                 grv: "grv.pdf" }[which];
+  return `/api/transfers/notes/${noteId}/${file}`;
 }
 
 /** What to call it while it is being fetched, in the words on the button. */
-export function noteFileCalled(which: "sent" | "received"): string {
-  return which === "sent" ? "the IBT note" : "the receipt";
+export function noteFileCalled(which: TransferDocument): string {
+  return { sent: "the IBT note", received: "the receipt",
+           grv: "the goods received voucher" }[which];
 }
 
 /** What to save it as if the server's own name does not survive the trip.
@@ -136,9 +174,12 @@ export function noteFileCalled(which: "sent" | "received"): string {
  *  belt: a proxy that strips the header, or an older API behind a newer
  *  app, must not produce an extensionless file again. */
 export function noteFileFallback(reference: string,
-                                 which: "sent" | "received"): string {
+                                 which: TransferDocument): string {
   const safe = (reference || "transfer").replace(/[^\w.-]+/g, "-");
-  return `${safe}-${which === "sent" ? "note" : "received"}.pdf`;
+  // The same three words the server puts in `Content-Disposition`, so a
+  // proxy that strips the header does not change what the file is called.
+  const kind = { sent: "note", received: "received", grv: "grv" }[which];
+  return `${safe}-${kind}.pdf`;
 }
 
 /* `printNoteDocument` WAS HERE, and it is gone rather than kept beside

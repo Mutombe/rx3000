@@ -297,8 +297,19 @@ def letterhead(canvas, doc, *, kind: str = "", stamp: str = "",
     # is the best a document gets without holding its pages back to the end.
     # One that does hold them - see `report_doc.Numbered` - says "Page 2 of 7"
     # in this same spot, and both drawn together overprint each other.
+    #
+    # ON ITS OWN LINE, BECAUSE THE FOOTER REACHES THE MIDDLE OF THE PAGE.
+    # All three were drawn on one baseline: the page number centred, the two
+    # sentences pushed out to the margins. A footer long enough to cross the
+    # centre - which the transfer receipt's is, and the goods received
+    # voucher's - had the number printed THROUGH it, and "another branch1 of
+    # the same pharmacy" reads as a typo in the document rather than as a
+    # page number. Dropped below the sentences, where it collides with
+    # nothing at any length.
     if number:
-        canvas.drawCentredString(page_w / 2, 11 * mm,
+        canvas.drawCentredString(page_w / 2,
+                                 7 * mm if (footer_left or footer_right)
+                                 else 11 * mm,
                                  f"{canvas.getPageNumber()}")
     canvas.restoreState()
 
