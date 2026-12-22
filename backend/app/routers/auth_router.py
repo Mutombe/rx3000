@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Body, Depends, HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .. import audit, auth, schemas
@@ -239,8 +239,62 @@ def create_user(
     return out
 
 
+def colleagues_of(db: Session, reader: User):
+    """The staff this person may be shown, as a query.
+
+    WHY THIS EXISTS. `branch_scope` says in as many words that `User` is
+    deliberately NOT branch-filtered through the session - scoping it would
+    filter the query that finds somebody by username, and a login that
+    returns nothing is a login that fails - and that "who may see which staff
+    is decided in the staff endpoints, where the answer can be your branch,
+    plus yourself".
+
+    The staff endpoints never decided it. Both of them returned every active
+    person in the pharmacy, so a pharmacist at a shop that opened three days
+    ago was offered thirty-seven colleagues in four towns, and the comment
+    above described an intention rather than the code. This is the decision
+    it was describing.
+
+    WHO IS IN IT, and each for its own reason:
+
+      the branches they can see   `branch_scope.for_user` already answers
+                                  this, including cover that has not expired,
+                                  and answering it a second way here is how
+                                  the staff list and the stock list come to
+                                  disagree about which shops somebody is in.
+
+      head office                 anybody placed at no branch at all, or
+                                  carrying `all_branches`. A branch
+                                  pharmacist with a ticket for the
+                                  accountant must be able to name the
+                                  accountant, and the accountant is not at a
+                                  shop.
+
+      themselves                  always, whatever the rest of it says. A
+                                  list of colleagues that does not contain
+                                  the reader is a list they distrust.
+
+    `for_user` answering None is the group - an administrator, head office,
+    or a single-shop pharmacy where nobody has ever been placed - and that
+    answer is passed straight through rather than reinterpreted.
+    """
+    from ..branch_scope import for_user
+
+    query = db.query(User).filter(User.is_demo.is_(False))
+    visible = for_user(db, reader)
+    if visible is None:
+        return query
+    return query.filter(or_(
+        User.branch_id.in_(visible),
+        # Head office, by either of the two ways of being there.
+        User.branch_id.is_(None),
+        User.all_branches.is_(True),
+        User.id == reader.id))
+
+
 @router.get("/roster", response_model=list[schemas.UserOut])
-def roster(db: Session = Depends(get_db), _: User = Depends(auth.get_current_user)):
+def roster(db: Session = Depends(get_db),
+           reader: User = Depends(auth.get_current_user)):
     """Who works here, for the screens that ask you to pick a colleague.
 
     WHY THIS IS NOT `/users`
@@ -259,17 +313,31 @@ def roster(db: Session = Depends(get_db), _: User = Depends(auth.get_current_use
 
     Only people who still work here: assigning a ticket to somebody who left
     is how work goes missing quietly.
+
+    AND ONLY PEOPLE AT THEIR OWN SHOPS, plus head office. See
+    `colleagues_of`. This answered with the whole pharmacy, which on a
+    four-branch group is a dropdown of thirty-seven names of whom a handful
+    are in the building.
     """
-    return (db.query(User)
-            .filter(User.is_demo.is_(False), User.active)
+    return (colleagues_of(db, reader)
+            .filter(User.active)
             .order_by(User.full_name)
             .all())
 
 
 @router.get("/users", response_model=list[schemas.UserOut])
-def list_users(db: Session = Depends(get_db), _: User = Depends(auth.require_role("admin"))):
-    """The pharmacy's staff. Demo visitors are not staff and are left out."""
-    people = (db.query(User).filter(User.is_demo.is_(False))
+def list_users(db: Session = Depends(get_db),
+               reader: User = Depends(auth.require_role("admin"))):
+    """The pharmacy's staff. Demo visitors are not staff and are left out.
+
+    Narrowed to the reader's own shops by `colleagues_of`, which for an
+    administrator is every shop - they are placed at none and carry
+    `all_branches` - so the screen this serves is unchanged for the people
+    who actually open it. It matters for a BRANCH MANAGER given the role at
+    one shop: the staff screen was the whole group and the branch filter had
+    nothing to do with it.
+    """
+    people = (colleagues_of(db, reader)
               .order_by(User.active.desc(), User.full_name).all())
     # THE BRANCH NAME COMES WITH THE LIST, not from a request per person.
     # Thirty-one staff is thirty-one round trips for a column, and the screen

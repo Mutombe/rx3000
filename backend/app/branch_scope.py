@@ -245,6 +245,28 @@ def branch_scoped_models() -> list[type]:
         # The S5/S6 register. An inspector asks ONE shop for it and a group
         # answer is not an answer.
         "RegisterEntry",
+        # WHAT WENT OVER WHICH COUNTER.
+        #
+        # The dispensary history was the one list in the product that every
+        # branch saw whole, and a pharmacy with four shops reported exactly
+        # that: a dispenser at a shop opened three days ago was reading two
+        # years of another town's scripts.
+        #
+        # The column was there the whole time and was not on the MODEL, so
+        # nothing wrote it, nothing read it, and this list could not have
+        # named it. See `Dispensing.branch_id`.
+        #
+        # The SCRIPT is deliberately not here and must not be: a patient may
+        # present a repeat at any shop in the group, and a prescription a
+        # branch cannot see is a prescription it cannot fill. What belongs to
+        # a place is the handing over, not the piece of paper.
+        #
+        # NULL is kept by the filter above, which is load-bearing here rather
+        # than tolerated: 332,273 of this pharmacy's dispensings came out of
+        # the system they used before and have no branch recoverable from
+        # anywhere. Hiding those would make every branch's history start on
+        # the day this shipped.
+        "Dispensing",
         # A count is reconciled line by line, and a line that has to join to
         # its parent to say where it was counted gets reported without it.
         "StockTakeLine",

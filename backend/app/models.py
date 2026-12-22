@@ -1908,6 +1908,32 @@ class Dispensing(Base, TenantMixin):
     is_repeat = Column(Boolean, default=False)
     sale_id = Column(Integer, ForeignKey("sales.id"), nullable=True)
 
+    #: WHICH SHOP HANDED IT OVER.
+    #:
+    #: The column has been in the database for a long time and was not on this
+    #: class, so nothing wrote it, nothing read it, and the dispensary history
+    #: was the one list in the product that every branch saw whole. The boot
+    #: backfill could not see it either - it finds a branch column by `hasattr`
+    #: on the MODEL - but something once stamped the raw table, and stamped it
+    #: from an unscoped default: 264,998 of one pharmacy's dispensings carried
+    #: a branch belonging to a DIFFERENT pharmacy. Declaring it is what makes
+    #: that readable; `fix_dispensing_branches.py` is what made it true, and it
+    #: had to run BEFORE this model joined `branch_scoped_models` or every one
+    #: of those rows would have gone invisible to the shop that dispensed it.
+    #:
+    #: NULL IS AN ANSWER HERE, NOT A GAP, hence `__branch_optional__`. A
+    #: dispensing imported from the system a pharmacy used before carries no
+    #: branch and never will: there is no sale behind it, no stock movement,
+    #: and nothing on the script that records where anybody stood. Branding
+    #: those with the default branch would hand one shop the whole group's
+    #: history and hide it from everybody else. Left NULL they are what they
+    #: are - the history from before branches - and `branch_scope` shows a
+    #: NULL row to every branch, which is exactly what a dispenser needs when
+    #: a patient walks in holding an old box.
+    branch_id = Column(Integer, ForeignKey("branches.id"), nullable=True,
+                       index=True)
+    __branch_optional__ = True
+
     # Controlled-substance compliance record (S5/S6 "dangerous drugs")
     dispense_type = Column(String(20), default="prescription")  # prescription | controlled
     schedule = Column(Integer, default=0)

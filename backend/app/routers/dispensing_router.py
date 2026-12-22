@@ -1556,6 +1556,55 @@ def _reversed_query(db: Session, *, q: str = "", days: int = 0):
     """
     query = db.query(Claim).filter(
         or_(Claim.reversed_at.isnot(None), Claim.status == "reversed"))
+
+    # THIS SHOP'S REVERSALS, AND THE GROUP'S.
+    #
+    # The other three tabs on this screen are `Dispensing` queries and the
+    # session filters those by branch on its own. This one is not, and so it
+    # was the last list on the dispensary history every branch still saw
+    # whole: a pharmacist at a shop opened three days ago reading what
+    # another town had taken back.
+    #
+    # It cannot be done the same way. `Claim` has no `branch_id` - not on the
+    # model and not in the database - so there is nothing for
+    # `branch_scoped_models` to filter on. What a claim does have is its
+    # SALE, and a sale has been stamped with its shop all along, so the
+    # branch is reached through that rather than invented on the claim.
+    #
+    # WRITTEN AS "NOT SOMEWHERE ELSE", AND OVER THE TABLE RATHER THAN THE
+    # MAPPED CLASS. Both of those are the fix for a trap this walked into.
+    #
+    # The obvious version is an outer join to `Sale` and
+    # `or_(Sale.branch_id.in_(seen), Sale.branch_id.is_(None))`, keeping a
+    # claim whose sale has no branch. It does not work, and it does not fail
+    # loudly either - it quietly keeps EVERYTHING, which is the bug it was
+    # written to fix.
+    #
+    # `Sale` is in `branch_scoped_models`, so the session has already hung
+    # `with_loader_criteria` on it, and on an OUTER join that criteria lands
+    # in the ON clause. A sale at another shop therefore does not fail the
+    # filter - it drops out of the join and arrives as a row of NULLs, where
+    # `branch_id IS NULL` is perfectly true. "Its sale is at a shop I cannot
+    # see" and "its sale has no shop" become the same sentence.
+    #
+    # So the question is asked of the sales TABLE, which carries no loader
+    # criteria, and asked the other way round: drop a claim whose sale is
+    # definitely somewhere I cannot see. A claim with no sale, and a claim
+    # whose sale has no branch, are both kept - the same rule the session
+    # keeps for a NULL branch, and for the same reason: history from before
+    # branches belongs to the pharmacy, not to whichever shop is reading.
+    from sqlalchemy import exists as _exists
+
+    from ..branch_scope import visible_branch_ids
+
+    seen = visible_branch_ids()
+    if seen is not None:
+        sales = Sale.__table__
+        elsewhere = (_exists().where(sales.c.id == Claim.sale_id)
+                     .where(sales.c.branch_id.isnot(None))
+                     .where(sales.c.branch_id.notin_(list(seen) or [-1])))
+        query = query.filter(~elsewhere)
+
     if days:
         since = datetime.utcnow() - timedelta(days=days)
         query = query.filter(

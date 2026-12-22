@@ -1557,6 +1557,22 @@ def _dispense(
             dispensed_by_id=acting.id,
             is_repeat=is_repeat,
             sale_id=sale.id,
+            # WHICH SHOP HANDED IT OVER - TAKEN FROM THE SALE, NOT WORKED OUT
+            # AGAIN.
+            #
+            # The sale a few lines above is stamped with
+            # `standing_branch(acting or user)`, and asking the same question a
+            # second time here would be a second resolution of it: a dispenser
+            # who covers three shops gets whichever answer each call happens to
+            # reach, and the bag on the awaiting-payment list at one branch is
+            # then in another branch's dispensing history. One sale, one shop,
+            # one answer.
+            #
+            # None where the sale has none, and that is kept rather than
+            # defaulted: `branch_scope` shows a NULL row to every branch, so a
+            # dispensing nobody can place is visible to everybody instead of
+            # being filed to a shop that did not do it.
+            branch_id=sale.branch_id,
             dispense_type=item_policy.route if item_policy.route == "controlled" else "prescription",
             schedule=product.schedule or 0,
             id_verified=body.id_verified,

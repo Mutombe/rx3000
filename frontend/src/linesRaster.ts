@@ -43,9 +43,22 @@ const INK = 160;
 /** The white margin round the drawing, in millimetres.
  *
  *  A thermal head cannot print to the edge of the liner and a die-cut sticker
- *  is never quite where the roll thinks it is. One millimetre is the smallest
- *  margin that survives both without eating a character column. */
-const EDGE_MM = 1.0;
+ *  is never quite where the roll thinks it is.
+ *
+ *  THIS WAS ONE MILLIMETRE, described here as "the smallest margin that
+ *  survives both without eating a character column". It did not survive: a
+ *  delivery label off a live roll came back with the first character of every
+ *  line cut off by the edge of the sticker - `Script` read as `cript`,
+ *  `DELIVERY` as `ELIVERY`, and the patient's own name missing its first
+ *  letter. The registration error on a die-cut roll is a millimetre or two on
+ *  its own, so a one-millimetre margin absorbs none of it.
+ *
+ *  Two and a half is the smallest that absorbs the error measured on that
+ *  roll with a margin left over, and it costs nothing a reader notices: the
+ *  type is sized FROM the drawable width, so a wider margin makes the
+ *  characters slightly smaller rather than pushing any of them off. On a
+ *  58mm sticker that is 54mm of drawing instead of 56mm. */
+const EDGE_MM = 2.5;
 
 /** Advance of one character in a monospace face, as a fraction of its size.
  *
@@ -81,6 +94,37 @@ export function rowsOf(line: Line): number {
   return (line.double || line.tall ? 2 : 1) + Math.max(0, line.feed ?? 0);
 }
 
+/** How the drawing is laid out on one sticker: the type size, the line
+ *  pitch, and - the number every caller actually wants - how many rows fit.
+ *
+ *  Lifted out of `rasteriseLines` so a BUILDER can ask the question before
+ *  it decides what to put on the label. It was only ever answered inside the
+ *  drawing, which meant a builder had no way to know it had written more
+ *  than a sticker holds: the delivery label is seventeen rows and the roll it
+ *  was printed on holds nine, so the patient's name and address went on one
+ *  sticker and the script number on the next. A driver sticks one of those on
+ *  the bag.
+ */
+export function layoutOn(sticker: StickerMm, columns: number,
+                         dpi: number): {
+                           width: number; height: number; edge: number;
+                           charW: number; size: number; pitch: number;
+                           rows: number;
+                         } {
+  const perMm = dpi / 25.4;
+  const width = Math.max(8, Math.round(sticker.wide * perMm));
+  const height = Math.max(8, Math.round(sticker.tall * perMm));
+  const edge = Math.round(EDGE_MM * perMm);
+  const usable = Math.max(8, width - edge * 2);
+  const charW = usable / Math.max(1, columns);
+  const size = charW / ADVANCE;
+  const pitch = Math.max(1, Math.round(size * PITCH));
+  return {
+    width, height, edge, charW, size, pitch,
+    rows: Math.max(1, Math.floor((height - edge * 2) / pitch)),
+  };
+}
+
 /** Split the lines into stickers, at most `perSticker` rows each.
  *
  *  A line is never split across two stickers. Where one entry is taller than
@@ -113,11 +157,6 @@ export function pagesOf(lines: Line[], perSticker: number): Line[][] {
  */
 export function rasteriseLines(lines: Line[], sticker: StickerMm,
                                columns: number, dpi: number): Raster[] {
-  const perMm = dpi / 25.4;
-  const width = Math.max(8, Math.round(sticker.wide * perMm));
-  const height = Math.max(8, Math.round(sticker.tall * perMm));
-  const edge = Math.round(EDGE_MM * perMm);
-
   // THE TYPE SIZE COMES FROM THE COLUMN COUNT, not the other way round.
   //
   // These builders pad to `columns` characters because they were written for a
@@ -125,11 +164,13 @@ export function rasteriseLines(lines: Line[], sticker: StickerMm,
   // a quote's price column ends up half a character off the right edge on one
   // till and not another. So: fit `columns` characters across the drawable
   // width, exactly, and take whatever size that is.
+  //
+  // Worked out by `layoutOn`, which is also what a builder asks when it needs
+  // to know how much room it has. Two copies of this arithmetic is how a
+  // label comes to be built for a sticker it is not drawn on.
+  const { width, height, edge, charW, pitch, size,
+          rows: perSticker } = layoutOn(sticker, columns, dpi);
   const usable = Math.max(8, width - edge * 2);
-  const charW = usable / Math.max(1, columns);
-  const size = charW / ADVANCE;
-  const pitch = Math.max(1, Math.round(size * PITCH));
-  const perSticker = Math.max(1, Math.floor((height - edge * 2) / pitch));
 
   const canvas = document.createElement("canvas");
   canvas.width = width;

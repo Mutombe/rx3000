@@ -544,6 +544,37 @@ function wrapTo(text: string, w: number): string[] {
   return out;
 }
 
+/** An address as a person would write it, out of one a database joined up.
+ *
+ *  WHAT CAME OFF A LIVE ROLL: `16113 MBIZO KWEKWE, , , , 0000`.
+ *
+ *  Four empty fields printed as four commas, and a postal code of 0000 which
+ *  is the incumbent system's way of saying it has none. 17,660 of this
+ *  pharmacy's 108,637 patient addresses carry that shape, because the export
+ *  joined its address columns with commas whether or not they held anything.
+ *
+ *  A driver reads this at a gate, one-handed, in bad light. Punctuation
+ *  standing in for information is worse than nothing there: it takes a line
+ *  of a label that has few, and it reads as a fault in the printing.
+ *
+ *  Cleaned for the LABEL and not in the database. The record is the
+ *  pharmacy's and 0000 is what their old system actually holds; rewriting a
+ *  hundred thousand of somebody's patient records to tidy a sticker is not a
+ *  trade worth making, and the next import would put it back.
+ */
+export function tidyAddress(raw: string): string {
+  return String(raw || "")
+    .split(/[,\n]+/)
+    .map((part) => part.trim())
+    // A FIELD THAT SAYS NOTHING. Empty, or a placeholder the incumbent
+    // writes where it has no answer: a run of zeroes for a postal code, and
+    // the literal words some exports use. `0` on its own is not a house
+    // number anybody has, and `00000` is not a postal code.
+    .filter((part) => part !== "" && !/^0+$/.test(part)
+            && !/^(n\/?a|none|null|nil|unknown)$/i.test(part))
+    .join(", ");
+}
+
 /** How many priced lines fit on one label before it runs onto another.
  *
  *  Six, because that is what the pharmacy's previous system printed and what
@@ -709,9 +740,33 @@ export function quoteLabelLines(o: {
 /** For the driver: which bag, and which door.
  *
  *  Read at a gate, one-handed, often in bad light. So the name and the address
- *  are the whole label and everything else is small — a driver does not need
+ *  are the whole label and everything else is small - a driver does not need
  *  the strength of the medicine and must not be shown it, because a delivery
  *  label is read by whoever takes the bag at the other end.
+ *
+ *  ONE STICKER. THAT IS THE WHOLE OF THIS REWRITE.
+ *
+ *  This used to write seventeen rows and hand them to the drawing, which split
+ *  them across as many stickers as that needed and said nothing. On the roll
+ *  the pharmacy actually runs, a sticker holds nine: the patient and the
+ *  address came out on one and the script number on the next, and a driver
+ *  sticks ONE of those on a bag. A photograph of exactly that is what started
+ *  this.
+ *
+ *  So the caller passes `rows` - what `shellPrinter.stickerRows()` says this
+ *  till's roll holds - and the label is built to fit it. Four things are
+ *  never dropped, because without any one of them the label has failed at
+ *  the gate:
+ *
+ *      who it is for, where it goes, their telephone number,
+ *      and which bag this is.
+ *
+ *  Everything else is offered in order and left off when there is no room.
+ *  A label with no room for the return address is a worse label; a label
+ *  whose address is on a sticker still in the printer is not a label.
+ *
+ *  `rows` left out means "no limit", which is the honest answer for a
+ *  continuous receipt roll with no die-cut on it at all.
  */
 export function deliveryLabelLines(o: {
   patient_name: string; address?: string; phone?: string;
@@ -724,51 +779,138 @@ export function deliveryLabelLines(o: {
   dispensed_by?: string;
   /** When it was made up, so an undelivered bag can be aged. */
   when?: string;
-}, width = 32): Line[] {
-  const lines: Line[] = [];
-  lines.push({ text: "DELIVERY", bold: true });
-  lines.push({ text: "-".repeat(width) });
+}, width = 32, rows = 0): Line[] {
+  const rowsIn = (ls: Line[]) =>
+    ls.reduce((n, l) => n + (l.double || l.tall ? 2 : 1) + (l.feed ?? 0), 0);
 
-  for (const row of wrapTo(o.patient_name.toUpperCase(), Math.floor(width / 2))) {
-    lines.push({ text: row, bold: true, double: true });
-  }
-  lines.push({ text: "" });
+  // WHICH BAG, ON THE SAME LINE AS THE WORD DELIVERY.
+  //
+  // These were two rows for one short fact. On a sticker that holds nine,
+  // a row spent on the word DELIVERY alone is a row the address does not get.
+  const banner = `DELIVERY ${o.rx_number}`.trim();
+  const head: Line[] = banner.length <= width
+    ? [{ text: banner, bold: true }]
+    : [{ text: "DELIVERY", bold: true },
+       { text: o.rx_number.slice(0, width), bold: true }];
 
-  const address = (o.address || "").split(/\n+/).filter(Boolean);
-  if (address.length) {
-    for (const part of address) {
-      for (const row of wrapTo(part, width)) lines.push({ text: row });
-    }
-  } else {
-    // Said rather than left blank. A driver holding a bag with no address needs
-    // to know it is missing, not to wonder whether the printer cut it off.
-    lines.push({ text: "NO ADDRESS ON FILE", bold: true });
-  }
-  if (o.phone) lines.push({ text: `Tel. ${o.phone}`.slice(0, width), bold: true });
+  // THE NAME, AS BIG AS IT FITS AND NO BIGGER.
+  //
+  // Double-width halves the columns, so a long Zimbabwean surname wrapped to
+  // two double rows - four rows of a nine-row sticker for one name. Where it
+  // does not fit in one, it is set at ordinary size and bold instead, which
+  // is still the biggest thing on the label and leaves the address its room.
+  const big = wrapTo(o.patient_name.toUpperCase(), Math.floor(width / 2));
+  const name: Line[] = big.length <= 1
+    ? big.map((row) => ({ text: row, bold: true, double: true }))
+    : wrapTo(o.patient_name.toUpperCase(), width)
+        .map((row) => ({ text: row, bold: true }));
 
-  lines.push({ text: "-".repeat(width) });
-  lines.push({ text: `Script ${o.rx_number}`.slice(0, width), bold: true });
-  if (o.when) lines.push({ text: o.when.slice(0, width) });
-  if (o.items) lines.push({ text: `${o.items} item(s) in this bag` });
-  // WHO TO ASK. A driver standing at a gate with a question about the bag
-  // needs a name, and the dispenser's is the one that answers it.
-  if (o.dispensed_by) {
-    for (const row of wrapTo(`Dispensed by ${o.dispensed_by}`, width)) {
-      lines.push({ text: row });
-    }
+  // WHERE IT GOES. Tidied first: see `tidyAddress` for what a live one looks
+  // like before it is.
+  const clean = tidyAddress(o.address || "");
+  const where: Line[] = clean
+    ? wrapTo(clean, width).map((row) => ({ text: row }))
+    // Said rather than left blank. A driver holding a bag with no address
+    // needs to know it is missing, not to wonder whether the printer cut it
+    // off.
+    : [{ text: "NO ADDRESS ON FILE", bold: true }];
+
+  const tel: Line[] = o.phone
+    ? [{ text: `Tel. ${o.phone}`.slice(0, width), bold: true }]
+    : [];
+
+  // THE SMALL PRINT, AS TWO LINES THAT CAN BE DROPPED SEPARATELY.
+  //
+  // How many bags, when it was made up, and who by: three facts a gate asks
+  // about once in fifty deliveries, which used to have a row each. As one
+  // joined string they wrapped mid-phrase - `1 item 22/12/2026, 14:28 by` /
+  // `Ethel Bare` - so they are two short lines instead, and the second goes
+  // first when the sticker is small.
+  //
+  // Seconds are dropped from the time, and the comma a locale puts between
+  // the date and it. `14:28:28` is a precision nobody has ever needed about a
+  // bag, on a line that is short of characters.
+  const stamp = (o.when || "")
+    .replace(/(\d{1,2}:\d{2}):\d{2}/, "$1")
+    .replace(/,\s+/g, " ")
+    .trim();
+  const bag = [
+    o.items ? `${o.items} ${o.items === 1 ? "item" : "items"}` : "",
+    stamp,
+  ].filter(Boolean).join("   ");
+
+  // WHERE IT CAME FROM, which is what gets a lost bag back.
+  //
+  // THE NAME AND THE TELEPHONE NUMBER ON ONE LINE WHERE THEY FIT, because
+  // between them they are the whole of "ring these people" and two rows is
+  // what a small sticker does not have. The street follows separately and is
+  // the first thing dropped: somebody holding a bag rings before they walk.
+  const sender = o.pharmacy_name ? `From ${o.pharmacy_name}` : "";
+  const together = sender && o.pharmacy_phone
+    ? `${sender}  ${o.pharmacy_phone}` : "";
+  const fromLine: Line[] = together && together.length <= width
+    ? [{ text: together, bold: true }]
+    : sender ? [{ text: sender.slice(0, width), bold: true }] : [];
+  // Only on its own row when it could not ride with the name above.
+  const fromPhone: Line[] =
+    o.pharmacy_phone && !(together && together.length <= width)
+      ? [{ text: o.pharmacy_phone.slice(0, width) }] : [];
+  const fromWhere: Line[] = o.pharmacy_address
+    ? wrapTo(tidyAddress(o.pharmacy_address), width)
+        .map((row) => ({ text: row }))
+    : [];
+
+  // No medicine names, at any size of sticker. What is in the bag is between
+  // the pharmacy and the patient, and this label is read by whoever opens the
+  // gate.
+  const must: Line[] = [...head, ...name, ...where, ...tel];
+
+  // OFFERED IN THIS ORDER, AND LEFT OFF FROM THE BOTTOM WHEN THE ROOM RUNS
+  // OUT. Each entry stands on its own, so a sticker with room for two of
+  // them takes the two that matter rather than the first thing that fits.
+  //
+  // The order is what somebody holding the bag needs next, after the four
+  // facts above that are never dropped:
+  //
+  //   the rule           it separates the address from everything under it,
+  //                      and an address that runs into small print is the
+  //                      thing being read wrong at a gate.
+  //   how many, and when the recipient counts the bags against it, and an
+  //                      undelivered one can be aged.
+  //   who it is from     what gets a bag found in a taxi back. Name and
+  //                      telephone number together where they fit.
+  //   the sender's phone only when it could not ride with the name above,
+  //                      and ABOVE the dispenser rather than below: somebody
+  //                      holding a bag they cannot deliver needs a number to
+  //                      ring, and that number reaches the pharmacy whether
+  //                      or not the person who made it up is in today.
+  //   who made it up     a name for the gate to ask for once it is ringing.
+  //   the sender's street a bag is rung about before it is walked back.
+  const offers: Line[][] = [
+    [{ text: "-".repeat(width) }],
+    bag ? wrapTo(bag, width).map((row) => ({ text: row })) : [],
+    fromLine,
+    fromPhone,
+    o.dispensed_by
+      ? wrapTo(`Made up by ${o.dispensed_by}`, width)
+          .map((row) => ({ text: row }))
+      : [],
+    fromWhere,
+  ];
+
+  const lines = [...must];
+  const budget = rows > 0 ? rows : Number.MAX_SAFE_INTEGER;
+  for (const offer of offers) {
+    if (!offer.length) continue;
+    if (rowsIn(lines) + rowsIn(offer) > budget) continue;
+    lines.push(...offer);
   }
-  // No medicine names. What is in the bag is between the pharmacy and the
-  // patient, and this label is read by whoever opens the gate.
-  // WHERE IT CAME FROM, which is what gets a lost bag back. The name alone is
-  // not an address, and a bag found in a taxi is returned to a street.
-  if (o.pharmacy_name) {
-    lines.push({ text: `From ${o.pharmacy_name}`.slice(0, width), bold: true });
-  }
-  if (o.pharmacy_address) {
-    for (const row of wrapTo(o.pharmacy_address, width)) lines.push({ text: row });
-  }
-  if (o.pharmacy_phone) lines.push({ text: o.pharmacy_phone.slice(0, width), feed: 3 });
-  else lines.push({ text: "", feed: 3 });
+
+  // FED SO THE NEXT STICKER STARTS ON ITS OWN, and counted against the budget
+  // like anything else: a feed that pushes the label onto a second sticker is
+  // the fault this function exists to stop.
+  const spare = budget - rowsIn(lines);
+  if (spare > 0) lines.push({ text: "", feed: Math.min(3, spare) - 1 });
   return lines;
 }
 

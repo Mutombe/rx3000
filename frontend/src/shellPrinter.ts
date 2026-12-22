@@ -9,7 +9,7 @@
  *  roll is plugged into this till and called whatever Windows calls it here.
  *  It is kept in local storage for that reason, and nowhere near the database.
  */
-import { rasteriseLines } from "./linesRaster";
+import { layoutOn, rasteriseLines } from "./linesRaster";
 import type { PharmacyIdentity } from "./hooks/usePharmacy";
 import { Said } from "./api";
 import { labelLines, quoteLabelLines, receiptLines }
@@ -542,6 +542,31 @@ export function sticker(): { wide: number; tall: number } {
   return Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
     ? { wide: w, tall: h }
     : { wide: 58, tall: 42 };
+}
+
+/** HOW MANY ROWS OF TEXT ONE STICKER HOLDS ON THIS TILL.
+ *
+ *  The question a label BUILDER has to be able to ask. Without it a builder
+ *  writes whatever it thinks a delivery label should say, the drawing splits
+ *  it across however many stickers that turns out to need, and nothing
+ *  anywhere notices: a live roll produced a delivery label whose patient and
+ *  address were on one sticker and whose script number was on the next, and
+ *  a driver sticks ONE of those on the bag.
+ *
+ *  Answered from the same `layoutOn` the drawing itself uses, so the budget a
+ *  builder trims to and the room it actually gets cannot drift apart.
+ *
+ *  The ESC/POS fallback has no sticker - it streams lines at whatever the
+ *  roll feeds - so this is advisory there rather than a limit. Trimming to it
+ *  anyway is right: a continuous roll is not a reason to print a driver four
+ *  lines they did not need.
+ */
+export function stickerRows(): number {
+  const printer = printerFor("label");
+  const dpi = resolvedLabelMode(printer) === "zpl"
+    ? dpiOf(printer, describe(printer).driver)
+    : pageDpi(printer, describe(printer).driver);
+  return layoutOn(sticker(), textWidth(), dpi).rows;
 }
 
 export function setSticker(wide: number, tall: number) {

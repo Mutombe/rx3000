@@ -872,6 +872,13 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     "messages": {"campaign_id": "INTEGER"},
     "deals": {"campaign_id": "INTEGER"},
     "dispensings": {
+        # WHICH SHOP HANDED IT OVER. Nullable on purpose and never
+        # backfilled: see `Dispensing.branch_id`. A dispensing carried over
+        # from the system a pharmacy used before has no branch anywhere to
+        # recover one from, and NULL is read by `branch_scope` as "every
+        # branch may see this", which is the right answer for history that
+        # predates branches.
+        "branch_id": "INTEGER",
         # How it reached them, how it was paid, and what they thought.
         # Columns rather than a JSON bag because every question anybody asks
         # of these is "how many", "which ones" or "against last month", and a

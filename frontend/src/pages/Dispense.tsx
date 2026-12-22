@@ -5151,6 +5151,14 @@ export default function Dispense() {
 
   async function printDeliveryLabel(rxNumber?: string) {
     if (!patient) { toast.warn("No patient on this script."); return; }
+    // WHERE THE BAG CAME FROM, WHICH IS WHAT GETS A LOST ONE BACK.
+    //
+    // The builder has taken a return address since it was written and
+    // neither caller ever passed one, so the block was unreachable and
+    // every delivery label in the product went out with no sender on it.
+    // The letterhead is already fetched a few screens over for the price
+    // quote; this is the same call.
+    const head = await letterhead().catch(() => null);
     await printRoll("delivery", deliveryLabelLines({
       patient_name: `${patient.first_name} ${patient.last_name}`.trim(),
       address: patient.address ?? "",
@@ -5161,7 +5169,12 @@ export default function Dispense() {
       // first things asked when a bag is queried at a gate.
       dispensed_by: session.me?.full_name || session.me?.username || "",
       when: new Date().toLocaleString(),
-    }, roll.textWidth()));
+      pharmacy_name: head?.display_name || head?.legal_name || "",
+      pharmacy_address: (head?.address ?? []).join(", "),
+      pharmacy_phone: head?.phone ?? "",
+      // WHAT THIS TILL'S STICKER HOLDS, so the label is built to fit one
+      // rather than split across two. See `deliveryLabelLines`.
+    }, roll.textWidth(), roll.stickerRows()));
   }
 
   /** A claim sheet with nowhere to print, put in front of somebody anyway.

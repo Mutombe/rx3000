@@ -23,6 +23,7 @@
  */
 import { api, errorText } from "../api";
 import { deliveryLabelLines } from "../deviceAgent";
+import { letterhead } from "../letterhead";
 import * as roll from "../shellPrinter";
 
 export type DeliveryLabelFacts = {
@@ -81,6 +82,7 @@ export async function printDeliveryLabel(
                + "This till > Printers.");
       return false;
     }
+    const head = await letterhead().catch(() => null);
     await roll.printLines(deliveryLabelLines({
       patient_name: facts.patient_name || "",
       address: facts.address || "",
@@ -89,7 +91,17 @@ export async function printDeliveryLabel(
       items: facts.items || 0,
       dispensed_by: facts.dispensed_by || "",
       when: facts.when ? new Date(facts.when).toLocaleString() : "",
-    }, roll.textWidth()), 1, "delivery");
+      // THE SAME RETURN ADDRESS THE FIRST LABEL CARRIED. A reprint that
+      // says less than the sticker it replaces is a reprint somebody has
+      // to apologise for, and the endpoint does not send the pharmacy's
+      // own details - the letterhead is a front-end fetch either way.
+      pharmacy_name: head?.display_name || head?.legal_name || "",
+      pharmacy_address: (head?.address ?? []).join(", "),
+      pharmacy_phone: head?.phone ?? "",
+      // WHAT THIS TILL'S STICKER HOLDS. Without it the builder writes a
+      // label for a sticker it has never seen and the drawing silently
+      // splits it: see `deliveryLabelLines`.
+    }, roll.textWidth(), roll.stickerRows()), 1, "delivery");
     /* WHICH PRINTER, NOT "Printed." The shell returns success when the
        SPOOLER accepts the job, which is not the same as paper coming out. */
     const where = await roll.routedName("delivery");
