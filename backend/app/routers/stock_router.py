@@ -1,10 +1,11 @@
 from datetime import date, datetime, time, timedelta
 
 from fastapi import (APIRouter, Body, Depends, File, Form, Header,
-                     HTTPException, Request, UploadFile)
+                     HTTPException, Request, Response, UploadFile)
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from .. import branch_scope
 from .. import schedule_policy as _schedule_policy
 from .. import auth, helpers, schemas
 from ..auth import get_current_user, require_role
@@ -2886,6 +2887,175 @@ def add_receipt_line(receipt_id: int, body: dict = Body(...),
                         # on every medicine filed before the column existed.
                         "schedule_code": _schedule_policy.code_of(product)},
             "says": done["says"],
+            "standing": receiving.standing(db, receipt)}
+
+
+def _delivery_as_a_file(receipt_id: int, db: Session, *, which: str
+                        ) -> Response:
+    """One delivery as a PDF: the receival note, or the voucher.
+
+    WHY A FILE AND NOT A PRINT, which is the same answer the transfer note
+    gives: the note is attached to an email to the wholesaler when a line is
+    queried, filed by accounts, and argued about three weeks later. A page
+    that can only be printed is a page somebody prints and scans back in.
+
+    BUILT FROM `grv.shape`, which is what the screen was given. Two
+    arrangements of one figure is how a document comes to disagree with the
+    system that produced it.
+
+    `every_branch` because a delivery belongs to the shop it arrived at and
+    head office has every right to the paper. The tenancy scope still
+    applies, so this is not a way to read another pharmacy's delivery.
+    """
+    from ..services import pharmacy_identity, receipt_pdf
+
+    with branch_scope.every_branch():
+        receipt = db.get(GoodsReceipt, receipt_id)
+        if not receipt:
+            raise HTTPException(404, "That delivery is not on file.")
+        said = grv.shape(receipt)
+        shop = pharmacy_identity.of(db)
+
+    if not said.get("items"):
+        # SAID RATHER THAN SERVED EMPTY. A note with no lines is a page of
+        # headings that looks like a delivery of nothing, and it would be
+        # filed as one.
+        raise HTTPException(
+            409, f"Nothing has been booked in against "
+                 f"{said.get('grv_number') or 'this delivery'} yet, so there "
+                 f"is no {'receival note' if which == 'note' else 'voucher'} "
+                 f"to download.")
+
+    # THE ADDRESS IS A STRING HERE, NOT A LIST, and spreading a string gives
+    # one line per CHARACTER. `pharmacy_identity.of` returns it comma-joined;
+    # the FRONT END's letterhead returns it as a list, which is where the
+    # wrong assumption came from. Split on the commas it was joined with.
+    raw = shop.get("address") or ""
+    lines = (raw if isinstance(raw, list)
+             else [part.strip() for part in str(raw).split(",")])
+    here = [shop.get("name") or "", *[ln for ln in lines if ln]]
+    if shop.get("phone"):
+        here.append(f"Tel {shop['phone']}")
+    them = [said.get("supplier") or "no supplier recorded"]
+    if said.get("invoice_number"):
+        them.append(f"Invoice {said['invoice_number']}")
+    if said.get("delivery_note"):
+        them.append(f"Delivery note {said['delivery_note']}")
+
+    body = {
+        "note": receipt_pdf.receival_note_bytes,
+        "grv": receipt_pdf.grv_bytes,
+    }[which](said, pharmacy=shop.get("name") or "", here=here, them=them,
+             logo_uri=shop.get("logo") or "")
+    safe = "".join(c for c in (said.get("grv_number") or "delivery")
+                   if c.isalnum() or c in "-_") or "delivery"
+    tail = "receival-note" if which == "note" else "grv"
+    return Response(content=body, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{safe}-{tail}.pdf"',
+    })
+
+
+@router.get("/goods-receipts/{receipt_id}/receival-note.pdf")
+def receival_note(receipt_id: int, db: Session = Depends(get_db),
+                  _: User = Depends(get_current_user)) -> Response:
+    """The trading document, priced at cost AND at retail."""
+    return _delivery_as_a_file(receipt_id, db, which="note")
+
+
+@router.get("/goods-receipts/{receipt_id}/grv.pdf")
+def receipt_voucher(receipt_id: int, db: Session = Depends(get_db),
+                    _: User = Depends(get_current_user)) -> Response:
+    """The ledger entry: what went on the shelf, by batch, at cost."""
+    return _delivery_as_a_file(receipt_id, db, which="grv")
+
+
+@router.put("/goods-receipts/{receipt_id}/lines/{line_id}")
+def amend_receipt_line(receipt_id: int, line_id: int, body: dict = Body(...),
+                       db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user)):
+    """Correct a line that is already booked in, without retyping it.
+
+    WHAT THIS REPLACES. There was no way to change a line - only DELETE and
+    key it again. So a dispenser who had booked in twenty cartons and then
+    found the cost a cent out had to take the line off the shelf, remember
+    the batch number, the expiry, the condition and the markup, and type all
+    five back in. What actually happens is that they leave it wrong, because
+    retyping is how the OTHER four fields get broken.
+
+    REVERSED AND RE-BOOKED, NOT EDITED IN PLACE. The goods were booked in and
+    something has to take them out again, leaving the same trail the
+    receiving left - which is exactly what `remove_line` says and why it
+    exists. Editing the row would leave the stock figure and the movement log
+    disagreeing, and the next count with no explanation for the difference.
+    So this runs the two audited paths in order, inside one transaction.
+
+    WHAT IS NOT GIVEN IS KEPT. A screen correcting the cost sends the cost;
+    it should not have to send the batch number back unchanged to avoid
+    losing it, because a client that forgets is a client that silently wipes
+    an expiry date off a controlled line.
+    """
+    decision = permissions.check(db, user, "stock.count_in")
+    if not decision["allowed"]:
+        raise HTTPException(403, decision.get("why")
+                            or "You cannot book stock in.")
+    receipt = db.get(GoodsReceipt, receipt_id)
+    if not receipt:
+        raise HTTPException(404, "That delivery is not on file.")
+    line = db.get(GoodsReceiptLine, line_id)
+    if not line or line.receipt_id != receipt.id:
+        raise HTTPException(404, "That line is not on this delivery.")
+    if receipt.status != "open":
+        raise HTTPException(
+            400, f"{receipt.grv_number} has been signed off, so its lines "
+                 f"cannot be changed. Correct it with a stock adjustment, "
+                 f"which records who decided.")
+    product = db.get(Product, line.product_id)
+    if product is None:
+        raise HTTPException(404, "That line's product is no longer on file.")
+
+    def number(key, fallback):
+        value = body.get(key)
+        if value in (None, ""):
+            return fallback
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            raise HTTPException(400, f"{key} has to be a number.")
+
+    expiry = line.expiry_date
+    if "expiry_date" in body:
+        raw = str(body.get("expiry_date") or "")[:10]
+        if not raw:
+            expiry = None
+        else:
+            try:
+                expiry = date.fromisoformat(raw)
+            except ValueError:
+                raise HTTPException(400, "An expiry date reads as 2027-03-31.")
+
+    packs = int(body.get("packs") or line.quantity or 0)
+    if packs <= 0:
+        raise HTTPException(
+            400, "A line of nought packs is a line to remove, not to "
+                 "correct. Take it off the delivery instead.")
+
+    was = {"packs": line.quantity, "cost": line.unit_cost,
+           "batch": line.batch_number, "condition": line.condition}
+    receiving.remove_line(db, user=user, receipt=receipt, line=line)
+    outcome = receiving.add_line(
+        db, user=user, receipt=receipt, product=product,
+        packs=packs,
+        pack_cost=number("pack_cost", line.unit_cost or 0.0),
+        batch_number=str(body.get("batch_number", was["batch"]) or ""),
+        expiry_date=expiry,
+        markup_pct=number("markup_pct", None),
+        pack_price=number("pack_price", None),
+        schedule=str(body.get("schedule") or ""),
+        condition=str(body.get("condition", was["condition"]) or "good"))
+    db.commit()
+    return {"ok": True,
+            "line_id": outcome["line"].id,
+            "says": outcome["says"],
             "standing": receiving.standing(db, receipt)}
 
 

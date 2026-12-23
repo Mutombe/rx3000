@@ -70,7 +70,20 @@ export interface MedicineDraft {
   barcode?: string;
 }
 
-export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
+export default function NewMedicine({ draft, onClose, onAdded, onRefused,
+                                     editing }: {
+  /** THE PRODUCT THIS IS CORRECTING, where it is correcting one.
+   *
+   *  WHY THE SAME DIALOG AND NOT A SECOND ONE. A medicine has eleven fields
+   *  and this is the screen that already knows how to ask for all of them,
+   *  in the order a pharmacy thinks about them, with the pack arithmetic and
+   *  the schedule rules already in it. A separate "edit" dialog is the same
+   *  eleven fields written twice, and the second copy is the one that stops
+   *  matching - a new field is added to one and forgotten on the other, and
+   *  nobody notices until a product saved from the wrong screen is missing
+   *  its pack size.
+   *
+   *  Left out, this creates - which is every caller that existed before.
   /** What was typed into the search, or the draft handed back after a refusal,
    *  so nobody types a record twice. */
   draft: MedicineDraft;
@@ -82,6 +95,7 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
    *  against closing early is retyping eight fields, and handing the typing
    *  back answers it without making anybody wait. */
   onRefused: (draft: MedicineDraft) => void;
+  editing?: { id: number; name: string } | null;
 }) {
   const toast = useToast();
   const first = useRef<HTMLInputElement | null>(null);
@@ -148,17 +162,27 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
     const typed: MedicineDraft = { ...form, quantity, batch, expiry };
 
     setBusy(true);
+    // CLOSED FIRST, WHETHER IT IS A NEW MEDICINE OR A CORRECTION TO ONE.
+    // The person is holding a carton; they have already told us everything
+    // we need, and making them watch a round trip to be told what they just
+    // typed is the thing this dialog has always refused to do.
     onClose();
 
     void (async () => {
       try {
-        const made = await api.post<Product>("/api/products", body);
+        const made = editing
+          ? await api.put<Product>(`/api/products/${editing.id}`, body)
+          : await api.post<Product>("/api/products", body);
 
         // Opening stock as a receipt, so the shelf and the ledger agree. A
         // failure here must not lose the medicine that was just created: the
         // catalogue line is the hard part and it is already saved.
+        //
+        // NEVER WHEN CORRECTING. A product being edited already has its
+        // stock, and booking the quantity in again would double a shelf
+        // every time somebody fixed a spelling.
         let onShelf = 0;
-        if (opening > 0) {
+        if (opening > 0 && !editing) {
           try {
             await api.post("/api/stock/adjust", {
               product_id: made.id,
@@ -176,12 +200,16 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
           }
         }
 
-        toast.ok(onShelf
-          ? `${made.name} added, ${onShelf} on the shelf.`
-          : `${made.name} added to the catalogue.`);
+        toast.ok(editing
+          ? `${made.name} saved.`
+          : onShelf
+            ? `${made.name} added, ${onShelf} on the shelf.`
+            : `${made.name} added to the catalogue.`);
         onAdded({ ...made, quantity_on_hand: onShelf } as Product);
       } catch (err) {
-        toast.error(errorText(err, `${called} could not be added.`));
+        toast.error(errorText(err, editing
+          ? `${called} could not be saved.`
+          : `${called} could not be added.`));
         onRefused(typed);       // with everything that was typed still in it
       }
     })();
@@ -194,10 +222,14 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
       <form className="modal modal-wide patient-form" onSubmit={save}
             onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>New medicine
+        <h2>{editing ? "Edit medicine" : "New medicine"}
           <InfoHint>
-            Enough to dispense it today. The rest of the record can be filled
-            in from the product page afterwards.
+            {editing
+              ? "The catalogue record. Changing the pack size or the prices "
+                + "here changes them everywhere this medicine is priced, "
+                + "including on deliveries already booked in."
+              : "Enough to dispense it today. The rest of the record can be "
+                + "filled in from the product page afterwards."}
           </InfoHint>
         </h2>
 
@@ -272,44 +304,62 @@ export default function NewMedicine({ draft, onClose, onAdded, onRefused }: {
           )}
         </div>
 
-        <h3 className="med-legend">What arrived
+        {/* NOT WHEN CORRECTING A RECORD. "What arrived" books opening stock,
+            and a medicine being edited already has its shelf - offering the
+            box at all invites somebody to type a count into it and double
+            the stock while fixing a spelling. The save path refuses it too;
+            this is so nobody is invited to try. */}
+        {!editing && <h3 className="med-legend">What arrived
           <InfoHint>
             Optional. Left empty the medicine is added to the catalogue with
             nothing on the shelf, which is right for something you are
             ordering rather than holding.
           </InfoHint>
-        </h3>
+        </h3>}
         <div className="form-row">
-          <div className="field span-3">
-            <label>How many</label>
-            <input type="number" min={0} value={quantity} inputMode="numeric"
-                   onChange={(e) => setQuantity(e.target.value)}
-                   placeholder="0" />
-          </div>
+          {/* HOW MANY, THE BATCH AND THE EXPIRY DESCRIBE A DELIVERY. Units
+              per pack describes the MEDICINE and sits here only because the
+              two were asked together when the dialog could do one job. A
+              record being corrected still needs its pack size - it is the
+              figure every price on it is per - so that one field stays and
+              the other three go. */}
+          {!editing && (
+            <div className="field span-3">
+              <label>How many</label>
+              <input type="number" min={0} value={quantity} inputMode="numeric"
+                     onChange={(e) => setQuantity(e.target.value)}
+                     placeholder="0" />
+            </div>
+          )}
           <div className="field span-3">
             <label>Units per pack</label>
             <input type="number" min={1} value={form.units_per_pack}
                    onChange={set("units_per_pack")} />
           </div>
-          <div className="field span-3">
-            <label>Batch</label>
-            <input value={batch} onChange={(e) => setBatch(e.target.value)}
-                   placeholder="off the box, optional" />
-          </div>
-          <div className="field span-3">
-            <label>Expiry</label>
-            <DateField value={expiry}
-                   onChange={(e) => setExpiry(e.target.value)} />
-          </div>
+          {!editing && (
+            <>
+              <div className="field span-3">
+                <label>Batch</label>
+                <input value={batch} onChange={(e) => setBatch(e.target.value)}
+                       placeholder="off the box, optional" />
+              </div>
+              <div className="field span-3">
+                <label>Expiry</label>
+                <DateField value={expiry}
+                       onChange={(e) => setExpiry(e.target.value)} />
+              </div>
+            </>
+          )}
         </div>
 
         <div className="modal-actions adj-actions">
           {problem && <span className="adj-problem">{problem}</span>}
           <button type="submit" className="btn primary"
                   disabled={!!problem || busy}>
-            {busy ? "Adding…"
-              : booking ? `Add and book in ${Math.round(count) || 0}`
-                : "Add medicine"}
+            {editing ? (busy ? "Saving…" : "Save changes")
+              : busy ? "Adding…"
+                : booking ? `Add and book in ${Math.round(count) || 0}`
+                  : "Add medicine"}
           </button>
         </div>
       </form>

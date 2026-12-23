@@ -54,6 +54,8 @@ import {
 } from "@phosphor-icons/react";
 
 import { api, errorText, money } from "../api";
+import BusyButton from "../components/BusyButton";
+import { useDownloads } from "../downloads";
 import Field, { FormRow } from "../components/Field";
 import PageHead from "../components/PageHead";
 import { Panel } from "../components/RecordPage";
@@ -89,6 +91,9 @@ interface StillOpen {
   lines: number;
   received_at: string;
   received_by: string;
+  /** "open" while it is a draft somebody can carry on with, "received"
+   *  once it has been signed off and the stock is somebody's to answer for. */
+  status: string;
 }
 
 interface Found {
@@ -230,6 +235,11 @@ export default function ReceiveStock() {
   });
   const [adding, setAdding] = useState(false);
   const [stillOpen, setStillOpen] = useState<StillOpen[] | null>(null);
+  const { fetchFile } = useDownloads();
+  //: The product whose catalogue record is being corrected, if any.
+  const [editing, setEditing] = useState<Found | null>(null);
+  //: The booked LINE being corrected, if any. Null while adding.
+  const [correcting, setCorrecting] = useState<number | null>(null);
   const scanBox = useRef<HTMLInputElement>(null);
 
   /* The categories, once, from the jurisdiction pack.
@@ -268,8 +278,15 @@ export default function ReceiveStock() {
   useEffect(() => {
     if (receiptId) return;
     let live = true;
-    api.quiet<{ receipts?: StillOpen[] }>("/api/goods-receipts?status=open")
-      .then((got) => { if (live) setStillOpen(got?.receipts ?? []); })
+    // DRAFTS AND SIGNED-OFF DELIVERIES TOGETHER, not just the open ones.
+    //
+    // This asked for `status=open` and so the list was only ever drafts -
+    // which is why nothing on it could be labelled, and why a delivery that
+    // had been signed off an hour ago could not have its note downloaded
+    // without going and finding it somewhere else. The list says which each
+    // one is; the label is the point.
+    api.quiet<{ receipts?: StillOpen[] }>("/api/goods-receipts")
+      .then((got) => { if (live) setStillOpen((got?.receipts ?? []).slice(0, 40)); })
       .catch(() => { if (live) setStillOpen([]); });
     return () => { live = false; };
   }, [receiptId]);
@@ -373,6 +390,40 @@ export default function ReceiveStock() {
     } catch (err) {
       toast.error(errorText(err));
     }
+  }
+
+  /** Carry on with a delivery somebody left open.
+   *
+   *  WHAT THIS REPLACES. Resuming was possible and invisible: choosing the
+   *  same supplier in the form below picked the open receipt back up, "for
+   *  eight hours, and only the person who opened it". Nothing on the screen
+   *  said so, so the way a half-finished delivery was actually resumed was
+   *  by keying it again from the top - which is a second receipt against one
+   *  invoice, which agrees with neither.
+   */
+  async function resume(row: StillOpen) {
+    try {
+      const got = await api.get<Standing>(
+        `/api/goods-receipts/${row.id}/standing`);
+      setReceiptId(row.id);
+      setStanding(got);
+      scanBox.current?.focus();
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+  }
+
+  /** The note or the voucher, as a file.
+   *
+   *  DOWNLOADED, NOT PRINTED, and through `fetchFile` for the reason the
+   *  transfer feed gives: the desktop shell has no downloads folder of its
+   *  own, so a bare anchor lands on the till and does nothing at all.
+   */
+  async function paper(row: StillOpen, which: "receival-note" | "grv") {
+    await fetchFile(
+      `/api/goods-receipts/${row.id}/${which}.pdf`,
+      which === "grv" ? "the goods received voucher" : "the receival note",
+      `${row.grv_number || "delivery"}-${which}.pdf`);
   }
 
   async function open() {
@@ -517,6 +568,33 @@ export default function ReceiveStock() {
     })),
   ], [schedules]);
 
+  /** Put a booked line back into the form, to correct it.
+   *
+   *  WHAT THIS REPLACES, AND WHY IT IS NOT A SECOND FORM. A line that was
+   *  booked in could only be deleted. So a cost a cent out meant taking the
+   *  stock off the shelf and retyping the packs, the cost, the markup, the
+   *  batch, the expiry and the condition - six fields to fix one - and what
+   *  people actually do with that is leave it wrong.
+   *
+   *  The form above already asks for all six in the order a carton is read.
+   *  This fills it from the line and remembers which line is being
+   *  corrected; `addLine` then saves to the line instead of making another.
+   */
+  function editLine(line: Booked) {
+    if (line.line_id === null) return;
+    setPicked({ id: line.product_id, name: line.name,
+                units_per_pack: line.per_pack });
+    setPacks(String(line.packs ?? ""));
+    setPackCost(line.pack_cost === null ? "" : String(line.pack_cost));
+    setPackPrice(line.pack_price === null ? "" : String(line.pack_price));
+    setMarkup(line.markup === null || line.markup === undefined
+              ? "" : String(line.markup));
+    setBatch(line.batch ?? "");
+    setExpiry(line.expiry ?? "");
+    setCorrecting(line.line_id);
+    scanBox.current?.focus();
+  }
+
   async function addLine() {
     if (!receiptId || !picked) return;
     const n = Number(packs);
@@ -525,6 +603,37 @@ export default function ReceiveStock() {
     }
     setAdding(true);
     try {
+      // CORRECTING ONE, OR ADDING ONE. The same six fields either way, so
+      // the same form and the same submit - only the verb and the row it
+      // lands on differ. The server reverses the old line and re-books it,
+      // so the stock ledger reads as one correction rather than as a
+      // deletion somebody did not explain.
+      if (correcting !== null) {
+        const fixed = await api.put<{ line_id: number; says: string[];
+                                      standing: Standing }>(
+          `/api/goods-receipts/${receiptId}/lines/${correcting}`,
+          { packs: n,
+            pack_cost: packCost.trim() === "" ? 0 : Number(packCost),
+            pack_price: packPrice.trim() === "" ? null : Number(packPrice),
+            markup_pct: markup.trim() === "" ? null : Number(markup),
+            batch_number: batch.trim(), expiry_date: expiry || null,
+            schedule, condition: damaged ? "damaged" : "good" });
+        setLines((rows) => rows.map((row) => row.line_id === correcting
+          ? { ...row, line_id: fixed.line_id ?? row.line_id, packs: n,
+              pack_cost: Number(packCost) || 0,
+              pack_price: packPrice.trim() === "" ? row.pack_price
+                                                 : Number(packPrice),
+              markup: markup.trim() === "" ? null : Number(markup),
+              batch: batch.trim(), expiry, says: fixed.says ?? [] }
+          : row));
+        setStanding(fixed.standing);
+        setCorrecting(null);
+        setPicked(null);
+        setPacks(""); setPackCost(""); setMarkup(""); setPackPrice("");
+        setBatch(""); setExpiry(""); setSchedule(""); setDamaged(false);
+        toast.ok("Line corrected.");
+        return;
+      }
       const got = await api.post<{ line_id: number;
                                    product: { name: string; per_pack: number;
                                               pack_price: number };
@@ -655,12 +764,13 @@ export default function ReceiveStock() {
           in the form underneath. It also leaves the foot where the transfer
           note keeps it, which is last. */}
       {!receiptId && !!stillOpen?.length && (
-        <Panel title="Deliveries nobody has signed for"
-          hint={"A delivery stays open until it is signed. Choosing the same "
-            + "supplier above carries on the one you opened rather than "
-            + "starting a second - for eight hours, and only the person who "
-            + "opened it. Two receipts against one invoice agree with "
-            + "neither."}>
+        <Panel title="Recent deliveries"
+          hint={"A delivery stays a DRAFT until it is signed off, and a "
+            + "draft can be carried on with later - press Carry on rather "
+            + "than starting a second against the same invoice, because two "
+            + "receipts against one invoice agree with neither. The receival "
+            + "note is priced at cost and at retail; the voucher is what "
+            + "went on the shelf, by batch, for accounts."}>
           <table className="dt">
             <thead><tr>
               <Th className="col-code">Delivery</Th>
@@ -669,9 +779,18 @@ export default function ReceiveStock() {
               <Th className="num col-count">Lines</Th>
               <Th className="num col-money">Booked</Th>
               <Th>Opened by</Th>
+              <Th className="col-said">Standing</Th>
+              {/* THE ACTIONS LAST AND PINNED RIGHT, which is where every
+                  other table in the product keeps them. `actions` is the
+                  class that column is already styled by - `col-actions`
+                  looks right and has no rule anywhere, which is a dead
+                  class and an unstyled column. */}
+              <Th className="actions" />
             </tr></thead>
             <tbody>
-              {stillOpen.map((r) => (
+              {stillOpen.map((r) => {
+                const draft = r.status !== "received";
+                return (
                 <tr key={r.id}>
                   <td className="mono">{r.grv_number}</td>
                   <td>{r.supplier || "no supplier on it"}</td>
@@ -681,8 +800,39 @@ export default function ReceiveStock() {
                   <td className="num">{r.lines}</td>
                   <td className="num">{money(r.goods_total)}</td>
                   <td>{r.received_by || "not recorded"}</td>
+                  <td>
+                    {/* SAID IN A WORD, not inferred from an empty column.
+                        A delivery is either still being keyed or it has been
+                        signed for, and which it is decides whether anybody
+                        may still touch it. */}
+                    <span className={draft ? "chip warn" : "chip ok"}>
+                      {draft ? "Draft" : "Completed"}
+                    </span>
+                  </td>
+                  <td className="actions">
+                    <div className="btn-row">
+                      {draft && (
+                        <BusyButton className="btn small"
+                          onClick={() => resume(r)}>
+                          Carry on
+                        </BusyButton>
+                      )}
+                      <BusyButton className="btn ghost small"
+                        disabled={!r.lines}
+                        title={r.lines ? "" : "Nothing has been booked in yet"}
+                        onClick={() => paper(r, "receival-note")}>
+                        Receival note
+                      </BusyButton>
+                      <BusyButton className="btn ghost small"
+                        disabled={!r.lines}
+                        title={r.lines ? "" : "Nothing has been booked in yet"}
+                        onClick={() => paper(r, "grv")}>
+                        GRV
+                      </BusyButton>
+                    </div>
+                  </td>
                 </tr>
-              ))}
+              ); })}
             </tbody>
           </table>
         </Panel>
@@ -900,6 +1050,20 @@ export default function ReceiveStock() {
                     )}
                   </p>
                 </div>
+                {/* CORRECT THE RECORD, NOT JUST REJECT THE CARTON.
+                    There was one button here and it meant "wrong product".
+                    The commonest reason a delivery stalls is not the wrong
+                    product, it is the RIGHT product with a pack size, a
+                    schedule or a price that is wrong on the catalogue - and
+                    the only way to fix that was to leave the delivery, go to
+                    the product page, find it, fix it, come back and start
+                    again. Both buttons are here now, in the order they are
+                    reached for. */}
+                <button type="button" className="btn ghost small"
+                        title="Correct this medicine's catalogue record"
+                        onClick={() => setEditing(picked)}>
+                  Edit
+                </button>
                 <button type="button" className="btn ghost icon-only rcv-drop"
                         title="Not this one - put the carton back"
                         aria-label="Not this one"
@@ -1012,8 +1176,24 @@ export default function ReceiveStock() {
                   for Book this in. */}
               <div className="btn-row rcv-actions">
                 <button className="btn primary" onClick={addLine} disabled={adding}>
-                  <Check /> {adding ? "Booking in…" : "Book this in"}
+                  <Check /> {correcting !== null
+                    ? (adding ? "Saving…" : "Save the correction")
+                    : (adding ? "Booking in…" : "Book this in")}
                 </button>
+                {/* A WAY BACK OUT. Somebody who presses Edit on the wrong
+                    line has filled the form with it, and without this the
+                    only escape is to save a correction they did not mean. */}
+                {correcting !== null && (
+                  <button className="btn ghost" disabled={adding}
+                    onClick={() => {
+                      setCorrecting(null); setPicked(null);
+                      setPacks(""); setPackCost(""); setMarkup("");
+                      setPackPrice(""); setBatch(""); setExpiry("");
+                      setSchedule(""); setDamaged(false);
+                    }}>
+                    Leave it as it was
+                  </button>
+                )}
               </div>
             </>
             );
@@ -1061,12 +1241,22 @@ export default function ReceiveStock() {
                     <td className="num">{money(l.packs * l.pack_cost)}</td>
                     <td className="num">
                       {l.line_id === null ? null : (
-                        <button className="btn ghost icon-only rcv-drop"
-                          title="Keyed in error - take this line off again"
-                          aria-label={`Take ${l.name} off again`}
-                          onClick={() => dropLine(l, i)}>
-                          <Trash size={15} />
-                        </button>
+                        <div className="btn-row">
+                          {/* CORRECT IT, OR TAKE IT OFF. Both, because they
+                              are different intentions and only one of them
+                              was possible. */}
+                          <button className="btn ghost small"
+                            title="Correct this line"
+                            onClick={() => editLine(l)}>
+                            Edit
+                          </button>
+                          <button className="btn ghost icon-only rcv-drop"
+                            title="Keyed in error - take this line off again"
+                            aria-label={`Take ${l.name} off again`}
+                            onClick={() => dropLine(l, i)}>
+                            <Trash size={15} />
+                          </button>
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -1143,6 +1333,42 @@ export default function ReceiveStock() {
             pick(product as unknown as Found);
           }}
           onRefused={(draft) => setMaking(draft)}
+        />
+      )}
+
+      {/* THE SAME DIALOG, CORRECTING INSTEAD OF CREATING. It closes on the
+          press and the saved record replaces the picked one when it lands,
+          so the pack size and the prices under the form are the corrected
+          ones without anybody re-picking the carton. */}
+      {editing && (
+        <NewMedicine
+          editing={{ id: editing.id, name: editing.name }}
+          draft={{
+            name: editing.name,
+            strength: "",
+            dosage_form: "",
+            // THE SEARCH ROW'S OWN FIELD NAMES. `Found` holds `cost_price` and
+            // `unit_price` - both PER PACK, as the product record does -
+            // and the schedule only as its letter code. This dialog asks
+            // for the rank, so it opens blank and the person sets it,
+            // which is the honest rendering of "we hold a letter, not a
+            // number".
+            schedule: "",
+            pack_size: "",
+            units_per_pack: editing.units_per_pack || 1,
+            unit_price: editing.unit_price ?? 0,
+            cost_price: editing.cost_price ?? 0,
+            barcode: editing.barcode ?? "",
+            quantity: "",
+            batch: "",
+            expiry: "",
+          }}
+          onClose={() => setEditing(null)}
+          onAdded={(product) => {
+            setEditing(null);
+            pick(product as unknown as Found);
+          }}
+          onRefused={() => setEditing(null)}
         />
       )}
     </div>

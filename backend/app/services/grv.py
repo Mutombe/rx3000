@@ -165,6 +165,12 @@ def shape(grv: GoodsReceipt) -> dict:
         "delivery_note": grv.delivery_note or "",
         "invoice_number": grv.invoice_number or "",
         "invoice_id": grv.invoice_id,
+        # WHAT THE SUPPLIER SAYS IT COMES TO, so the receival note can put
+        # its own arithmetic beside it and say whether the two agree. That
+        # comparison, while the driver is still at the counter, is the whole
+        # reason the total is keyed before the first carton.
+        "invoice_total": (round(grv.invoice_total, 2)
+                          if grv.invoice_total is not None else None),
         "goods_total": round(grv.goods_total or 0.0, 2),
         "notes": grv.notes or "",
         "received_by": grv.received_by.username if grv.received_by else "",
@@ -173,8 +179,29 @@ def shape(grv: GoodsReceipt) -> dict:
         "packs": sum(l.quantity or 0 for l in grv.lines),
         "damaged": damaged,
         "items": [{
+            "line_id": l.id,
             "product_id": l.product_id,
             "product": l.product.name if l.product else "",
+            # WHAT THE PRINTED NOTE NEEDS, AND WHAT A LINE BEING EDITED NEEDS.
+            #
+            # The stock code is how the pharmacy's own receival note names a
+            # product and how their stub is checked against the invoice; the
+            # pack size, the selling price and the tax rate are what make the
+            # note priced BOTH ways, which is the whole reason the person
+            # checking a delivery reads it. All four come off the product, so
+            # a screen that wants them need not ask again per line - fifty
+            # lines was fifty round trips for four columns.
+            "stock_code": (l.product.stock_code or "") if l.product else "",
+            "pack_size": (l.product.units_per_pack or 0) if l.product else 0,
+            # PER PACK, like the cost beside it. `Product.unit_price` is what
+            # one PACK sells for and `quantity` is a count of packs, so the
+            # two multiply directly - see `receipt_pdf`.
+            "retail": round((l.product.unit_price or 0.0), 4) if l.product
+                      else 0.0,
+            "vat_rate": round((l.product.vat_rate or 0.0), 4) if l.product
+                        else 0.0,
+            "schedule": (l.product.schedule or 0) if l.product else 0,
+            "discount": 0.0,
             "batch_id": l.batch_id,
             "batch": l.batch_number or "",
             "expiry": l.expiry_date.isoformat() if l.expiry_date else "",
