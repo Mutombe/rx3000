@@ -413,10 +413,9 @@ def _branch_of(db: Session, user: User) -> int:
     line in the log is better than an unattributable one.
     """
     from ..services import branches as branch_svc
-    standing = branch_svc.standing_branch(db, user)
-    if standing is not None:
-        return int(standing)
-    return branch_svc.default_branch(db).id
+    # The same three lines stood in five files, and `default_branch` at the
+    # end of them is Central Avenue. Asked once, in one place, now.
+    return branch_svc.standing_at(db, user)
 
 
 def _stock_here(db: Session, product_ids: list[int], branch_id: int) -> dict:

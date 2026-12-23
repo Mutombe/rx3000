@@ -272,7 +272,13 @@ def resolve(body: ScanIn, db: Session = Depends(get_db), user: User = Depends(ge
     record cannot drift apart, whatever shape the answer takes.
     """
     scan = bc.read(body.code)
-    branch_id = body.branch_id or branch_svc.default_branch(db).id
+    # WHERE THE OPERATOR IS, NOT WHERE THE FLAG IS. This read
+    # `body.branch_id or default_branch(db).id`, which never consulted
+    # the person scanning at all: the screen sends no branch, so every
+    # till in the group asked Central Avenue's shelves. A pharmacist at
+    # Kwekwe holding 120 capsules was told "This branch has none of that
+    # in stock" while the inventory page beside her said 120.
+    branch_id = branch_svc.standing_at(db, user, body.branch_id)
     out = _answer(body, scan, branch_id, db, user)
     _remember(db, body, scan, out, user, branch_id)
     return out

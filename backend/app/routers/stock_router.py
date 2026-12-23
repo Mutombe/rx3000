@@ -405,11 +405,16 @@ def product_usage(product_id: int, months: int = 12,
 
 
 def _branch_of(db: Session, user: User) -> int:
-    """Which shelf this person is standing at."""
-    if getattr(user, "branch_id", None):
-        return int(user.branch_id)
+    """Which shelf this person is standing at.
+
+    One line now, because the question is the same one the till, the
+    dispensary and the mixing bench ask, and it was being answered five
+    different ways. This copy read the placement but never the `X-Branch`
+    header, so somebody with the run of the group who had PICKED a shop was
+    answered with their own instead of the one they chose.
+    """
     from ..services import branches as branch_svc
-    return branch_svc.default_branch(db).id
+    return branch_svc.standing_at(db, user)
 
 
 @router.get("/products/hide-reasons")

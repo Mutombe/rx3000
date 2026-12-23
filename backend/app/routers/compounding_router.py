@@ -69,7 +69,10 @@ def mix_at_the_counter(body: dict = Body(...), db: Session = Depends(get_db),
             form=body.get("form") or "",
             route=body.get("route") or "",
             keep_formula=bool(body.get("keep_formula")),
-            branch_id=(_branches.default_branch(db).id),
+            # The bench this was mixed on, not the flagged row. Same
+            # fault as the till: `default_branch` is Central Avenue, so
+            # every mix in the group was recorded against it.
+            branch_id=_branches.standing_at(db, user),
             pharmacy_id=tenancy.current_pharmacy_id(),
         )
     except counter_mixing.MixingError as exc:

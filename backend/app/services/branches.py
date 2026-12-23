@@ -159,6 +159,49 @@ def ensure_backfilled(db: Session) -> int:
     return filled
 
 
+def standing_at(db: Session, user, asked: int | None = None) -> int:
+    """`standing_branch`, with a shop the caller may name and never None.
+
+    NOT A SECOND OPINION. `standing_branch` above already works out where
+    somebody is standing and this delegates to it rather than re-deciding -
+    a near-copy with its own precedence is how two screens come to disagree
+    about which shop a row belongs to, which is the thing that function was
+    written to stop. This adds exactly two things to it, and nothing else:
+
+      A SHOP THE REQUEST NAMED, where that is one this person may see. An
+      area manager picks a branch and that is an answer; naming one outside
+      their reach is not, so it falls through rather than writing a row that
+      vanishes from their own screen the moment it exists.
+
+      AN ANSWER EVERY TIME. `standing_branch` returns None for somebody
+      covering several shops who has not said which, because the paths it
+      was written for should refuse rather than guess. The paths here cannot
+      refuse - a till that will not say whether it can sell something is
+      worse than one that answers for the shop the operator is placed at -
+      so the last resort is `default_branch`, which is the honest meaning of
+      a default: what is left when nobody has said anything at all.
+
+    WHY THE PIPES NEEDED IT. `default_branch` is the row flagged
+    `is_default`, at this group Central Avenue, and reaching for it directly
+    is how a till at Kwekwe came to ask Central Avenue's shelves: a
+    pharmacist stood at a counter holding 120 capsules and was told "This
+    branch has none of that in stock" while the inventory page beside her
+    said 120. The same trap had already been found in stock takes - seven
+    counts opened over Central Avenue by people standing in Chinamano - and
+    fixed there, in that one router. It was never the stock take's bug.
+    """
+    from .. import branch_scope
+
+    if asked:
+        seen = branch_scope.visible_branch_ids()
+        if seen is None or int(asked) in seen:
+            return int(asked)
+    standing = standing_branch(db, user)
+    if standing is not None:
+        return int(standing)
+    return default_branch(db).id
+
+
 def on_hand(db: Session, product_id: int, branch_id: int) -> int:
     """What is actually on the shelf at this branch.
 

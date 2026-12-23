@@ -40,10 +40,9 @@ def _till_branch(db: Session, user: User) -> int:
     resolved.
     """
     from ..services import branches as branch_svc
-    standing = branch_svc.standing_branch(db, user)
-    if standing is not None:
-        return int(standing)
-    return branch_svc.default_branch(db).id
+    # The same three lines stood in five files, and `default_branch` at the
+    # end of them is Central Avenue. Asked once, in one place, now.
+    return branch_svc.standing_at(db, user)
 
 
 
