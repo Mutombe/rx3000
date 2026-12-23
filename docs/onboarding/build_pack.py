@@ -36,6 +36,7 @@ from reportlab.lib import colors                              # noqa: E402
 from reportlab.lib.pagesizes import A4                        # noqa: E402
 from reportlab.lib.styles import ParagraphStyle               # noqa: E402
 from reportlab.lib.units import mm                            # noqa: E402
+from reportlab.pdfbase import pdfmetrics                      # noqa: E402
 from reportlab.platypus import (BaseDocTemplate, Frame,       # noqa: E402
                                 KeepTogether, PageBreak, PageTemplate,
                                 Paragraph as P, Spacer, Table as T,
@@ -129,8 +130,8 @@ def flow(blocks, st) -> list:
             ("TOPPADDING", (0, 0), (-1, -1), 1.5),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
         ]))
+        table.spaceBefore, table.spaceAfter = GAP["list"]
         out.append(table)
-        out.append(Spacer(1, 4))
         pending = []
 
     for kind, payload in blocks:
@@ -139,12 +140,11 @@ def flow(blocks, st) -> list:
             continue
         flush()
         if kind == "h2":
-            out.append(P(clean(payload), _with_next(st["section"], 10, 5)))
+            out.append(P(clean(payload), _with_next(st["section"], *GAP["h2"])))
         elif kind == "h3":
-            out.append(P(clean(payload), _with_next(st["strong"], 7, 3)))
+            out.append(P(clean(payload), _with_next(st["strong"], *GAP["h3"])))
         elif kind == "p":
-            out.append(P(clean(payload), st["body"]))
-            out.append(Spacer(1, 5))
+            out.append(P(clean(payload), _spaced(st["body"], *GAP["p"])))
         elif kind == "note":
             out.append(_panel(clean(payload), st, brand.TINT, st["small"]))
         elif kind == "warn":
@@ -180,7 +180,17 @@ def flow(blocks, st) -> list:
         if (isinstance(item, P)
                 and getattr(item.style, "keepWithNext", 0)
                 and isinstance(after, KeepTogether)):
-            paired.append(KeepTogether([item, after]))
+            # FLATTENED, NEVER NESTED. A `KeepTogether` holding another one
+            # does not behave: the pack's printer guide put its heading and a
+            # 139pt table onto page two while 589pt of page one stood empty,
+            # and the table was never the problem - measured, it fits five
+            # times over. reportlab resolves a `KeepTogether` against the
+            # frame at layout time and a nested one defeats that, so the
+            # inner content is lifted out and the two are one block.
+            merged = KeepTogether([item, *after._content])
+            merged.spaceBefore = getattr(item.style, "spaceBefore", 0)
+            merged.spaceAfter = getattr(after, "spaceAfter", 0)
+            paired.append(merged)
             i += 2
             continue
         paired.append(item)
@@ -209,6 +219,38 @@ def _with_next(style, before: float, after: float):
     return nxt
 
 
+#: THE VERTICAL RHYTHM, IN ONE PLACE: (before, after) in points.
+#:
+#: Every gap in the pack comes from here, and every one of them is a flowable's
+#: own `spaceBefore`/`spaceAfter` rather than a `Spacer` sitting between two
+#: things. That is the whole of the fix: platypus takes the gap between two
+#: flowables as the GREATER of what one wants after it and the next wants
+#: before it, so spacing stated this way collapses. A `Spacer` cannot collapse
+#: - it is a flowable in its own right - so the old mixture gave a heading
+#: after a paragraph a different gap from a heading after a table, and the
+#: page had no rhythm to it at all.
+#:
+#: A heading sits CLOSER to what it introduces than to what it follows. That
+#: asymmetry is what makes a section read as one block rather than as a line
+#: of type with text under it.
+GAP = {
+    "h2":    (13, 4),
+    "h3":    (9, 3),
+    "p":     (0, 6),
+    "list":  (1, 7),
+    "table": (2, 9),
+    "panel": (4, 9),
+    "sign":  (12, 0),
+}
+
+
+def _spaced(style, before: float, after: float):
+    """The same style with the pack's spacing on it."""
+    out = ParagraphStyle(f"{style.name}~", parent=style)
+    out.spaceBefore, out.spaceAfter = before, after
+    return out
+
+
 def _panel(text, st, fill, style) -> KeepTogether:
     """A tinted box. Kept together: a warning split over a page break is a
     warning half of whose readers see only the reassuring half."""
@@ -222,16 +264,34 @@ def _panel(text, st, fill, style) -> KeepTogether:
         ("LINEBEFORE", (0, 0), (0, -1), 2.2,
          brand.STOP if fill != brand.TINT else brand.NAVY),
     ]))
-    return KeepTogether([table, Spacer(1, 7)])
+    kept = KeepTogether([table])
+    kept.spaceBefore, kept.spaceAfter = GAP["panel"]
+    return kept
 
 
 #: The measure a table has to fit, in points. A4 less the two margins.
 MEASURE = A4[0] - 40 * mm
 
+#: And the height of the frame it sits in, for the same reason.
+FRAME = A4[1] - 34 * mm - 20 * mm
+
 #: A column wider than this is a paragraph, and a paragraph does not get to
 #: decide the whole table's proportions. 46 characters is about where a column
 #: stops being a label and starts being prose.
 CAP = 46
+
+
+#: The padding `brand.table_style` puts either side of a cell, in points.
+CELL_PAD = 12.0
+
+#: A cell no longer than this is a LABEL, and a label that wraps is a label
+#: that has broken its row's alignment. "Appendix A" is eleven characters.
+LABEL = 18
+
+
+def _text_width(text: str, font: str, size: float) -> float:
+    brand.use_fonts()
+    return pdfmetrics.stringWidth(text, font, size)
 
 
 def _widths(rows: list[list[str]]) -> list[float]:
@@ -243,21 +303,60 @@ def _widths(rows: list[list[str]]) -> list[float]:
     design - somebody writes in it - and auto gave it the width of the word
     "Agreed" while the column beside it wrapped "The currency the books are /
     kept in" mid-phrase. A form nobody can write on is not a form.
+
+    AND A LABEL IS MEASURED, NOT ESTIMATED. The first version shared the
+    measure out by CHARACTER COUNT, which is a guess about how wide a string
+    will be set - and it guessed "Appendix A" into a column a hair too narrow,
+    so the pack's own contents page broke it over two lines. Two rows of the
+    table were then a line taller than the rest and nothing lined up across
+    them. A column whose every cell is short is measured in the actual face at
+    the actual size and given exactly that, before anything else is shared
+    out; what is left over goes to the columns that genuinely hold prose.
     """
     cols = max(len(r) for r in rows)
-    weights: list[float] = []
+    fixed: dict[int, float] = {}
+    flex: dict[int, float] = {}
     for c in range(cols):
         cells = [str(r[c]) if c < len(r) else "" for r in rows]
         head, body = cells[0], cells[1:]
         if body and not any(t.strip() for t in body):
             # A COLUMN SOMEBODY FILLS IN BY HAND. Wide enough to write a date,
             # a name or a tick in, never just wide enough for its own heading.
-            weights.append(max(16.0, len(head) + 6.0))
+            # ROOM TO WRITE A DATE OR A TICK, and no more. This was 26mm,
+            # which is a comfortable hand-written line - and it squeezed the
+            # column beside it until the rows grew a line each, until the
+            # table no longer fitted the page it was on, until a whole page
+            # was left white. Generosity in one column is taken from another.
+            fixed[c] = max(
+                19 * mm,
+                _text_width(head, "Manrope-Semibold", 7.4) + CELL_PAD)
+        elif all(len(t) <= LABEL for t in cells):
+            widest = max(
+                [_text_width(t, "Manrope-Regular", 9.5) for t in body]
+                + [_text_width(head, "Manrope-Semibold", 7.4)])
+            fixed[c] = widest + CELL_PAD
         else:
             longest = max((len(t) for t in cells), default=1)
-            weights.append(float(max(10, min(longest, CAP))))
-    total = sum(weights) or 1.0
-    return [MEASURE * w / total for w in weights]
+            flex[c] = float(max(10, min(longest, CAP)))
+
+    spare = MEASURE - sum(fixed.values())
+    # NOT ENOUGH ROOM TO HONOUR THEM ALL. Rare, and it has to degrade to
+    # something rather than to a negative width: everything goes back to being
+    # shared by content, which wraps but does not raise.
+    if flex and spare < 20 * mm:
+        by_content = {**{c: w / 4 for c, w in fixed.items()}, **flex}
+        total = sum(by_content.values()) or 1.0
+        return [MEASURE * by_content[c] / total for c in range(cols)]
+    if flex:
+        total = sum(flex.values()) or 1.0
+        for c, w in flex.items():
+            fixed[c] = spare * w / total
+    else:
+        # Every column a label: spread the slack so the table still fills the
+        # measure rather than stopping short of the margin.
+        scale = MEASURE / max(sum(fixed.values()), 1.0)
+        fixed = {c: w * scale for c, w in fixed.items()}
+    return [fixed[c] for c in range(cols)]
 
 
 def _table(rows, st):
@@ -275,6 +374,7 @@ def _table(rows, st):
     body = [[P(clean(c), st["head"] if i == 0 else st["body"])
              for c in row] for i, row in enumerate(rows)]
     table = T(body, colWidths=_widths(rows), repeatRows=1, hAlign="LEFT")
+    table.spaceBefore, table.spaceAfter = GAP["table"]
     style = brand.table_style(len(body))
     # A RULE TO WRITE ON, in any column that is blank all the way down. It is
     # a form: the line is the instruction.
@@ -284,9 +384,25 @@ def _table(rows, st):
         if under and not any(t.strip() for t in under):
             style.append(("LINEBELOW", (c, 1), (c, -1), 0.4, brand.RULE))
     table.setStyle(TableStyle(style))
-    if len(body) <= 9:
-        return KeepTogether([table, Spacer(1, 8)])
-    return [table, Spacer(1, 8)]
+    # HELD WHOLE ONLY IF IT IS GENUINELY SMALL - MEASURED, NOT COUNTED.
+    #
+    # The rule was a row count, first nine and then six, and a row count is
+    # not the question. The training pack's curriculum is six rows of
+    # sentences and stands 300pt tall; the printer guide's is six rows of
+    # three words and stands 140pt. Held whole, the tall one jumped a page
+    # and left 58% of it white.
+    #
+    # So the table is wrapped at the measure and asked how tall it actually
+    # is. Under a third of the frame it is a small table and is kept whole,
+    # because a six-line table broken over a page break is harder to read
+    # than a page with some air on it. Over that it flows and repeats its
+    # heading, which is what a reader expects of a long table anyway.
+    _w, high = table.wrap(MEASURE, FRAME)
+    if high <= FRAME / 3:
+        kept = KeepTogether([table])
+        kept.spaceBefore, kept.spaceAfter = GAP["table"]
+        return kept
+    return [table]
 
 
 def _signatures(roles, st) -> KeepTogether:
@@ -303,7 +419,9 @@ def _signatures(roles, st) -> KeepTogether:
         ("LEFTPADDING", (0, 0), (0, -1), 0),
         ("TOPPADDING", (0, 0), (-1, -1), 10),
     ]))
-    return KeepTogether([Spacer(1, 6), table])
+    kept = KeepTogether([table])
+    kept.spaceBefore, kept.spaceAfter = GAP["sign"]
+    return kept
 
 
 def build(path: pathlib.Path, number: str, title: str, kind: str,
@@ -332,8 +450,8 @@ def build(path: pathlib.Path, number: str, title: str, kind: str,
     story: list = [
         P(clean(title), st["title"]),
         P(f"Document {number} of the {PRODUCT} pharmacy onboarding pack"
-          if number else f"{PRODUCT} pharmacy onboarding pack", st["sub"]),
-        Spacer(1, 10),
+          if number else f"{PRODUCT} pharmacy onboarding pack",
+          _spaced(st["sub"], 0, 13)),
     ]
     story += flow(blocks, st)
     doc.build(story)
