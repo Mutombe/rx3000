@@ -576,6 +576,19 @@ class ProductOut(ORM, ProductBase):
     #: that has not asked the question does not show a confident zero.
     here: Optional[int] = None
     here_undated: Optional[int] = None
+    #: WHETHER THIS MAY BE SOLD AT A TILL, AND WHERE TO TAKE IT IF NOT.
+    #:
+    #: `counter_only` used to DELETE scheduled lines from the till's search,
+    #: so a counter typing the full name of a medicine with 9 on the shelf
+    #: was told "Nothing on file matches". A product that exists, in stock,
+    #: in front of the person asking, reported as not existing. The rule was
+    #: right and the way it was expressed was a lie.
+    #:
+    #: Marked instead of removed: the line appears, the screen says it needs
+    #: a prescription and belongs in the dispensary, and the sale is still
+    #: refused by `pos_router.create_sale` whatever any client sends.
+    counter_sale: Optional[bool] = None
+    counter_note: Optional[str] = None
     #: TAKEN OFF THIS BRANCH'S SEARCHES, and why, in words.
     #:
     #: Only the products list fills these: it is the one screen that returns a

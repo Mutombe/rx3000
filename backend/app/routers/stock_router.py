@@ -102,15 +102,39 @@ def list_products(q: str = "", category: str = "", category_id: int = 0,
     search = _product_search(db, q, category, low_stock, category_id,
                              branch_id=standing,
                              include_hidden=include_hidden)
+    rows = search.limit(limit).all()
     if counter_only:
         from .. import schedule_policy
-        over_the_counter = schedule_policy.schedules_for_route("otc")
-        # An unclassified line is NOT assumed to be counter stock. `policy_for`
-        # falls back to the freest schedule for a null, and inheriting that
-        # here would put sixteen thousand unclassified imports back on the till
-        # the filter exists to protect.
-        search = search.filter(Product.schedule.in_(over_the_counter))
-    rows = search.limit(limit).all()
+        over_the_counter = set(schedule_policy.schedules_for_route("otc"))
+        # SAID, NOT HIDDEN.
+        #
+        # This filtered the scheduled lines OUT of the result. The intent was
+        # sound - do not offer a cashier something the sale will refuse - but
+        # the counter then typed the exact name of a medicine with 9 units on
+        # the shelf and read "Nothing on file matches". 193 of the 382
+        # products at one branch answered that way. A line that exists, in
+        # stock, two feet from the person asking, reported as not existing,
+        # which is a worse account of the rule than the refusal would have
+        # been.
+        #
+        # So the rows come back and carry their verdict. The sale is still
+        # refused by `pos_router.create_sale` whatever any client sends - the
+        # control has not moved, only the explanation has.
+        #
+        # An unclassified line is still NOT counter stock: `policy_for` falls
+        # back to the freest schedule for a null, and inheriting that here
+        # would put sixteen thousand unclassified imports on the till.
+        for row in rows:
+            ok = row.schedule in over_the_counter
+            row.counter_sale = ok
+            if not ok:
+                code = schedule_policy.code_for(row.schedule)
+                row.counter_note = (
+                    f"{code}. Dispense it against a prescription - it cannot "
+                    f"be sold at the till."
+                    if row.schedule is not None else
+                    "Not classified yet, so it cannot be sold at the till "
+                    "until somebody says what it is.")
     branch_id = standing
     # WHAT IS HIDDEN, AND WHY, on the one screen that is shown it. Asked once
     # for the whole page rather than per row.

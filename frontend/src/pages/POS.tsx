@@ -4511,13 +4511,25 @@ export default function POS() {
             )}
             {results.map((p, i) => (
               <div key={p.id}
-                   className={`product-pick${tillList.row(scriptHits.length + i).className}`}
+                   className={`product-pick${tillList.row(scriptHits.length + i).className}`
+                     + (p.counter_sale === false ? " is-not-for-the-till" : "")}
                    onMouseEnter={tillList.row(scriptHits.length + i).onMouseEnter}
-                   onClick={() => addToCart(p, 1, "hand")}>
+                   /* A LINE THE TILL MAY NOT SELL IS SHOWN AND NOT ADDED.
+                      The server used to leave these out of the answer
+                      entirely, so typing the full name of a medicine with 9
+                      on the shelf read "Nothing on file matches". It is
+                      listed now, with what it is and where to take it, and
+                      pressing it does nothing rather than basketing
+                      something the sale will refuse. */
+                   onClick={() => { if (p.counter_sale !== false)
+                                      addToCart(p, 1, "hand"); }}>
                 <span>
                   <b>{p.name}</b> {p.strength}
                   {p.category === "airtime" && <span className="badge set-beside">airtime</span>}
                   {p.schedule >= 5 && <span className="badge sched set-beside">{sched(p.schedule)}</span>}
+                  {p.counter_sale === false && (
+                    <span className="cell-note">{p.counter_note}</span>
+                  )}
                 </span>
                 <span className="muted" title={p.category === "airtime" ? "" : shelfSays(p)}>
                   {/* THE BRANCH FIGURE, IN PACKS, BECAUSE THAT IS WHAT THE

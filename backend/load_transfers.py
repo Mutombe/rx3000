@@ -112,13 +112,34 @@ def make_missing(db, ref: str, code: str, cost: float, branch_id: int):
     # TypeError after the reversal had already run, which emptied two
     # receipts and took 160 lines off the shelf: a reversal followed by a
     # crash is a reversal with no reload behind it.
+    # THE SCHEDULE IS NOT A DEFAULT. This hard-coded `schedule=0`, which
+    # filed BISOPROLOL 5MG (BILOCOR), a beta-blocker, and OFLOXACIN
+    # OPTHALMIC EYE DROPS, a fluoroquinolone, as GENERAL SALE - sellable at
+    # a till with no prescription - when every other bisoprolol and every
+    # other fluoroquinolone in the catalogue is schedule 4. A convenience
+    # default on this column is a medicine let out of its controls.
+    #
+    # Taken from the catalogue's own filing of the same molecule where it
+    # has one, and otherwise left UNSET. Unclassified is not general sale:
+    # the till reports it as "not classified yet, so it cannot be sold here"
+    # and a pharmacist decides, which is the right person.
+    first = (name.split() or [""])[0]
+    kin = (db.query(Product.schedule)
+           .filter(Product.pharmacy_id == PHARMACY, Product.active,
+                   Product.name.ilike(f"{first}%"),
+                   Product.schedule.isnot(None))
+           .all()) if len(first) >= 5 else []
+    inherited = max((k[0] for k in kin), default=None)
     row = Product(pharmacy_id=PHARMACY, name=name, stock_code=stock_code,
                   pack_size=str(pack), units_per_pack=pack,
                   cost_price=round(cost, 2), unit_price=0.0,
-                  quantity_on_hand=0, active=True, schedule=0)
+                  quantity_on_hand=0, active=True, schedule=inherited)
     db.add(row)
     db.flush()
-    return row, f"created from the page: {why}"
+    return row, (f"created from the page: {why}"
+             + (f" - filed schedule {inherited} like its kin"
+                if inherited else " - LEFT UNCLASSIFIED; a "
+                "pharmacist must say what it is"))
 
 
 def find(db, code: str, name: str, ref: str = ""):

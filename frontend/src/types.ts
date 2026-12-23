@@ -137,6 +137,13 @@ export interface Product {
   /** Units here with no expiry recorded — real stock the counter cannot draw
    *  until somebody reads the date off the pack. */
   here_undated?: number | null;
+  /** Whether a till may sell this, and where to take it if not. The server
+   *  used to DROP scheduled lines from the till's search, so a counter
+   *  typing the full name of a medicine with 9 on the shelf was told
+   *  "Nothing on file matches". They come back marked now; the sale is
+   *  still refused server-side, so the control has not moved. */
+  counter_sale?: boolean | null;
+  counter_note?: string | null;
   /** TAKEN OFF THIS BRANCH'S SEARCHES, and why, in words.
    *
    *  Only the products list ever sees a hidden row at all - it is where the
