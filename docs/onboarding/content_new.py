@@ -1,7 +1,7 @@
 """Documents the source pack did not contain.
 
 Each is written to the same shape as the ones it sits beside: what the
-document is for, what the pharmacy must decide, what Bit Studio will do, and
+document is for, what the pharmacy must decide, what RX5000 will do, and
 a place for somebody to sign. Where a figure or a screen is named, it is the
 product's own name for it.
 """
@@ -40,7 +40,7 @@ NEW_DOCUMENTS = [
  ]),
  ("note", "A trial balance that does not balance cannot be loaded. Where the "
           "outgoing system cannot produce one, the pharmacy's accountant must "
-          "supply it. Bit Studio will not invent a suspense figure to make the "
+          "supply it. RX5000 will not invent a suspense figure to make the "
           "two sides meet without the pharmacy's written instruction."),
  ("h2", "3. Controls to be configured"),
  ("table", [
@@ -64,7 +64,7 @@ NEW_DOCUMENTS = [
    ["Debtor age analysis against the ledger", "", ""],
    ["Stock count against the ledger", "", ""],
  ]),
- ("sign", ["Pharmacy — accountable person", "Bit Studio — implementation lead"]),
+ ("sign", ["Pharmacy — accountable person", "RX5000 — implementation lead"]),
 ]),
 
 # ----------------------------------------------------------------- 18 ------
@@ -126,7 +126,7 @@ NEW_DOCUMENTS = [
    ["Pharmacist registration", "", "", ""],
    ["", "", "", ""],
  ]),
- ("sign", ["Pharmacy — responsible person", "Bit Studio — implementation lead"]),
+ ("sign", ["Pharmacy — responsible person", "RX5000 — implementation lead"]),
 ]),
 
 # ----------------------------------------------------------------- 19 ------
@@ -204,7 +204,7 @@ NEW_DOCUMENTS = [
    ["Chasing short payments and queries", "", ""],
    ["Monthly recovery report to the owner", "", ""],
  ]),
- ("sign", ["Pharmacy — claims responsible", "Bit Studio — implementation lead"]),
+ ("sign", ["Pharmacy — claims responsible", "RX5000 — implementation lead"]),
 ]),
 
 # ----------------------------------------------------------------- 20 ------
@@ -212,8 +212,8 @@ NEW_DOCUMENTS = [
  ("p", "RX5000 prints to several different devices and sends each the "
        "language it speaks. This guide covers how a till is set up, how it is "
        "proved, and what to check when nothing comes out. It is written so "
-       "that a pharmacy's own IT support can follow it without calling Bit "
-       "Studio."),
+       "that a pharmacy's own IT support can follow it without calling "
+       "RX5000."),
  ("h2", "1. What prints where"),
  ("table", [
    ["Document", "Device", "Language"],
@@ -287,7 +287,7 @@ NEW_DOCUMENTS = [
    ["First character of each line cut off", "Sticker size too wide for the label"],
    ["Everything queued and stuck", "ESC/POS sent to a ZPL printer"],
  ]),
- ("sign", ["Pharmacy — IT contact", "Bit Studio — installer"]),
+ ("sign", ["Pharmacy — IT contact", "RX5000 — installer"]),
 ]),
 
 # ----------------------------------------------------------------- 21 ------
@@ -303,7 +303,7 @@ NEW_DOCUMENTS = [
    ["Supplier catalogue and prices", "Suppliers", "Supplier's own export"],
    ["Remittance advices", "Remittances", "Structured file, spreadsheet, or switch pull"],
    ["Opening stock at a new branch", "Branch Transfers or Receive Stock", "In the product"],
-   ["Funder formulary and drug codes", "Control Panel", "Loaded by Bit Studio"],
+   ["Funder formulary and drug codes", "Control Panel", "Loaded by RX5000"],
  ]),
  ("h2", "2. Exports the pharmacy can produce"),
  ("p", "Every list screen in RX5000 exports what is on it, under the filters "
@@ -339,6 +339,6 @@ NEW_DOCUMENTS = [
  ("warn", "An export of patient and prescription data is personal data. Store "
           "it as carefully as the system stores it, and never send it through "
           "an ordinary group chat or an unencrypted email."),
- ("sign", ["Pharmacy — data owner", "Bit Studio — implementation lead"]),
+ ("sign", ["Pharmacy — data owner", "RX5000 — implementation lead"]),
 ]),
 ]

@@ -49,16 +49,37 @@ from content_new import NEW_DOCUMENTS                         # noqa: E402
 
 SOURCE = pathlib.Path(r"C:\Users\PC\Downloads"
                       r"\RX5000_Pharmacy_Onboarding_Documentation_Pack.docx")
-VENDOR = "Bit Studio (Pvt) Ltd"
+VENDOR = "RX5000"
 PRODUCT = "RX5000"
 STAMP = date.today().strftime("%d %B %Y")
 
 #: Characters Word uses that a PDF font has but an un-escaped XML string in
 #: reportlab does not survive. Replaced rather than stripped: an em-dash that
 #: becomes a question mark is a document somebody has to apologise for.
+#: THE NAME THE PACK GOES OUT UNDER, however the source spells it.
+#:
+#: Most of this pack is read out of a Word document, so renaming the vendor
+#: in the Python was only ever half of it - 16 pages still said Bit Studio
+#: because that is what the .docx says. Substituted HERE, at the one point
+#: every line of source text passes through, so a new .docx cannot
+#: reintroduce it and nobody has to remember to edit Word.
+#:
+#: Longest first: "Bit Studio (Pvt) Ltd" has to be matched before "Bit
+#: Studio", or the shorter rule fires and leaves "RX5000 (Pvt) Ltd".
+RENAMED = (
+    ("Bit Studio (Pvt) Ltd", "RX5000"),
+    ("Bit Studio (Pvt) Ltd.", "RX5000"),
+    ("BitStudio", "RX5000"),
+    ("Bit Studio", "RX5000"),
+)
+
+
 def clean(text: str) -> str:
     out = (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
-    return out.replace("\u2019", "\u2019").replace("\xa0", " ").strip()
+    out = out.replace("\u2019", "\u2019").replace("\xa0", " ")
+    for was, now in RENAMED:
+        out = out.replace(was, now)
+    return out.strip()
 
 
 # ------------------------------------------------------------------ reading
@@ -246,9 +267,21 @@ def _with_next(style, before: float, after: float):
 #: spaceAfter the only thing deciding the gap, and therefore the same gap
 #: whatever follows. Before is roughly twice after, which is what makes a
 #: section read as one block.
+# MEASURED OFF THE BUILT PAGES, NOT CHOSEN. A heading belongs to what
+# FOLLOWS it, so the space above has to be clearly larger than the space
+# below or the eye reads it as the tail of the paragraph before. At (22, 10)
+# the built pages came out at 21.3pt above and 8.4pt below - a ratio of
+# 2.5:1, which is not enough separation to make a section start look like
+# one, and was reported twice as the headings not being spaced.
+#
+# These give about 29pt above and 6.5pt below: 4.5:1 on an h2 and 3.5:1 on
+# an h3. The numbers are the GAP THE STYLE ASKS FOR, and platypus takes
+# max(previous.spaceAfter, next.spaceBefore) between two flowables, so the
+# space above a heading is this value against the body's 9 and the space
+# below is this value against the body's 0.
 GAP = {
-    "h2":    (22, 10),
-    "h3":    (15, 7),
+    "h2":    (30, 8),
+    "h3":    (21, 6),
     "p":     (0, 9),
     "list":  (0, 10),
     "table": (0, 12),
