@@ -208,6 +208,30 @@ def list_products_paged(
         _product_search(db, q, category, low_stock, branch_id=standing,
                         include_hidden=include_hidden),
         page=page, per_page=per_page)
+    # WHAT IS ACTUALLY ON THE SHELF. The sibling `list_products` has filled
+    # this since the day somebody read "0 on hand" over 287,935 undated units
+    # and ordered more of what was already there. THIS endpoint - the browse
+    # list, the one the inventory page actually calls - never did, and
+    # `ProductOut.here` is not a column, so `model_validate` left it null and
+    # every row on the products page read zero. At every branch, for everyone,
+    # for as long as paging has existed. A delivery of 424 lines went onto the
+    # Kwekwe shelf and the screen that exists to show it said nothing had
+    # arrived.
+    #
+    # Same two figures as the sibling, for the same reason: `here` is what can
+    # be handed over, `here_undated` is what is here and cannot go out yet.
+    # Reporting only the first is how a full shelf reads as an empty one.
+    from ..services import branches as branch_svc
+    ids = [r.id for r in result.items]
+    if ids:
+        sellable = branch_svc.on_hand_many(
+            db, ids, standing, sellable_only=True)
+        everything = branch_svc.on_hand_many(db, ids, standing)
+        for row in result.items:
+            row.here = sellable.get(row.id, 0)
+            row.here_undated = max(
+                0, int(everything.get(row.id, 0)) - int(sellable.get(row.id, 0)))
+
     if include_hidden:
         from ..models import HiddenProduct
         from ..services import product_visibility

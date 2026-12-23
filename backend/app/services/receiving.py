@@ -46,6 +46,8 @@ same factor and looks perfectly reasonable.
 """
 from __future__ import annotations
 
+import logging
+
 from datetime import date, datetime
 
 from fastapi import HTTPException
@@ -58,6 +60,8 @@ from ..models import (GoodsReceipt, GoodsReceiptLine, Product, StockBatch,
 from ..tenancy import current_pharmacy_id
 from . import grv
 from . import quarantine
+
+log = logging.getLogger(__name__)
 
 #: A markup this far above cost is almost always a typed mistake - a cost
 #: keyed into the markup box, or a percentage entered as a multiplier. Not a
@@ -367,13 +371,52 @@ def remove_line(db: Session, *, user, receipt: GoodsReceipt,
                            getattr(user, "id", None),
                            reference=receipt.grv_number, in_packs=True,
                            notes=f"keyed in error on {receipt.grv_number}")
-        if line.batch_id:
-            batch = db.query(StockBatch).filter(
-                StockBatch.id == line.batch_id).first()
-            if batch is not None:
-                taken = int(line.quantity) * product.per_pack
-                batch.quantity_remaining = max(
-                    0, (batch.quantity_remaining or 0) - taken)
+        # AND THE BATCH HAS TO COME DOWN WHETHER OR NOT THE LINE KNOWS WHICH
+        # ONE IT WAS.
+        #
+        # `batch_id` was not being recorded at all until the flush above it was
+        # added today, and 7 of 302 Kwekwe lines still cannot be matched to a
+        # batch. For every one of those, this used to write the reversal
+        # movement, take the group figure down, and LEAVE THE STOCK ON THE
+        # SHELF - so the branch held goods no paperwork accounted for, the
+        # group total and the branch total disagreed, and nothing on any screen
+        # looked wrong. 30 products at Kwekwe drifted that way, one of them
+        # holding 300 units against a net movement of nought.
+        #
+        # NEWEST FIRST where the line cannot say. The goods being reversed were
+        # booked in moments ago, so the batch they went into is the most recent
+        # one for that product in that branch; taking it off the oldest would
+        # age the shelf by consuming stock that has been there for months.
+        taken = int(line.quantity) * product.per_pack
+        batch = (db.query(StockBatch).filter(StockBatch.id == line.batch_id)
+                 .first()) if line.batch_id else None
+        if batch is not None:
+            batch.quantity_remaining = max(
+                0, (batch.quantity_remaining or 0) - taken)
+        else:
+            left = taken
+            candidates = (db.query(StockBatch)
+                          .filter(StockBatch.product_id == product.id,
+                                  StockBatch.branch_id == receipt.branch_id,
+                                  StockBatch.quantity_remaining > 0)
+                          .order_by(StockBatch.id.desc()).all())
+            for candidate in candidates:
+                if left <= 0:
+                    break
+                off = min(left, int(candidate.quantity_remaining or 0))
+                candidate.quantity_remaining = (
+                    int(candidate.quantity_remaining or 0) - off)
+                left -= off
+            if left > 0:
+                # Said, not swallowed. The shelf did not hold what the line
+                # claims was put on it, which is worth knowing at the next
+                # count rather than being quietly rounded to zero.
+                log.warning(
+                    "Reversing %s on %s: %s units of %s could not be taken "
+                    "off any batch at branch %s - the shelf held less than "
+                    "the line booked.",
+                    line.id, receipt.grv_number, left, product.name,
+                    receipt.branch_id)
     receipt.goods_total = round(
         (receipt.goods_total or 0.0)
         - (line.quantity or 0) * (line.unit_cost or 0.0), 2)
