@@ -157,6 +157,25 @@ S5 = [
 #: monitoring. Both S3 and S4 require a script, so the split between them is
 #: precision rather than permission.
 S4 = [
+    # FOUND ON AN OPEN SHELF AT CAREXPRESS, 23 DEC 2026. Each of these was
+    # sitting at S0 - general sale, sellable by anybody with no prescription
+    # - with stock behind it, because no fragment here reached the name.
+    # SULPIRIDE is an antipsychotic and there were 11,744 units of it.
+    #
+    # They are listed first so the reason they exist is the first thing read
+    # when somebody next wonders whether this table is worth extending.
+    "sulpiride",          # antipsychotic, 11,744 units at S0
+    "prazosin",           # alpha blocker, 4,883 at S0
+    "amiloride",          # potassium-sparing diuretic (URAZIDE), 16,676
+    "urazide",            # the brand, which is how it is filed here
+    "ranolazine", "nizacard",   # antianginal
+    "darrow",             # intravenous fluid, 30,000ml at S0
+    "half darrow",
+    "doxazosin", "terazosin", "tamsulosin",   # the rest of the alpha blockers
+    "indapamide", "spironolactone", "bumetanide",  # the rest of the diuretics
+    "amisulpride", "haloperidol", "flupenthixol",  # the rest of this class
+    "zuclopenthixol", "risperidone", "quetiapine", "olanzapine",
+
     # cytotoxics and immunosuppressants — the class the sample turned up
     "temozol", "temozalam", "cyclophosphamide", "cisplatin", "carboplatin",
     "doxorubicin", "vincristine", "vinblastine", "etoposide", "fluorouracil",
