@@ -233,14 +233,27 @@ def _with_next(style, before: float, after: float):
 #: A heading sits CLOSER to what it introduces than to what it follows. That
 #: asymmetry is what makes a section read as one block rather than as a line
 #: of type with text under it.
+#: MEASURED OFF THE BUILT PAGES, NOT CHOSEN. The first set put 4pt after a
+#: 13pt heading, and a glyph box carries its own descender slack, so what
+#: actually printed was 2.4pt of white between a section heading and its
+#: first line - the heading read as part of the paragraph. Worse, it VARIED:
+#: 2.4pt before a paragraph, 4.0pt before a list, 5.5pt before a table,
+#: because each of those brings its own spaceBefore and platypus takes the
+#: greater of the two.
+#:
+#: So the gap after a heading is set wide enough to survive that slack, and
+#: every block's spaceBefore is 0 or near it - which makes the heading's own
+#: spaceAfter the only thing deciding the gap, and therefore the same gap
+#: whatever follows. Before is roughly twice after, which is what makes a
+#: section read as one block.
 GAP = {
-    "h2":    (13, 4),
-    "h3":    (9, 3),
-    "p":     (0, 6),
-    "list":  (1, 7),
-    "table": (2, 9),
-    "panel": (4, 9),
-    "sign":  (12, 0),
+    "h2":    (22, 10),
+    "h3":    (15, 7),
+    "p":     (0, 9),
+    "list":  (0, 10),
+    "table": (0, 12),
+    "panel": (3, 12),
+    "sign":  (14, 0),
 }
 
 

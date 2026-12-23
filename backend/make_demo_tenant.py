@@ -63,6 +63,9 @@ ap.add_argument("--local", action="store_true",
 ap.add_argument("--db", default="",
                 help="an explicit SQLite file, for a clean rehearsal")
 ap.add_argument("--days", type=int, default=90)
+ap.add_argument("--finish", action="store_true",
+                help="a build that stopped part way: spread and issue the "
+                     "accounts, seed nothing")
 ARGS = ap.parse_args()
 
 os.environ["DATABASE_URL"] = (
@@ -218,16 +221,27 @@ def main() -> int:
             patients = db.execute(text(
                 "SELECT COUNT(*) FROM patients WHERE pharmacy_id = :p"),
                 {"p": pid}).scalar() or 0
-        if trade >= 200 or patients >= 1000:
+        # THE GUARD IS RIGHT AND IT CANNOT TELL THE TWO APART. A tenant
+        # holding six thousand sales is either somebody's pharmacy or a
+        # demonstration whose build stopped part way - and the first run of
+        # this against production did stop part way, because Neon closed the
+        # connection during the dispensary stage. So the refusal stands and
+        # `--finish` is the operator saying which of the two it is: it seeds
+        # nothing at all, and only spreads and issues the accounts.
+        if (trade >= 200 or patients >= 1000) and not ARGS.finish:
             raise SystemExit(
                 f"REFUSING: pharmacy {pid} ({TENANT!r}) already holds "
-                f"{trade:,} sales and {patients:,} patients. That is "
-                f"somebody's pharmacy, not a demonstration. Nothing written.")
+                f"{trade:,} sales and {patients:,} patients. That is either "
+                f"somebody's pharmacy or a build that stopped part way. "
+                f"Nothing written. Pass --finish if it is the second.")
 
         token = tenancy.set_current_pharmacy(pid)
         try:
             made = _branches(db, pid)
-            _seed(db)
+            if not ARGS.finish:
+                _seed(db)
+            else:
+                say("--finish: seeding skipped, nothing new written")
             _spread(db, pid, made)
             _place(db, made)
             issued = _accounts(db, made)
