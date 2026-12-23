@@ -280,20 +280,35 @@ yours, _, your_mates = seen_by(THEIRS)
 bosses, _, boss_mates = seen_by(BOSS)
 _, _, counting_mates = seen_by(COUNTING)
 
-print("\n  THE HISTORY")
-check(THERE not in mine,
-      "a dispensing handed over at the other shop is not in this one's history")
-check(HERE in mine,
-      "this shop's own dispensing is in its history")
-check(None in mine,
-      "a dispensing with no branch - history from before branches - is still "
-      "readable here")
-check(HERE not in yours,
-      "and the other shop does not see ours either, so this is a filter and "
-      "not an ordering accident")
-check(sorted(bosses, key=lambda b: (b is None, b)) == sorted(
-          [HERE, THERE, None], key=lambda b: (b is None, b)),
-      "an administrator reads every shop's history")
+#: IS THE THING THIS GUARDS ACTUALLY SHIPPED?
+#:
+#: The dispensing half was turned off after it crash-looped the API - see
+#: the note in `branch_scope.branch_scoped_models`. A guard for a feature
+#: that is deliberately not shipped must not fail every run, because a
+#: suite with a permanent red in it is a suite nobody reads. It must not
+#: quietly pass either. So it says which, and the STAFF half - which is
+#: shipped and working - is checked either way.
+SCOPED = "Dispensing" in [m.__name__ for m in branch_scope.branch_scoped_models()]
+
+if not SCOPED:
+    print("\n  THE HISTORY: not checked - `Dispensing` is deliberately out of")
+    print("  `branch_scoped_models` after the crash loop. Put it back and")
+    print("  these five checks run again.")
+else:
+    print("\n  THE HISTORY")
+    check(THERE not in mine,
+          "a dispensing handed over at the other shop is not in this one's "
+          "history")
+    check(HERE in mine, "this shop's own dispensing is in its history")
+    check(None in mine,
+          "a dispensing with no branch - history from before branches - is "
+          "still readable here")
+    check(HERE not in yours,
+          "and the other shop does not see ours either, so this is a filter "
+          "and not an ordering accident")
+    check(sorted(bosses, key=lambda b: (b is None, b)) == sorted(
+              [HERE, THERE, None], key=lambda b: (b is None, b)),
+          "an administrator reads every shop's history")
 
 print("\n  THE SCRIPT ITSELF IS NOT SCOPED")
 check(my_scripts == 1,

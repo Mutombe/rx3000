@@ -271,6 +271,21 @@ def add_line(db: Session, *, user, receipt: GoodsReceipt, product: Product,
             branch_id=receipt.branch_id)
 
     hurt = (condition or "good") == "damaged"
+    # FLUSHED SO THE BATCH HAS AN ID BEFORE THE LINE RECORDS IT.
+    #
+    # `grv.line` is handed the batch and stores `batch.id` - and a batch that
+    # has only been `db.add`ed has no id yet, so it stored None. Measured on
+    # the live estate: 1 of 217 goods receipt lines carried a batch_id, and
+    # the one that did was a damaged line, because the quarantine branch
+    # below flushes for its own reasons and happened to fix it on the way.
+    #
+    # The stock was never wrong - the batch exists, on the right shelf, at
+    # the right cost. What was missing is the pointer from the delivery's
+    # line back to the batch it created, which is what the goods received
+    # voucher prints the batch number and expiry from. So every voucher said
+    # "no batch recorded" against lines where somebody had typed one in.
+    if made is not None:
+        db.flush()
     line = grv.line(db, receipt, product=product, packs=packs,
                     unit_cost=pack_cost, batch=made,
                     batch_number=(batch_number or "").strip()[:50],

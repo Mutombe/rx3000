@@ -3704,7 +3704,16 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
  * written - a decision a screen states rather than one this rule guesses. */
 .dt td:not(.wrap):not(.clip-2) > :is(div, p):not(.cell-own-line):not(
   .form-row, .txn-bodies, .cr-row-acts, .cu-actions, .lb-cols,
-  .line-list, .count-cell, .disp-touched, .clamp-2, .cr-theirs, .clip
+  .line-list, .count-cell, .disp-touched, .clamp-2, .cr-theirs, .clip,
+  /* A ROW OF BUTTONS IS NOT A CONTINUATION OF A SENTENCE.
+     `.btn-row` is `display: flex` and this was overriding it to `inline`,
+     so every button row inside a table cell lost its layout and ran
+     together as plain text - and then took the separator dot in front of
+     it, which is how it was reported: "remove the stupid dots". The dot
+     was the visible half; the collapsed row was the half that made two
+     downloads look like words rather than controls. Five pages put a
+     `.btn-row` in a cell, so this was never one screen's problem. */
+  .btn-row
 ) {
   display: inline;
   /* A margin that used to push a block DOWN now pushes the line ALONG, which
@@ -3715,7 +3724,16 @@ label > :is(input:not([type="checkbox"]):not([type="radio"]),
    reads "value - one - two - three" rather than growing a stray dot. */
 .dt td:not(.wrap):not(.clip-2) > :is(div, p):not(.cell-own-line):not(
   .form-row, .txn-bodies, .cr-row-acts, .cu-actions, .lb-cols,
-  .line-list, .count-cell, .disp-touched, .clamp-2, .cr-theirs, .clip
+  .line-list, .count-cell, .disp-touched, .clamp-2, .cr-theirs, .clip,
+  /* A ROW OF BUTTONS IS NOT A CONTINUATION OF A SENTENCE.
+     `.btn-row` is `display: flex` and this was overriding it to `inline`,
+     so every button row inside a table cell lost its layout and ran
+     together as plain text - and then took the separator dot in front of
+     it, which is how it was reported: "remove the stupid dots". The dot
+     was the visible half; the collapsed row was the half that made two
+     downloads look like words rather than controls. Five pages put a
+     `.btn-row` in a cell, so this was never one screen's problem. */
+  .btn-row
 )::before {
   content: " \00b7 ";
   opacity: 0.55;
@@ -25160,6 +25178,25 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 }
 .feed-note .btn-row > .btn.ghost:hover,
 .feed-note .btn-row > button.ghost:hover { border-color: var(--ink-mid); }
+
+/* AND THE SAME IS TRUE OF A ROW OF ACTIONS IN A TABLE CELL.
+ *
+ * The reasoning above was written for a card and is not about cards: it is
+ * about a row of quiet actions with nothing solid among them. A delivery's
+ * row offers "Receival note" and "GRV" and, where it is still a draft,
+ * "Carry on" - and rendered at 1634px the two downloads drew as two words
+ * beside one button, which is how they were reported. Somebody looking at
+ * that row cannot tell that two of the three things in it are pressable.
+ *
+ * Scoped to `td.actions`, which is the column every table in the product
+ * keeps its controls in, so a borderless ghost is still borderless
+ * everywhere it is standing beside something loud. */
+.dt td.actions .btn-row > .btn.ghost,
+.dt td.actions .btn-row > button.ghost {
+  border-color: var(--line); color: var(--ink-mid);
+}
+.dt td.actions .btn-row > .btn.ghost:hover,
+.dt td.actions .btn-row > button.ghost:hover { border-color: var(--ink-mid); }
 
 /* ---- a difference between two branches --------------------------------- *
  *

@@ -266,7 +266,26 @@ def branch_scoped_models() -> list[type]:
         # the system they used before and have no branch recoverable from
         # anywhere. Hiding those would make every branch's history start on
         # the day this shipped.
-        "Dispensing",
+        #
+        # ---- TURNED OFF, AND NOT BECAUSE IT IS WRONG --------------------
+        #
+        # Shipping this crash-looped the API. It booted clean in twelve
+        # seconds, served normally, and died on 2GB about two minutes in
+        # under ordinary counter traffic, over and over, until it was rolled
+        # back. The data behind it is correct and still in place: every
+        # dispensing is attributed to the shop that handed it over.
+        #
+        # The leading explanation was that `dispensings` had no index on
+        # `branch_id`, so every query touching one did a sequential scan of
+        # 334,000 rows while several tills polled. The index now exists -
+        # and it took the measured query from 0.40s to 0.24s, which is an
+        # improvement and nowhere near enough to explain two gigabytes. So
+        # the cause is NOT established, and a pharmacy mid-trading is not
+        # where an unproven theory gets tested.
+        #
+        # It goes back on its own, after the memory is watched through a
+        # full crash interval rather than after a health check says 200.
+        # "Dispensing",
         # A count is reconciled line by line, and a line that has to join to
         # its parent to say where it was counted gets reported without it.
         "StockTakeLine",
