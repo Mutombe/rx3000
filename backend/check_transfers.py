@@ -62,6 +62,20 @@ def main() -> int:
 
         total = round(sum(l[4] for l in lines), 2)
         packs = sum(l[2] for l in lines)
+        # A DOCUMENT WHOSE TOTAL THE SCAN CUT OFF CANNOT BE RECONCILED, and
+        # saying so is the whole point. CRN0002399's printed total reads
+        # "905.9" with a digit missing, so there is nothing to check the
+        # lines against - only each line's own arithmetic, which is weaker:
+        # it catches a misread digit and not a line missed altogether.
+        if doc["printed_total"] is None:
+            print(f"  {'OK  ' if not wrong else 'FAIL'} {ref:12s} "
+                  f"{len(lines):>3} lines  nett {total:>9,.2f} / "
+                  f"the page's total is CUT OFF BY THE SCAN - per-line "
+                  f"arithmetic only")
+            for w in wrong:
+                print(f"        line: {w}")
+                bad.append(f"{ref}: {w}")
+            continue
         money_gap = round(abs(total - doc["printed_total"]), 2)
         count_gap = abs(packs - doc["printed_items"])
 
