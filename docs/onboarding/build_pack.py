@@ -79,6 +79,14 @@ def clean(text: str) -> str:
     out = out.replace("\u2019", "\u2019").replace("\xa0", " ")
     for was, now in RENAMED:
         out = out.replace(was, now)
+    # AND A RENAME CAN COLLIDE WITH THE NAME ALREADY THERE. The source says
+    # "For Bit Studio / RX5000:" in a signing cell, so substituting the
+    # vendor turned it into "For RX5000 / RX5000:". Collapsed after the
+    # renames, not during, because the duplicate only exists once they have
+    # run.
+    for doubled in ("RX5000 / RX5000", "RX5000/RX5000", "RX5000 RX5000"):
+        while doubled in out:
+            out = out.replace(doubled, "RX5000")
     return out.strip()
 
 
@@ -451,14 +459,51 @@ def _table(rows, st):
     return [table]
 
 
+#: How tall the role line is allowed to be before the rule under it moves.
+#: Two lines of `small`, so "Pharmacy - accountable person" and a one-word
+#: role put their rules at the same height.
+ROLE_HEIGHT = 26
+
+
 def _signatures(roles, st) -> KeepTogether:
-    """Two signing blocks side by side, each with a rule to sign on."""
+    """Signing blocks side by side, each with a rule to sign on.
+
+    A DRAWN LINE, NOT A ROW OF UNDERSCORES, AND A FIXED HEIGHT ABOVE IT.
+    Each cell used to be one paragraph - role, three breaks, twenty-nine
+    underscores, caption - and it failed in two ways at once the first time
+    a role needed two lines.
+
+    The underscores are text, so they WRAP: a column narrower than the run
+    put four of them on a line of their own under the rule, which reads as
+    a second, shorter thing to sign. And a role that wrapped pushed
+    everything below it down, so in a three-column block the middle rule
+    sat lower than the two beside it and the captions stepped down the
+    page.
+
+    Three rows now: the role in a cell of fixed height, a rule drawn by
+    LINEBELOW which cannot wrap or overflow, and the caption. However the
+    role breaks, every rule in the row is at the same height.
+    """
     cells = []
     for role in roles:
-        cells.append(P(f"{clean(role)}<br/><br/><br/>"
-                       f"_____________________________<br/>"
-                       f"<font size=7.6>Name, signature and date</font>",
-                       st["small"]))
+        inner = T([[P(clean(role), st["small"])],
+                   [""],
+                   [P("<font size=7.6>Name, signature and date</font>",
+                      st["small"])]],
+                  colWidths=[None], rowHeights=[ROLE_HEIGHT, 14, None])
+        inner.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ("TOPPADDING", (0, 0), (-1, -1), 0),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            # The rule itself. Under the empty middle row, so it spans the
+            # column exactly and stops where the column stops.
+            ("LINEBELOW", (0, 1), (0, 1), 0.6, brand.LINE
+             if hasattr(brand, "LINE") else colors.HexColor("#9aa3b2")),
+            ("TOPPADDING", (0, 2), (0, 2), 4),
+        ]))
+        cells.append(inner)
     table = T([cells], colWidths=[None] * len(cells), hAlign="LEFT")
     table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -471,7 +516,17 @@ def _signatures(roles, st) -> KeepTogether:
 
 
 def build(path: pathlib.Path, number: str, title: str, kind: str,
-          blocks) -> None:
+          blocks, subtitle: str | None = None,
+          footer: str | None = None) -> None:
+    """One document on the house letterhead.
+
+    `subtitle` and `footer` default to the onboarding pack's wording, which
+    is what twenty-four of these are. They are arguments because the
+    twenty-fifth is not part of that pack and saying it is would be wrong
+    on the page - a standalone agreement that calls itself "Document  of
+    the RX5000 pharmacy onboarding pack" has a gap where its number should
+    be and a claim that is not true.
+    """
     st = brand.styles()
     doc = BaseDocTemplate(
         str(path), pagesize=A4,
@@ -485,9 +540,9 @@ def build(path: pathlib.Path, number: str, title: str, kind: str,
     def page(canvas, document):
         brand.letterhead(
             canvas, document, kind=kind, stamp=STAMP,
-            footer_left=f"{PRODUCT} onboarding pack \u2014 "
-                        f"{number} {title}" if number else
-                        f"{PRODUCT} onboarding pack",
+            footer_left=footer if footer is not None else (
+                f"{PRODUCT} onboarding pack \u2014 {number} {title}"
+                if number else f"{PRODUCT} onboarding pack"),
             footer_right=f"{VENDOR}  \u00b7  commercial in confidence",
             top=30 * mm)
 
@@ -495,8 +550,9 @@ def build(path: pathlib.Path, number: str, title: str, kind: str,
                                        onPage=page)])
     story: list = [
         P(clean(title), st["title"]),
-        P(f"Document {number} of the {PRODUCT} pharmacy onboarding pack"
-          if number else f"{PRODUCT} pharmacy onboarding pack",
+        P(clean(subtitle) if subtitle is not None else (
+            f"Document {number} of the {PRODUCT} pharmacy onboarding pack"
+            if number else f"{PRODUCT} pharmacy onboarding pack"),
           _spaced(st["sub"], 0, 13)),
     ]
     story += flow(blocks, st)
