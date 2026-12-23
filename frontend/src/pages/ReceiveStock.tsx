@@ -809,27 +809,36 @@ export default function ReceiveStock() {
                       {draft ? "Draft" : "Completed"}
                     </span>
                   </td>
+                  {/* NO WRAPPER ROUND THESE BUTTONS, and the reason is
+                      written forty lines into styles.css by whoever hit it
+                      before: `:has(td.actions button + button)` looks for a
+                      button FOLLOWING a button, and a wrapper hides that, so
+                      the column is never sized for the pair and takes the
+                      11rem a column that says nothing is given. Three
+                      buttons in 11rem wrapped "Carry on" onto its own line
+                      and made every draft row taller than the rows around
+                      it. Direct children is how every other action column in
+                      the product is written, and `--actions-w: 19rem`
+                      applies by itself. */}
                   <td className="actions">
-                    <div className="btn-row">
-                      {draft && (
-                        <BusyButton className="btn small"
-                          onClick={() => resume(r)}>
-                          Carry on
-                        </BusyButton>
-                      )}
-                      <BusyButton className="btn ghost small"
-                        disabled={!r.lines}
-                        title={r.lines ? "" : "Nothing has been booked in yet"}
-                        onClick={() => paper(r, "receival-note")}>
-                        Receival note
+                    {draft && (
+                      <BusyButton className="btn small"
+                        onClick={() => resume(r)}>
+                        Carry on
                       </BusyButton>
-                      <BusyButton className="btn ghost small"
-                        disabled={!r.lines}
-                        title={r.lines ? "" : "Nothing has been booked in yet"}
-                        onClick={() => paper(r, "grv")}>
-                        GRV
-                      </BusyButton>
-                    </div>
+                    )}
+                    <BusyButton className="btn ghost small"
+                      disabled={!r.lines}
+                      title={r.lines ? "" : "Nothing has been booked in yet"}
+                      onClick={() => paper(r, "receival-note")}>
+                      Receival note
+                    </BusyButton>
+                    <BusyButton className="btn ghost small"
+                      disabled={!r.lines}
+                      title={r.lines ? "" : "Nothing has been booked in yet"}
+                      onClick={() => paper(r, "grv")}>
+                      GRV
+                    </BusyButton>
                   </td>
                 </tr>
               ); })}

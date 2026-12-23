@@ -25190,13 +25190,31 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
  *
  * Scoped to `td.actions`, which is the column every table in the product
  * keeps its controls in, so a borderless ghost is still borderless
- * everywhere it is standing beside something loud. */
-.dt td.actions .btn-row > .btn.ghost,
-.dt td.actions .btn-row > button.ghost {
+ * everywhere it is standing beside something loud.
+ *
+ * NOT SCOPED THROUGH `.btn-row`. It was, and the wrapper it named was the
+ * thing making the column too narrow in the first place - the cell's own
+ * sizing rules count BUTTONS THAT FOLLOW BUTTONS and a wrapper hides them
+ * from the count. The buttons are direct children now, so this matches them
+ * where they actually are. */
+.dt td.actions > .btn.ghost,
+.dt td.actions > button.ghost {
   border-color: var(--line); color: var(--ink-mid);
 }
-.dt td.actions .btn-row > .btn.ghost:hover,
-.dt td.actions .btn-row > button.ghost:hover { border-color: var(--ink-mid); }
+.dt td.actions > .btn.ghost:hover,
+.dt td.actions > button.ghost:hover { border-color: var(--ink-mid); }
+/* THE GAP BETWEEN TWO CONTROLS IS STATED, NOT INHERITED FROM A SPACE.
+   `button` is `inline-flex`, so buttons in a cell lay themselves out side by
+   side and the only thing between them is whatever whitespace the markup
+   happens to carry - four pixels from a newline, and nothing at all when a
+   formatter joins the lines. Said here instead, on the second control
+   onwards so a single-button cell is unchanged.
+
+   NOT `display: flex` ON THE CELL. That was the first attempt and it is
+   wrong: a `td` must stay `table-cell` or it drops out of the column model
+   the widths above depend on, and those widths are the whole reason the
+   buttons fit. */
+.dt td.actions > * + * { margin-left: var(--s2); }
 
 /* ---- a difference between two branches --------------------------------- *
  *

@@ -1002,7 +1002,14 @@ export default function QuotationDetail() {
                   later; an amount on its own is not. */}
               <input className="qd-in" defaultValue={q.paid_note ?? ""}
                      disabled={locked || !q.paid}
-                     placeholder={q.paid ? "deposit, EcoCash" : "—"}
+                     placeholder={q.paid
+                       // A DASH IN A PLACEHOLDER IS STILL A DASH. The field
+                       // is disabled until the quote is marked paid, and
+                       // the dash read as "there is no note" rather than
+                       // "this cannot be filled in yet", which is the only
+                       // thing worth saying while it is closed.
+                       ? "deposit, EcoCash"
+                       : "not paid yet"}
                      aria-label="How the deposit was paid"
                      onBlur={(e) => e.target.value !== (q.paid_note ?? "")
                        && head({ paid_note: e.target.value })} />

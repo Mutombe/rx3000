@@ -1,82 +1,60 @@
-# 1.8.238
+# 1.8.239
 
-## A delivery label is one sticker
+## The products page never asked what was on the shelf
 
-A delivery label came off the roll in two pieces. The patient's name, their
-address and their telephone number printed on one sticker; the script number,
-the time and the dispenser printed on the next. A driver sticks **one** of
-those on a bag.
+A delivery of 424 lines went onto the Kwekwe shelf, and the screen that
+exists to show it said nothing had arrived. Every row read **0**.
 
-Nothing was broken, which is why nobody caught it. The label was built as
-seventeen lines of text, the roll that pharmacy runs holds nine, and the
-drawing split them across two stickers — correctly, quietly, and uselessly.
-Neither half was wrong on its own. There was simply no number passed between
-them, so the part that decides what a label says had no idea how much room it
-had.
+The stock was there the whole time. The browse list — the one the products
+page actually calls — worked out which branch the reader belonged to, used it
+to filter the search and to find their hidden products, and then never asked
+how much of anything was in that branch. The figure is not a database column,
+so nothing complained: it simply came back empty and the screen drew nought.
 
-It is told now, and it builds to fit. Four things are never left off, because
-without any one of them the label has failed at the gate:
+Its twin, the list behind the dispensary search, has reported that figure for
+months. The comment explaining why sits four lines above the endpoint that was
+not doing it, and describes the day somebody read "0 on hand" over 287,935
+units and ordered more of what was already on the shelf. **One of two was
+fixed and the other was not**, and nothing in between would ever have said so.
 
-> who it is for · where it goes · their telephone number · which bag this is
+Both figures are reported now — what can be handed over, and what is present
+but cannot go out yet. Reporting only the first is the other way a full shelf
+reads as an empty one.
 
-Everything else is offered in order and left off when the sticker is small:
-the rule under the address, how many items and when it was made up, who it is
-from, the sender's telephone number, who made it up, the sender's street. A
-label with no room for the return address is a worse label. A label whose
-address is still in the printer is not a label.
+## Correcting a delivery line left the goods behind
 
-Checked on five roll sizes from 38×25mm to 80×50mm, with a short name and a
-long one. One sticker on every one of them.
+Found while proving the first fix, and older than it.
 
-## The first letter of every line was being cut off
+Taking a mis-keyed line off a delivery wrote the reversal, took the total
+down, and **left the stock on the shelf**. It only ever removed the goods when
+the line recorded which batch it had filled, and that was not being written at
+all. So the branch held goods no paperwork accounted for, its total and the
+group total disagreed, and nothing on any screen looked wrong.
 
-Visible on the same photograph: `Script` printed as `cript`, `DELIVERY` as
-`ELIVERY`, and the patient's own name missing its first letter.
+Any counter correcting an older delivery hit this. The goods come off now
+whether or not the line knows where they went — newest batch first, since
+they were booked in moments ago and taking them off the oldest would age the
+shelf by consuming stock that has been there for months. Where the shelf holds
+less than the line claims, it says so in the log instead of quietly rounding
+the difference away.
 
-The white margin round a label was one millimetre, described in the code as
-"the smallest margin that survives without eating a character column". It did
-not survive. A die-cut roll is a millimetre or two out on its own, so a
-one-millimetre margin absorbs none of it. It is two and a half now, which
-costs nothing a reader notices — the type is sized from the drawable width,
-so a wider margin makes the characters very slightly smaller rather than
-pushing any of them off the edge.
+Thirty products at one branch had drifted, 2,496 units in all.
 
-This applies to **every** sticker drawn as a picture, not only the delivery
-label.
+## Two downloads that looked like two words
 
-## Addresses stop printing punctuation where the facts are missing
+A delivery offers its receival note and its goods received voucher. Both were
+drawn as plain text beside the one solid button in the row, so nobody could
+tell that two of the three things in front of them were pressable — and a
+stray dot sat in front of the group.
 
-A live label read:
+The dot and the flat text were the same fault. A row of buttons in a table
+cell was being flattened into a line of prose, which took away its layout and
+then put a separator in front of it, the way a cell carrying two sentences
+gets one.
 
-```
-16113 MBIZO KWEKWE, , , ,
-0000
-```
-
-Four empty fields printed as four commas, and a postal code of `0000`, which
-is how the previous system recorded having none. **17,660 of this pharmacy's
-108,637 patient addresses** carry that shape, because the export joined its
-address columns together whether or not they held anything.
-
-Empty fields and placeholder codes are dropped from the label. A real postal
-code is kept — only a run of zeroes is treated as nothing. The patient's
-record is not touched: `0000` is what their old system actually holds, and
-the next import would put it back.
-
-## Every delivery label now says where it came from
-
-The label has accepted a return address since it was written and neither
-screen ever passed one, so the block was unreachable and every delivery label
-this product has printed went out with no sender on it. A bag found in a taxi
-had nothing on it to return it to.
-
-The pharmacy's name and telephone number now print on the label, on one line
-where they fit, with the street under them when there is room. The reprint
-button carries the same thing, so a replacement sticker says no less than the
-one it replaces.
-
-## Small print that reads like small print
-
-`1 item(s)` now reads `1 item` or `3 items`. The time has lost its seconds
-and the comma a locale puts before it: `22/12/2026, 14:28:28` is a precision
-nobody has ever needed about a bag, on a line that is short of characters.
+Both are fixed, and so is the wrapper that caused the next problem: the column
+sizes itself by counting buttons that follow buttons, which a wrapper hides,
+so three controls were squeezed into room for one and "Carry on" wrapped onto
+its own line — every draft row taller than the row above it. The controls are
+the cell's own children now, the column sizes itself for them, and the two
+downloads are drawn as what they are.

@@ -164,7 +164,12 @@ def _parties(st, *, here: list[str], them: list[str],
 
     refs = Table(
         [[Paragraph(f"<b>{label}</b>", st["small"]),
-          Paragraph(value or "—", st["small"])] for label, value in facts],
+          # NEVER A DASH FOR A MISSING FACT. A dash on a trading document
+          # is read as "nil" - no order number, no discount - when what it
+          # means is that nobody recorded one, and the two have different
+          # consequences for the person querying the delivery.
+          Paragraph(value or "not recorded", st["small"])]
+         for label, value in facts],
         colWidths=[22 * mm, 30 * mm], hAlign="LEFT")
     refs.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -307,12 +312,23 @@ def receival_note_bytes(said: dict, *, pharmacy: str, here: list[str],
         retail_total += retail * qty
         packs += qty
         body.append([
-            Paragraph(_safe(item.get("stock_code")) or "—", st["small"]),
+            # A PRODUCT WITH NO STOCK CODE SAYS SO. Several of CareXpress's
+            # own lines carry no code at all, and a dash in that column
+            # reads as a code somebody failed to type rather than one the
+            # catalogue has never held.
+            Paragraph(_safe(item.get("stock_code")) or "no code",
+                      st["small"]),
             Paragraph(_safe(item.get("product")), st["small"]),
-            Paragraph(str(item.get("pack_size") or ""), st["small"]),
+            Paragraph(str(item.get("pack_size") or "not stated"),
+                      st["small"]),
             Paragraph(f"{qty:,}", st["small"]),
             Paragraph(_money(cost), st["small"]),
-            Paragraph(_money(retail) if retail else "—", st["small"]),
+            # NO RETAIL PRICE IS NOT A RETAIL PRICE OF NOTHING, which is
+            # what a dash in a money column says. The GP% beside it is
+            # already blank for the same line, so saying it once in words
+            # is what makes the pair legible.
+            Paragraph(_money(retail) if retail else "not priced",
+                      st["small"]),
             Paragraph(_money(tax), st["small"]),
             Paragraph(_gross_margin(cost, retail), st["small"]),
             Paragraph(_money(item.get("discount") or 0.0), st["small"]),
@@ -402,7 +418,8 @@ def grv_bytes(said: dict, *, pharmacy: str, here: list[str],
         if (item.get("condition") or "good") == "damaged":
             damaged += qty
         body.append([
-            Paragraph(_safe(item.get("stock_code")) or "—", st["small"]),
+            Paragraph(_safe(item.get("stock_code")) or "no code",
+                      st["small"]),
             Paragraph(_safe(item.get("product")), st["small"]),
             # SAID IN WORDS, NEVER LEFT BLANK. An empty cell on a voucher
             # reads as a field somebody forgot; "no batch recorded" is a
