@@ -428,7 +428,8 @@ def classify_name(name: str, rules=None) -> tuple[int | None, str, str]:
 
 
 def classify(pharmacy_id: int, *, dry_run: bool = False,
-             allow_down: bool = False, report: str | None = None) -> dict:
+             allow_down: bool = False, report: str | None = None,
+             non_medicines_only: bool = False) -> dict:
     db = SessionLocal()
     rules = _compile()
     try:
@@ -458,6 +459,32 @@ def classify(pharmacy_id: int, *, dry_run: bool = False,
             if schedule is None:
                 if why == "not a medicine":
                     excluded += 1
+                    # NOT A MEDICINE IS AN ANSWER, NOT AN UNKNOWN.
+                    #
+                    # This counted it and moved on, so a thing the rules are
+                    # CERTAIN is not a medicine kept whatever schedule it
+                    # happened to carry. The containment pass this file
+                    # replaced had parked everything it did not recognise at
+                    # S3 - "we did not know" - and refused to move anything
+                    # down, so DOVE SOAP, FACE MASKS B/50, ELASTOPLAST and
+                    # CREPE BANDAGE were all filed as prescription
+                    # preparations. A till may not sell an S3, and will not
+                    # even list one, so a counter searching for a bar of
+                    # soap with 3 on the shelf was told nothing on file
+                    # matched.
+                    #
+                    # A bar of soap is not a prescription preparation. Where
+                    # the rules exclude it AND it is sitting in the
+                    # containment bucket, it goes to general sale.
+                    #
+                    # S5 AND S6 ARE NEVER TOUCHED HERE, whatever the name
+                    # looks like: those carry a register entry, identity
+                    # checks and a witness, and a word in a product name is
+                    # not grounds to go near them. Only S3 and S4, only with
+                    # --allow-down, and every one of them in the report.
+                    if (allow_down or non_medicines_only) and current in (3, 4):
+                        down.append((pid, name, current, 0,
+                                     "not a medicine", "", category))
                 else:
                     unknown.append((pid, name, current, category))
                 continue
@@ -468,15 +495,40 @@ def classify(pharmacy_id: int, *, dry_run: bool = False,
             else:
                 same += 1
 
+        # NOTHING AT ALL IS TIGHTENED IN THE NARROW MODE, AND THIS HAS TO
+        # HAPPEN BEFORE THE APPLY LOOP. It was written after it, so the
+        # up-moves had already been executed and the "0 moved to a more
+        # restrictive schedule" line was reporting on an emptied list while
+        # 356 rows had been changed - a summary that contradicted the
+        # database it had just written to.
+        #
+        # `--non-medicines` exists because `--allow-down` as a whole is NOT
+        # safe here: it moves PETHIDINE, CO-CODAMOL and ADCO-LINCTOPENT from
+        # S6 to S5, taking the witness co-signature off an opioid, because
+        # the substance rules read them as "controlled register" and this
+        # pharmacy files them tighter. The pharmacy is right and the rules
+        # are coarser, so the narrow mode touches NO MEDICINE in either
+        # direction - only the things the rules exclude as not medicines.
+        if non_medicines_only:
+            up = []
+
         # Apply. Upward always; downward only when asked for, and never to S0 or
         # S1 — nothing here puts a medicine on an open shelf.
         for pid, _n, _c, schedule, *_ in up:
             conn.execute(text("update products set schedule = :s where id = :i"),
                          {"s": schedule, "i": pid})
         applied_down = 0
-        if allow_down:
-            for pid, _n, _c, schedule, *_ in down:
-                if schedule < 2:
+        if allow_down or non_medicines_only:
+            for pid, _n, _c, schedule, why, *_ in down:
+                if non_medicines_only and why != "not a medicine":
+                    continue
+                # S2 IS THE FLOOR FOR A MEDICINE, AND ONLY FOR A MEDICINE.
+                # The guard exists so this tool can never put a medicine on
+                # an open shelf, and that still holds. A thing the rules
+                # EXCLUDE - soap, a bandage, a face mask - is not a medicine
+                # at all, and leaving it at S3 is what stopped a till from
+                # selling a bar of soap it had three of.
+                if schedule < 2 and why != "not a medicine":
                     continue
                 conn.execute(text("update products set schedule = :s where id = :i"),
                              {"s": schedule, "i": pid})
@@ -527,11 +579,19 @@ def main() -> int:
     parser.add_argument("--allow-down", action="store_true",
                         help="Permit moves to a LESS restrictive schedule, from "
                              "the named pharmacy-medicine list only. Off by default.")
+    parser.add_argument("--non-medicines", action="store_true",
+                        help="Release things the rules EXCLUDE as not "
+                             "medicines - soap, dressings, masks, wipes - "
+                             "from S3/S4 to general sale, and touch no "
+                             "medicine at all, in either direction. Use "
+                             "this rather than --allow-down, which relaxes "
+                             "pethidine and co-codamol off S6.")
     parser.add_argument("--report", help="Write every decision to this CSV.")
     args = parser.parse_args()
 
     r = classify(args.pharmacy, dry_run=args.dry_run,
-                 allow_down=args.allow_down, report=args.report)
+                 allow_down=args.allow_down, report=args.report,
+                 non_medicines_only=args.non_medicines)
 
     print()
     print(f"    {r['tightened']:>7,}  moved to a MORE restrictive schedule")
