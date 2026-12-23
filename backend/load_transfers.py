@@ -28,6 +28,9 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--write", action="store_true")
 ap.add_argument("--only", default="", help="one reference")
 ap.add_argument("--skip", default="", help="references to leave alone")
+ap.add_argument("--redo", action="store_true",
+                help="take the existing lines off this document's receipt "
+                     "and load it again from the paper")
 ARGS = ap.parse_args()
 
 
@@ -47,9 +50,11 @@ from sqlalchemy import func, text                              # noqa: E402
 
 from app import branch_scope, tenancy                          # noqa: E402
 from app.database import job_session                           # noqa: E402
-from app.models import Branch, Product, User                   # noqa: E402
+from app.models import (Branch, GoodsReceipt,                   # noqa: E402
+                        GoodsReceiptLine, Product, User)
 
-from transfers import TRANSFERS                                # noqa: E402
+from transfers import (OVERRIDES, TRANSFERS,                   # noqa: E402
+                       UNDECIDED)
 
 PHARMACY = 5
 #: Who the receipt is filed under. The pharmacy asked for these to be
@@ -80,7 +85,20 @@ def fingerprint(db) -> dict:
     return out
 
 
-def find(db, code: str, name: str):
+def find(db, code: str, name: str, ref: str = ""):
+    """Settled by hand first, where somebody has settled it."""
+    key = (ref, (code or "").strip())
+    if key in UNDECIDED:
+        return None, UNDECIDED[key]
+    if key in OVERRIDES:
+        product_id, why = OVERRIDES[key]
+        row = db.get(Product, product_id)
+        if row is not None:
+            return row, f"decided by hand: {why}"
+    return _match(db, code, name)
+
+
+def _match(db, code: str, name: str):
     """The one product this line is, or nothing.
 
     Never the closest. A line whose medicine cannot be identified beyond
@@ -106,6 +124,39 @@ def find(db, code: str, name: str):
             if len(hit) == 1:
                 return hit[0], "stock code, clipped on the page"
     want = (name or "").strip()
+
+    # NORMALISED, BECAUSE THE TWO SYSTEMS PUNCTUATE DIFFERENTLY AND THE PAGE
+    # TRUNCATES. Measured on IBT619, where 26 of 44 lines found nothing:
+    #
+    #   printed "NIVEA BODY LOTION RADIANT & BEAUTY 400ML"
+    #   ours    "NIVEA BODY LOTION RADIANT BEAUTY ADVANCED 400ML"
+    #   printed "DR TEALS BODY WASH 710MLS"   ours "... 710ML"
+    #   printed "NIVEA Q10 FIRMING -DRY SKIN" ours "NIVEA Q10 FIRMING-DRY SKIN"
+    #
+    # An ampersand, a hyphen moved by one character and a plural. Comparing
+    # letters and digits only, with the spaces taken out, settles all three
+    # without loosening anything that matters: it cannot make 5MG match 10MG,
+    # and it cannot make two different medicines look alike.
+    def plain(text: str) -> str:
+        return "".join(c for c in (text or "").upper() if c.isalnum())
+
+    if want:
+        flat = plain(want)
+        rows = (db.query(Product)
+                .filter(Product.active.is_(True),
+                        func.upper(Product.name).like(
+                            "%" + want.upper().split()[0] + "%"))
+                .all())
+        same = [r for r in rows if plain(r.name) == flat]
+        if len(same) == 1:
+            return same[0], "name, punctuation aside"
+        # THE PRINTED NAME IS A TRUNCATION of ours, or ours of theirs.
+        starts = [r for r in rows
+                  if plain(r.name).startswith(flat)
+                  or flat.startswith(plain(r.name))]
+        if len(starts) == 1:
+            return starts[0], "name, truncated on the page"
+
     if want:
         hit = (db.query(Product)
                .filter(func.upper(Product.name) == want.upper()).all())
@@ -149,7 +200,7 @@ def main() -> int:
             for doc in todo:
                 found = 0
                 for code, name, packs, cost, nett in doc["lines"]:
-                    product, how = find(db, code, name)
+                    product, how = find(db, code, name, doc["reference"])
                     if product is None:
                         unmatched.append((doc["reference"], code, name,
                                           packs, nett))
@@ -170,17 +221,54 @@ def main() -> int:
             return 0
 
         before = fingerprint(db)
+        refused: list[tuple[str, str, str]] = []
         from app.services import receiving
 
         print()
         for doc in todo:
             ref = doc["reference"]
             with tenancy.unscoped():
+                # AN EMPTY RECEIPT IS NOT A LOADED ONE. A run that failed
+                # part way leaves the header behind with no lines on it, and
+                # treating that as "already done" would mean the document
+                # could never be loaded again - which is exactly what
+                # happened to IBT619 the first time.
                 already = db.execute(text(
-                    "SELECT grv_number FROM goods_receipts "
-                    "WHERE pharmacy_id = :p AND (invoice_number = :r "
-                    "   OR delivery_note = :r)"),
+                    "SELECT g.grv_number FROM goods_receipts g "
+                    " WHERE g.pharmacy_id = :p "
+                    "   AND (g.invoice_number = :r OR g.delivery_note = :r) "
+                    "   AND EXISTS (SELECT 1 FROM goods_receipt_lines l "
+                    "               WHERE l.receipt_id = g.id)"),
                     {"p": PHARMACY, "r": ref}).first()
+            if already and ARGS.redo:
+                # LOADED AGAIN FROM THE PAPER, NOT TOPPED UP.
+                #
+                # A run that stopped part way leaves some of a document's
+                # lines on the receipt and no reliable way to say which -
+                # two lines of the same product at the same quantity are
+                # indistinguishable, and IBT619 has exactly that. So the
+                # lines come OFF through `receiving.remove_line`, which
+                # reverses the stock the way it was booked, and the whole
+                # document goes on again. Topping up would double whatever
+                # it guessed wrong.
+                with branch_scope.every_branch():
+                    old = (db.query(GoodsReceipt)
+                           .filter(GoodsReceipt.grv_number == already[0])
+                           .first())
+                    rows = (db.query(GoodsReceiptLine)
+                            .filter(GoodsReceiptLine.receipt_id == old.id)
+                            .all())
+                    if old.status != "open":
+                        old.status = "open"
+                        db.commit()
+                    for row in rows:
+                        receiving.remove_line(db, user=who, receipt=old,
+                                              line=row)
+                    db.commit()
+                print(f"   {ref:12s} took {len(rows)} line(s) back off "
+                      f"{already[0]} to load it again")
+                already = None
+
             if already:
                 # BOOKED ALREADY IS NOT BOOKED AGAIN. Running this twice is
                 # the ordinary way a shelf ends up holding twice the stock,
@@ -202,21 +290,55 @@ def main() -> int:
 
                 put = left = 0
                 for code, name, packs, cost, nett in doc["lines"]:
-                    product, _how = find(db, code, name)
+                    product, _how = find(db, code, name, ref)
                     if product is None:
                         left += 1
+                        refused.append((ref, name, "no single product matches"))
                         continue
                     # THE COST COMES OFF THE NETT, NOT THE COST COLUMN.
                     # Their printout rounds the cost to two decimals and
                     # computes the line from more - see `check_transfers`.
                     # nett/packs makes the value on the shelf agree with the
                     # paper to the cent.
-                    receiving.add_line(
-                        db, user=who, receipt=receipt, product=product,
-                        packs=int(packs), pack_cost=round(nett / packs, 4),
-                        batch_number="", expiry_date=None, markup_pct=None,
-                        pack_price=None, schedule="", condition="good")
-                    put += 1
+                    # ONE REFUSED LINE MUST NOT ABANDON THE DOCUMENT.
+                    #
+                    # IBT619 stopped dead on "ADULT DIAPERS has been taken
+                    # out of use, so it cannot be received" - a correct
+                    # refusal - and took the other forty-three lines with
+                    # it, leaving an empty receipt. The refusals are
+                    # collected and printed at the end instead, so the run
+                    # finishes and a person is told exactly which products
+                    # need a decision and why.
+                    # A SAVEPOINT PER LINE, NOT A ROLLBACK.
+                    #
+                    # The first version caught the refusal and called
+                    # `db.rollback()`, which does not undo the LINE - it
+                    # undoes the TRANSACTION, and with it every line added
+                    # since the last commit. IBT619 refuses its nineteenth
+                    # line, so eighteen good ones were thrown away with it
+                    # and the receipt came out holding 24 of 44 while the
+                    # run reported only two refusals. 44 - 18 - 2 = 24.
+                    #
+                    # This is the second time today the same mistake has
+                    # been made - `make_demo_tenant` lost every branch
+                    # placement to a rollback in a handler. A savepoint is
+                    # the tool: `begin_nested` undoes exactly the statement
+                    # inside it and leaves the rest of the transaction
+                    # standing.
+                    try:
+                        with db.begin_nested():
+                            receiving.add_line(
+                                db, user=who, receipt=receipt,
+                                product=product, packs=int(packs),
+                                pack_cost=round(nett / packs, 4),
+                                batch_number="", expiry_date=None,
+                                markup_pct=None, pack_price=None,
+                                schedule="", condition="good")
+                        put += 1
+                    except Exception as err:          # noqa: BLE001
+                        left += 1
+                        why = getattr(err, "detail", None) or str(err)
+                        refused.append((ref, product.name, str(why)[:150]))
                 # SIGNED OFF BEFORE THE NEXT DOCUMENT IS OPENED, AND THAT
                 # IS NOT TIDINESS.
                 #
@@ -256,6 +378,12 @@ def main() -> int:
                 print("     ", m)
             return 1
         print("  checked: no row changed in any other pharmacy")
+
+        if refused:
+            print(f"\n  {len(refused)} LINE(S) NOT BOOKED IN - each needs a "
+                  f"person, and none of them is a guess:\n")
+            for ref, name, why in refused:
+                print(f"    {ref:12s} {name[:40]:42s} {why}")
 
         with branch_scope.every_branch():
             rows = db.execute(text("""

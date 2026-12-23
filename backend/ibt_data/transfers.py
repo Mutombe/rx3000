@@ -219,4 +219,99 @@ TRANSFERS = [
             ("33",        "GAVISCON DOUBLE ACTION 300ML",               3, 8.42, 25.26),
         ],
     },
+{
+        "reference": "IBT619",
+        "their_invoice": "IBT619",
+        "from_branch": "CX-CHI",
+        "from_branch_name": "CARE XPRESS CHINAMANO",
+        "to_branch": "CX-KWE",
+        "dated": "2026-12-18",
+        "their_assistant": "ANESU",
+        "printed_total": 849.00,
+        "printed_items": 80.0,
+        "printed_rounding": 0.01,
+        "lines": [
+            ("12257",    "HUGGIES GOLD SIZE 4 66",                        2, 13.00, 26.00),
+            ("125091",   "HUGGIES GOLD SIZE 3 76S",                       2, 12.00, 24.00),
+            ("HUG",      "HUGGIES EXTRA CARE SIZE 0 (25S)",               2,  5.00, 10.00),
+            ("12823",    "HUGGIES GOLD 5 52S",                            2, 12.00, 24.00),
+            ("KORM5465", "BENZOYL PEROXIDE 5% TONER 130ML",               3,  3.04,  9.12),
+            ("KORM54",   "BENZOYL PEROXIDE 10% ACNE GEL 30G",             2,  3.04,  6.08),
+            ("KORM153",  "BENZOYL PEROXIDE SPOT FADING SERUM",            1,  3.04,  3.04),
+            ("KORM3215", "BENZOYL PEROXIDE 5% FACIAL CLEANSER",           1,  3.04,  3.04),
+            ("15825",    "GLUTA-HYA SERUM BOOST LOTION",                  3, 23.48, 70.44),
+            ("DFB+9BF",  "CERAVE RESURFACING RETINOL SERUM",              3, 11.00, 33.00),
+            ("16784398", "CERAVE HYDRATING HYALURONIC SERUM 30ML",        3, 11.00, 33.00),
+            ("CER1547",  "CERAVE SKIN RENEWING NIGHT CREAM",              2, 11.00, 22.00),
+            ("PPOP4546", "CERAVE BLEMISH CONTROL CLEANSER 236ML",         2, 11.00, 22.00),
+            ("4526",     "CERAVE SA SMOOTHING CLEANSER 236ML",            3, 15.66, 46.98),
+            ("8610197",  "THE ORDINARY GLUCOSIDE FOAMING CLEANSER 150ML", 3, 21.93, 65.79),
+            ("5987",     "THE ORDINARY NIACINAMIDE 10% +ZINC",            1, 19.00, 19.00),
+            ("4464375",  "THE ORDINARY AZELAIC ACID SUSPENSION",          2, 14.00, 28.00),
+            ("5989",     "THE ORDINARY MULTIPURPOSE LASH A",              2, 25.00, 50.00),
+            ("0761",     "ADULT DIAPERS",                                 3,  6.90, 20.70),
+            ("T000",     "DR TEALS SHEA BUTTER & ALMOND OIL WITH ESS OIL",1, 12.44, 12.44),
+            ("T000",     "DR TEALS SHEA BUTTER & ALMOND OIL WITH ESS OIL",1, 12.44, 12.44),
+            ("916",      "DR TEALS GLOW AND RADIANT VITAMIN C 1L",        2, 10.00, 20.00),
+            ("T200",     "DR TEALS RELAX AND RELIEF EUCALYPTUS & SPEARMINT",1,12.44,12.44),
+            ("417018",   "DR TEALS BODY WASH 710MLS",                     2, 11.84, 23.68),
+            ("036",      "NIVEA FRANGIPANI",                              1, 10.00, 10.00),
+            ("937",      "NIVEA DEEP CLEAN SHOWER GEL 500ML",             1,  6.20,  6.20),
+            ("586",      "NIVEA BODY LOTION RADIANT & BEAUTY 400ML",      2,  6.30, 12.60),
+            ("941",      "NIVEA RADIANT & BEAUTY EVEN GLOW LOTION 400ML", 1,  6.58,  6.58),
+            ("020800",   "NIVEA REPAIR AND CARE LOTION",                  1,  7.04,  7.04),
+            ("592688",   "NIVEA Q10 FIRMING -DRY SKIN ORGAN",             2,  7.92, 15.84),
+            ("353568",   "NIVEA BODY LOTION 400MLS RICH NOURISHING",      2,  5.44, 10.88),
+            ("97",       "NIVEA RICH NOURISHING LOTION 625ML",            2,  8.00, 16.00),
+            ("81",       "NIVEA RADIANT TUB 400ML",                       1,  7.00,  7.00),
+            ("03",       "EPIMAX ADULTS PLUS",                            1,  4.00,  4.00),
+            ("21964",    "E45 CREAM 500G",                                1, 14.50, 14.50),
+            ("94",       "E45 CREAM 125G",                                1,  8.80,  8.80),
+            ("167",      "DOVE SOAP 100G BEAUTY CREAM",                   3,  0.75,  2.25),
+            ("79",       "ASTRAL INTENSIVE FACE AND BODY MOISTURISER 5",  3,  6.00, 18.00),
+            ("80",       "ASTRAL INTENSIVE FACE AND BODY MOISTURISER 2",  3,  3.00,  9.00),
+            ("42642",    "OSH SUMMER ESSENTIALS GIFT SET",                2, 17.10, 34.20),
+            ("77852",    "OSH MOONLIGHT FLORAL DECADENT D",               1, 22.60, 22.60),
+            ("92460",    "CLICKS ECHANTE BLUSH 3 PIECE EAU D",            1, 20.00, 20.00),
+            ("0065",     "SORBET BLOOM & NOURISH HAND CREAM",             1, 10.26, 10.26),
+            ("2372",     "OSH FIRMING & NOURISHING GARDEN PARTY",         1, 16.07, 16.07),
+        ],
+    },
 ]
+
+
+#: LINES THE MATCHER CANNOT SETTLE, SETTLED BY HAND.
+#:
+#: Keyed by (document, the code as printed) and giving the product id, with
+#: the reason written next to it. An override is a decision somebody made and
+#: can be argued with later; a looser matcher is a decision nobody made and
+#: nobody can see. These three are here because the two systems name the same
+#: product differently, not because the names are nearly alike.
+OVERRIDES = {
+    # Printed "NIVEA BODY LOTION RADIANT & BEAUTY 400ML". Ours is the only
+    # NIVEA BODY LOTION RADIANT anything, and it is the same 400ml bottle.
+    ("IBT619", "586"): (17844, "NIVEA BODY LOTION RADIANT BEAUTY ADVANCED "
+                               "400ML - the only RADIANT body lotion we hold"),
+    # Printed "NIVEA REPAIR AND CARE LOTION". Ours says CREAM, and it is the
+    # only REPAIR AND CARE in the catalogue - the other is REPAIR AND PROTECT.
+    ("IBT619", "020800"): (17843, "NIVEA REPAIR AND CARE CREAM 400ML - the "
+                                  "only REPAIR AND CARE line we hold"),
+    # Printed "E45 CREAM 500G", and the catalogue holds that name TWICE:
+    # 19177 with no stock code and one batch, 5144 with code E452 and two.
+    # The coded one is the real record; the other is an import duplicate and
+    # is worth tidying separately.
+    ("IBT619", "21964"): (5144, "E45 CREAM 500G - the entry carrying the "
+                                "stock code; 19177 is a duplicate of it"),
+}
+
+#: Lines nobody should settle without the pharmacy looking at the shelf.
+#:
+#: "NIVEA BODY LOTION 400MLS RICH NOURISHING" has two equally good answers -
+#: `NIVEA RICH NOURISHING LTN 400ML` and `NIVEA BODY LTN 400ML NOURISHING DRY
+#: SKIN` - both lotions, both 400ml, both nourishing. Guessing between them
+#: puts two packs of stock against a product the shop did not receive, and
+#: nothing afterwards would say which.
+UNDECIDED = {
+    ("IBT619", "353568"): "two 400ml nourishing NIVEA lotions match equally "
+                          "well; the shelf decides which",
+}
