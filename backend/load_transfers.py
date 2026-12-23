@@ -53,7 +53,7 @@ from app.database import job_session                           # noqa: E402
 from app.models import (Branch, GoodsReceipt,                   # noqa: E402
                         GoodsReceiptLine, Product, User)
 
-from transfers import (OVERRIDES, TRANSFERS,                   # noqa: E402
+from transfers import (MAKE, OVERRIDES, TRANSFERS,             # noqa: E402
                        UNDECIDED)
 
 PHARMACY = 5
@@ -83,6 +83,42 @@ def fingerprint(db) -> dict:
             except Exception:                     # noqa: BLE001
                 db.rollback()
     return out
+
+
+def make_missing(db, ref: str, code: str, cost: float, branch_id: int):
+    """Create the product a signed document names and the catalogue lacks.
+
+    A BRANCH DOES NOT TRANSFER A MEDICINE THAT DOES NOT EXIST. Where no row
+    in 17,798 answers to the code or the name, the catalogue is short of a
+    line, not the delivery. Refusing the stock leaves a shelf holding goods
+    the system has no word for - which is how a pharmacist comes to check by
+    hand and find a product she received reading zero.
+
+    From the page and nothing else: its code, its description, its pack
+    size, its cost. No selling price, because these pages do not print one
+    for these lines, and a made-up price is worse than an absent one.
+    """
+    key = (ref, (code or "").strip())
+    if key not in MAKE:
+        return None, ""
+    name, stock_code, pack, why = MAKE[key]
+    row = (db.query(Product)
+           .filter(Product.pharmacy_id == PHARMACY,
+                   Product.stock_code == stock_code).first())
+    if row is not None:
+        return row, f"already created: {name}"
+    # `Product` HAS NO branch_id - a product belongs to the pharmacy and it
+    # is the BATCH that belongs to a shop. Passing one here raised a
+    # TypeError after the reversal had already run, which emptied two
+    # receipts and took 160 lines off the shelf: a reversal followed by a
+    # crash is a reversal with no reload behind it.
+    row = Product(pharmacy_id=PHARMACY, name=name, stock_code=stock_code,
+                  pack_size=str(pack), units_per_pack=pack,
+                  cost_price=round(cost, 2), unit_price=0.0,
+                  quantity_on_hand=0, active=True, schedule=0)
+    db.add(row)
+    db.flush()
+    return row, f"created from the page: {why}"
 
 
 def find(db, code: str, name: str, ref: str = ""):
@@ -233,6 +269,10 @@ def main() -> int:
 
         before = fingerprint(db)
         refused: list[tuple[str, str, str]] = []
+        #: Products this run had to create because the catalogue held no row
+        #: for them. Named in the summary: nothing is added to a live
+        #: catalogue without the run saying so out loud.
+        made: list[tuple[str, str, str]] = []
         from app.services import receiving
 
         print()
@@ -302,6 +342,12 @@ def main() -> int:
                 put = left = 0
                 for code, name, packs, cost, nett in doc["lines"]:
                     product, _how = find(db, code, name, ref)
+                    if product is None:
+                        # THE CATALOGUE IS SHORT OF A LINE, NOT THE DELIVERY.
+                        product, _how = make_missing(
+                            db, ref, code, cost, kwekwe.id)
+                        if product is not None:
+                            made.append((ref, product.name, _how))
                     if product is None:
                         left += 1
                         refused.append((ref, name, "no single product matches"))
@@ -389,6 +435,12 @@ def main() -> int:
                 print("     ", m)
             return 1
         print("  checked: no row changed in any other pharmacy")
+
+        if made:
+            print(f"\n  {len(made)} PRODUCT(S) CREATED - the catalogue held "
+                  f"no row for them:\n")
+            for ref, nm, why in made:
+                print(f"    {ref:12s} {nm[:44]:46s} {why}")
 
         if refused:
             print(f"\n  {len(refused)} LINE(S) NOT BOOKED IN - each needs a "

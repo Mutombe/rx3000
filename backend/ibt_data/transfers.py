@@ -618,6 +618,20 @@ TRANSFERS = [
             ('AVAK0075', 'MAXIDEX 1% EYE DROPS', 3, 8.84, 26.52),
         ],
     },
+    {
+        "reference": "CRN0002393",
+        "their_invoice": "CRN0002393",
+        "from_branch": "CX-CEN",
+        "from_branch_name": "CARE EXPRESS CENTRAL",
+        "to_branch": "CX-KWE",
+        "dated": "2026-12-19",
+        "their_assistant": "RACHEAL MHLANGA",
+        "printed_total": 18.00,
+        "printed_items": 2.0,
+        "lines": [
+            ("UK005", "PREGNANCY TEST KIT (CLEAR BLUE DIGITAL)", 2, 9.00, 18.00),
+        ],
+    },
 ]
 
 #: LINES THE MATCHER CANNOT SETTLE, SETTLED BY HAND.
@@ -642,6 +656,62 @@ OVERRIDES = {
     # is worth tidying separately.
     ("IBT619", "21964"): (5144, "E45 CREAM 500G - the entry carrying the "
                                 "stock code; 19177 is a duplicate of it"),
+
+    # ---- settled after the pharmacy checked by hand and found gaps -------
+    #
+    # Each of these was reported as "not in the app". None of them was a
+    # transcription error: they are a clipped stock code, an O typed for a
+    # zero, and a line the matcher would not take because two rows carry
+    # a similar name. Settled here so the reason travels with the decision.
+
+    # The code on the page IS this product's code. The catalogue spells the
+    # size with a letter O - "SILVER SULFADIAZINE 2OG" - so no name rule
+    # could ever reach it, and the code is the only honest way in.
+    ("CRN0000247", "1212121"): (18478, "SILVER SULFADIAZINE 2OG - the code "
+                                       "matches exactly; the catalogue "
+                                       "spells 20G with a letter O"),
+    # Clipped at the page edge: 654554 printed as 554 on one line and 54554
+    # on another. Only one MEDI-FLU carries a code ending either way.
+    ("IBT621", "554"): (9122, "MEDI-FLU TABS 8S code 654554 - the page "
+                              "clipped the code to its last three digits"),
+    ("IBT621", "54554"): (9122, "MEDI-FLU TABS 8S code 654554 - the same "
+                                "code clipped to five digits"),
+    # Clipped the same way: 12198, printed as 98. The IBT617 line for the
+    # same gloves carried the whole code and matched this row.
+    ("IBT621", "98"): (13249, "LATEX GLOVES code 12198 - the page clipped "
+                              "the code; IBT617 booked the same gloves here"),
+    # THE NAME DECIDES THIS ONE, NOT THE CODE. Clipping 12832 to 2832 points
+    # at the 100S pack, and the line says 28S in plain words. IBT618 booked
+    # the same medicine on this row from a code that was not clipped.
+    ("CRN0000246", "2832"): (17926, "NITROFURANTOIN PR 100MG CAPS 28S - the "
+                                    "line says 28S and this is the 28s; the "
+                                    "clipped code would point at the 100s"),
+    # Exact code match, and the only pregnancy test carrying UK005.
+    ("CRN0002393", "UK005"): (17162, "PREGNANCY TEST KIT (CLEAR BLUE "
+                                     "DIGITAL) - the code matches exactly"),
+}
+
+#: Lines whose product the catalogue does not hold AT ALL, created from the
+#: page itself.
+#:
+#: A branch does not transfer a medicine that does not exist. Where no row
+#: in 17,798 answers to the code OR the name, the catalogue is short of a
+#: line, and refusing the stock leaves a shelf holding goods the system has
+#: no word for. Each is created with the page's own code, description, pack
+#: size and cost, and nothing is invented beyond them - no selling price,
+#: because these pages do not carry one for these lines.
+MAKE = {
+    ("CRN0000247", "10660"): ("KETOCONAZOLE CREAM 15G", "10660", 1,
+                              "ours is the 30G; 15G is a different pack"),
+    ("CRN0000247", "4833"): ("PARAFFIN STERILE GAUZE 10X10CM 10S", "4833", 10,
+                             "we hold 1S and 36S, not the 10s"),
+    ("IBT618", "93224123"): ("BISOPROLOL 5MG TABS (BILOCOR)", "93224123", 30,
+                             "no BILOCOR anywhere in the catalogue"),
+    ("IBT618", "23766191"): ("OFLOXACIN OPTHALMIC EYE DROPS", "23766191", 1,
+                             "no ofloxacin eye drop at all; we hold "
+                             "ciprofloxacin and levofloxacin"),
+    ("CRN0002399", "93028748"): ("PYROSEAL IBS 100S", "93028748", 100,
+                                 "ours are the 20s; this is the 100s"),
 }
 
 #: Lines nobody should settle without the pharmacy looking at the shelf.

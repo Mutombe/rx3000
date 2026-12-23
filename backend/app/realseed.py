@@ -2409,6 +2409,29 @@ def run_if_thin(db: Session, *, days: int = 60) -> dict[str, int]:
         # already committed, and `_ledger` is idempotent, so a later run
         # finishes the job rather than doubling it.
         log.exception("Seeding wrote the trade but not the books.")
+
+    # AND THE SHELF FIGURE IS DERIVED, NEVER INVENTED. `_catalogue` gives a
+    # product a `quantity_on_hand` with `RNG.randint`, and `_stock_and_supply`
+    # writes batches whose remainders are a separate `RNG.randint`. Neither
+    # knows about the other, so a seeded tenant's figure and its batches have
+    # never had any reason to agree - and where the batch stage did not run at
+    # all, the figure stands over nothing. The demonstration tenant had 100
+    # products, 99 figures and NOT ONE BATCH: the inventory page showed a full
+    # shelf and the till refused every line on it, which is the first thing a
+    # prospect would try.
+    #
+    # Last, after every stage that can write a batch, and derived from them.
+    try:
+        from . import helpers as _helpers
+        seeded = [row.id for row in db.query(Product.id).all()]
+        fixed = _helpers.recount_from_batches(db, seeded)
+        db.commit()
+        made["recounted"] = fixed
+    except Exception:                              # noqa: BLE001
+        # Same reasoning as the ledger above: a tenant with a figure that
+        # disagrees with its batches is worth having over a sign-up that
+        # failed, and this is idempotent, so the next run settles it.
+        log.exception("Seeding could not settle the shelf figures.")
     return made
 
 

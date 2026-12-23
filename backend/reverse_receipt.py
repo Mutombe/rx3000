@@ -52,12 +52,12 @@ def main() -> int:
         # in every branch's figures and reconcile against none of
         # them". 197 reversal movements were written that way before
         # the warning was read.
-        from app.models import Branch
-        kwekwe = (db.query(Branch)
-                  .filter(Branch.pharmacy_id == 5,
-                          Branch.code == "CX-KWE").first())
-        here = branch_scope.set_visible_branches(
-            frozenset({kwekwe.id}))
+        # THE RECEIPT'S OWN BRANCH, NOT A BRANCH THIS SCRIPT ASSUMES. It
+        # hard-coded Kwekwe, and the first receipt that needed reversing
+        # outside it - CRN0002393, keyed at Lobengula when its paper says
+        # Kwekwe - would have had its reversal movements stamped to the
+        # wrong shop while its stock came off the right one.
+        here = branch_scope.set_visible_branches(None)
         with branch_scope.every_branch():
             who = db.query(User).filter(User.username == "ebare").first()
             for number in WANTED:
@@ -78,9 +78,16 @@ def main() -> int:
                 if receipt.status != "open":
                     receipt.status = "open"
                     db.commit()
-                for line in lines:
-                    receiving.remove_line(db, user=who, receipt=receipt,
-                                          line=line)
+                # Set per receipt, from the receipt.
+                mark = branch_scope.set_visible_branches(
+                    frozenset({receipt.branch_id})
+                    if receipt.branch_id else None)
+                try:
+                    for line in lines:
+                        receiving.remove_line(db, user=who, receipt=receipt,
+                                              line=line)
+                finally:
+                    branch_scope.reset_visible_branches(mark)
                 receipt.notes = ((receipt.notes or "") +
                                  " Reversed: a partial keying of a document "
                                  "loaded in full elsewhere.")[:2000]

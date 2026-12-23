@@ -62,6 +62,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..database import SessionLocal
+from .. import helpers
 from ..models import Product, StockBatch, StockCategory, StockMovement
 from ..tenancy import reset_current_pharmacy, set_current_pharmacy, unscoped
 
@@ -278,7 +279,22 @@ def apply(db, found: Summary, branch_id: int, pharmacy_id: int,
         opening.quantity_remaining = keep
         if cost:
             opening.unit_cost = round(cost / max(1, product.units_per_pack or 1), 4)
-        product.quantity_on_hand = elsewhere + dated + keep
+        # DERIVED FROM THE BATCHES, NOT ADDED UP BY HAND.
+        #
+        # This was `elsewhere + dated + keep`: stock at the other branches,
+        # plus the batches HERE that somebody had dated, plus the opening
+        # batch. A batch at this branch with no expiry and a number other
+        # than OPENING is in none of those three terms, so it was dropped
+        # from the total without a word - and the same import then wrote a
+        # "stock count" movement for the difference, which made the wrong
+        # figure look deliberate. 1,979 products at CareXpress ended up
+        # disagreeing with their own batches.
+        #
+        # `keep` still decides what goes IN the opening batch; it just no
+        # longer decides what the product's total is. The flush is what lets
+        # the recount see the batch written three lines above.
+        db.flush()
+        helpers.recount_from_batches(db, [product.id])
 
         delta = product.quantity_on_hand - was
         if delta:
@@ -338,7 +354,8 @@ def create_missing(db, found: Summary, pharmacy_id: int, branch_id: int,
                               unit_cost=round((cost or 0) / max(1, pack), 4),
                               pharmacy_id=pharmacy_id,
                               reference="counted from the pharmacy's export"))
-            product.quantity_on_hand = units
+            db.flush()
+            helpers.recount_from_batches(db, [product.id])
             db.add(StockMovement(
                 product_id=product.id, movement_type="adjustment",
                 quantity_delta=units, balance_after=units, pharmacy_id=pharmacy_id,

@@ -161,6 +161,45 @@ def in_units(product: Product, quantity: int, in_packs: bool) -> int:
     return int(quantity) * product.per_pack
 
 
+def recount_from_batches(db: Session, product_ids) -> int:
+    """Set `quantity_on_hand` to what the batches actually hold.
+
+    THE COLUMN IS A CACHE AND THE BATCHES ARE THE RECORD. `quantity_on_hand`
+    is the pharmacy's dispensable units across every branch; the batches are
+    the same units counted with a branch, a date and a status against each.
+    When the two disagree the batches are right, because they are what a
+    dispensing walks and what a count is made against.
+
+    WHY THIS EXISTS RATHER THAN MORE ARITHMETIC. Every place that had to
+    arrive at this number worked it out for itself, and one of them -
+    the opening-stock import - added `elsewhere + dated + keep`: stock at
+    other branches, plus DATED batches here, plus the opening batch. A batch
+    here with no expiry and a number other than OPENING is in none of those
+    three, so it was dropped from the total silently. 1,979 products at
+    CareXpress disagreed with their own batches, 1,901 of them reading LOW
+    by 886,104 units in all, and 1,181 reading a flat zero over real stock -
+    which a screen does not show as a discrepancy, it shows as "none in
+    stock" to somebody holding the box.
+
+    One derivation, no formula to get wrong. Returns how many rows changed.
+    """
+    ids = [int(p) for p in product_ids]
+    if not ids:
+        return 0
+    held = dict(
+        db.query(StockBatch.product_id,
+                 func.coalesce(func.sum(StockBatch.quantity_remaining), 0))
+        .filter(StockBatch.product_id.in_(ids))
+        .group_by(StockBatch.product_id).all())
+    changed = 0
+    for product in db.query(Product).filter(Product.id.in_(ids)).all():
+        now = int(held.get(product.id, 0) or 0)
+        if int(product.quantity_on_hand or 0) != now:
+            product.quantity_on_hand = now
+            changed += 1
+    return changed
+
+
 def move_stock(
     db: Session,
     product: Product,
