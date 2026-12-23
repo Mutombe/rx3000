@@ -1,0 +1,500 @@
+"""Build the onboarding pack as branded PDFs, one document per file.
+
+WHY PDFs AND NOT ONE .docx
+
+The pack goes to a customer, and the customer is handed the parts of it at
+different times - the welcome letter and the readiness checklist before the
+kickoff, the SLA before any data moves, the acceptance certificate at the end.
+One long document means sending the whole pack to deliver one page of it, and
+a page pulled out of it has no letterhead on it. One file per document, each
+carrying the mark on every page.
+
+AND WHY `app.services.brand`
+
+Because that is what the rest of the product prints through, and a pack that
+looks like the software it is selling is the point. The letterhead, the navy,
+Manrope and the table rules here are the same objects a claim copy and a
+goods received voucher are drawn with - not a copy of them.
+
+    python -E build_pack.py [--out FOLDER]
+"""
+from __future__ import annotations
+
+import argparse
+import pathlib
+import re
+import sys
+from datetime import date
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "backend"))
+
+import docx                                                   # noqa: E402
+from docx.table import Table                                  # noqa: E402
+from docx.text.paragraph import Paragraph                     # noqa: E402
+from reportlab.lib import colors                              # noqa: E402
+from reportlab.lib.pagesizes import A4                        # noqa: E402
+from reportlab.lib.styles import ParagraphStyle               # noqa: E402
+from reportlab.lib.units import mm                            # noqa: E402
+from reportlab.platypus import (BaseDocTemplate, Frame,       # noqa: E402
+                                KeepTogether, PageBreak, PageTemplate,
+                                Paragraph as P, Spacer, Table as T,
+                                TableStyle)
+
+from app.services import brand                                # noqa: E402
+
+from content_extra import AI_FEATURES, MODULES                # noqa: E402
+from content_new import NEW_DOCUMENTS                         # noqa: E402
+
+SOURCE = pathlib.Path(r"C:\Users\PC\Downloads"
+                      r"\RX5000_Pharmacy_Onboarding_Documentation_Pack.docx")
+VENDOR = "Bit Studio (Pvt) Ltd"
+PRODUCT = "RX5000"
+STAMP = date.today().strftime("%d %B %Y")
+
+#: Characters Word uses that a PDF font has but an un-escaped XML string in
+#: reportlab does not survive. Replaced rather than stripped: an em-dash that
+#: becomes a question mark is a document somebody has to apologise for.
+def clean(text: str) -> str:
+    out = (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+    return out.replace("\u2019", "\u2019").replace("\xa0", " ").strip()
+
+
+# ------------------------------------------------------------------ reading
+def read_source() -> list[dict]:
+    """The customer's own pack, split at each numbered heading.
+
+    Their wording is carried across unchanged. It has been through their
+    review, and quietly rewriting an SLA clause while 'branding' it is how a
+    pack comes to say something nobody approved.
+    """
+    doc = docx.Document(str(SOURCE))
+    sections: list[dict] = []
+    current: dict | None = None
+    for child in doc.element.body.iterchildren():
+        if child.tag.endswith("}p"):
+            para = Paragraph(child, doc)
+            text = para.text.strip()
+            if not text:
+                continue
+            style = para.style.name
+            if style == "Heading 1":
+                current = {"title": text, "blocks": []}
+                sections.append(current)
+                continue
+            if current is None:
+                # The cover material above the first heading.
+                current = {"title": "__cover__", "blocks": []}
+                sections.append(current)
+            kind = {"Heading 2": "h2", "Heading 3": "h3",
+                    "List Bullet": "bullet", "List Number": "number"}.get(
+                        style, "p")
+            current["blocks"].append((kind, text))
+        elif child.tag.endswith("}tbl"):
+            if current is None:
+                continue
+            rows = [[c.text.strip().replace("\n", " ") for c in r.cells]
+                    for r in Table(child, doc).rows]
+            current["blocks"].append(("table", rows))
+    return sections
+
+
+# ------------------------------------------------------------------ drawing
+def flow(blocks, st) -> list:
+    """Blocks to reportlab flowables, collapsing runs of list items."""
+    out: list = []
+    pending: list[tuple[str, str]] = []
+
+    def flush():
+        """A run of bullets or numbers as ONE indented table.
+
+        Drawn as a table rather than as paragraphs with a bullet character,
+        because a wrapped second line has to hang under the first word and not
+        under the bullet - which is the difference between a list and a
+        paragraph with a dot in front of it.
+        """
+        nonlocal pending
+        if not pending:
+            return
+        rows = []
+        for i, (kind, text) in enumerate(pending, 1):
+            lead = f"{i}." if kind == "number" else "\u2022"
+            rows.append([P(lead, st["small"]), P(clean(text), st["body"])])
+        table = T(rows, colWidths=[7 * mm, None], hAlign="LEFT")
+        table.setStyle(TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (0, -1), 2),
+            ("LEFTPADDING", (1, 0), (1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 1.5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
+        ]))
+        out.append(table)
+        out.append(Spacer(1, 4))
+        pending = []
+
+    for kind, payload in blocks:
+        if kind in ("bullet", "number"):
+            pending.append((kind, payload))
+            continue
+        flush()
+        if kind == "h2":
+            out.append(P(clean(payload), _with_next(st["section"], 10, 5)))
+        elif kind == "h3":
+            out.append(P(clean(payload), _with_next(st["strong"], 7, 3)))
+        elif kind == "p":
+            out.append(P(clean(payload), st["body"]))
+            out.append(Spacer(1, 5))
+        elif kind == "note":
+            out.append(_panel(clean(payload), st, brand.TINT, st["small"]))
+        elif kind == "warn":
+            out.append(_panel(clean(payload), st, colors.HexColor("#fdf1ee"),
+                              st["warn"]))
+        elif kind == "bullets":
+            for item in payload:
+                pending.append(("bullet", item))
+            flush()
+        elif kind == "numbers":
+            for item in payload:
+                pending.append(("number", item))
+            flush()
+        elif kind == "table":
+            made = _table(payload, st)
+            out.extend(made) if isinstance(made, list) else out.append(made)
+        elif kind == "sign":
+            out.append(_signatures(payload, st))
+    flush()
+
+    # A HEADING AND THE SHORT TABLE UNDER IT ARE ONE THING.
+    #
+    # `keepWithNext` alone did not finish the job. Where the next flowable is
+    # a `KeepTogether` - which is what a short table is here - reportlab will
+    # still set the heading at the foot of one page and move the block to the
+    # next, and three section headings in this pack did exactly that. Pairing
+    # them explicitly is the only thing that held when it was measured again.
+    paired: list = []
+    i = 0
+    while i < len(out):
+        item = out[i]
+        after = out[i + 1] if i + 1 < len(out) else None
+        if (isinstance(item, P)
+                and getattr(item.style, "keepWithNext", 0)
+                and isinstance(after, KeepTogether)):
+            paired.append(KeepTogether([item, after]))
+            i += 2
+            continue
+        paired.append(item)
+        i += 1
+    return paired
+
+
+def _with_next(style, before: float, after: float):
+    """The same style, but it will not be left alone at the foot of a page.
+
+    "3. Controls to be configured" printed as the last line of page one with
+    its table on page two. A heading separated from the thing it introduces
+    reads as the end of a document rather than the start of a section, and in
+    a pack somebody signs that is worth more than the line of white it saves.
+
+    THE SPACE HAS TO BE IN THE STYLE AND NOT A `Spacer` BESIDE IT. The first
+    attempt set `keepWithNext` and went on emitting a spacer after the
+    heading - so the thing the heading was kept with WAS the spacer, which
+    will sit at the foot of a page quite happily, and all three headings
+    stayed orphaned. Measured again afterwards rather than assumed.
+    """
+    nxt = ParagraphStyle(f"{style.name}+next", parent=style)
+    nxt.keepWithNext = 1
+    nxt.spaceBefore = before
+    nxt.spaceAfter = after
+    return nxt
+
+
+def _panel(text, st, fill, style) -> KeepTogether:
+    """A tinted box. Kept together: a warning split over a page break is a
+    warning half of whose readers see only the reassuring half."""
+    table = T([[P(text, style)]], colWidths=[None])
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), fill),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("LINEBEFORE", (0, 0), (0, -1), 2.2,
+         brand.STOP if fill != brand.TINT else brand.NAVY),
+    ]))
+    return KeepTogether([table, Spacer(1, 7)])
+
+
+#: The measure a table has to fit, in points. A4 less the two margins.
+MEASURE = A4[0] - 40 * mm
+
+#: A column wider than this is a paragraph, and a paragraph does not get to
+#: decide the whole table's proportions. 46 characters is about where a column
+#: stops being a label and starts being prose.
+CAP = 46
+
+
+def _widths(rows: list[list[str]]) -> list[float]:
+    """Share the measure out between the columns by what is actually in them.
+
+    WHY NOT reportlab's AUTO. It sizes to the longest cell, which is right
+    when the columns hold similar things and wrong the moment one of them is
+    blank. The accounting schedule has an "Agreed" column that is empty by
+    design - somebody writes in it - and auto gave it the width of the word
+    "Agreed" while the column beside it wrapped "The currency the books are /
+    kept in" mid-phrase. A form nobody can write on is not a form.
+    """
+    cols = max(len(r) for r in rows)
+    weights: list[float] = []
+    for c in range(cols):
+        cells = [str(r[c]) if c < len(r) else "" for r in rows]
+        head, body = cells[0], cells[1:]
+        if body and not any(t.strip() for t in body):
+            # A COLUMN SOMEBODY FILLS IN BY HAND. Wide enough to write a date,
+            # a name or a tick in, never just wide enough for its own heading.
+            weights.append(max(16.0, len(head) + 6.0))
+        else:
+            longest = max((len(t) for t in cells), default=1)
+            weights.append(float(max(10, min(longest, CAP))))
+    total = sum(weights) or 1.0
+    return [MEASURE * w / total for w in weights]
+
+
+def _table(rows, st):
+    """A table in the house style, with the first row as its heading.
+
+    KEPT TOGETHER ONLY WHILE IT IS SHORT. Wrapping every table in
+    `KeepTogether` put the pack's own contents - twenty-four rows - onto page
+    two and left two thirds of page one white, because a table that cannot fit
+    on the remainder of a page is moved whole to the next one. Over nine rows
+    it flows instead and repeats its heading, which is what `repeatRows` is
+    for.
+    """
+    if not rows:
+        return Spacer(1, 0)
+    body = [[P(clean(c), st["head"] if i == 0 else st["body"])
+             for c in row] for i, row in enumerate(rows)]
+    table = T(body, colWidths=_widths(rows), repeatRows=1, hAlign="LEFT")
+    style = brand.table_style(len(body))
+    # A RULE TO WRITE ON, in any column that is blank all the way down. It is
+    # a form: the line is the instruction.
+    cols = max(len(r) for r in rows)
+    for c in range(cols):
+        under = [str(r[c]) if c < len(r) else "" for r in rows][1:]
+        if under and not any(t.strip() for t in under):
+            style.append(("LINEBELOW", (c, 1), (c, -1), 0.4, brand.RULE))
+    table.setStyle(TableStyle(style))
+    if len(body) <= 9:
+        return KeepTogether([table, Spacer(1, 8)])
+    return [table, Spacer(1, 8)]
+
+
+def _signatures(roles, st) -> KeepTogether:
+    """Two signing blocks side by side, each with a rule to sign on."""
+    cells = []
+    for role in roles:
+        cells.append(P(f"{clean(role)}<br/><br/><br/>"
+                       f"_____________________________<br/>"
+                       f"<font size=7.6>Name, signature and date</font>",
+                       st["small"]))
+    table = T([cells], colWidths=[None] * len(cells), hAlign="LEFT")
+    table.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (0, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 10),
+    ]))
+    return KeepTogether([Spacer(1, 6), table])
+
+
+def build(path: pathlib.Path, number: str, title: str, kind: str,
+          blocks) -> None:
+    st = brand.styles()
+    doc = BaseDocTemplate(
+        str(path), pagesize=A4,
+        leftMargin=20 * mm, rightMargin=20 * mm,
+        topMargin=34 * mm, bottomMargin=20 * mm,
+        title=f"{PRODUCT} \u2014 {title}", author=VENDOR,
+        subject="Pharmacy onboarding documentation pack")
+    frame = Frame(doc.leftMargin, doc.bottomMargin,
+                  doc.width, doc.height, id="f")
+
+    def page(canvas, document):
+        brand.letterhead(
+            canvas, document, kind=kind, stamp=STAMP,
+            footer_left=f"{PRODUCT} onboarding pack \u2014 "
+                        f"{number} {title}" if number else
+                        f"{PRODUCT} onboarding pack",
+            footer_right=f"{VENDOR}  \u00b7  commercial in confidence",
+            top=30 * mm)
+
+    doc.addPageTemplates([PageTemplate(id="p", frames=[frame],
+                                       onPage=page)])
+    story: list = [
+        P(clean(title), st["title"]),
+        P(f"Document {number} of the {PRODUCT} pharmacy onboarding pack"
+          if number else f"{PRODUCT} pharmacy onboarding pack", st["sub"]),
+        Spacer(1, 10),
+    ]
+    story += flow(blocks, st)
+    doc.build(story)
+
+
+# ------------------------------------------------------------- the overview
+def overview_blocks(existing_blocks) -> list:
+    """02, with the modules the source pack never mentioned.
+
+    The source listed user groups and operating principles and then said the
+    feature list lives in the Order Form. A pharmacy deciding whether to buy
+    this cannot read that. The modules below are the navigation's own names.
+    """
+    blocks = list(existing_blocks)
+    blocks.append(("h2", "Modules"))
+    blocks.append(("p", "Which of these a particular pharmacy has depends on "
+                        "the signed Order Form. The screens named are the "
+                        "product's own."))
+    rows = [["Module", "Screens", "What it is for"]]
+    for name, screens, what in MODULES:
+        rows.append([name, screens, what])
+    blocks.append(("table", rows))
+    blocks.append(("h2", "Printing and peripherals"))
+    blocks.append(("p", "RX5000 prints dispensing labels, delivery labels, "
+                        "till receipts, shelf stickers, claim forms, "
+                        "statements and reports. Receipt and label printers "
+                        "are driven directly, so no manufacturer driver is "
+                        "required \u2014 see document 20 for setup, "
+                        "calibration and testing."))
+    return blocks
+
+
+def ai_blocks(existing_blocks) -> list:
+    blocks = list(existing_blocks)
+    blocks.append(("h2", "Which AI features exist"))
+    rows = [["Feature", "What it does"]]
+    for name, what in AI_FEATURES:
+        rows.append([name, what])
+    blocks.append(("table", rows))
+    blocks.append(("warn", "An AI suggestion is a proposal and never an "
+                           "answer. Nothing is dispensed, claimed, priced or "
+                           "posted on an AI suggestion that a qualified "
+                           "member of staff has not reviewed."))
+    return blocks
+
+
+# ------------------------------------------------------------------- main
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=str(
+        pathlib.Path(r"C:\Users\PC\Downloads")
+        / "RX5000_Pharmacy_Onboarding_Documentation_Pack"))
+    args = ap.parse_args()
+    out = pathlib.Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    sections = read_source()
+    made: list[tuple[str, str, pathlib.Path]] = []
+
+    for section in sections:
+        title = section["title"]
+        if title in ("__cover__", "Pack contents"):
+            continue
+        found = re.match(r"^(\d{2}|Appendix [A-Z])[.\s]+(.*)$", title)
+        if found:
+            number, name = found.group(1), found.group(2).strip()
+        else:
+            number, name = "", title
+        blocks = section["blocks"]
+        if number == "02":
+            blocks = overview_blocks(blocks)
+        elif number == "08":
+            blocks = ai_blocks(blocks)
+        kind = ("Appendix" if number.startswith("Appendix")
+                else _kind_for(number, name))
+        safe = re.sub(r"[^A-Za-z0-9 ()\u2014-]", "", name).strip()
+        label = f"{number} - {safe}" if number else safe
+        path = out / f"{label}.pdf"
+        build(path, number, name, kind, blocks)
+        made.append((number or "\u2014", name, path))
+
+    for number, name, kind, blocks in NEW_DOCUMENTS:
+        safe = re.sub(r"[^A-Za-z0-9 ()\u2014-]", "", name).strip()
+        path = out / f"{number} - {safe}.pdf"
+        build(path, number, name, kind, blocks)
+        made.append((number, name, path))
+
+    made.sort(key=lambda r: (r[0].startswith("Appendix"), r[0]))
+    _contents(out, made)
+
+    print(f"  {len(made) + 1} documents in {out}")
+    for number, name, path in made:
+        print(f"    {number:>10}  {name[:52]:54s} {path.stat().st_size // 1024:>4} KB")
+    return 0
+
+
+def _kind_for(number: str, name: str) -> str:
+    low = name.lower()
+    if "agreement" in low or "sla" in low:
+        return "Agreement"
+    if "schedule" in low or "authorisation" in low:
+        return "Schedule"
+    if "certificate" in low:
+        return "Certificate"
+    if "checklist" in low or "register" in low or "record" in low:
+        return "Form"
+    if "notice" in low:
+        return "Notice"
+    if "procedure" in low or "plan" in low:
+        return "Procedure"
+    if "welcome" in low:
+        return "Letter"
+    return "Guide"
+
+
+def _contents(out: pathlib.Path, made) -> None:
+    rows = [["", "Document", "When it is used"]]
+    when = {
+        "01": "Before kickoff", "02": "Before kickoff",
+        "03": "At kickoff", "04": "Before installation",
+        "05": "Before any data is moved", "06": "Before go-live, signed",
+        "07": "Before go-live, signed", "08": "With the SLA",
+        "09": "Before claiming is enabled", "10": "During training",
+        "11": "At go-live", "12": "At go-live",
+        "13": "At go-live", "14": "As required",
+        "15": "At go-live and on change", "16": "30 days after go-live",
+        "17": "Before opening balances", "18": "Before staff accounts",
+        "19": "During training", "20": "At installation",
+        "21": "At go-live",
+    }
+    for number, name, _path in made:
+        rows.append([number, name, when.get(number, "As required")])
+    blocks = [
+        ("p", "This pack is a working commercial and operational template. "
+              "Every document must be reviewed and completed for the "
+              "individual pharmacy, and the commercial and legal terms "
+              "confirmed by the parties, before it is issued."),
+        ("table", rows),
+        ("h2", "How to use the pack"),
+        ("bullets", [
+            "Send 01, 02 and 04 before the kickoff meeting.",
+            "Complete and sign 06 and 07 before any production data is "
+            "uploaded or staff access is enabled.",
+            "Agree the scope, source format, test sample, reconciliation "
+            "method and target date in 05 before migration begins.",
+            "Record every trainee in 10. Attendance is not competence; use "
+            "the practical sign-off.",
+            "Complete 11 only after the agreed tests and reconciliation have "
+            "passed.",
+            "Keep signed copies in the customer's implementation file and "
+            "give the pharmacy its own copies.",
+        ]),
+        ("note", "Documents 17 to 21 cover accounting, people and payroll, "
+                 "funder reconciliation, printing and data tools. They are "
+                 "setup schedules and references rather than contracts, and "
+                 "they carry the decisions that are expensive to change once "
+                 "the pharmacy is trading."),
+    ]
+    build(out / "00 - Pack contents.pdf", "00", "Pack contents",
+          "Contents", blocks)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

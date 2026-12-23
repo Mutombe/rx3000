@@ -120,4 +120,11 @@ backend/fund-sweep-*.csv
 # the script that made the account so it can be handed over and deleted. A
 # real person's live sign-in: never in a repository.
 backend/new-login-*.txt
+# The demonstration tenant's two issued logins, written by
+# make_demo_tenant.py. A shared demo account is still a live sign-in
+# to a tenancy that holds a working copy of the product.
+backend/demo-tenant-logins.txt
+# The rehearsal database make_demo_tenant.py builds itself before it
+# is ever pointed at production.
+backend/demo_probe.db
 qa/_fits.png
