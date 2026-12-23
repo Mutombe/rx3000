@@ -185,6 +185,17 @@ def main() -> int:
                               Branch.code == "CX-KWE").first())
             if kwekwe is None:
                 raise SystemExit("No CX-KWE branch.")
+            # THE BRANCH IN FORCE, NOT JUST THE TENANT.
+            #
+            # `every_branch` lifts the READ filter and says nothing about
+            # where a new row belongs. `branch_scope.stamp` takes that from
+            # the branch in force and, with none, writes NULL and logs "these
+            # belong to no shop, so they will appear in every branch's
+            # figures and reconcile against none of them". 197 reversal
+            # movements went in that way before the warning was read - the
+            # receiving path stamps its batches off `receipt.branch_id`, so
+            # the stock was right and the MOVEMENTS behind it were homeless.
+            branch_scope.set_visible_branches(frozenset({kwekwe.id}))
 
             skip = {s.strip().upper() for s in ARGS.skip.split(",") if s.strip()}
             todo = [d for d in TRANSFERS
