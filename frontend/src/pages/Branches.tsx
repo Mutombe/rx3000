@@ -85,6 +85,15 @@ interface Transit {
   product: string; quantity: number;
   despatched_at: string | null; days_in_transit: number;
 }
+/** A transfer somebody started and has not sent. Nothing has left a shelf. */
+interface Draft {
+  id: number; reference: string;
+  from_branch: string; to_branch: string;
+  from_branch_id: number; to_branch_id: number;
+  product_id: number; product: string; quantity: number;
+  notes: string;
+  started_at: string | null;
+}
 interface Asked {
   id: number; reference: string; from_branch: string; to_branch: string;
   product_id: number; product: string; quantity: number;
@@ -113,6 +122,9 @@ export default function Branches() {
 
   // transfer
   const [moving, setMoving] = useState(false);
+  /** This person's unsent transfers, and the one being edited back. */
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [resuming, setResuming] = useState<number | null>(null);
   const [fromId, setFromId] = useState<number | "">("");
   const [toId, setToId] = useState<number | "">("");
   /* ARRIVING HERE WITH A PRODUCT ALREADY IN MIND.
@@ -166,7 +178,94 @@ export default function Branches() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** This person's unsent transfers.
+   *
+   *  Quiet on failure, and the only list on this page that is. The two
+   *  above say so out loud because a transfer waiting to be agreed or a box
+   *  on a bus is stock the page is accountable for; a draft is work on
+   *  somebody's own desk, and a toast about it on every page load is noise
+   *  in front of the two that matter.
+   */
+  const loadDrafts = useCallback(() => {
+    api.get<Draft[]>("/api/branches/transfers/drafts")
+      .then(setDrafts)
+      .catch(() => setDrafts([]));
+  }, []);
+
   useEffect(load, [load]);
+  useEffect(loadDrafts, [loadDrafts]);
+
+  /* SAVED ON THE WAY OUT, NOT LOST.
+   *
+   * Somebody half-fills this form and the phone rings. Closing the dialog
+   * used to throw the work away silently - and the work is a branch, a
+   * branch, a product and a quantity that somebody went and looked up.
+   *
+   * Only where there is something worth keeping, and only when it is not
+   * already a draft being edited: resuming a draft and closing it again
+   * would otherwise leave two.
+   */
+  const keepOnTheWayOut = useCallback(() => {
+    if (!moving || resuming !== null || !worthKeeping()) return;
+    api.post("/api/branches/transfers", {
+      from_branch_id: Number(fromId), to_branch_id: Number(toId),
+      product_id: product!.id, quantity: Number(quantity) || 1,
+      notes: notes.trim(), draft: true,
+    }).then(() => {
+      toast.ok("Kept as a draft. Nothing has left the shelf.");
+      loadDrafts();
+    }).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moving, resuming, fromId, toId, product, quantity, notes, loadDrafts]);
+
+  function closeMoving() {
+    keepOnTheWayOut();
+    setMoving(false);
+    setResuming(null);
+  }
+
+  /** Put a draft back in the form so it can be finished. */
+  function resume(d: Draft) {
+    setFromId(d.from_branch_id);
+    setToId(d.to_branch_id);
+    // Only the id and the name are needed to re-send it; the picker
+    // fills the rest in if somebody changes the product.
+    setProduct({ id: d.product_id, name: d.product } as NonNullable<
+      typeof product>);
+    setProductQ(d.product);
+    setQuantity(String(d.quantity));
+    setNotes(d.notes || "");
+    setResuming(d.id);
+    setMoving(true);
+  }
+
+  async function sendDraft(d: Draft) {
+    setBusy(`draft-${d.id}`);
+    try {
+      const res = await api.post<{ message?: string }>(
+        `/api/branches/transfers/${d.id}/send`, {});
+      toast.ok(res.message ?? `${d.reference} sent.`);
+      loadDrafts();
+      load();
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function dropDraft(d: Draft) {
+    setBusy(`draft-${d.id}`);
+    try {
+      await api.delete(`/api/branches/transfers/${d.id}`);
+      toast.ok(`${d.reference} thrown away. Nothing had left the shelf.`);
+      loadDrafts();
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      setBusy("");
+    }
+  }
 
   /** Each branch's licence standing, for the column on its row.
    *
@@ -367,22 +466,34 @@ export default function Branches() {
     }
   }
 
-  async function transfer(e: React.FormEvent) {
-    e.preventDefault();
-    if (fromId === "" || toId === "" || !product) return;
-    setBusy("transfer");
+  /** Enough has been typed for there to be something worth keeping. */
+  function worthKeeping(): boolean {
+    return fromId !== "" && toId !== "" && !!product;
+  }
+
+  async function transfer(e: React.FormEvent | null, asDraft = false) {
+    e?.preventDefault();
+    if (!worthKeeping()) return;
+    setBusy(asDraft ? "draft" : "transfer");
     try {
       const res = await api.post<{ message?: string }>("/api/branches/transfers", {
         from_branch_id: Number(fromId), to_branch_id: Number(toId),
-        product_id: product.id, quantity: Number(quantity) || 1,
-        notes: notes.trim(),
+        product_id: product!.id, quantity: Number(quantity) || 1,
+        notes: notes.trim(), draft: asDraft,
       });
+      // A DRAFT HAS NOT GONE ANYWHERE AND THE MESSAGE MUST NOT SAY IT HAS.
+      // "In transit until received" over a transfer still on the desk is how
+      // a receiving branch comes to chase a van that was never loaded.
       toast.ok(res.message
-        ?? `${quantity} × ${product.name} sent from ${nameOf(Number(fromId))} `
-           + `to ${nameOf(Number(toId))}. It is in transit until received.`);
+        ?? (asDraft
+          ? `Saved as a draft. Nothing has left ${nameOf(Number(fromId))}.`
+          : `${quantity} × ${product!.name} sent from ${nameOf(Number(fromId))} `
+            + `to ${nameOf(Number(toId))}. It is in transit until received.`));
       setMoving(false);
       setProduct(null); setProductQ(""); setNotes(""); setQuantity("1");
+      setResuming(null);
       load();
+      loadDrafts();
       if (viewing) {
         api.get<BranchStock>(`/api/branches/${viewing}/stock?limit=200`)
           .then(setStock).catch(() => undefined);
@@ -536,6 +647,67 @@ export default function Branches() {
           that set the threshold a valuable transfer went into "requested" and
           stayed there. The stock never moved, and the screen that sent it
           reported nothing wrong. */}
+      {/* STARTED AND NOT SENT. Above the two queues on purpose: these are
+          the only rows on this page that are somebody's own unfinished work
+          rather than something the group is waiting on, and they are the
+          ones that go stale if nobody is reminded of them. */}
+      {drafts.length > 0 && (
+        <div className="card">
+          <h3>Your drafts
+            <InfoHint>
+              Transfers you started and have not sent. Nothing has left any
+              shelf, nobody has been asked to agree to anything, and only you
+              can see them. Send one when the stock actually goes.
+            </InfoHint>
+          </h3>
+          <div className="cu-scroll">
+            <table className="dt">
+              <thead><tr>
+                <Th>Reference</Th><Th>From</Th><Th>To</Th>
+                <Th>Medicine</Th><Th className="num">Quantity</Th>
+                <th className="actions" />
+              </tr></thead>
+              <tbody>
+                {drafts.map((d) => (
+                  <tr key={d.id}>
+                    <td className="mono">{d.reference}</td>
+                    <td>{d.from_branch}</td>
+                    <td>{d.to_branch}</td>
+                    <td>{d.product}</td>
+                    <td className="num">{d.quantity}</td>
+                    <td className="actions">
+                      <button type="button" className="btn ghost small"
+                        disabled={busy === `draft-${d.id}`}
+                        title="Put it back in the form to finish it"
+                        onClick={() => resume(d)}>
+                        Carry on
+                      </button>
+                      <button type="button" className="btn small"
+                        disabled={busy === `draft-${d.id}`}
+                        title="Send it. This is when the stock leaves the shelf."
+                        onClick={() => sendDraft(d)}>
+                        {busy === `draft-${d.id}` ? "Working…" : "Send it"}
+                      </button>
+                      {/* Throwing a draft away costs nothing, because nothing
+                          has moved - so no confirmation and no ceremony. A
+                          sent transfer has no delete at all; it is refused or
+                          reversed, which is a different button on a different
+                          row. */}
+                      <button type="button" className="btn ghost small is-danger"
+                        disabled={busy === `draft-${d.id}`}
+                        title="Throw this draft away. Nothing has left the shelf."
+                        onClick={() => dropDraft(d)}>
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {asked.length > 0 && (
         <div className="card">
           <h3>Waiting to be agreed
@@ -953,9 +1125,9 @@ export default function Branches() {
       )}
 
       {moving && branches && (
-        <div className="modal-backdrop" onClick={() => setMoving(false)}>
+        <div className="modal-backdrop" onClick={closeMoving}>
           <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={transfer}>
-            <ModalClose onClose={() => setMoving(false)} />
+            <ModalClose onClose={closeMoving} />
             <h2>Transfer stock
               <InfoHint>
                 Leaves the sending branch now and arrives when the receiving
@@ -1021,6 +1193,16 @@ export default function Branches() {
             </div>
 
             <div className="modal-actions">
+              {/* KEEP IT is offered even though closing the dialog keeps it
+                  anyway. Somebody who means to come back to a transfer
+                  should be able to say so and see it confirmed, rather than
+                  having to trust that walking away did the right thing. */}
+              <button type="button" className="btn ghost"
+                disabled={busy !== "" || !product || fromId === "" || toId === ""}
+                title="Save it without sending. Nothing leaves the shelf."
+                onClick={() => transfer(null, true)}>
+                {busy === "draft" ? "Keeping…" : "Keep as a draft"}
+              </button>
               <button type="submit" className="btn primary"
                 disabled={busy === "transfer" || !product || fromId === "" || toId === ""}>
                 {busy === "transfer" ? "Sending…" : "Send it"}

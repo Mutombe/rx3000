@@ -3875,6 +3875,15 @@ table:has(td.actions button + button),
 table:has(td.lb-actions button + button) { --actions-w: 15.5rem; }
 table:has(td.actions button + button + button),
 table:has(td.lb-actions button + button + button) { --actions-w: 19rem; }
+/* FOUR. A draft delivery now offers Carry on, Delete, Receival note and GRV,
+   and the list stopped counting at three - so the fourth hung 23px past the
+   right-hand edge, where `overflow: hidden` on the cell clipped it. Measured
+   at 1500px: four of these need 327px against the 304 that three are given.
+   Same ladder, one rung higher, and widest still wins by coming last. */
+table:has(td.actions button + button + button + button),
+table:has(td.lb-actions button + button + button + button) {
+  --actions-w: 23rem;
+}
 table:has(td.actions > span),
 table:has(td.lb-actions > span) { --actions-w: 17rem; }
 /* A button carrying a count is wider than the plain pair this was sized for.

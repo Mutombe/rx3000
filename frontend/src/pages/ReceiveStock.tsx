@@ -38,7 +38,7 @@
  *  unit figure and no label here says "each". The units-per-pack is shown
  *  beside the line so the two are never confused.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useJitAdd } from "../hooks/useJitAdd";
 import { readFormDraft, useFormDraft } from "../hooks/useFormDraft";
 import { useSession } from "../session";
@@ -63,6 +63,7 @@ import Select, { Option } from "../components/Select";
 import Th from "../components/Th";
 import DateField from "../components/DateField";
 import { Figure, ListSkeleton } from "../components/Skeleton";
+import { useConfirm } from "../components/Confirm";
 import { useToast } from "../components/Toast";
 import { useCan } from "../session";
 
@@ -167,6 +168,7 @@ const AS_FILED: Option = { value: "", label: "As the catalogue has it" };
 
 export default function ReceiveStock() {
   const toast = useToast();
+  const confirm = useConfirm();
   const mayReceive = useCan("stock.count_in");
 
   const [schedules, setSchedules] = useState<ScheduleOption[] | null>(null);
@@ -290,6 +292,14 @@ export default function ReceiveStock() {
       .catch(() => { if (live) setStillOpen([]); });
     return () => { live = false; };
   }, [receiptId]);
+
+  /** Read the list again. The effect above owns the first read; this is for
+   *  after something on the list changes under it. */
+  const loadOpen = useCallback(() => {
+    api.quiet<{ receipts?: StillOpen[] }>("/api/goods-receipts")
+      .then((got) => setStillOpen((got?.receipts ?? []).slice(0, 40)))
+      .catch(() => undefined);
+  }, []);
 
   //: Search as it is typed, and a scanned barcode arrives as a whole string
   //: followed by Enter — which `submitScan` takes, so a scan never waits for
@@ -419,6 +429,35 @@ export default function ReceiveStock() {
    *  transfer feed gives: the desktop shell has no downloads folder of its
    *  own, so a bare anchor lands on the till and does nothing at all.
    */
+  /** Throw away a delivery nobody is going to finish.
+   *
+   *  CONFIRMED WHERE THERE IS SOMETHING TO LOSE. An empty draft is a row
+   *  and a number and costs nothing to recreate; one with lines on it has
+   *  stock on a shelf behind it, and taking that back off is the part
+   *  somebody should agree to rather than discover.
+   */
+  async function dropDraft(row: StillOpen) {
+    if (row.lines && !(await confirm({
+      title: `Throw away ${row.grv_number}?`,
+      body: `${row.lines} line(s) have been booked in against it. They come `
+            + `back off the shelf, the way a mis-keyed line does. This `
+            + `cannot be undone.`,
+      confirmLabel: "Throw it away",
+      destructive: true,
+    }))) return;
+    try {
+      const out = await api.delete<{ lines_reversed: number }>(
+        `/api/goods-receipts/${row.id}`);
+      toast.ok(out.lines_reversed
+        ? `${row.grv_number} thrown away. ${out.lines_reversed} line(s) came `
+          + `back off the shelf.`
+        : `${row.grv_number} thrown away.`);
+      loadOpen();
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  }
+
   async function paper(row: StillOpen, which: "receival-note" | "grv") {
     await fetchFile(
       `/api/goods-receipts/${row.id}/${which}.pdf`,
@@ -833,6 +872,24 @@ export default function ReceiveStock() {
                       onClick={() => paper(r, "receival-note")}>
                       Receival note
                     </BusyButton>
+                    {/* THROWN AWAY ONLY WHILE IT IS A DRAFT. A delivery
+                        that has been signed off is the record of goods that
+                        arrived and money that is owed; it is corrected line
+                        by line, never deleted. Until now there was no way to
+                        be rid of an abandoned one either, so this list grew
+                        a tail of half-keyed deliveries - one of them a
+                        supplier typed as "123445" - and nobody could tell an
+                        unfinished delivery from a forgotten one. */}
+                    {draft && (
+                      <BusyButton className="btn ghost small is-danger"
+                        title={r.lines
+                          ? `Throw this draft away. The ${r.lines} line(s) `
+                            + `already booked come back off the shelf.`
+                          : "Throw this empty draft away."}
+                        onClick={() => dropDraft(r)}>
+                        Delete
+                      </BusyButton>
+                    )}
                     <BusyButton className="btn ghost small"
                       disabled={!r.lines}
                       title={r.lines ? "" : "Nothing has been booked in yet"}
