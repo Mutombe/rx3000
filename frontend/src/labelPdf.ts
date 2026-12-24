@@ -82,6 +82,10 @@ const PAD_Y = 0.65;
  *  drawn a shade heavier so that it survives a head with a weak element and
  *  still reads as a line rather than a smudge. */
 const RULE_MM = 0.18;
+/** A section rule and the air around it, in points. The same
+ *  breathing room the dispensing label gives its rules: without
+ *  it the line touches the text above and reads as an underline. */
+const RULE_AIR_PT = 7;
 
 /** Air above and below a section rule, in millimetres. Without it the rule
  *  touches the descenders of the line above, which looks like an underline on
@@ -688,10 +692,46 @@ export function labelPlacement(l: Label, sticker: Sticker = DEFAULT_STICKER): Pl
  *  rather than wrapping: a wrap invents a line the person typing never saw,
  *  and this editor shows them sixteen lines and a preview of the sticker.
  */
+/** A typed label, laid out the way a dispensing label is.
+ *
+ *  WHAT IT LOOKED LIKE BEFORE. Six lines of text in the top-left corner of a
+ *  56x49 sticker with two thirds of it blank - "right now its just clustered
+ *  in the corner". Three faults, and only one of them was the size:
+ *
+ *  NOTHING WRAPPED, so the longest line governed everything. "9281 Metro
+ *  Hypermarket, Kwekwe Township, Kwekwe," does not fit at 16pt, so the walk
+ *  came down until THAT line fitted and set every other line at the same
+ *  small size - while the paper below stayed empty. A line too long for the
+ *  sticker is a line to break, not a reason to shrink the label.
+ *
+ *  IT HUGGED THE TOP. Rows were laid from the first inset downwards and
+ *  whatever was left over stayed blank at the bottom, so a short note sat in
+ *  a corner of a large sticker.
+ *
+ *  AND IT HAD NO STRUCTURE. The dispensing label separates what the medicine
+ *  is from who dispensed it with a rule across the sticker. The typed one is
+ *  usually the same shape - the counter types the medicine, a blank line,
+ *  then the pharmacy - and drew it as one undifferentiated block.
+ *
+ *  So: wrap first, size to the WRAPPED line count, rule where a blank line
+ *  was typed, and spread what is left over the gaps rather than leaving it
+ *  all at the bottom.
+ */
 export function typedPlacement(lines: string[],
                                sticker: Sticker = DEFAULT_STICKER): Placed[] {
+  return typedLayout(lines, sticker).text;
+}
+
+/** Where the section rules go on a typed label, in points from the top. */
+export function typedRules(lines: string[],
+                           sticker: Sticker = DEFAULT_STICKER): number[] {
+  return typedLayout(lines, sticker).rules;
+}
+
+function typedLayout(lines: string[], sticker: Sticker):
+    { text: Placed[]; rules: number[] } {
   const rows = lines.map((l) => (l ?? "").trimEnd());
-  if (!rows.some((l) => l.trim())) return [];
+  if (!rows.some((l) => l.trim())) return { text: [], rules: [] };
 
   const { ex, ey, px, py } = insets("boxed");
   const left = (ex + px) * PT;
@@ -701,56 +741,116 @@ export function typedPlacement(lines: string[],
     h: (sticker.tall - (ey + py) * 2) * PT,
   };
 
-  // THE SIZE IS CHOSEN, NOT DECLARED. 9pt was hard-coded and is right for
-  // about eight lines on a 58x42 sticker; it is wrong for sixteen, and wrong
-  // again on a 38x25 roll. Walking down in half points finds the largest size
-  // at which what was typed actually fits the paper in front of it.
+  //: A typed row, once it has been broken to the paper's width.
+  type Row = { text: string; font: FontName; rule: boolean; foot: boolean };
+
+  // THE PHARMACY BLOCK IS SET SMALLER, the way it is on a dispensing label.
+  // Everything at one size made "SHAKE WELL BEFORE USE" and the telephone
+  // number equally loud, and at 16pt the address wrapped three times and
+  // the last line sat on the border. What a patient needs to read across
+  // the room is the medicine; the address is for when they are already
+  // holding the box.
+  const FOOT = 0.68;
+
+  /** Break every typed line to the sticker at this size.
+   *
+   *  The FIRST typed line is the heading and stays bold; its continuations
+   *  are bold too, so a medicine name that runs over two lines does not
+   *  change weight half way through.
+   */
+  const broken = (pt: number): Row[] => {
+    const out: Row[] = [];
+    // Everything after the FIRST blank line is the footer.
+    let past = false;
+    rows.forEach((text, i) => {
+      const font: FontName = i === 0 ? "bold" : "plain";
+      const at = past ? pt * FOOT : pt;
+      if (!text.trim()) {
+        past = true;
+        // A BLANK LINE IS A SECTION BREAK, not an empty row. The counter
+        // types one between the medicine and the pharmacy; the dispensing
+        // label draws a rule in exactly that place, so this one does too.
+        // Never the first or last thing on the sticker - a rule with
+        // nothing above or below it is a line across blank paper.
+        if (out.length) out.push({ text: "", font, rule: true, foot: true });
+        return;
+      }
+      for (const piece of wrap(text, font, at, room.w)) {
+        out.push({ text: piece, font, rule: false, foot: past });
+      }
+    });
+    while (out.length && out[out.length - 1].rule) out.pop();
+    return out;
+  };
+
+  /** What this many rows costs, in points, rules and their air included. */
+  const sizeOf = (r: Row, pt: number) => (r.foot ? pt * FOOT : pt);
+  const costOf = (list: Row[], pt: number) =>
+    list.reduce((sum, r) =>
+      sum + (r.rule ? RULE_AIR_PT : sizeOf(r, pt) * LEAD), 0);
+
+  // THE SIZE IS CHOSEN, NOT DECLARED, and it is chosen on the WRAPPED count.
+  // A line that is too wide now costs a second row rather than shrinking the
+  // whole label, which is the change that lets a short note be set large.
   const FLOOR = 4.5;
-  // IT STARTS BIG AND COMES DOWN, rather than starting at a middling size
-  // and only ever shrinking. Beginning at 9 meant a three-word note was
-  // set at 9pt on a 56x49 sticker with two thirds of the paper blank -
-  // "the free type should be beautiful as well". The walk down is the
-  // same walk; only where it begins has changed, so sixteen lines still
-  // land exactly where they did.
-  //
   // 16 rather than higher: past that a single word fills the sticker and
   // starts to look like a mistake rather than a label.
   const CEIL = 16;
   let size = CEIL;
-  // DOWN THE PAPER AND ACROSS IT. A blank row costs height and no width, and
-  // the first line is set bold, which is wider than the rest at the same
-  // point size - so each row is measured in the face it will actually print
-  // in rather than all of them in one.
-  const tall = (pt: number) => rows.length * pt * LEAD <= room.h;
-  const wide = (pt: number) => rows.every(
-    (text, i) => !text.trim()
-      || widthOf(text, i === 0 ? "bold" : "plain", pt) <= room.w);
-  const fits = (pt: number) => tall(pt) && wide(pt);
+  // A DESCENDER'S WORTH IS RESERVED. The walk used to fill to the last
+  // available point, so the final baseline landed within a hair of the box
+  // and the tail of a "g" or the "593" of a telephone number sat ON the
+  // border. A baseline is not the bottom of the text.
+  const DESCENDER = 0.3;
+  const fits = (pt: number) =>
+    costOf(broken(pt), pt) <= room.h - pt * FOOT * DESCENDER;
   while (size > FLOOR && !fits(size)) size -= 0.25;
 
-  const out: Placed[] = [];
-  rows.forEach((text, i) => {
-    const font: FontName = i === 0 ? "bold" : "plain";
-    const y = top + (i + 1) * size * LEAD;
-    // Clipped at the bottom edge rather than printed off the paper: a line
-    // drawn past the sticker is ink on the next label.
-    if (y > top + room.h + size * 0.2) return;
-    if (!text.trim()) return;         // a blank line is height, not ink
-    // AND CLIPPED AT THE RIGHT EDGE, character by character, because the
-    // thermal head does not wrap and a line drawn past the box is ink on
-    // somebody else's sticker.
-    //
-    // Only reachable at the FLOOR: above it the size came down until every
-    // line fitted, so there is nothing to cut. At the floor there is no room
-    // left to give, and one line losing its tail is better than a line
-    // crossing the border - which is what the counter photographed.
-    let shown = text;
-    while (shown.length > 1 && widthOf(shown, font, size) > room.w) {
+  const list = broken(size);
+  const used = costOf(list, size);
+
+  // SPREAD DOWN THE PAPER. Whatever is left over is shared between the
+  // section breaks, so the pharmacy block sits at the foot of the sticker
+  // the way it does on a dispensing label, rather than everything bunching
+  // under the first line. With no break to share it, the block is centred -
+  // a short note in the middle of a sticker reads as deliberate, and the
+  // same note in the top corner reads as a misprint.
+  const breaks = list.filter((r) => r.rule).length;
+  // THE RESERVE COMES OUT OF THE SLACK, not just out of the fit test. The
+  // spread exists to push the pharmacy block to the foot of the sticker,
+  // and it was doing that so thoroughly that the last baseline landed on
+  // the border whatever the fit walk had decided - the slack it shared out
+  // put back exactly the room the walk had kept. A descender's worth is
+  // withheld here so the block sits at the foot rather than on the line.
+  const slack = Math.max(0, room.h - used - size * FOOT * DESCENDER * 2);
+  const share = breaks ? slack / breaks : 0;
+  let y = top + (breaks ? 0 : slack / 2);
+
+  const text: Placed[] = [];
+  const rules: number[] = [];
+  for (const row of list) {
+    if (row.rule) {
+      y += RULE_AIR_PT / 2;
+      rules.push(y);
+      y += RULE_AIR_PT / 2 + share;
+      continue;
+    }
+    const at = sizeOf(row, size);
+    y += at * LEAD;
+    // A LINE THAT WOULD CROSS THE BORDER IS NOT DRAWN. No tolerance: the
+    // old `+ size * 0.2` let a descender sit on the rule, which is what
+    // put "793 593" on the bottom edge of the box.
+    if (y > top + room.h) break;
+    // Clipped at the right edge character by character. Only reachable at
+    // the FLOOR, where there is no room left to give and one line losing
+    // its tail beats a line crossing the border.
+    let shown = row.text;
+    while (shown.length > 1 && widthOf(shown, row.font, at) > room.w) {
       shown = shown.slice(0, -1);
     }
-    out.push({ text: shown, x: left, y, font, size });
-  });
-  return out;
+    text.push({ text: shown, x: left, y, font: row.font, size: at });
+  }
+  return { text, rules };
 }
 
 /** WHAT A PRICE QUOTE IS, AND WHY IT IS NOT A RECEIPT.
@@ -1129,7 +1229,8 @@ export function quoteFurniture(rules: number[],
 
 /** The box round a typed label. The same four bars a dispensed label gets, so
  *  the two come off the roll looking like the same product. */
-export function typedFurniture(sticker: Sticker = DEFAULT_STICKER): Bars["rects"] {
+export function typedFurniture(sticker: Sticker = DEFAULT_STICKER,
+                               lines: string[] = []): Bars["rects"] {
   const W = sticker.wide * PT;
   const H = sticker.tall * PT;
   const t = RULE_MM * PT;
@@ -1138,12 +1239,21 @@ export function typedFurniture(sticker: Sticker = DEFAULT_STICKER): Bars["rects"
   const y0 = ey * PT;
   const w = W - ex * 2 * PT;
   const h = H - ey * 2 * PT;
-  return [
+  const out: Bars["rects"] = [
     { x: x0, y: y0, w, h: t },
     { x: x0, y: y0 + h - t, w, h: t },
     { x: x0, y: y0, w: t, h },
     { x: x0 + w - t, y: y0, w: t, h },
   ];
+  // THE SECTION RULES, which this never drew. A dispensing label separates
+  // the medicine from the pharmacy with a line across the sticker; a typed
+  // label with a blank line in the middle of it means the same thing and
+  // now looks the same. Inset to the box rather than drawn to the paper, so
+  // the rule meets the border instead of crossing it.
+  for (const y of typedRules(lines, sticker)) {
+    out.push({ x: x0 + t, y, w: w - t * 2, h: t });
+  }
+  return out;
 }
 
 export function labelFurniture(l: Label, sticker: Sticker = DEFAULT_STICKER): Bars["rects"] {

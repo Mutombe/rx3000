@@ -97,7 +97,7 @@ export function artOfLabel(l: Label, sticker: Sticker): Art {
 /** A typed label's. No barcode: there is no script behind it to scan. */
 export function artOfTyped(lines: string[], sticker: Sticker): Art {
   return { text: typedPlacement(lines, sticker),
-           furniture: typedFurniture(sticker),
+           furniture: typedFurniture(sticker, lines),
            bars: null };
 }
 

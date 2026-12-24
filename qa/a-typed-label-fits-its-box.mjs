@@ -24,13 +24,37 @@
  *   the real label that failed  the exact eight lines off that sticker, on the
  *                               58x42 roll CareXpress runs.
  *
- *   a long line still prints    shrinking, not wrapping and not dropping. The
- *                               words a dispenser typed must all be there.
+ *   a long line still prints    the words a dispenser typed must all be
+ *                               there. IT WRAPS NOW RATHER THAN SHRINKING,
+ *                               and the change is deliberate - see below.
  *
  *   it still fills the sticker  a short label must not be shrunk to nothing to
  *                               make this pass. The guard that only checks
  *                               "inside the box" is passed perfectly by 4.5pt
  *                               for everything, which would be unreadable.
+ *
+ * WHY WRAPPING REPLACED SHRINKING, 24 December 2026
+ *
+ * The rule used to be "shrink until the longest line fits, never wrap". It
+ * came out of the 3 December incident, where a line was CUT at the paper's
+ * edge and lost its last word, and it fixed that properly.
+ *
+ * It also meant one long line governed the whole label. A free-typed sticker
+ * carrying "9281 Metro Hypermarket, Kwekwe Township, Kwekwe," came down to
+ * 9pt for every line on it, and was photographed at the counter with six
+ * lines of text in the top corner of a 56x49 sticker and two thirds of it
+ * blank: "right now its just clustered in the corner".
+ *
+ * Wrapping keeps the thing that mattered - NOTHING IS LOST, every word a
+ * dispenser typed is still on the sticker - and drops the thing that did
+ * not: that a typed line and a printed line must be the same line. So these
+ * checks now assert the PURPOSE rather than the old mechanism. Every word
+ * must be present, in order, across however many rows it takes.
+ *
+ * TWO SIZES, NOT ONE, for the reason the dispensing label has two: what a
+ * patient reads across the room is the medicine, and the address is for
+ * when they are already holding the box. The footer is the smaller, and
+ * nothing may sit on the border.
  *
  *   node qa/a-typed-label-fits-its-box.mjs
  *   node qa/a-typed-label-fits-its-box.mjs --plant
@@ -48,8 +72,14 @@ const PLANT = process.argv.includes("--plant");
 //: did, spelled out, so the guard runs against the real thing rather than
 //: against a paraphrase of it.
 const PLANTED = [
-  ["const fits = (pt: number) => tall(pt) && wide(pt);",
-   "const fits = (pt: number) => tall(pt);"],
+  // THE FAULT IS "DO NOT WRAP". Put the whole typed line back as one row and
+  // the longest one runs at the paper's edge again, where the per-character
+  // clip takes its tail off - which is the 3 December incident, and the
+  // thing these checks exist to catch however the layout is written.
+  [`      for (const piece of wrap(text, font, at, room.w)) {
+        out.push({ text: piece, font, rule: false, foot: past });
+      }`,
+   `      out.push({ text, font, rule: false, foot: past });`],
 ];
 
 const failures = [];
@@ -74,7 +104,11 @@ async function load() {
       name: "plant",
       setup(b) {
         b.onLoad({ filter: /labelPdf\.ts$/ }, (args) => {
-          let text = readFileSync(args.path, "utf8");
+          // NORMALISED FIRST. The working copy is CRLF - git checks this
+          // repo out that way - and a multi-line plant written with LF
+          // matched nothing, which the planter correctly refused and which
+          // reads as "the code moved" rather than "the newlines differ".
+          let text = readFileSync(args.path, "utf8").replace(/\r\n/g, "\n");
           for (const [from, to] of PLANTED) {
             if (!text.includes(from)) {
               throw new Error(`nothing to plant: ${from.slice(0, 40)}`);
@@ -92,7 +126,14 @@ async function load() {
 }
 
 const mod = await load();
-if (PLANT) console.log("planted: the fit is measured down the paper only\n");
+if (PLANT) {
+  // A PLANTED RUN IS MEANT TO FAIL. This file reports a catch as a
+  // failure list and exit 1, which is the opposite of the newer
+  // guards and is left alone: changing a convention while fixing a
+  // bug is two changes, and the operator reads the output either way.
+  console.log("planted: typed lines are not wrapped, so a long one "
+              + "runs at the edge and loses its tail\n");
+}
 
 const { typedPlacement, DEFAULT_STICKER, widthOf, PT } = mod;
 
@@ -136,27 +177,32 @@ function inside(lines, sticker = DEFAULT_STICKER, what = "") {
 console.log("the real label that failed");
 const placed = inside(IBUPROFEN, DEFAULT_STICKER, "the ibuprofen sticker");
 
-console.log("\na long line still prints, whole");
-const directions = placed.find((p) => p.text.startsWith("TAKE 1 TABLET"));
-check(directions !== undefined && directions.text.endsWith("A DAY"),
-      `the directions keep their last word `
-      + `(${directions ? JSON.stringify(directions.text) : "the line is gone"})`);
-const address = placed.find((p) => p.text.startsWith("35 Lobengula"));
-check(address !== undefined && address.text.includes("Harare"),
-      `and the address keeps its town `
-      + `(${address ? JSON.stringify(address.text) : "the line is gone"})`);
-check(placed.length === IBUPROFEN.filter((l) => l.trim()).length,
-      `every typed line is on the sticker `
-      + `(${placed.length} of ${IBUPROFEN.filter((l) => l.trim()).length})`);
+console.log("\nnot one word of it is lost");
+// EVERY WORD, IN ORDER, however many rows it took. The old check compared a
+// placed line with a typed line and so could not tell a wrap from a
+// truncation; this cannot be passed by dropping anything.
+const typedWords = IBUPROFEN.join(" ").split(/\s+/).filter(Boolean);
+const drawnWords = placed.map((p) => p.text).join(" ").split(/\s+/)
+  .filter(Boolean);
+check(typedWords.join(" ") === drawnWords.join(" "),
+      `every word typed is on the sticker, in order `
+      + `(${drawnWords.length} of ${typedWords.length})`);
+check(placed.length >= IBUPROFEN.filter((l) => l.trim()).length,
+      `and nothing was dropped to make that true `
+      + `(${placed.length} rows for `
+      + `${IBUPROFEN.filter((l) => l.trim()).length} typed)`);
 
-console.log("\nit still fills the sticker");
-check(placed.every((p) => p.size === placed[0].size),
-      "one size for the whole label, as a typed label has always had");
-check(placed[0].size >= 5.5,
-      `and that size is still readable (${placed[0].size}pt)`);
+console.log("\nit still fills the sticker, with the address quieter");
+const sizes = [...new Set(placed.map((p) => p.size))].sort((a, b) => b - a);
+check(sizes.length <= 2,
+      `at most two sizes - the label and its footer (${sizes.join(", ")})`);
+check(sizes[sizes.length - 1] >= 5.5,
+      `and the smaller is still readable (${sizes[sizes.length - 1]}pt)`);
+check(placed[0].size === sizes[0],
+      "the first line is set in the larger of the two");
 const short = typedPlacement(["PANADO 500MG", "TWO AT NIGHT"], DEFAULT_STICKER);
-check(short[0].size === 9,
-      `a short label is not shrunk at all (${short[0].size}pt)`);
+check(short[0].size >= 12,
+      `a short label is set large rather than shrunk (${short[0].size}pt)`);
 
 console.log("\nand on the smaller roll");
 inside(IBUPROFEN, { wide: 38, tall: 25 }, "a 38x25 roll");
