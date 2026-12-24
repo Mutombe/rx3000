@@ -409,7 +409,8 @@ def _line_reference(db: Session, note) -> str:
 def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
              product_id: int, quantity: int, user_id: int | None,
              notes: str = "", note=None,
-             as_request: bool = False) -> BranchTransfer:
+             as_request: bool = False,
+             as_draft: bool = False) -> BranchTransfer:
     """Send stock from one branch to another.
 
     Removes it from the sending branch immediately, because it has physically
@@ -476,6 +477,36 @@ def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
     # `refuse_transfer` already handle it, and approval re-checks availability
     # - which matters more for a request than for a threshold, because days
     # may pass.
+    # A DRAFT HAS NOT LEFT THE SHELF AND IS NOT A REQUEST OF ANYBODY.
+    #
+    # Receiving stock has had this since it was written - a goods receipt is
+    # born `open` and only becomes `received` when somebody signs it off, so
+    # a counter can key half a delivery, walk away, and come back to it.
+    # Transfers were born `despatched`: the first line typed took the stock
+    # off the shelf, and a van that never left still emptied the shop on
+    # screen. There was no way to compose one.
+    #
+    # Deliberately NOT `requested`. That status means one branch is asking
+    # another to send something and is waiting on them; it already appears on
+    # the approvals screen and in somebody's queue. A draft is waiting on
+    # nobody and must not appear there - it is a piece of paper on the desk
+    # of the person writing it.
+    #
+    # Checked FIRST, before the approval threshold, because a draft above the
+    # threshold is still a draft: it goes for approval when it is sent, not
+    # while it is being typed.
+    if as_draft:
+        held = BranchTransfer(
+            reference=_line_reference(db, note),
+            note_id=note.id if note is not None else None,
+            from_branch_id=from_branch_id, to_branch_id=to_branch_id,
+            product_id=product_id, quantity=quantity, drawn_json="[]",
+            status="draft", notes=notes, requested_by_id=user_id)
+        db.add(held)
+        db.commit()
+        db.refresh(held)
+        return held
+
     if as_request or (threshold > 0 and worth > threshold):
         asked = BranchTransfer(
             reference=_line_reference(db, note),
@@ -814,6 +845,38 @@ def in_transit(db: Session) -> list[dict]:
         "despatched_at": t.despatched_at,
         "days_in_transit": (datetime.utcnow() - t.despatched_at).days
         if t.despatched_at else 0,
+    } for t in rows]
+
+
+def drafts_of(db: Session, user_id: int) -> list[dict]:
+    """The transfers this person started and has not sent.
+
+    Same row shape as `in_transit`, so one component can draw either list,
+    with `despatched_at` standing in as "when it was started" - a draft has
+    no despatch to report and the column is the one the screen already
+    sorts on.
+
+    THEIRS ALONE. A draft is a piece of paper on one person's desk, and
+    putting the group's half-written transfers on a shared list is how
+    somebody sends a colleague's by mistake.
+    """
+    rows = (db.query(BranchTransfer)
+            .options(joinedload(BranchTransfer.from_branch),
+                     joinedload(BranchTransfer.to_branch),
+                     joinedload(BranchTransfer.product))
+            .filter(BranchTransfer.status == "draft",
+                    BranchTransfer.requested_by_id == user_id)
+            .order_by(BranchTransfer.id.desc()).limit(60).all())
+    return [{
+        "id": t.id, "reference": t.reference, "note_id": t.note_id,
+        "from_branch": t.from_branch.name if t.from_branch else "",
+        "to_branch": t.to_branch.name if t.to_branch else "",
+        "from_branch_id": t.from_branch_id, "to_branch_id": t.to_branch_id,
+        "product_id": t.product_id,
+        "product": t.product.name if t.product else "",
+        "quantity": t.quantity,
+        "notes": t.notes or "",
+        "started_at": t.despatched_at,
     } for t in rows]
 
 

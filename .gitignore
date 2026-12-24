@@ -128,3 +128,4 @@ backend/demo-tenant-logins.txt
 # is ever pointed at production.
 backend/demo_probe.db
 qa/_fits.png
+backend/new-staff-logins.txt

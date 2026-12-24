@@ -38,6 +38,10 @@ class TransferIn(BaseModel):
     product_id: int
     quantity: int = Field(gt=0)
     notes: str = ""
+    #: Compose it without sending it. Nothing leaves the shelf, nobody is
+    #: asked to approve anything, and it does not appear on any queue but
+    #: the writer's own drafts list.
+    draft: bool = False
 
 
 def _out(b: Branch) -> dict:
@@ -272,13 +276,18 @@ def create_transfer(body: TransferIn, db: Session = Depends(get_db),
             transfer = branches.despatch(
                 db, from_branch_id=body.from_branch_id, to_branch_id=body.to_branch_id,
                 product_id=body.product_id, quantity=body.quantity,
-                user_id=user.id, notes=body.notes)
+                user_id=user.id, notes=body.notes, as_draft=body.draft)
     except branches.BranchError as e:
         raise HTTPException(400, str(e))
     # The message has to match what actually happened. A transfer above the
     # approval threshold has moved no stock at all, and telling somebody it is
     # "in transit" is how a lorry gets loaded against a request nobody has
     # agreed to.
+    if transfer.status == "draft":
+        return {"id": transfer.id, "reference": transfer.reference,
+                "status": "draft",
+                "message": ("Saved as a draft. Nothing has left the shelf and "
+                            "nobody has been asked for anything.")}
     asked = transfer.status == "requested"
     return {"id": transfer.id, "reference": transfer.reference,
             "status": transfer.status,
@@ -288,6 +297,94 @@ def create_transfer(body: TransferIn, db: Session = Depends(get_db),
                         if asked else
                         "Despatched. It is in transit until the receiving "
                         "branch books it in.")}
+
+
+@router.get("/transfers/drafts")
+def transfer_drafts(db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    """Transfers somebody started and has not sent.
+
+    Theirs, not everybody's. A draft is a piece of paper on one person's
+    desk; putting the whole group's half-written transfers on one list is
+    how somebody sends a colleague's.
+    """
+    with every_branch():
+        return branches.drafts_of(db, user.id)
+
+
+@router.post("/transfers/{transfer_id}/send")
+def send_draft(transfer_id: int, db: Session = Depends(get_db),
+               user: User = Depends(get_current_user)):
+    """Send a draft, which is the moment the stock actually moves.
+
+    The draft row is not promoted in place. It is deleted and the transfer
+    made through `despatch`, so the stock is drawn from the batches by the
+    same code that draws it for every other transfer - including the
+    approval threshold, which a draft deliberately did not apply while it
+    was being written. Promoting the row would have meant a second,
+    near-identical path that could drift from the first.
+    """
+    _guard(db, user, "stock.transfer")
+    with every_branch():
+        draft = db.get(BranchTransfer, transfer_id)
+        if draft is None or draft.status != "draft":
+            raise HTTPException(404, "That draft is no longer on file.")
+        if draft.requested_by_id != user.id:
+            raise HTTPException(
+                403, "That draft belongs to somebody else. They have to send "
+                     "it, because they are the one who wrote it.")
+        try:
+            transfer_notes.refuse_unless_theirs(
+                db, user, draft.from_branch_id, doing="send stock from")
+        except transfer_notes.TransferError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        kept = dict(from_branch_id=draft.from_branch_id,
+                    to_branch_id=draft.to_branch_id,
+                    product_id=draft.product_id, quantity=draft.quantity,
+                    notes=draft.notes or "")
+        db.delete(draft)
+        db.flush()
+        try:
+            made = branches.despatch(db, user_id=user.id, **kept)
+        except branches.BranchError as e:
+            db.rollback()
+            raise HTTPException(400, str(e))
+    asked = made.status == "requested"
+    return {"id": made.id, "reference": made.reference, "status": made.status,
+            "message": ("Requested. Nothing has left the shelf: this is worth "
+                        "more than the figure the pharmacy set, so somebody "
+                        "has to approve it first."
+                        if asked else
+                        "Despatched. It is in transit until the receiving "
+                        "branch books it in.")}
+
+
+@router.delete("/transfers/{transfer_id}")
+def delete_draft(transfer_id: int, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    """Throw a draft away.
+
+    DRAFTS ONLY, AND ONLY YOUR OWN. Anything that has been sent has moved
+    stock and is somebody else's record too; it is reversed or refused, never
+    deleted. A draft has moved nothing, so there is nothing to reverse and
+    nothing to keep.
+    """
+    _guard(db, user, "stock.transfer")
+    with every_branch():
+        draft = db.get(BranchTransfer, transfer_id)
+        if draft is None:
+            raise HTTPException(404, "That draft is no longer on file.")
+        if draft.status != "draft":
+            raise HTTPException(
+                400, f"That transfer has been {draft.status}, so it has moved "
+                     f"stock. Refuse or reverse it instead of deleting it.")
+        if draft.requested_by_id != user.id:
+            raise HTTPException(
+                403, "That draft belongs to somebody else.")
+        reference = draft.reference
+        db.delete(draft)
+        db.commit()
+    return {"deleted": reference}
 
 
 @router.post("/transfers/{transfer_id}/approve")

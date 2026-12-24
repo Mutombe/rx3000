@@ -3112,6 +3112,55 @@ def amend_receipt_line(receipt_id: int, line_id: int, body: dict = Body(...),
             "standing": receiving.standing(db, receipt)}
 
 
+@router.delete("/goods-receipts/{receipt_id}")
+def drop_receipt(receipt_id: int, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    """Throw away a delivery somebody started and will not finish.
+
+    A DRAFT ONLY. A receipt that has been signed off is the record of goods
+    that arrived and money that is owed; it is corrected line by line, never
+    deleted. A draft has been keyed and not signed, and until now there was
+    no way to be rid of one - so the Receive Stock list grew a tail of
+    abandoned deliveries, one of them a supplier typed as "123445", and
+    nobody could tell an unfinished delivery from a forgotten one.
+
+    THE LINES COME OFF THE SHELF FIRST, through `receiving.remove_line`,
+    which is the same reversal used to correct a mis-keyed line: the stock
+    goes back the way it was booked and the movement stays behind it.
+    Deleting the rows outright would leave the shelf holding goods with no
+    paperwork, which is exactly the fault that put 2,496 phantom units into
+    one branch.
+    """
+    decision = permissions.check(db, user, "stock.count_in")
+    if not decision["allowed"]:
+        raise HTTPException(403, decision.get("why")
+                            or "You cannot book stock in.")
+    receipt = db.get(GoodsReceipt, receipt_id)
+    if not receipt:
+        raise HTTPException(404, "That delivery is no longer on file.")
+    if receipt.status != "open":
+        raise HTTPException(
+            400, f"{receipt.grv_number} has been signed off, so it is the "
+                 f"record of what arrived. Correct it line by line instead "
+                 f"of deleting it.")
+    lines = (db.query(GoodsReceiptLine)
+             .filter(GoodsReceiptLine.receipt_id == receipt.id).all())
+    # The branch in force, so the reversal's movements belong to the shop the
+    # delivery was booked at rather than to nobody. A movement with no branch
+    # appears in every branch's figures and reconciles against none.
+    mark = branch_scope.set_visible_branches(
+        frozenset({receipt.branch_id}) if receipt.branch_id else None)
+    try:
+        for line in lines:
+            receiving.remove_line(db, user=user, receipt=receipt, line=line)
+        number = receipt.grv_number
+        db.delete(receipt)
+        db.commit()
+    finally:
+        branch_scope.reset_visible_branches(mark)
+    return {"deleted": number, "lines_reversed": len(lines)}
+
+
 @router.delete("/goods-receipts/{receipt_id}/lines/{line_id}")
 def drop_receipt_line(receipt_id: int, line_id: int,
                       db: Session = Depends(get_db),
