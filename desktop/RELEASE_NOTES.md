@@ -1,52 +1,58 @@
-# 1.8.240
+# 1.8.241
 
-## The till said a medicine did not exist
+## A price change smaller than fifteen cents was thrown away in silence
 
-A pharmacist typed the full name of a flu syrup with fourteen bottles on
-the shelf beside her and the till answered **"Nothing on file matches."**
+"The system will not let us change the price" came from every branch, on
+nifedipine and on doxycycline, and it looked like a permissions fault for a
+day. It was arithmetic.
 
-The search was deleting part of its own answer. A till may not sell a
-prescription medicine, so the search left every scheduled line out of the
-result — and at one branch that was 193 of the 382 products in stock. The
-intention was sound: do not offer a counter something the sale will refuse.
-The effect was a worse account of the rule than the refusal would have been,
-because a line that exists, in stock, two feet from the person asking was
-reported as not existing at all.
+The check that decides whether a typed price is worth sending compared the
+**per-unit** price and ignored anything under half a cent. The counter does not
+type a unit price — they type what the line comes to, and the cell shows two
+decimals of it. On a 30-tablet line, half a cent a unit is **fifteen cents on
+the line**.
 
-Staff did what anyone would do. They searched again, found a similarly named
-line that *was* listed, put it in the basket, and were told the sale was
-declined for no stock — while the stock was in front of them. The listed line
-was a duplicate catalogue row with nothing behind it.
+So $2.88 typed up to $3.00 vanished. So did $2.91 to $3.00. Not refused — the
+cell simply closed, the old figure came back, no code was ever asked for and
+nothing was said. Any change the cell can show a difference in is now sent.
 
-Every line comes back now, with what the branch holds and what to do with it:
+## The till on a small screen
 
-> **PP.** Dispense it against a prescription — it cannot be sold at the till.
+On a short laptop panel the search results were sliced through the middle of the
+fourth product, the payment panel sat on top of the remains, and there was no
+scrollbar anywhere to reach the rest.
 
-Pressing it does nothing rather than basketing something that will be
-refused. The control has not moved: the sale is still refused by the server
-whatever any till sends, and an unclassified line is still not counter stock.
+Nothing had overflowed. The two columns stack on a narrow screen, but the layout
+went on holding the page to one screenful — and a box made shorter than its
+contents does not spill, it crushes what is inside it.
 
-## A row of buttons that read as two words
+The till now releases that hold on any screen too narrow **or too short** to
+carry it, and becomes an ordinary page: everything at its natural height, one
+scrollbar, nothing clipped. A counter PC is unchanged.
 
-A delivery offers its receival note and its goods received voucher. Both drew
-as plain text beside the one solid button in the row, so nobody could tell
-that two of the three things in front of them were pressable — and a stray
-dot sat in front of the group.
+## Transfers can be written without sending them
 
-One cause for both. A row of buttons inside a table cell was being flattened
-into a line of prose, which took away its layout and then put a separator in
-front of it, the way a cell holding two sentences gets one.
+A goods receipt has always been a draft until somebody signs it off. A branch
+transfer was sent the moment the first line was typed — the stock left the shelf
+on screen while the van was still in the yard, and there was no way to compose
+one.
 
-Fixing that exposed the next thing. The column sizes itself by counting
-buttons that follow buttons, which a wrapper hides, so three controls were
-squeezed into room for one and "Carry on" wrapped onto its own line, leaving
-every draft row taller than the row above it. The controls are the cell's own
-children now, the column sizes itself for them, and the two downloads are
-drawn as what they are.
+There is now **Keep as a draft** beside Send it, and closing the dialog keeps the
+work rather than throwing it away. Your drafts are listed above the queues, with
+**Carry on**, **Send it** and **Delete** on each. Nothing leaves a shelf until
+it is sent, nobody is asked to approve a draft, and only the person who wrote one
+can see it.
 
-## Nothing stands in for a missing value
+## A delivery you will not finish can be thrown away
 
-A dash in a money column reads as nil, which is a different fact from *nobody
-recorded one*, and they have different consequences for whoever queries a
-delivery three weeks later. The delivery documents said it in words instead —
-a missing order number, stock code, pack size or retail price now says so.
+Receive Stock already kept your work as you typed it. What it never had was a way
+to be rid of an abandoned delivery — only its lines, one at a time — so the list
+grew a tail of half-keyed ones with no way to tell unfinished from forgotten.
+Draft deliveries now carry a Delete. Anything already signed off does not: that is
+the record of what arrived, and it is corrected line by line.
+
+## Kwekwe prints its own address
+
+Till receipts, dispensing labels and free-type labels at Kwekwe were carrying head
+office's address and another branch's telephone number, because the branch's own
+details had never been filled in. They are there now.
