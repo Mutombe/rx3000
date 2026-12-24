@@ -123,12 +123,15 @@ function composedName(form: { generic_name: string; brand_name: string }): strin
  *  do not parse to the same thing, and a field that silently guesses a
  *  dispensing quantity is the fault this whole change exists to end.
  */
-function PerPackField({ form, set }: {
+function PerPackField({ form, set, span = 6 }: {
   form: { units_per_pack: number };
   set: (k: string) => (e: { target: { value: string } }) => void;
+  //: HOW MUCH OF THE ROW IT TAKES, because that depends on what is beside
+  //: it: three other fields on a medicine, one on a front-shop line.
+  span?: number;
 }) {
   return (
-    <div className="field">
+    <div className={`field span-${span}`}>
       <label htmlFor="units-per-pack">Units per pack</label>
       <input id="units-per-pack" type="number" min={1} step={1}
              value={form.units_per_pack}
@@ -136,7 +139,11 @@ function PerPackField({ form, set }: {
       <span className="hint">
         {Number(form.units_per_pack) > 1
           ? `Dispensing 1 takes one of ${form.units_per_pack} off the pack.`
-          : "1 means the pack is the unit — a bottle, a tube, a box sold whole."}
+          /* ONE LINE. At a quarter of the row the old sentence - "a bottle,
+             a tube, a box sold whole" - wrapped to two, and a grid row is
+             as tall as its tallest cell, so three quarters of the row sat
+             blank underneath. It said the same thing three ways. */
+          : "1 means the pack is the unit."}
       </span>
     </div>
   );
@@ -152,6 +159,114 @@ function PerPackField({ form, set }: {
  *  a tablet was 47 cents or thought it was 14 dollars. That was the whole
  *  of the reported fault, visible in one line.
  */
+/** WHAT IT COSTS, WHAT IT SELLS FOR, AND THE WINDOW BETWEEN THEM.
+ *
+ *  THE FIELD THAT WAS MISSING. The form asked for a cost and a price and
+ *  left the arithmetic between them to whoever was filling it in, on a
+ *  screen whose whole job is deciding what to charge. Asked for directly:
+ *  "in the product editing modal in the inventory there should be a margin
+ *  field". The goods-receipt screen has had one for months - `typedMarkup`
+ *  in ReceiveStock.tsx - and this is the same control, deliberately: a
+ *  markup typed in one place and a markup typed in the other must mean the
+ *  same number, or two screens price the same pack differently.
+ *
+ *  THE ARITHMETIC IS THE SERVER'S, not a second opinion about it.
+ *  `receiving.price_from` is `price = cost x (1 + pct/100)` and
+ *  `pct = (price/cost - 1) x 100` — markup ON COST. Margin, which is the
+ *  same money measured against the price instead, is SAID underneath
+ *  rather than offered as a second box: two editable percentages that move
+ *  each other is how somebody ends up charging a 40% markup believing it is
+ *  a 40% margin, which on a $10 pack is $3.33 a pack of difference.
+ *
+ *  WHICH WAY IT FILLS. Only one direction is automatic, and it is the one
+ *  nobody can do in their head:
+ *
+ *    markup typed  ->  the price is worked out from the cost
+ *    cost typed    ->  the markup is re-read. THE PRICE DOES NOT MOVE.
+ *    price typed   ->  the markup is re-read. THE COST DOES NOT MOVE.
+ *
+ *  The second and third are the important ones. A cost correction that
+ *  quietly repriced the line would reprice a medicine on the shelf because
+ *  somebody fixed a typo in an invoice, and nothing on the screen would say
+ *  so. `price_from` says the same thing in a sentence: the price wins,
+ *  because a price is what the pharmacy will actually charge and a markup is
+ *  a way of arriving at one.
+ */
+function PriceFields({ form, setForm, money }: {
+  form: any;
+  setForm: (f: any) => void;
+  money: (n: number) => string;
+}) {
+  const cost = Number(form.cost_price) || 0;
+  const price = Number(form.unit_price) || 0;
+  //: WHAT IS IN THE BOX WHILE IT IS BEING TYPED. A markup is worked out
+  //: from the other two every time they change, so it has no state of its
+  //: own - except while somebody is part way through typing one, when "12."
+  //: and "" have to survive the keystroke that computes nothing.
+  const [typing, setTyping] = useState<string | null>(null);
+  const worked = cost > 0 && price > 0
+    ? (((price / cost) - 1) * 100).toFixed(1) : "";
+  const markup = typing ?? worked;
+  const margin = cost > 0 && price > 0
+    ? ((price - cost) / price) * 100 : null;
+
+  function typedMarkup(v: string) {
+    setTyping(v);
+    const pct = Number(v);
+    if (cost > 0 && v.trim() !== "" && Number.isFinite(pct)) {
+      setForm({ ...form, unit_price: Number((cost * (1 + pct / 100)).toFixed(2)) });
+    }
+  }
+  //: Typing in either money box hands the markup back to the arithmetic.
+  function typedMoney(k: "cost_price" | "unit_price") {
+    return (e: any) => {
+      setTyping(null);
+      setForm({ ...form, [k]: Number(e.target.value) });
+    };
+  }
+
+  return (
+    <>
+      <div className="form-row">
+        <div className="field span-4">
+          <label htmlFor="p-cost">Cost price per pack</label>
+          <input id="p-cost" type="number" step="0.01" min={0}
+                 value={form.cost_price} onChange={typedMoney("cost_price")} />
+          <span className="hint">As invoiced.</span>
+        </div>
+        <div className="field span-4">
+          <label htmlFor="p-markup">Markup %</label>
+          <input id="p-markup" type="number" step="0.1" value={markup}
+                 onChange={(e) => typedMarkup(e.target.value)}
+                 placeholder={cost > 0 ? "0" : "cost first"} />
+          {/* SAID, NOT ASKED. See the note on this component: the margin is
+              the same money measured against the price, and a second box
+              for it is how the two get confused. */}
+          <span className="hint">
+            {margin === null
+              ? "Fills the selling price from the cost."
+              : <>Fills the selling price — a <b>{margin.toFixed(1)}%</b> margin.</>}
+          </span>
+        </div>
+        <div className="field span-4">
+          <label htmlFor="p-price">Sells for per pack</label>
+          <input id="p-price" type="number" step="0.01" min={0}
+                 value={form.unit_price} onChange={typedMoney("unit_price")} />
+          {/* PER PACK, SAID ON THE LABEL. The column behind this is called
+              `unit_price` and holds the PACK price - the model calls that
+              name "a lie of long standing" and keeps it because it is on
+              every importer and half the reports. The form has no such
+              excuse: somebody typing 14.00 for a box of thirty needs the
+              label to agree with what they mean. */}
+          <span className="hint">Including VAT.</span>
+        </div>
+      </div>
+      <EachLine perPack={Number(form.units_per_pack) || 1}
+                price={price} cost={cost} money={money} />
+    </>
+  );
+}
+
 function EachLine({ perPack, price, cost, money }: {
   perPack: number; price: number; cost: number;
   money: (n: number) => string;
@@ -1517,7 +1632,7 @@ export default function Stock() {
 
       {showForm && (
         <div className="modal-backdrop" onClick={() => setShowForm(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal prod-modal" onClick={(e) => e.stopPropagation()}>
             <ModalClose onClose={() => setShowForm(false)} />
             <h2>{editing ? "Edit Product" : "New Product"}</h2>
             <form onSubmit={save}>
@@ -1554,14 +1669,15 @@ export default function Stock() {
                   these two by the server - see `Product.compose_name` - so
                   the one rule lives in one place and the screen below only
                   shows what it will produce. */}
+              <h3 className="form-head">What it is</h3>
               <div className="form-row">
-                <div className="field">
+                <div className="field span-6">
                   <label htmlFor="p-generic">Generic name</label>
                   <input id="p-generic" data-caps value={form.generic_name}
                          onChange={set("generic_name")}
                          placeholder="The molecule, as a doctor writes it" />
                 </div>
-                <div className="field">
+                <div className="field span-6">
                   <label htmlFor="p-brand">Brand name</label>
                   <input id="p-brand" data-caps value={form.brand_name}
                          onChange={set("brand_name")}
@@ -1593,29 +1709,38 @@ export default function Stock() {
                   onOpen={openEdit}
                 />
               </div>
+              {/* EVERY ROW DIVIDES THE TWELVE COLUMNS EXACTLY, and that is
+                  the whole of "symmetrical". A `.field` with no span takes
+                  six, so a row of three put two on one line and left the
+                  third beside a half-width hole - which is what Supplier
+                  looked like, and Manufacturer, and "And in". The spans are
+                  written out per row here, and they change with the fields
+                  that are actually on screen, because a span that assumed a
+                  field nobody is shown is the same hole again. */}
               {kindOf(form.category).clinical && (
               <div className="form-row">
-                <div className="field"><label>Strength</label><input value={form.strength} onChange={set("strength")} /></div>
-                <div className="field"><label>Dosage form</label><input data-caps value={form.dosage_form} onChange={set("dosage_form")} /></div>
-                <div className="field"><label>Pack size</label>
+                <div className="field span-3"><label>Strength</label><input value={form.strength} onChange={set("strength")} /></div>
+                <div className="field span-3"><label>Dosage form</label><input data-caps value={form.dosage_form} onChange={set("dosage_form")} /></div>
+                <div className="field span-3"><label>Pack size</label>
                   <input value={form.pack_size} onChange={set("pack_size")}
-                         placeholder="As on the box: 30s, 500ml" />
+                         placeholder="30s, 500ml" />
                 </div>
-                <PerPackField form={form} set={set} />
+                <PerPackField form={form} set={set} span={3} />
               </div>
               )}
               {!kindOf(form.category).clinical && kindOf(form.category).stocked && (
                 <div className="form-row">
-                  <div className="field"><label>Pack size</label>
+                  <div className="field span-6"><label>Pack size</label>
                     <input value={form.pack_size} onChange={set("pack_size")}
                            placeholder="e.g. 500ml, 12s" />
                   </div>
-                  <PerPackField form={form} set={set} />
+                  <PerPackField form={form} set={set} span={6} />
                 </div>
               )}
+              <h3 className="form-head">How it is filed</h3>
               <div className="form-row">
                 {kindOf(form.category).clinical && (
-                <div className="field">
+                <div className="field span-4">
                   <label>Schedule</label>
                   {/* WHAT "OTC" ACTUALLY MEANS, and why it is not a category.
                       A schedule of 0 or 1 is a medicine anybody may buy off
@@ -1636,7 +1761,7 @@ export default function Stock() {
                   />
                 </div>
                 )}
-                <div className="field">
+                <div className={`field span-${kindOf(form.category).clinical ? 4 : 6}`}>
                   <label>Department</label>
                   <Select
                     value={String(form.category_id ?? "")}
@@ -1656,7 +1781,7 @@ export default function Stock() {
                     })))}
                   />
                 </div>
-                <div className="field">
+                <div className={`field span-${kindOf(form.category).clinical ? 4 : 6}`}>
                   <label>Supplier</label>
                   <Select
                     value={String(form.supplier_id ?? "")}
@@ -1675,72 +1800,86 @@ export default function Stock() {
                 {/* The code a funder adjudicates on. A tube of toothpaste is
                     not claimed from anybody. */}
                 {kindOf(form.category).clinical && (
-                  <div className="field"><label>AHFoZ code</label><input value={form.nappi_code} onChange={set("nappi_code")} /></div>
+                  <div className="field span-4"><label>AHFoZ code</label><input value={form.nappi_code} onChange={set("nappi_code")} /></div>
                 )}
-                <div className="field"><label>Barcode</label><input value={form.barcode} onChange={set("barcode")} /></div>
+                <div className={`field span-${kindOf(form.category).clinical ? 4 : 6}`}><label>Barcode</label><input value={form.barcode} onChange={set("barcode")} /></div>
+                {/* MOVED UP OUT OF THE BIN ROW, where it was the fourth
+                    field of four and came out alone on a second line next
+                    to nothing. Who makes it belongs with the codes that
+                    identify it, not with the shelf it stands on. */}
+                <div className={`field span-${kindOf(form.category).clinical ? 4 : 6}`}>
+                  <label>Manufacturer</label>
+                  <input data-caps value={form.manufacturer} onChange={set("manufacturer")} />
+                </div>
               </div>
               {kindOf(form.category).shelved && (
+              <>
+              <h3 className="form-head">Where it is kept</h3>
               <div className="form-row">
-                <div className="field">
+                <div className="field span-4">
                   <label>Bin location</label>
                   <input value={form.bin_location} onChange={set("bin_location")} placeholder="e.g. A3-04" />
                 </div>
                 {/* The other two places it is kept, if it is. Left blank on
                     almost every line: a product normally lives in one bin,
                     and these are for the one that is also in the back store
-                    or the fridge. Stock is valued at the first. */}
-                <div className="field" style={{ maxWidth: 140 }}>
+                    or the fridge. Stock is valued at the first.
+
+                    THE HARD 140 PIXELS HAVE GONE. They made two boxes
+                    narrower than every other box on the form while still
+                    occupying a full half of the row, so the right-hand edge
+                    of the dialog had two ragged steps in it. Optional is
+                    said in the placeholder; it is not a reason to draw the
+                    field differently. */}
+                <div className="field span-4">
                   <label>Also in</label>
                   <input value={form.bin_location_2} onChange={set("bin_location_2")}
                          placeholder="optional" />
                 </div>
-                <div className="field" style={{ maxWidth: 140 }}>
+                <div className="field span-4">
                   <label>And in</label>
                   <input value={form.bin_location_3} onChange={set("bin_location_3")}
                          placeholder="optional" />
                 </div>
-                <div className="field">
-                  <label>Manufacturer</label>
-                  <input data-caps value={form.manufacturer}
-                             onChange={set("manufacturer")} />
-                </div>
               </div>
+              </>
               )}
-              <div className="form-row">
-                {/* PER PACK, SAID ON THE LABEL. The column behind this is
-                    called `unit_price` and holds the PACK price - the
-                    model calls that name "a lie of long standing" and keeps
-                    it because it is on every importer and half the reports.
-                    The form has no such excuse: somebody typing 14.00 for a
-                    box of thirty needs the label to agree with what they
-                    mean, and `EachLine` below says what that makes a
-                    tablet. */}
-                <div className="field"><label>Selling price per pack (incl. VAT)</label><input type="number" step="0.01" value={form.unit_price} onChange={set("unit_price")} /></div>
-                <div className="field"><label>Cost price per pack</label><input type="number" step="0.01" value={form.cost_price} onChange={set("cost_price")} /></div>
-              </div>
-              <EachLine perPack={Number(form.units_per_pack) || 1}
-                        price={Number(form.unit_price) || 0}
-                        cost={Number(form.cost_price) || 0}
-                        money={money} />
+              {/* COST FIRST, THEN THE MARKUP, THEN THE PRICE - the order
+                  somebody actually arrives at a price in, and the order the
+                  goods-receipt screen already asks in. It read price then
+                  cost, which is the answer before the question. */}
+              <h3 className="form-head">What it costs and sells for</h3>
+              <PriceFields form={form} setForm={setForm} money={money} />
               {kindOf(form.category).stocked && (
+              <>
+              <h3 className="form-head">Stock levels</h3>
               <div className="form-row">
-                {!editing && <div className="field"><label>Opening stock</label><input type="number" value={form.quantity_on_hand} onChange={set("quantity_on_hand")} /></div>}
+                {!editing && <div className="field span-3"><label>Opening stock</label><input type="number" value={form.quantity_on_hand} onChange={set("quantity_on_hand")} /></div>}
                 {/* The floor and the ceiling. A floor alone answers "order
                     now" and never catches the opposite mistake: a line nobody
                     is selling, reordered to the same level every month until
                     there is a year of it on the shelf. */}
-                <div className="field"><label>Min level</label>
+                {/* FOUR WHEN THERE IS AN OPENING STOCK TO ASK FOR, THREE
+                    WHEN THERE IS NOT. Editing an existing line hides the
+                    opening stock - the shelf is counted, not typed - so a
+                    fixed quarter would have left a quarter of the row
+                    empty on every edit, which is the commoner case. */}
+                <div className={`field span-${editing ? 4 : 3}`}><label>Min level</label>
                   <input type="number" min={0} value={form.reorder_level}
                          onChange={set("reorder_level")} />
                   <span className="hint">At or below this it is on the reorder list.</span>
                 </div>
-                <div className="field"><label>Max level</label>
+                <div className={`field span-${editing ? 4 : 3}`}><label>Max level</label>
                   <input type="number" min={0} value={form.max_level ?? 0}
                          onChange={set("max_level")} />
                   <span className="hint">Leave at zero for no ceiling.</span>
                 </div>
-                <div className="field"><label>Reorder qty</label><input type="number" value={form.reorder_quantity} onChange={set("reorder_quantity")} /></div>
+                <div className={`field span-${editing ? 4 : 3}`}><label>Reorder qty</label>
+                  <input type="number" value={form.reorder_quantity} onChange={set("reorder_quantity")} />
+                  <span className="hint">How many to put on an order.</span>
+                </div>
               </div>
+              </>
               )}
               <div className="modal-actions">
                 <button type="submit">Save product</button>

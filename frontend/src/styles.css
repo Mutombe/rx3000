@@ -28150,8 +28150,13 @@ textarea.qd-in {
 
 /* The staff form is five sections of three fields. At the default modal width
    each row wraps to one field per line, which turns a form somebody finishes
-   into one they abandon. */
-.emp-modal { max-width: 56rem; }
+   into one they abandon.
+
+   The product form is the same shape and the same size for the same reason:
+   four fields across a medicine's description and three across its money.
+   At the default width those come out near 150px each, which is narrower
+   than the labels over them. */
+.emp-modal, .prod-modal { max-width: 56rem; }
 
 /* Who could not be paid, inside the alert that says so. */
 .skip-list { margin: var(--s2) 0 0; padding-left: var(--s4); }
