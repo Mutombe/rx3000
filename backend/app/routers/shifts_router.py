@@ -1030,8 +1030,11 @@ def cashup_sheet(shift_id: int, db: Session = Depends(get_db),
                    "sheet to print. Count the drawer first.")
 
     pharmacy = db.get(Pharmacy, user.pharmacy_id)
+    # The shift's own branch where it has one - it does, for every shift
+    # opened since branches existed - and otherwise where the person
+    # printing is standing rather than the flagged row.
     branch = (db.get(Branch, shift.branch_id) if shift.branch_id
-              else _branches.default_branch(db))
+              else db.get(Branch, _branches.standing_at(db, user)))
     counted = (db.get(User, shift.counted_by_id)
                if getattr(shift, "counted_by_id", None) else None)
     pdf = cashup_pdf.build(

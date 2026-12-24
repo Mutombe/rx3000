@@ -3899,10 +3899,12 @@ def dosage_sheet(db: Session = Depends(get_db),
     sig.refresh(db)
     proppharm.seed(db)
     pharmacy = db.get(Pharmacy, user.pharmacy_id)
-    # A user is not pinned to a branch — `branch_id` lives on a permission
-    # grant, not on the person, so the sheet is headed with the branch the
-    # dispensary is working in, the same one `helpers` stamps a record with.
-    branch = branches.default_branch(db)
+    # THE BRANCH THE DISPENSARY IS WORKING IN, which is what the comment
+    # here always claimed and `default_branch` never was - that is the row
+    # flagged `is_default`, Central Avenue at this group, whoever is
+    # printing and wherever they stand. `standing_at` is the answer the
+    # comment describes.
+    branch = db.get(Branch, branches.standing_at(db, user))
     pdf = sig_sheet.build(
         sig.book(db),
         pharmacy=pharmacy.name if pharmacy else "Pharmacy",

@@ -2223,10 +2223,29 @@ def prescription_labels(
         if sale is not None and getattr(sale, "branch_id", None):
             branch = db.get(Branch, sale.branch_id)
     if branch is None:
-        # A single-shop pharmacy has one branch and never chose it. Falling back
-        # to the default is what makes the address on the sticker right for the
-        # nine pharmacies in ten that will never open a second counter.
-        branch = branches.default_branch(db)
+        # WHERE THE PERSON PRINTING IS STANDING, and only then the default.
+        #
+        # This went straight from "no sale yet" to `default_branch`, which is
+        # the row flagged `is_default` - at this group, Central Avenue. A
+        # pharmacist at Kwekwe printed a label for a script she was still
+        # dispensing, before any sale existed, and the sticker came out
+        # reading "Care Xpress Central Ave", 57 Central Avenue, Harare, with
+        # Central Avenue's telephone number and [CX-CEN] stamped on it. A
+        # patient rings the number on the box and reaches a shop 200km from
+        # the one that served them.
+        #
+        # `standing_at` is the same resolver the till, the dispensary and the
+        # inventory page use: the branch the request names, else the one shop
+        # the person's scope comes to, else where they are placed, else the
+        # only branch there is - and `default_branch` last, which is the
+        # honest meaning of a default. The comment below is still true and is
+        # now the LAST step rather than the first.
+        #
+        # A single-shop pharmacy has one branch and never chose it. Falling
+        # back to the default is what makes the address on the sticker right
+        # for the nine pharmacies in ten that will never open a second
+        # counter.
+        branch = db.get(Branch, branches.standing_at(db, user))
 
     def _address(b) -> str:
         """Street and city, without saying the city twice.
@@ -2899,7 +2918,10 @@ def claim_copy(rx_id: int, db: Session = Depends(get_db),
     } for si in sale.items]
 
     pharmacy = db.get(Pharmacy, user.pharmacy_id)
-    branch = branches.default_branch(db)
+    # The same fault as the label above: a claim copy named the default shop
+    # rather than the one that dispensed. `standing_at` falls back to the
+    # default itself, so a single-shop pharmacy is unaffected.
+    branch = db.get(Branch, branches.standing_at(db, user))
     patient = rx.patient
     pdf = copy_service.build(
         pharmacy=(pharmacy.name if pharmacy else settings.PHARMACY_NAME),

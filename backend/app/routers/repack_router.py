@@ -65,7 +65,11 @@ def _branch_of(db: Session, user: User) -> int | None:
     """Which shelf this person is standing at."""
     if getattr(user, "branch_id", None):
         return int(user.branch_id)
-    found = branches.default_branch(db)
+    # The shop this was done in, not the one flagged `is_default`.
+    # Same fault that printed Central Avenue's address on a label
+    # dispensed at Kwekwe; `standing_at` falls back to the default
+    # itself, so a single-shop pharmacy is unchanged.
+    found = db.get(Branch, branches.standing_at(db, user))
     return found.id if found else None
 
 
@@ -453,7 +457,11 @@ def _label(db: Session, row: Repack, target: Product,
     from .prescriptions_router import _warnings
 
     identity = pharmacy_identity.of(db)
-    branch = branches.default_branch(db)
+    # The shop this was done in, not the one flagged `is_default`.
+    # Same fault that printed Central Avenue's address on a label
+    # dispensed at Kwekwe; `standing_at` falls back to the default
+    # itself, so a single-shop pharmacy is unchanged.
+    branch = db.get(Branch, branches.standing_at(db, user))
     street = (branch.address or "").strip().rstrip(",") if branch else ""
     city = (branch.city or "").strip() if branch else ""
     if city and street and not street.lower().endswith(city.lower()):

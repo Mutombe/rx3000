@@ -262,7 +262,11 @@ def for_sale(db, sale, *, rx=None, user=None) -> bytes:
     } for item in sale.items]
 
     pharmacy = db.get(Pharmacy, sale.pharmacy_id) if sale.pharmacy_id else None
-    branch = branches.default_branch(db)
+    # The shop this was done in, not the one flagged `is_default`.
+    # Same fault that printed Central Avenue's address on a label
+    # dispensed at Kwekwe; `standing_at` falls back to the default
+    # itself, so a single-shop pharmacy is unchanged.
+    branch = db.get(Branch, branches.standing_at(db, user))
     patient = sale.patient if getattr(sale, "patient", None) else None
     doctor = rx.doctor if rx is not None else None
 
