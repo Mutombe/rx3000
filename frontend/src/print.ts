@@ -6,6 +6,7 @@ import { money } from "./api";
 import { toast } from "./components/Toast";
 import { printView } from "./printView";
 import { code128Rects, code128Width } from "./code128";
+import { PT, typedFurniture, typedPlacement } from "./labelPdf";
 import { sticker } from "./shellPrinter";
 import type { Line } from "./escpos";
 import { handedOver, onTheLabel } from "./formulation";
@@ -1043,10 +1044,9 @@ export function printLabels(labels: Label[], copies = 1): { printed: number; ref
  *  the note on LABEL_CSS above records what that cost: somebody signed a label
  *  off on screen and the roll disagreed. There is nothing to drift here. */
 const TYPED_CSS = `
-  .tl { display: flex; flex-direction: column; justify-content: flex-start; }
-  .tl-line { font-size: 9pt; line-height: 1.25; white-space: pre-wrap; }
-  .tl-line:first-child { font-weight: 700; }
-  .tl-gap { line-height: .7; }
+  body { margin: 0; background: #fff; }
+  .tl { display: block; page-break-after: always; }
+  .tl:last-child { page-break-after: auto; }
 `;
 
 /** The lines the printer is actually handed.
@@ -1065,17 +1065,67 @@ export function linesForTheRoll(lines: string[]): string[] {
   return lines.slice(0, last + 1).map((l) => l.trimEnd());
 }
 
-/** One typed sticker, as markup. */
-function typedLabelHtml(lines: string[]): string {
-  const body = lines
-    .map((line) => (line.trim()
-      // A BLANK LINE IS SPACING SOMEBODY ASKED FOR, and has to take up height
-      // rather than collapse: a label laid out with a gap before the address
-      // reads wrong without it.
-      ? `<div class="tl-line">${esc(line)}</div>`
-      : `<div class="tl-line tl-gap">&nbsp;</div>`))
+/** One typed sticker, as markup — THE SAME DRAWING THE ROLL GETS.
+ *
+ *  WHAT WAS WRONG, AND WHY THE FIRST FIX MISSED IT.
+ *
+ *  A typed label is drawn by `typedPlacement`, which wraps each line to the
+ *  paper, chooses one point size for the medicine and a smaller one for the
+ *  pharmacy, rules where a blank line was typed and spreads the block down
+ *  the sticker. That is what a Zebra prints and what the raster printer
+ *  prints, and on 24 December it was rewritten so a short label fills its
+ *  sticker instead of sitting in the corner.
+ *
+ *  This function was a FOURTH layout and did not change. It set every line
+ *  at a flat `9pt`, in a flex column pinned to `flex-start`, with no
+ *  wrapping, no second size, no rules and no spread. So a pharmacy printing
+ *  through the browser — which is the fallback whenever the label route is
+ *  not ready, and the only route for a pharmacy with no label printer —
+ *  carried on getting the old sticker. Photographed at Kwekwe on 24
+ *  December, after the fix shipped in 1.8.242: "IBUPROFEN 400MG TABLETS"
+ *  and seven more lines of 9pt text in the top eighth of the paper, the
+ *  address running unwrapped across the box, and five sixths of the sticker
+ *  blank. The giveaway that it was this path and not the roll: the roll
+ *  layout BREAKS "9281 Metro Hypermarket, Kwekwe Township, Kwekwe." over
+ *  two lines, and on the photograph it is one.
+ *
+ *  THE RULE THIS RESTORES is the one `labelPdf.ts` is built on and states in
+ *  its own header: one layout, several renderers, "there must not be three
+ *  layouts". The typed label now has one too. Nothing here decides anything
+ *  about where a word goes; it draws what `typedPlacement` worked out.
+ *
+ *  AS AN SVG, for one reason: `Placed.y` is a BASELINE. SVG `<text y>` is a
+ *  baseline, and CSS `top` is the top of a line box, which is the baseline
+ *  less an ascent the stylesheet cannot know. Positioning these with `top`
+ *  would mean guessing a font metric and being a point or two out on every
+ *  line — i.e. inventing a fourth layout again, quietly.
+ */
+function typedLabelHtml(lines: string[],
+                        mm = sticker()): string {
+  const paper = { wide: mm.wide, tall: mm.tall };
+  //: Two decimals is a hundredth of a point - a thousandth of a millimetre
+  //: on the paper - and keeps the markup readable.
+  const f = (n: number) => Math.round(n * 100) / 100;
+  const bars = typedFurniture(paper, lines)
+    .map((r) => `<rect x="${f(r.x)}" y="${f(r.y)}"`
+      + ` width="${f(r.w)}" height="${f(r.h)}"/>`)
     .join("");
-  return `<div class="label tl">${body}</div>`;
+  const body = typedPlacement(lines, paper)
+    .map((t) => `<text x="${f(t.x)}" y="${f(t.y)}" font-size="${f(t.size)}"`
+      // The faces `cssFontFor` names, so the browser, the canvas raster and
+      // the PDF all set the same string in the same face at the same size.
+      + (t.font === "mono"
+        ? ` font-family="Courier New, Courier, monospace" font-weight="bold"`
+        : ` font-family="Helvetica, Arial, sans-serif"`
+          + (t.font === "bold" ? ` font-weight="bold"` : ""))
+      + `>${esc(t.text)}</text>`)
+    .join("");
+  // `viewBox` in points and `width`/`height` in millimetres: the drawing is
+  // computed in points and the paper is a physical object.
+  return `<svg class="tl" xmlns="http://www.w3.org/2000/svg"`
+    + ` width="${paper.wide}mm" height="${paper.tall}mm"`
+    + ` viewBox="0 0 ${f(paper.wide * PT)} ${f(paper.tall * PT)}"`
+    + ` fill="#111">${bars}${body}</svg>`;
 }
 
 /** A label somebody typed, printed through the browser.
@@ -1091,7 +1141,7 @@ function typedLabelHtml(lines: string[]): string {
 export function printTypedLabels(lines: string[], copies = 1,
                                  mm = sticker()): void {
   const sheet = Array.from({ length: Math.max(1, copies) },
-                           () => typedLabelHtml(lines)).join("");
+                           () => typedLabelHtml(lines, mm)).join("");
   // THE PAPER THIS PHARMACY ACTUALLY LOADED.
   //
   // `LABEL_CSS` leaves the page at `size: auto` on purpose, which is right
@@ -1100,12 +1150,17 @@ export function printTypedLabels(lines: string[], copies = 1,
   // is on the desk. On A4 the label became an A4 box with nine point text in
   // the corner of it. Naming the sticker makes the browser put the same
   // rectangle on the page that the preview shows and the roll would burn.
-  const page = `@page { size: ${mm.wide}mm ${mm.tall}mm; margin: 0; }`
-    + `.label { width: ${mm.wide}mm; height: ${mm.tall}mm; }`;
+  const page = `@page { size: ${mm.wide}mm ${mm.tall}mm; margin: 0; }`;
   // A space for the title, for the reason given on printLabels above: Chrome
   // prints the document title into the page header, and on a 42mm sticker that
   // header is a third of the label.
-  printHtml(" ", LABEL_CSS + TYPED_CSS + page, sheet);
+  //
+  // WITHOUT `LABEL_CSS`, which it used to carry. That stylesheet lays out a
+  // DISPENSING label - a flex column, its own padding, its own border, its
+  // own type sizes - and the typed sticker now arrives fully drawn, box
+  // included. Handing it both meant a border inside a border and a
+  // millimetre of padding pushing the drawing off its own paper.
+  printHtml(" ", TYPED_CSS + page, sheet);
 }
 
 /** The typed sticker as a document, for the preview beside the typing.
@@ -1125,12 +1180,12 @@ export function typedLabelPreviewDoc(lines: string[],
                                      mm = { w: sticker().wide,
                                             h: sticker().tall }): string {
   return `<!doctype html><html><head><meta charset="utf-8">`
-    + `<style>${LABEL_CSS}${TYPED_CSS}`
+    + `<style>${TYPED_CSS}`
     // The sticker is its own object on screen, with an edge, rather than the
     // whole page: the point of looking is to see where the words stop.
-    + `.label { width: ${mm.w}mm; height: ${mm.h}mm; margin: 0 auto;`
-    + ` page-break-after: auto; box-shadow: 0 0 0 1px rgba(0,0,0,0.3);`
-    + ` background: #fff; }`
+    + `.tl { margin: 0 auto; page-break-after: auto;`
+    + ` box-shadow: 0 0 0 1px rgba(0,0,0,0.3); background: #fff; }`
     + `body { background: transparent; padding: 0; }`
-    + `</style></head><body>${typedLabelHtml(lines)}</body></html>`;
+    + `</style></head><body>`
+    + `${typedLabelHtml(lines, { wide: mm.w, tall: mm.h })}</body></html>`;
 }

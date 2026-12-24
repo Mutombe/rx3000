@@ -382,6 +382,11 @@ export default function FreetypeLabel(
               the printer is handed rather than a drawing of it. */}
           <div className="ft-sticker">
             <h5>What will print</h5>
+            {/* THE FRAME IS THE PAPER'S HEIGHT, not a fixed 46mm. The sticker
+                inside is drawn at its real millimetres, so a till on a 56x49
+                roll had the bottom 3mm of its own preview cut off by the
+                frame - and the bottom of a label is where the telephone
+                number goes. */}
             {sticker.length === 0 ? (
               <p data-said className="muted ft-blank">
                 Nothing typed yet. Whatever goes in the lines beside this shows
@@ -389,7 +394,9 @@ export default function FreetypeLabel(
               </p>
             ) : (
               <iframe title="What will print" className="ft-frame"
-                      srcDoc={typedLabelPreviewDoc(sticker)} />
+                      style={{ height: `${paper.tall + 1}mm` }}
+                      srcDoc={typedLabelPreviewDoc(
+                        sticker, { w: paper.wide, h: paper.tall })} />
             )}
             {/* THE PHARMACY'S OWN ROLL, NOT A GUESS AT IT. It said 58 x 42
                 unconditionally while the sticker size is a setting on this
