@@ -18912,9 +18912,59 @@ button.fin-ack { cursor: pointer; }
   .till-packs .df { width: 100%; }
 }
 
-@media (max-width: 1100px) {
-  .till-dense.pos-layout { grid-template-columns: 1fr; }
-  .till-dense.pos-layout > div:last-child { overflow: visible; }
+/* THE TILL ON A SMALL SCREEN: STOP HOLDING THE HEIGHT, START SCROLLING.
+ *
+ * The locked layout is right on a counter PC - the basket scrolls inside
+ * itself and the F-key strip never leaves the bottom of the screen. It is
+ * wrong the moment the two columns stack, and it failed in the way an
+ * over-constrained flex column always fails: it does not overflow, it
+ * CRUSHES ITS CHILDREN. The search results were sliced through the middle
+ * of the fourth product and the payment panel sat on top of the remains,
+ * with no scrollbar anywhere, because nothing had overflowed - the box had
+ * simply been made shorter than what was in it.
+ *
+ * So below the stacking width, and on any screen too SHORT to hold the
+ * thing whatever its width, the till becomes an ordinary page: everything
+ * at its natural height, one scrollbar, nothing clipped. A shop on a small
+ * laptop scrolls; a shop on a counter PC does not notice this exists.
+ *
+ * The height query is the half that was missing. 1100px is about columns,
+ * and the screen in the report was not narrow so much as short - a wide,
+ * shallow laptop panel hit every desktop rule and had nowhere to put the
+ * list.
+ */
+@media (max-width: 1100px), (max-height: 760px) {
+  .till-dense.pos-layout {
+    grid-template-columns: 1fr;
+    /* `0 0 auto`, so the grid asks for the height its content needs instead
+       of taking what is left of a page that has less than it needs. */
+    flex: 0 0 auto;
+    min-height: 0;
+    height: auto;
+    align-items: start;
+  }
+  /* Both columns, not just the right one. The left holds the scanner and
+     the search results, and it was the one being sliced. */
+  .till-dense.pos-layout > div,
+  .till-dense.pos-layout > div:first-child,
+  .till-dense.pos-layout > div:last-child {
+    overflow: visible;
+    min-height: 0;
+    height: auto;
+  }
+  /* The basket stops scrolling inside itself and simply gets longer. Two
+     scrollbars on a 600px-tall screen - one for the page and one for a
+     basket three rows high - is how a till ends up with nowhere to put a
+     finger. */
+  .till-dense .till-lines,
+  .till-dense .till-basket { overflow: visible; min-height: 0; flex: 0 0 auto; }
+
+  /* And the page itself has to be the thing that scrolls. `.main` is locked
+     to `hidden` at 861px and up so the desktop panes can own their own
+     scrolling; with the panes released, that lock is the only thing left
+     standing between the counter and the bottom of the list. */
+  .main:has(> .pos-page) { overflow: auto; }
+  .pos-page { overflow: visible; }
 }
 /* The till's own head: one line, and the switch rides on it rather than under
    it. Two stacked bands above a working surface is a hundred pixels of

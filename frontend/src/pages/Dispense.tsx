@@ -3265,7 +3265,24 @@ export default function Dispense() {
     // Nothing typed, or typed back to what it already was. Not an error and not
     // worth a password — a dispenser who tabs through the field has not asked
     // for anything.
-    if (Math.abs(each - before) < 0.005) return false;
+    //
+    // COMPARED ON THE LINE, NOT ON THE UNIT, AND THAT IS THE WHOLE POINT.
+    //
+    // This read `Math.abs(each - before) < 0.005`: half a cent PER UNIT. The
+    // counter does not type a unit price, they type what the line comes to,
+    // and the cell shows two decimals of it. On a 30-tablet line half a cent
+    // a unit is FIFTEEN CENTS on the line, so every change smaller than that
+    // was thrown away - silently, because this returns false and says
+    // nothing. $2.88 typed up to $3.00 is four thousandths of a cent a
+    // tablet, and it vanished. So did $2.91 to $3.00. Both were reported as
+    // "the system will not let us change the price", in every branch, on
+    // every drug where the pack is big enough - which is most of them.
+    //
+    // Half a cent ON THE LINE is what the two-decimal cell can actually
+    // express, and it is the same test `commitTypedAmount` already makes
+    // before calling this. A quantity of 1 behaves exactly as before.
+    const perLine = Math.max(1, it.quantity || 1);
+    if (Math.abs(each - before) * perLine < 0.005) return false;
 
     setAuthorisingPrice(it.product.id);
     try {
