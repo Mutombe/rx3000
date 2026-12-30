@@ -300,7 +300,28 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     ("cash.reconcile",
      "Count somebody else's drawer, and sign off a variance",
      ("admin", "manager", "accountant")),
-    ("cash.petty", "Pay money out of the till", ("admin", "manager")),
+    # WHO MAY WRITE DOWN THAT MONEY LEFT THE DRAWER.
+    #
+    # The administrator and the manager, and nobody else - which meant the
+    # person actually spending it could not record it. Reported from the
+    # counter: "they make purchases and their daily expenses like food and
+    # transport and then what happens is that they get variances in their
+    # cashup, because they would have used some money for expenses that have
+    # not been recorded."
+    #
+    # The money left either way. Withholding this did not withhold the
+    # spending, it withheld the RECORD of it, and the cash-up then asked a
+    # cashier to explain a shortfall that was a transport fare somebody
+    # authorised verbally. That is the same argument `cash.nosale` below
+    # makes about the drawer key, and it lands the same way: a control that
+    # people have to work around is not a control.
+    #
+    # The controls that do work are kept and are on the same sheet: every
+    # entry carries a name, a time, a category and whether a RECEIPT was
+    # seen, the cash-up nets it into what the drawer should hold, and a
+    # manager signs the variance off with the payouts listed beside it.
+    ("cash.petty", "Pay money out of the till, and record what it was for",
+     ("admin", "manager", "supervisor", "pharmacist", "cashier")),
     # WHY A CASHIER MAY DO THIS AND A CASHIER MAY NOT PAY MONEY OUT.
     #
     # Because the alternative is a key. A drawer opens twenty times a shift

@@ -1281,3 +1281,46 @@ def z_report(shift_id: int, db: Session = Depends(get_db),
     if out is None:
         raise HTTPException(404, "There is no shift with that number.")
     return out
+
+
+@router.get("/register")
+def till_register(
+    since: str = "",
+    until: str = "",
+    branch_id: int = 0,
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+):
+    """The daily cash book: one row per shop per trading day.
+
+    The sheet this pharmacy already keeps by hand, which is why the columns
+    are theirs rather than ours - see `services/till_register`. It is read
+    from the counter to answer "what is in the drawer" and from the office to
+    answer "what did the week take", so it is one endpoint and the branch
+    filter decides which question is being asked.
+
+    The window defaults to the last seven days INCLUDING today, because the
+    thing it is opened for is the week just gone.
+    """
+    from datetime import date as _date
+
+    from ..services import till_register as register
+
+    try:
+        end = _date.fromisoformat(until) if until else _date.today()
+        start = _date.fromisoformat(since) if since else end - timedelta(days=6)
+    except ValueError:
+        raise HTTPException(400, "Those dates could not be read.")
+    if start > end:
+        start, end = end, start
+    # A WINDOW SOMEBODY CAN ACTUALLY READ, and a bound on the query behind
+    # it. A year of four shops is 1,460 rows and nobody scrolls that; the
+    # reports module is where a year belongs.
+    if (end - start).days > 184:
+        raise HTTPException(
+            400, "That is more than six months. Narrow the dates, or use "
+                 "Reports for a longer run.")
+    out = register.book(db, since=start, until=end, branch_id=branch_id)
+    out["since"] = start.isoformat()
+    out["until"] = end.isoformat()
+    return out

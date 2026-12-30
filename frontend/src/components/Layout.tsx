@@ -298,6 +298,14 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
     links: [
       { to: "/pos", label: "Till", page: "Front Shop", icon: Storefront, tier: 1 },
       { to: "/shifts", label: "Cash Office", icon: Vault },
+      // WHAT LEFT THE DRAWER THAT WAS NOT A SALE, on the counter's own
+      // rail rather than inside the cash office. It was a panel in there,
+      // which is a screen a till operator has no other reason to open - and
+      // `cash.petty` belonged to the manager, so the person spending the
+      // money could not record it. Both halves of why the drawer kept
+      // coming up short. See `pages/TillExpenses`.
+      { to: "/till-expenses", label: "Till Expenses", page: "Till Expenses",
+        icon: Receipt, needs: "cash.petty" },
       // The standing agreements about price, as against the one-off override
       // at the counter. Here rather than under Stock because it is a selling
       // decision, and the person who makes it works at this end of the shop.
