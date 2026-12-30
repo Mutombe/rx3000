@@ -169,7 +169,7 @@ export default function TillExpenses() {
         {failed && <div className="alert error" role="alert">{failed}</div>}
 
         {loading ? <TableSkeleton rows={6} cols={7} /> : (
-          <table className="table tx-book">
+          <table className="table">
             <thead>
               <tr>
                 <Th>Date</Th>
@@ -191,7 +191,7 @@ export default function TillExpenses() {
                   <td className="num">{r.swipe_eco_zwg.toFixed(2)}</td>
                   {/* An expense is money OUT, so it reads as a deduction
                       rather than as another thing the shop took. */}
-                  <td className="num tone-out">
+                  <td className="num neg">
                     {r.expense_usd ? `(${money(r.expense_usd)})` : "—"}
                   </td>
                   <td className="num strong">{money(r.cash_on_hand)}</td>
@@ -213,7 +213,7 @@ export default function TillExpenses() {
                   <td className="num strong">{money(t.cash_usd)}</td>
                   <td className="num strong">{money(t.swipe_eco_usd)}</td>
                   <td className="num strong">{t.swipe_eco_zwg.toFixed(2)}</td>
-                  <td className="num strong tone-out">
+                  <td className="num strong neg">
                     {t.expense_usd ? `(${money(t.expense_usd)})` : "—"}
                   </td>
                   <td className="num strong">{money(t.cash_on_hand)}</td>

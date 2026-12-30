@@ -444,6 +444,16 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # they cannot. Points at `script_documents`, which already holds
         # files. See TransferNote.paper_document_id.
         "paper_document_id": "INTEGER",
+        # WHEN IT WAS ASKED FOR, where it began life as a request.
+        #
+        # A note raised by the holding shop IS the despatch, and one asked
+        # for by the receiving shop waits until the holding shop agrees. The
+        # two then look identical afterwards - same table, same status,
+        # `despatched_at` set - so "where did this transfer come from" could
+        # only be guessed at from whether the raiser happened to work at the
+        # other end. NULL means it was never a request, which is most of
+        # them and is the honest reading of a column that did not exist.
+        "requested_at": "TIMESTAMP",
     },
     "sales": {
         # WHY A SALE WAS TAKEN BACK, in the words of whoever took it back.

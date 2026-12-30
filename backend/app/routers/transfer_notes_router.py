@@ -111,6 +111,24 @@ def _shape(note: TransferNote, db: Session, *,
         "company_reference": note.company_reference or "",
         "security_signed_by": note.security_signed_by or "",
         "despatched_at": note.despatched_at,
+        # WHERE THIS CAME FROM. NULL on a note the holding shop raised
+        # itself, which is most of them; set where the receiving shop asked
+        # for it and this shop agreed. Sent as a fact AND as the sentence
+        # the screen shows, because every reader of this would otherwise
+        # write that sentence for itself and they would drift.
+        "requested_at": note.requested_at,
+        "came_from_a_request": note.requested_at is not None,
+        # The sentence follows the STATUS, because "agreed here" on a note
+        # still sitting in `requested` is the screen telling somebody a
+        # decision was taken that nobody has taken.
+        "origin": (
+            ""
+            if note.requested_at is None else
+            f"Asked for by "
+            f"{note.to_branch.name if note.to_branch else 'the other shop'}"
+            + (". Nothing has left this shelf yet."
+               if note.status == "requested"
+               else ", and agreed here.")),
         "counted_at": note.counted_at,
         "closed_at": note.closed_at,
         "authorised_by_id": note.authorised_by_id,
@@ -487,17 +505,27 @@ def count_note(note_id: int, body: dict = Body(...),
 
 
 @router.post("/notes/{note_id}/agree")
-def agree_note(note_id: int, db: Session = Depends(get_db),
+def agree_note(note_id: int, body: dict = Body(default={}),
+               db: Session = Depends(get_db),
                user: User = Depends(requires("stock.transfer"))):
     """The shop holding the stock agrees a note the other shop asked for.
 
     `stock.transfer` and not `stock.approve`, because this IS the despatch:
     agreeing is the act that draws the stock off this shop's shelf. Whoever
     may send stock may agree to send it.
+
+    SOME OF IT IS AN ANSWER TOO. `lines` is an optional
+    `[{"line_id": n, "quantity": n}]`: the holding shop ticks what it
+    actually has and the note is cut to that before anything is drawn, so
+    the manifest the receiving end counts against describes what was put in
+    the van. Absent, the whole note is agreed, which is what the plain
+    button sends.
     """
+    picks = body.get("lines") if isinstance(body, dict) else None
     with branch_scope.every_branch():
         try:
-            return transfer_notes.agree(db, note_id=note_id, user=user)
+            return transfer_notes.agree(db, note_id=note_id, user=user,
+                                        picks=picks)
         except transfer_notes.TransferError as exc:
             raise HTTPException(400, str(exc)) from exc
 

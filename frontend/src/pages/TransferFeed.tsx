@@ -179,10 +179,31 @@ export default function TransferFeed() {
   // the switch lands on page 14 of something else, or past its end.
   useEffect(() => { setPage(1); }, [way]);
 
-  async function decide(note: Note, how: "agree" | "turn-down") {
+  /** WHICH NOTE IS BEING CUT DOWN, and to what.
+   *
+   *  The holding shop usually has SOME of what was asked for. Before this
+   *  their only answers were to send all of it or to turn the whole thing
+   *  down - and the server's own refusal told them to "reduce the note",
+   *  through a route that did not exist. Opening this fills every line with
+   *  what was asked, so the common case is "change the one I am short of
+   *  and send".
+   */
+  const [cutting, setCutting] = useState<number | null>(null);
+  const [picks, setPicks] = useState<Record<number, string>>({});
+
+  function startCutting(note: Note) {
+    setCutting(note.id);
+    setPicks(Object.fromEntries(
+      (note.lines ?? []).map((l) => [l.id, String(l.sent ?? 0)])));
+  }
+
+  async function decide(note: Note, how: "agree" | "turn-down",
+                        only?: { line_id: number; quantity: number }[]) {
     try {
       const said = await api.post<{ said: string }>(
-        `/api/transfers/notes/${note.id}/${how}`, {});
+        `/api/transfers/notes/${note.id}/${how}`,
+        only ? { lines: only } : {});
+      setCutting(null);
       toast.ok(said.said);
       // Reloads the page somebody is STANDING ON, not the first one. Acting
       // on a note eleven pages in and being thrown back to the top is the
@@ -351,11 +372,26 @@ export default function TransferFeed() {
               return (
                 <li key={line.id} className={off ? "is-off" : undefined}>
                   <span className="feed-line-what">{line.product}</span>
-                  <span className="feed-line-count mono">
-                    {line.counted === null
-                      ? `${line.sent} sent`
-                      : `${line.sent} sent, ${line.counted} counted`}
-                  </span>
+                  {cutting === note.id ? (
+                    // Asked for on the left, sending on the right, so the
+                    // two numbers are read against each other rather than
+                    // one replacing the other on the screen.
+                    <span className="feed-line-count mono">
+                      {line.sent} asked{" "}
+                      <input className="feed-line-pick" type="number" min={0}
+                             max={line.sent ?? undefined}
+                             aria-label={`How many ${line.product} to send`}
+                             value={picks[line.id] ?? ""}
+                             onChange={(e) => setPicks((was) => ({
+                               ...was, [line.id]: e.target.value }))} />
+                    </span>
+                  ) : (
+                    <span className="feed-line-count mono">
+                      {line.counted === null
+                        ? `${line.sent} sent`
+                        : `${line.sent} sent, ${line.counted} counted`}
+                    </span>
+                  )}
                   {off && (
                     <span className="feed-line-off">these two disagree</span>
                   )}
@@ -366,18 +402,47 @@ export default function TransferFeed() {
 
           <div className="btn-row">
             {/* The shop being asked decides, and only that shop sees this. */}
-            {note.status === "requested" && way === "out" && maySend && (
+            {note.status === "requested" && way === "out" && maySend
+             && cutting !== note.id && (
               <>
                 <BusyButton className="btn sm primary"
                             busyLabel="Sending it…"
                             onClick={() => decide(note, "agree")}>
                   <Check size={14} weight="bold" /> Agree and send
                 </BusyButton>
+                {/* SOME OF IT IS AN ANSWER. The shop usually has part of
+                    what was asked for, and sending four of the six somebody
+                    is waiting for beats turning the whole thing down. */}
+                <button type="button" className="btn sm ghost"
+                        onClick={() => startCutting(note)}>
+                  Send only some…
+                </button>
                 <BusyButton className="btn sm ghost"
                             busyLabel="Turning it down…"
                             onClick={() => decide(note, "turn-down")}>
                   <Prohibit size={14} weight="bold" /> Turn down
                 </BusyButton>
+              </>
+            )}
+            {cutting === note.id && (
+              <>
+                <BusyButton
+                  className="btn sm primary"
+                  busyLabel="Sending it…"
+                  onClick={() => decide(note, "agree",
+                    (note.lines ?? []).map((l) => ({
+                      line_id: l.id,
+                      quantity: Math.max(0, Number(picks[l.id]) || 0),
+                    })).filter((p) => p.quantity > 0))}>
+                  <Check size={14} weight="bold" /> Send what I have
+                </BusyButton>
+                <button type="button" className="btn sm ghost"
+                        onClick={() => setCutting(null)}>
+                  Never mind
+                </button>
+                <span className="muted small">
+                  Nought leaves a line behind, and the note tells them which.
+                </span>
               </>
             )}
             {note.status === "despatched" && way === "in" && mayCount && (

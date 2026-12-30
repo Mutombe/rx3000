@@ -6203,6 +6203,16 @@ class TransferNote(Base, TenantMixin):
 
     despatched_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     despatched_at = Column(DateTime, default=datetime.utcnow)
+    #: WHEN THE RECEIVING SHOP ASKED, where this began as a request
+    #: rather than as a despatch.
+    #:
+    #: A note raised by the holding shop IS the despatch; one asked for
+    #: by the receiving shop waits until the holding shop agrees.
+    #: Afterwards the two are the same row in the same status, so
+    #: "where did this transfer come from" could only be guessed from
+    #: whether the raiser happened to work at the other end. NULL means
+    #: it was never a request, which is most of them.
+    requested_at = Column(DateTime, nullable=True)
     counted_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     counted_at = Column(DateTime, nullable=True)
     closed_at = Column(DateTime, nullable=True)

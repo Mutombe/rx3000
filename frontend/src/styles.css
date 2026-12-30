@@ -29639,3 +29639,18 @@ tbody[aria-busy="true"] td {
   display: block; font-size: var(--t-xs); color: var(--ink-faint);
   margin-top: 2px; white-space: nowrap;
 }
+
+/* THE NUMBER A SHOP IS ACTUALLY SENDING, beside the number that was asked
+   for. Narrow on purpose: a transfer line is a handful of units and a box
+   wide enough for a telephone number invites one. It sits in the same mono
+   run as the counts it replaces, so the column does not jump when the shop
+   opens the picker. */
+.feed-line-pick {
+  width: 5.5ch; margin-left: var(--s2); padding: 2px var(--s1);
+  font: inherit; text-align: right;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.feed-line-pick:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}

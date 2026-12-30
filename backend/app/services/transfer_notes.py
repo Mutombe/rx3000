@@ -188,6 +188,8 @@ def raise_note(db: Session, *, from_branch_id: int, to_branch_id: int,
         raised_by_id=user.id,
         despatched_by_id=None if as_request else user.id,
         despatched_at=None if as_request else datetime.utcnow(),
+        # WHERE IT CAME FROM, said rather than inferred. See the column.
+        requested_at=datetime.utcnow() if as_request else None,
         station_no=(station_no or "")[:20],
         # GENERATED, AND WHATEVER THE CALLER SENT IS IGNORED. `order_no` stays
         # in the signature so an older client posting one is not an error -
@@ -312,7 +314,8 @@ def _put_back(db: Session, line) -> None:
     _ = _branches
 
 
-def agree(db: Session, *, note_id: int, user: User) -> dict:
+def agree(db: Session, *, note_id: int, user: User,
+          picks: list[dict] | None = None) -> dict:
     """The holding shop agrees a note the receiving shop asked for.
 
     EITHER SIDE MAY START A TRANSFER, AND THE OTHER CONFIRMS.
@@ -332,10 +335,35 @@ def agree(db: Session, *, note_id: int, user: User) -> dict:
     request was raised. Days may pass, and the sending branch has been
     dispensing from those shelves the whole time.
 
-    ALL OR NOTHING. A note half agreed is a van loaded with some of a
-    document, and a receiving end counting against a manifest that no longer
-    describes what was sent is exactly the disagreement this module exists to
-    stop manufacturing.
+    ALL OR NOTHING, AND THE NOTE IS REDUCED FIRST. A note half agreed is a
+    van loaded with some of a document, and a receiving end counting against
+    a manifest that no longer describes what was sent is exactly the
+    disagreement this module exists to stop manufacturing.
+
+    That is still true, and it is not the same as refusing a partial answer.
+    Asked for from the counter: "when the receiving branch receives the
+    request they can either turn it into an IBT if they want, or they can
+    select items in the request that they have and use those items in an
+    IBT."
+
+    The holding shop usually has SOME of what was asked for, and before this
+    their only answers were to send everything or to turn the whole thing
+    down - which the error message itself admitted, telling them to "reduce
+    the note" through a route that did not exist. So `picks` reduces the
+    note BEFORE the despatch: the lines not picked come off it, a picked
+    line may be cut to the quantity actually available, and what is left is
+    then agreed whole. The manifest the receiving end counts against
+    describes exactly what was put in the van, because it was rewritten
+    before anything was drawn.
+
+    WHAT WAS DROPPED IS WRITTEN DOWN, not silently absent. The shop that
+    asked gets a note back listing what is not coming, because a van
+    arriving with four of the six things somebody is waiting for is a
+    question, and the answer should not be "look at the manifest and work
+    it out".
+
+    `picks` is `[{"line_id": int, "quantity": int}]`. None means all of it,
+    which is what the button that does not ask sends.
     """
     from . import branches as _branches
 
@@ -353,6 +381,36 @@ def agree(db: Session, *, note_id: int, user: User) -> dict:
         raise TransferError(
             f"{note.reference} has no lines on it, so there is nothing "
             "to send.")
+
+    dropped: list[str] = []
+    if picks is not None:
+        wanted = {int(p.get("line_id") or 0): int(p.get("quantity") or 0)
+                  for p in picks}
+        keeping = []
+        for line in lines:
+            asked = int(line.quantity or 0)
+            take = wanted.get(line.id, 0)
+            name = getattr(line.product, "name", None) or f"line {line.id}"
+            if take <= 0:
+                dropped.append(f"{name}: none of {asked}")
+                db.delete(line)
+                continue
+            if take > asked:
+                raise TransferError(
+                    f"{name}: {take} picked but only {asked} was asked for. "
+                    f"A note cannot send more than the shop asked for - "
+                    f"raise your own transfer for the rest.")
+            if take < asked:
+                dropped.append(f"{name}: {take} of {asked}")
+                line.quantity = take
+            keeping.append(line)
+        if not keeping:
+            raise TransferError(
+                f"Nothing was picked, so there is nothing to send. Turn "
+                f"{note.reference} down instead - that tells the shop that "
+                f"asked, and this would leave them waiting.")
+        lines = keeping
+        db.flush()
 
     # EVERY LINE IS CHECKED BEFORE ANY LINE IS DRAWN.
     #
@@ -407,6 +465,18 @@ def agree(db: Session, *, note_id: int, user: User) -> dict:
     note.despatched_by_id = user.id
     note.authorised_by_id = user.id
     note.despatched_at = datetime.utcnow()
+    if dropped:
+        # WHAT IS NOT COMING, ON THE NOTE ITSELF.
+        #
+        # A van arriving with four of the six things somebody is waiting for
+        # is a question, and the answer must not be "compare the manifest
+        # with what you asked for". Written where the asking shop reads the
+        # note rather than only into a trail they would have to go looking
+        # for.
+        short_of = ("Not sent: " + "; ".join(dropped[:6])
+                    + (f" and {len(dropped) - 6} more line(s)."
+                       if len(dropped) > 6 else "."))
+        note.notes = f"{(note.notes or '').strip()}\n{short_of}".strip()
     # THE REQUEST HAS BEEN ANSWERED, so the bell stops asking. Only that
     # kind: `_tell_about` is about to raise the "stock is coming" one for the
     # OTHER branch, and clearing everything about this note would clear the
@@ -427,7 +497,10 @@ def agree(db: Session, *, note_id: int, user: User) -> dict:
         "id": note.id, "reference": note.reference, "status": note.status,
         "said": (f"{note.reference} agreed and on its way to "
                  f"{note.to_branch.name}. {len(lines)} line(s) are off your "
-                 f"shelf; they count it in at their end."),
+                 f"shelf; they count it in at their end."
+                 + (f" {len(dropped)} line(s) were not sent, and the note "
+                    f"says which." if dropped else "")),
+        "dropped": dropped,
     }
 
 
