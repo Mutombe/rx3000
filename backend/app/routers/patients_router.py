@@ -7,7 +7,7 @@ from fastapi import (APIRouter, Body, Depends, File, Form, HTTPException,
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from .. import schemas
+from .. import audit, auth, schemas
 from ..auth import get_current_user
 from ..config import settings
 from ..database import get_db
@@ -1069,3 +1069,53 @@ def add_the_person_on_this_card(medical_aid_id: int = Body(...),
     log.info("from-a-card: added patient %s on %s from the funder's answer",
              patient.id, scheme.name)
     return patient
+
+
+@router.post("/medical-aids", response_model=schemas.MedicalAidOut)
+def create_medical_aid(body: dict = Body(...),
+                       db: Session = Depends(get_db),
+                       user: User = Depends(auth.requires("claims.submit"))):
+    """Add a scheme that is not on the list yet, from where it is needed.
+
+    WHY THIS EXISTS AT ALL. There was no way to add a scheme. The list is
+    whatever came across from the system before, so the first time a funder
+    the pharmacy has never billed sends a remittance advice, the person
+    importing it has a document in their hand, a funder box that will not
+    accept the name, and no screen anywhere that will take it. The honest
+    thing they do next is type the nearest wrong scheme, and the advice is
+    then filed against the wrong funder for ever.
+
+    Asked for: "some of the fields like funder should just have a dropdown
+    to select the funder since we have them all, but if we don't I think
+    there can be a JIT adding functionality with a dropdown search and a
+    not found add."
+
+    `claims.submit` and not `scheme.edit`: adding a name to a list is not
+    the same act as changing a scheme's LEVY, which reprices every future
+    claim and is behind a step-up for that reason. Whoever may send a claim
+    to a funder may name one.
+
+    THE CODE IS DERIVED WHERE IT IS NOT GIVEN, because `scheme_code` is NOT
+    NULL and nobody importing an advice at nine in the morning knows what
+    this pharmacy's convention for it is. Upper case, spaces to underscores,
+    which is the shape of every code already in the table.
+    """
+    name = str(body.get("name") or "").strip()
+    if not name:
+        raise HTTPException(400, "Give the scheme a name.")
+    code = (str(body.get("scheme_code") or "").strip()
+            or re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_"))[:20]
+    clash = (db.query(MedicalAid)
+             .filter(func.lower(MedicalAid.name) == name.lower()).first())
+    if clash is not None:
+        # NOT AN ERROR. Two people importing two advices from the same new
+        # funder within a minute of each other is ordinary, and the second
+        # one wants the row rather than a refusal.
+        return clash
+    aid = MedicalAid(name=name, scheme_code=code)
+    db.add(aid)
+    db.commit()
+    db.refresh(aid)
+    audit.note(db, user, f"Added the scheme {name} ({code})")
+    db.commit()
+    return aid

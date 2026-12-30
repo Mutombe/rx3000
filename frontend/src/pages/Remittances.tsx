@@ -29,7 +29,8 @@ import { useDebounced } from "../hooks/useDebounced";
 import { useToast } from "../components/Toast";
 
 import { EntityLink } from "../components/Filters";
-import { CloudArrowDown, Prohibit, UserCircle } from "@phosphor-icons/react";
+import { CloudArrowDown, FilePdf, Paperclip, Prohibit, UserCircle }
+  from "@phosphor-icons/react";
 import BusyButton from "../components/BusyButton";
 import { TabStrip } from "../components/PageTabs";
 import PageHead from "../components/PageHead";
@@ -38,6 +39,8 @@ import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
 import InfoHint from "../components/InfoHint";
 import DateField from "../components/DateField";
+import Select from "../components/Select";
+import { useJitAdd } from "../hooks/useJitAdd";
 type Tab = "outstanding" | "advices" | "import";
 
 interface Line {
@@ -138,6 +141,20 @@ export default function Remittances() {
   const [payRef, setPayRef] = useState("");
   const [payDate, setPayDate] = useState("");
   const [content, setContent] = useState("");
+  /** THE FILE THE FUNDER ACTUALLY SENT.
+   *
+   *  Reported: "there is no field for importing the remittance file sent by
+   *  the medical aids." There was not - this screen asked for the advice as
+   *  PASTED TEXT in a comma-separated shape nobody receives. Both importers
+   *  that take a real document, `/advice/pdf` and `/advice/excel`, had been
+   *  written and had no screen at all, so a pharmacy holding the PDF CIMAS
+   *  emailed them could only retype it.
+   *
+   *  The extension decides where it goes, because the person holding the
+   *  file should not have to know which of three importers theirs is. */
+  const [file, setFile] = useState<File | null>(null);
+  const [aids, setAids] = useState<{ id: number; name: string;
+                                     scheme_code?: string }[]>([]);
 
   const load = useCallback(() => {
     api.get<Outstanding>(`/api/remittances/outstanding?page=${openPage}&per_page=25`)
@@ -204,21 +221,75 @@ export default function Remittances() {
     }
   }
 
-  async function importCsv(e: React.FormEvent) {
+  /** The schemes already known, for the picker. */
+  const loadAids = useCallback(() => {
+    api.get<{ id: number; name: string; scheme_code?: string }[]>(
+      "/api/medical-aids").then(setAids).catch(() => setAids([]));
+  }, []);
+  useEffect(() => { loadAids(); }, [loadAids]);
+
+  /** A funder nobody has billed before.
+   *
+   *  The first advice from a new scheme arrives with no row to file it
+   *  against, and the honest thing somebody does next is pick the nearest
+   *  wrong one - after which the advice is filed against the wrong funder
+   *  for ever. So it is added from here, where it is needed. */
+  const newFunder = useJitAdd<{ id: number; name: string }>({
+    noun: "scheme",
+    path: "/api/medical-aids",
+    option: (a) => ({ value: a.name, label: a.name }),
+    after: loadAids,
+    fields: [
+      { key: "name", label: "What the scheme is called", required: true },
+      { key: "scheme_code", label: "Their code",
+        hint: "As it appears on their advice. Left blank, one is made from "
+            + "the name." },
+    ],
+  });
+
+  async function importAdvice(e: React.FormEvent) {
     e.preventDefault();
     setBusy("import");
     try {
-      const res = await api.post<{ remittance_number?: string; line_count?: number }>(
-        "/api/remittances/import-csv", {
-          funder_id: funder.trim().toUpperCase(),
-          remittance_number: number.trim(),
-          payment_reference: payRef.trim(),
-          payment_date: payDate || null,
-          content,
-        });
-      toast.ok(`${res.remittance_number ?? number} imported with `
-        + `${res.line_count ?? 0} line(s).`);
-      setContent(""); setNumber(""); setPayRef("");
+      let said = "";
+      if (file) {
+        // WHICHEVER IMPORTER THIS FILE IS FOR. The person holding it should
+        // not have to know that a PDF and a spreadsheet are read by
+        // different code.
+        const name = file.name.toLowerCase();
+        const where = name.endsWith(".pdf") ? "/api/claiming/advice/pdf"
+          : /\.xlsx?$/.test(name) ? "/api/claiming/advice/excel"
+          : "";
+        if (!where) {
+          toast.error("That file is neither a PDF nor a spreadsheet. Paste "
+                    + "the figures below instead.");
+          return;
+        }
+        const form = new FormData();
+        form.append("file", file);
+        if (funder.trim()) form.append("funder_id", funder.trim());
+        const res = await api.post<{ remittance_number?: string;
+                                     lines?: number; matched?: number }>(
+          where, form);
+        said = `${res.remittance_number ?? file.name} imported with `
+             + `${res.lines ?? 0} line(s)`
+             + (res.matched != null ? `, ${res.matched} matched to a claim.`
+                                    : ".");
+      } else {
+        const res = await api.post<{ remittance_number?: string;
+                                     line_count?: number }>(
+          "/api/remittances/import-csv", {
+            funder_id: funder.trim().toUpperCase(),
+            remittance_number: number.trim(),
+            payment_reference: payRef.trim(),
+            payment_date: payDate || null,
+            content,
+          });
+        said = `${res.remittance_number ?? number} imported with `
+             + `${res.line_count ?? 0} line(s).`;
+      }
+      toast.ok(said);
+      setContent(""); setNumber(""); setPayRef(""); setFile(null);
       setTab("advices");
       load();
     } catch (err) {
@@ -530,17 +601,34 @@ export default function Remittances() {
           <div className="card">
             <h3>Import an advice
               <InfoHint>
-                Paste the spreadsheet the scheme sent. The columns it needs
-                are the claim reference, what was claimed and what was paid; a
-                reason code where the scheme gives one.
+                Give it the file the scheme sent - the PDF or the
+                spreadsheet - and the figures are read off it. Where there
+                is no file, paste the claim reference, what was claimed and
+                what was paid, and a reason code where the scheme gives one.
               </InfoHint>
             </h3>
-            <form onSubmit={importCsv}>
+            <form onSubmit={importAdvice}>
               <div className="form-row">
                 <div className="field">
-                  <label>Funder</label>
-                  <input value={funder} onChange={(e) => setFunder(e.target.value)}
-                    placeholder="e.g. PSMAS_ZW" required />
+                  <label htmlFor="rm-funder">Funder</label>
+                  {/* A LIST, NOT A BOX. It asked for a code - "e.g.
+                      PSMAS_ZW" - which nobody has in front of them while
+                      holding an advice, and a mistyped one files the
+                      payment against a funder that does not exist. The
+                      schemes are all on file; the one that is not is added
+                      from here. */}
+                  <Select
+                    id="rm-funder"
+                    value={funder}
+                    onChange={setFunder}
+                    searchable
+                    clearable
+                    placeholder="Which scheme sent it"
+                    onCreate={newFunder.onCreate}
+                    createLabel={newFunder.label}
+                    options={newFunder.with(
+                      aids.map((a) => ({ value: a.name, label: a.name })))}
+                  />
                 </div>
                 <div className="field">
                   <label>Advice number</label>
@@ -559,20 +647,64 @@ export default function Remittances() {
                   <DateField value={payDate} onChange={(e) => setPayDate(e.target.value)} />
                 </div>
               </div>
+              {/* THE DOCUMENT THE FUNDER SENT. */}
               <div className="field">
-                <label>The advice itself</label>
-                <textarea rows={8} value={content} onChange={(e) => setContent(e.target.value)}
-                  placeholder={"claim_reference,amount_claimed,amount_paid,reason_code\n"
-                    + "SIM-0048143,1400.00,1008.00,LEVY"} required />
+                <label htmlFor="rm-file">The advice itself</label>
+                {/* NOT THE NATIVE BUTTON. A bare file input is drawn by
+                    the operating system - a grey "Choose File" in another
+                    typeface - which is the same reason `DateField` exists.
+                    The input is still the control and is still reachable
+                    from the keyboard through its label; it simply is not
+                    what is drawn. */}
+                <div className="pick-file">
+                  <label className="btn secondary small" htmlFor="rm-file">
+                    <Paperclip size={14} /> Choose the advice
+                    <input
+                      id="rm-file"
+                      type="file"
+                      className="pick-file-input"
+                      accept=".pdf,.xlsx,.xls"
+                      onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    />
+                  </label>
+                  {file && (
+                    <span className="pick-file-name">
+                      <FilePdf size={14} weight="fill" /> {file.name}
+                      <button type="button" className="btn ghost small"
+                              onClick={() => setFile(null)}>Remove</button>
+                    </span>
+                  )}
+                </div>
+                <span className="hint">
+                  {file
+                    ? "The figures are read off it, and the import is "
+                      + "refused if they do not reach the total the advice "
+                      + "states for itself."
+                    : "The PDF or spreadsheet the scheme emailed. Nothing "
+                      + "else below is needed when there is one."}
+                </span>
               </div>
+
+              {!file && (
+                <div className="field">
+                  <label htmlFor="rm-paste">Or paste the figures</label>
+                  <textarea id="rm-paste" rows={6} value={content}
+                    onChange={(e) => setContent(e.target.value)}
+                    placeholder={"claim_reference,amount_claimed,amount_paid,reason_code\n"
+                      + "SIM-0048143,1400.00,1008.00,LEVY"} />
+                </div>
+              )}
+
               <div className="cu-actions">
                 <button className="btn primary" type="submit"
-                  disabled={busy === "import" || !content.trim()}>
+                  disabled={busy === "import" || (!file && !content.trim())}>
                   {busy === "import" ? "Importing…" : "Import the advice"}
                 </button>
               </div>
             </form>
           </div>
+
+          {newFunder.modal}
 
           <div className="card">
             <h3>Reason codes

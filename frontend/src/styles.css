@@ -29684,3 +29684,20 @@ tbody[aria-busy="true"] td {
    medicine name that is longer than its column and wrong for a pair of
    controls, which are the width they are. */
 .fp-cell { white-space: nowrap; overflow: visible; text-overflow: clip; }
+
+/* CHOOSING A FILE, drawn by this product rather than by Windows.
+   A bare file input renders as a grey "Choose File" button in the operating
+   system's own typeface, which is the reason DateField exists. The input is
+   kept off-screen rather than display:none so it stays focusable, and the
+   label is the button. */
+.pick-file { display: flex; align-items: center; gap: var(--s3);
+             flex-wrap: wrap; }
+.pick-file > label { cursor: pointer; }
+.pick-file-input {
+  position: absolute; width: 1px; height: 1px;
+  clip-path: inset(50%); overflow: hidden;
+}
+.pick-file > label:focus-within { outline: 2px solid var(--accent);
+                                  outline-offset: 2px; }
+.pick-file-name { display: inline-flex; align-items: center; gap: var(--s2);
+                  font-size: .9em; }

@@ -42,7 +42,46 @@ from .currency import tidy_code
 MONEY = re.compile(r"-?\d[\d,]*\.\d{2}")
 ROW = re.compile(r"^(\d{2}/\d{2}/\d{4})\s+(\S+)\s*(.*)$")
 MEMBER = re.compile(r"Member\s*:\s*(.+?)\s*\((\d+)\)\s*Patient\s*:\s*(.*)$")
-DUE = re.compile(r"Claims Processed, Due to you\s+(-?[\d,]+\.\d{2})")
+DUE = re.compile(r"Claims Processed,? Due to you\s+(-?[\d,]+\.\d{2})")
+#: The balances section states the same figure under its own heading, on the
+#: line after it. CIMAS writes "Claims Processed" and then the amount; the
+#: wording above is another funder's.
+PROCESSED = re.compile(r"^Claims Processed\s*$")
+#: The row the funder totals its own statement on.
+TOTALS = re.compile(r"^Statement Totals\b")
+
+#: THE MONEY COLUMNS AN ADVICE DECLARES, IN THE ORDER IT PRINTS THEM.
+#:
+#: This parser assumed six - claimed, accepted, previously paid, pay to you,
+#: pay to member, tax - and CIMAS prints SEVEN, with a Shortfall between
+#: accepted and previously paid. Everything after the second column was
+#: therefore read one place to the left, which is not a cosmetic error:
+#: "Pay to you" landed in `paid_to_member` and `amount_paid` read 0.00 on
+#: every line of a 3,827.25 advice. The money the funder had actually sent
+#: was invisible, and nothing settled.
+#:
+#: So the layout is READ OFF THE DOCUMENT'S OWN HEADINGS rather than
+#: assumed. The headings arrive broken over several lines - "Shortfall" on
+#: one and "Amount" on the next - so the whole header block is flattened and
+#: searched for the words themselves.
+#:
+#: A funder that prints a column this does not know about still parses: the
+#: unknown name simply has no home, and the row is skipped rather than
+#: mapped wrongly. A skipped row is reported by `adds_up`; a wrongly mapped
+#: one is a figure in the ledger nobody can defend.
+COLUMN_WORDS: tuple[tuple[str, str], ...] = (
+    ("claimed", "amount_claimed"),
+    ("accepted", "amount_allowed"),
+    ("shortfall", "shortfall"),
+    ("previously", "previously_paid"),
+    ("pay to you", "amount_paid"),
+    ("pay to member", "paid_to_member"),
+    ("tax", "tax"),
+)
+#: What this read before the headings were consulted, and what it falls back
+#: to for an advice whose header it cannot find.
+DEFAULT_COLUMNS = ("amount_claimed", "amount_allowed", "previously_paid",
+                   "amount_paid", "paid_to_member", "tax")
 PAYMENT = re.compile(r"Payment \(Ref\.\s*([^)]+)\)\s+of\s+(-?[\d,]+\.\d{2})")
 REF = re.compile(r"^Ref:\s*(\S+)")
 PROVIDER = re.compile(r"\((\d+)\s*/\s*(\d+)\)")
@@ -125,10 +164,43 @@ class Advice:
         return abs(self.parsed_total - self.stated_total) <= 0.01
 
 
+def money_columns(text: str) -> tuple[str, ...]:
+    """Which money columns this advice prints, in its own order.
+
+    Read off the headings rather than assumed. They arrive broken over
+    several lines - "Shortfall" on one, "Amount" on the next - so the block
+    between the table heading and the first data row is flattened to one
+    lower-case string and searched for each known column word in the order
+    the document prints them.
+
+    Falls back to what this parser read before the headings were consulted,
+    so an advice whose header cannot be found behaves exactly as it did.
+    """
+    head = text.lower()
+    # Only the part BEFORE the first treatment row: "pay to member" also
+    # appears in the column explanations at the foot of the statement, and
+    # reading the order from there would find them alphabetically rather
+    # than as printed.
+    cut = head.find("treatment details")
+    if cut > 0:
+        head = head[:cut]
+    head = " ".join(head.split())
+    found = []
+    for word, field_name in COLUMN_WORDS:
+        at = head.find(word)
+        if at >= 0:
+            found.append((at, field_name))
+    if len(found) < 4:
+        return DEFAULT_COLUMNS
+    found.sort()
+    return tuple(name for _at, name in found)
+
+
 def read(text: str) -> Advice:
     """Parse the text of an advice. Takes text so the caller owns the PDF."""
     advice = Advice()
     raw = [l.rstrip() for l in text.split("\n")]
+    columns = money_columns(text)
 
     # DOCUMENT-LEVEL FACTS COME FROM THE RAW TEXT, NOT THE JOINED ROWS.
     #
@@ -153,6 +225,44 @@ def read(text: str) -> Advice:
             in_legend = False
         if advice.stated_total is None and (m := DUE.search(stripped)):
             advice.stated_total = _money(m.group(1))
+        # THE FUNDER'S OWN TOTAL, WHICHEVER WAY IT WRITES IT.
+        #
+        # `adds_up` is the one check standing between a misread advice and a
+        # figure in the ledger nobody can defend - and on a CIMAS statement
+        # it was never firing, because neither of those wordings appears.
+        # `stated_total` stayed None, `adds_up` returned True for having
+        # nothing to compare against, and the guard the route's own
+        # docstring promises was inert on every advice of this shape.
+        #
+        # Two more ways in. The statement totals its own columns on a
+        # "Statement Totals" row, which is read through the SAME column map
+        # as the rows above it; and the balances section states the figure
+        # again under "Claims Processed" with the amount on the next line.
+        if advice.stated_total is None and TOTALS.match(stripped):
+            want = len(columns)
+            figures: list[str] = MONEY.findall(stripped)
+            for ahead in raw[raw.index(line) + 1:]:
+                if len(figures) >= want:
+                    break
+                nxt = ahead.strip()
+                if not nxt:
+                    continue
+                found = MONEY.findall(nxt)
+                if not found:
+                    break
+                figures.extend(found)
+            if len(figures) >= want:
+                totals = dict(zip(columns,
+                                  (_money(x) for x in figures[:want])))
+                advice.stated_total = totals.get("amount_paid")
+        if advice.stated_total is None and PROCESSED.match(stripped):
+            for ahead in raw[raw.index(line) + 1:]:
+                nxt = ahead.strip()
+                if not nxt:
+                    continue
+                if (found := MONEY.findall(nxt)):
+                    advice.stated_total = _money(found[0])
+                break
         if not advice.payment_reference and (m := PAYMENT.search(stripped)):
             advice.payment_reference = m.group(1).strip()
             if (d := RUN_DATE.search(stripped)):
@@ -217,14 +327,16 @@ def read(text: str) -> Advice:
         if (m := ROW.match(line)):
             served, invoice, rest = m.group(1), m.group(2), m.group(3)
             figures = MONEY.findall(rest)
-            # Six money columns. Fewer means the row wrapped somewhere this
-            # could not follow, and a half-read row is worse than a skipped
-            # one: it would import a payment against the wrong figure.
-            if len(figures) < 6:
+            # AS MANY FIGURES AS THE ADVICE SAYS IT PRINTS. Fewer means the
+            # row wrapped somewhere this could not follow, and a half-read
+            # row is worse than a skipped one: it would import a payment
+            # against the wrong figure. A skipped row shows up in `adds_up`.
+            if len(figures) < len(columns):
                 continue
-            claimed, accepted, previously, to_you, to_member, tax = (
-                _money(x) for x in figures[:6])
-            trailing = rest[rest.rfind(figures[5]) + len(figures[5]):].strip()
+            money = dict(zip(columns,
+                             (_money(x) for x in figures[:len(columns)])))
+            last = figures[len(columns) - 1]
+            trailing = rest[rest.rfind(last) + len(last):].strip()
             code = trailing.split()[0] if trailing.split() else ""
             advice.lines.append({
                 "claim_reference": invoice,
@@ -232,12 +344,16 @@ def read(text: str) -> Advice:
                 "member_name": member_name or patient,
                 "service_date": served_date if (served_date := _as_date(served))
                 else None,
-                "amount_claimed": claimed,
-                "amount_allowed": accepted,
-                "amount_paid": to_you,
-                "previously_paid": previously,
-                "paid_to_member": to_member,
-                "tax": tax,
+                "amount_claimed": money.get("amount_claimed", 0.0),
+                "amount_allowed": money.get("amount_allowed", 0.0),
+                "amount_paid": money.get("amount_paid", 0.0),
+                "previously_paid": money.get("previously_paid", 0.0),
+                "paid_to_member": money.get("paid_to_member", 0.0),
+                # WHAT THE FUNDER WOULD NOT PAY, where it prints the column.
+                # It is the difference a pharmacy chases or writes off, and
+                # before this it was being read as "previously paid".
+                "shortfall": money.get("shortfall", 0.0),
+                "tax": money.get("tax", 0.0),
                 "reason_code": code if code.isdigit() else "",
             })
     # The legend is read after the rows, so the reasons are attached now.
