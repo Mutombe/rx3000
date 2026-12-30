@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from .. import auth, helpers, schedule_policy, schemas
 from ..auth import get_current_user
 from .. import audit
+from .. import branch_scope
 from ..database import get_db
 from ..services import (adjustments, directions, dispense_attempts, dispensing_reversal, doses, fefo, interactions, non_dispense, pack_dates, paging, permissions, searching, supply_facts, willcall)
 from ..models import (
@@ -1148,6 +1149,48 @@ VIEWS: list[tuple[str, str, str]] = [
 PAPER_APPLIES_TO: set[str] = set()
 
 
+def _only_these_branches(query):
+    """Narrow a dispensing query to the shops this person may read.
+
+    THE ANSWER IS ALREADY COMPUTED, so this asks rather than works it out.
+    `TenancyMiddleware` reads the branches off the token and intersects them
+    with the `X-Branch` header the top-bar picker sends, which is why the
+    filter the counter asked for needs no new control: the picker has been
+    there all along and this list was the one that did not obey it. Reading
+    the context variable also costs no query, where resolving the user's
+    branches again would cost one on every page of history.
+
+    WHY THIS IS A FILTER ON THESE QUERIES AND NOT ON THE MODEL.
+
+    `Dispensing` belongs in `branch_scope.branch_scoped_models` and is
+    commented out of it. Putting it there was correct and was ROLLED BACK:
+    the API booted clean, served for about two minutes under ordinary
+    counter traffic and died on 2GB, over and over. An index on
+    `branch_id` took the measured query from 0.40s to 0.24s and came
+    nowhere near explaining two gigabytes, so the cause was never
+    established - and the note left behind says plainly that a pharmacy
+    mid-trading is not where an unproven theory gets tested.
+
+    That rollback left the reported fault in place: a dispenser at Central
+    Avenue reads what Chinamano handed over. So the scoping is done HERE,
+    on the three queries that actually serve the history, instead of on
+    every query in the product that touches a dispensing - including every
+    relationship load and every eager join, which is the population the
+    global filter reached and the one nobody could account for.
+
+    NULL IS KEPT, and that is load-bearing rather than tolerated: 332,273
+    dispensings came out of the system this pharmacy used before and have
+    no branch recoverable from anywhere. Hiding those would make every
+    branch's history start on the day this shipped. It is the same rule
+    `__branch_optional__` states on the model.
+    """
+    allowed = branch_scope.visible_branch_ids()
+    if allowed is None:
+        return query
+    return query.filter(or_(Dispensing.branch_id.in_(allowed),
+                            Dispensing.branch_id.is_(None)))
+
+
 def _history_base(db: Session, *, q: str = "", patient_id: int = 0,
                   product_id: int = 0, schedule: int = -1,
                   dispensed_by: int = 0, days: int = 0,
@@ -1166,6 +1209,9 @@ def _history_base(db: Session, *, q: str = "", patient_id: int = 0,
     query = db.query(Dispensing).join(
         PrescriptionItem,
         Dispensing.prescription_item_id == PrescriptionItem.id)
+    # BEFORE ANYTHING ELSE NARROWS IT, so the tab counts and the list agree
+    # and neither can be read past the person's own shops.
+    query = _only_these_branches(query)
     # THE SALE AND THE CLAIM, ALWAYS, AND IN ONE PLACE.
     #
     # Outer, because "dispensed against a script and paid in cash" is a row
@@ -1468,6 +1514,8 @@ def history_views(
         db, q=q, patient_id=patient_id, product_id=product_id,
         schedule=schedule, dispensed_by=dispensed_by, days=days,
         uncollected_only=uncollected_only, supply=supply, payment=payment,
+        # The counts come through the same base, so a chip cannot promise
+        # twenty where the tab under it holds four.
         rated=rated, eager=False))
     asked = []
     for name, _, _ in VIEWS:
