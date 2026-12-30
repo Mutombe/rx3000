@@ -18,6 +18,7 @@ import { useToast } from "../components/Toast";
 import { useParams } from "react-router-dom";
 import Th from "../components/Th";
 import SupplierContacts from "../components/SupplierContacts";
+import SupplierReconcile from "../components/SupplierReconcile";
 import FiledPaper from "../components/FiledPaper";
 import { useCan } from "../session";
 
@@ -505,6 +506,10 @@ export default function SupplierDetail() {
           </table>
         </Panel>
       </div>
+
+      {/* WHICH PAYMENT COVERED WHICH INVOICES. Below the two lists it
+          reconciles, because it is read after them. */}
+      <SupplierReconcile supplierId={id!} mayPay={mayPay} onChanged={load} />
 
       <SupplierContacts supplierId={id!} mayEdit={mayManage} />
 

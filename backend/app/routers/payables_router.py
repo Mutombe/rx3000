@@ -112,6 +112,10 @@ def create_invoice(invoice_number: str = Body(...),
                    vat_total: float = Body(default=0.0),
                    items: list[dict] = Body(default=[]),
                    notes: str = Body(default=""),
+                   #: Keyed but not yet agreed against the delivery. A draft
+                   #: is NOT a debt - it stays out of the creditors ageing
+                   #: and cannot be settled until it is confirmed.
+                   draft: bool = Body(default=False),
                    db: Session = Depends(get_db),
                    user: User = Depends(auth.requires("supplier.invoice"))):
     """Record what the supplier billed, and match it against the order."""
@@ -146,6 +150,19 @@ def create_invoice(invoice_number: str = Body(...),
             line_total=round(float(line.get("line_total") or quantity * unit_cost), 2)))
     db.commit()
     db.refresh(invoice)
+
+    if draft:
+        # A DRAFT IS NOT MATCHED AGAINST THE ORDER EITHER. Matching says
+        # whether what was billed is what was ordered, which is a statement
+        # about an invoice somebody has agreed exists - and the whole point
+        # of a draft is that nobody has yet.
+        invoice.status = "draft"
+        db.commit()
+        out = _invoice_json(db, invoice)
+        out["match"] = None
+        out["said"] = (f"{invoice.invoice_number} saved as a draft. It is "
+                       f"not owed to anybody until it is confirmed.")
+        return out
 
     result = payables.match(db, invoice)
     invoice.status = "matched" if result["matched"] else "unmatched"
@@ -403,3 +420,70 @@ def read_payment_receipt(payment_id: int, db: Session = Depends(get_db)):
     payment = _payment_or_404(db, payment_id)
     return _serve(db, payment.document_id,
                   missing="No receipt has been filed against this payment.")
+
+
+# ------------------------------------------------- putting money to invoices
+#
+# RECONCILING IS THE HALF THAT WAS MISSING. `record_payment` takes
+# allocations and writes them once, at the moment the money is recorded -
+# which is the easy case, a pharmacy paying one invoice it has in front of
+# it. The ordinary case is a round figure paid on account, a statement
+# arriving a fortnight later, and somebody working out which invoices it
+# covered. There was no way to say so, so those payments stayed on account
+# for ever and the invoices they had settled stayed outstanding.
+
+
+@router.get("/suppliers/{supplier_id}/reconcile")
+def to_reconcile(supplier_id: int, db: Session = Depends(get_db),
+                 _user: User = Depends(auth.requires("supplier.view"))):
+    """What is unsettled at this supplier, both sides of it."""
+    try:
+        return payables.to_reconcile(db, supplier_id=supplier_id)
+    except payables.AllocationError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.post("/payments/{payment_id}/allocate")
+def allocate_payment(payment_id: int, body: dict = Body(...),
+                     db: Session = Depends(get_db),
+                     user: User = Depends(auth.requires("supplier.pay"))):
+    """Put a payment against invoices, or move it onto different ones.
+
+    The WHOLE split is sent and the whole split is written, so what is on
+    the screen is what is stored. Reconciling is a thing people get wrong
+    twice before getting it right, and an endpoint that only ever added
+    would make the second attempt worse than the first.
+    """
+    try:
+        return payables.allocate(
+            db, payment_id=payment_id,
+            allocations=body.get("allocations") or [], user_id=user.id)
+    except payables.AllocationError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/invoices/{invoice_id}/confirm")
+def confirm_invoice(invoice_id: int, db: Session = Depends(get_db),
+                    user: User = Depends(auth.requires("supplier.invoice"))):
+    """Take a drafted invoice off the draft and into the creditors ledger.
+
+    A DRAFT IS NOT YET A DEBT, which is the whole of why drafting exists:
+    somebody keys an invoice from the paper while the delivery is still
+    being checked, and until the two agree it must not move the creditors
+    figure or be payable. Confirming is the moment it becomes both.
+    """
+    invoice = _invoice_or_404(db, invoice_id)
+    if invoice.status != "draft":
+        raise HTTPException(
+            400, f"Invoice {invoice.invoice_number} is already "
+                 f"{invoice.status} - only a draft can be confirmed.")
+    invoice.status = "unmatched"
+    db.commit()
+    # Matched against the order now that it counts, exactly as a non-draft
+    # is on the way in.
+    try:
+        payables.match(db, invoice)
+    except Exception:  # noqa: BLE001 - matching is advisory, the invoice stands
+        pass
+    db.refresh(invoice)
+    return _invoice_json(db, invoice)

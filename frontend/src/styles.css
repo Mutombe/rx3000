@@ -29710,3 +29710,18 @@ tbody[aria-busy="true"] td {
    a fixed width anyway. */
 .cb-what { white-space: normal; overflow: visible; text-overflow: clip;
            min-width: 18rem; }
+
+/* Working out what one payment covered. Set apart from the list above it
+   because it is a different question - not "what have we paid" but "what
+   did THIS money pay for". */
+.sr-split { margin-top: var(--s4); padding-top: var(--s3);
+            border-top: 1px solid var(--line); }
+.sr-split h4 { margin: 0 0 var(--s3); }
+.sr-amount { width: 8ch; text-align: right; font: inherit;
+             padding: 2px var(--s1); border: 1px solid var(--line);
+             border-radius: var(--radius-sm); background: var(--surface); }
+.sr-amount:focus-visible { outline: 2px solid var(--accent);
+                           outline-offset: 1px; }
+.sr-foot { display: flex; align-items: center; justify-content: space-between;
+           gap: var(--s3); margin-top: var(--s3); flex-wrap: wrap; }
+.sr-acts { display: inline-flex; gap: var(--s2); }

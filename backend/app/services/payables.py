@@ -416,6 +416,19 @@ def record_payment(db: Session, *, supplier_id: int, amount: float,
 
 
 def _restate_status(db: Session, invoice_ids: list[int]) -> None:
+    """Say whether each invoice is settled, BOTH WAYS ROUND.
+
+    This only ever promoted an invoice to "paid". That was safe while
+    allocations could be written once, at the moment a payment was recorded,
+    and nothing could ever take one away. `allocate` can, so an invoice
+    whose payment is moved onto another would have stayed "paid" with
+    nothing against it - money owed that the ageing had stopped counting,
+    which is the worst direction for this to be wrong in.
+
+    A demoted invoice goes back to `approved` where it had been posted and
+    `matched` where it had not, never to `queried`: a query is somebody's
+    decision about the invoice and is not ours to clear.
+    """
     for invoice_id in {i for i in invoice_ids if i}:
         invoice = db.get(SupplierInvoice, invoice_id)
         if invoice is None:
@@ -423,9 +436,197 @@ def _restate_status(db: Session, invoice_ids: list[int]) -> None:
         paid = round(db.query(func.coalesce(
             func.sum(SupplierPaymentAllocation.amount), 0.0))
             .filter(SupplierPaymentAllocation.invoice_id == invoice_id).scalar() or 0.0, 2)
-        if paid + 0.005 >= round(invoice.total or 0.0, 2):
+        settled = paid + 0.005 >= round(invoice.total or 0.0, 2)
+        if settled:
             invoice.status = "paid"
+        elif invoice.status == "paid":
+            invoice.status = "approved" if invoice.posted_reference else "matched"
     db.commit()
+
+
+class AllocationError(Exception):
+    """Something a person can fix, said in words they can act on."""
+
+
+def unallocated(db: Session, payment: SupplierPayment) -> float:
+    """What of this payment has not been put against an invoice yet."""
+    spoken = round(db.query(func.coalesce(
+        func.sum(SupplierPaymentAllocation.amount), 0.0))
+        .filter(SupplierPaymentAllocation.payment_id == payment.id)
+        .scalar() or 0.0, 2)
+    return round(round(payment.amount or 0.0, 2) - spoken, 2)
+
+
+def allocate(db: Session, *, payment_id: int, allocations: list[dict],
+             user_id: int | None = None) -> dict:
+    """Put a payment against invoices, or move it onto different ones.
+
+    WHY THIS EXISTS. `record_payment` takes allocations and writes them once,
+    at the moment the money is recorded. That is the easy half: a pharmacy
+    paying one invoice knows which one. The hard half is the ordinary one -
+    a round figure paid on account, a statement arriving a fortnight later,
+    and somebody sitting down to work out which invoices it covered. There
+    was no way to say so, so those payments stayed "on account" for ever and
+    the invoices they had settled stayed outstanding.
+
+    IT REPLACES RATHER THAN ADDS. Reconciling is a thing people get wrong
+    twice before getting right, and an endpoint that only ever added would
+    make the second attempt worse than the first. The whole split is sent
+    and the whole split is written, so what is on screen is what is stored.
+
+    THREE THINGS IT WILL NOT DO, each because the alternative is a figure
+    nobody can defend:
+
+      * put more against an invoice than the invoice is for;
+      * allocate more than the payment was for;
+      * touch another supplier's invoice.
+    """
+    payment = db.get(SupplierPayment, payment_id)
+    if payment is None:
+        raise AllocationError("That payment is not on file.")
+
+    wanted: dict[int, float] = {}
+    for row in allocations or []:
+        invoice_id = int(row.get("invoice_id") or 0)
+        share = round(float(row.get("amount") or 0.0), 2)
+        if not invoice_id or share <= 0:
+            continue
+        wanted[invoice_id] = round(wanted.get(invoice_id, 0.0) + share, 2)
+
+    total = round(sum(wanted.values()), 2)
+    if total - round(payment.amount or 0.0, 2) > 0.005:
+        raise AllocationError(
+            f"That comes to {total:,.2f} and the payment was "
+            f"{payment.amount:,.2f}. Take {total - payment.amount:,.2f} off "
+            f"one of the lines.")
+
+    # What this payment already covers, so it is not counted against itself
+    # when checking how much room each invoice has left.
+    already = {invoice_id: amount for invoice_id, amount in
+               db.query(SupplierPaymentAllocation.invoice_id,
+                        SupplierPaymentAllocation.amount)
+               .filter(SupplierPaymentAllocation.payment_id == payment.id)}
+
+    touched = set(already) | set(wanted)
+    for invoice_id, share in wanted.items():
+        invoice = db.get(SupplierInvoice, invoice_id)
+        if invoice is None:
+            raise AllocationError("One of those invoices is not on file.")
+        if invoice.supplier_id != payment.supplier_id:
+            raise AllocationError(
+                f"Invoice {invoice.invoice_number} belongs to another "
+                f"supplier. A payment cannot settle it.")
+        others = round(paid_against(db, [invoice_id]).get(invoice_id, 0.0)
+                       - already.get(invoice_id, 0.0), 2)
+        room = round(round(invoice.total or 0.0, 2) - others, 2)
+        if share - room > 0.005:
+            raise AllocationError(
+                f"Invoice {invoice.invoice_number} is for "
+                f"{invoice.total:,.2f} and {others:,.2f} is already against "
+                f"it, so only {room:,.2f} is left to settle - not "
+                f"{share:,.2f}.")
+
+    (db.query(SupplierPaymentAllocation)
+     .filter(SupplierPaymentAllocation.payment_id == payment.id)
+     .delete(synchronize_session=False))
+    # THE SESSION STILL HOLDS THE ROWS IT JUST DELETED. `synchronize_session
+    # =False` is the fast delete and it leaves the identity map untouched,
+    # so the rows written below collide with ghosts of the ones removed -
+    # SQLAlchemy warns about replacing an identity mid-flush, and the next
+    # read through `payment.allocations` is whatever survived the collision.
+    # Expiring is the cheap half of the trade this delete is making.
+    db.expire_all()
+    db.flush()
+    for invoice_id, share in wanted.items():
+        db.add(SupplierPaymentAllocation(
+            pharmacy_id=payment.pharmacy_id, payment_id=payment.id,
+            invoice_id=invoice_id, amount=share))
+    db.commit()
+    _restate_status(db, list(touched))
+    return {"payment_id": payment.id, "allocated": total,
+            "on_account": round(round(payment.amount or 0.0, 2) - total, 2),
+            "invoices": len(wanted)}
+
+
+def to_reconcile(db: Session, *, supplier_id: int) -> dict:
+    """What is unsettled at one supplier, both sides of it.
+
+    The screen this feeds asks one question - which of these payments
+    covered which of these invoices - so it answers with both lists and the
+    figures that matter on each: what is left on the payment, and what is
+    left on the invoice.
+    """
+    supplier = db.get(Supplier, supplier_id)
+    if supplier is None:
+        raise AllocationError("That supplier is not on file.")
+
+    invoices = (db.query(SupplierInvoice)
+                .filter(SupplierInvoice.supplier_id == supplier_id)
+                # A DRAFT IS NOT YET A DEBT. It is somebody keying an
+                # invoice that has not been checked against the delivery,
+                # and settling one would pay for goods nobody has agreed
+                # arrived.
+                .filter(SupplierInvoice.status != "draft")
+                .order_by(SupplierInvoice.invoice_date).all())
+    settled = paid_against(db, [i.id for i in invoices])
+    # AN INVOICE A PAYMENT ALREADY COVERS STAYS ON THE LIST even once it is
+    # settled, because the list is what somebody CORRECTS an allocation on.
+    # Dropping it the moment it reached nought outstanding meant the 200
+    # sitting against it could not be seen or reduced - the payment said
+    # 500 of 500 placed and only 300 of that was anywhere on the screen.
+    spoken_for = {a.invoice_id for a in
+                  db.query(SupplierPaymentAllocation)
+                  .join(SupplierPayment,
+                        SupplierPayment.id == SupplierPaymentAllocation.payment_id)
+                  .filter(SupplierPayment.supplier_id == supplier_id).all()}
+    open_invoices = []
+    for invoice in invoices:
+        owed = round(round(invoice.total or 0.0, 2)
+                     - settled.get(invoice.id, 0.0), 2)
+        if owed <= 0.005 and invoice.id not in spoken_for:
+            continue
+        open_invoices.append({
+            "id": invoice.id,
+            "invoice_number": invoice.invoice_number,
+            "invoice_date": invoice.invoice_date,
+            "due_date": _due(invoice),
+            "total": round(invoice.total or 0.0, 2),
+            "settled": settled.get(invoice.id, 0.0),
+            "outstanding": owed,
+            "status": invoice.status,
+            "has_paper": invoice.document_id is not None,
+        })
+
+    payments = (db.query(SupplierPayment)
+                .filter(SupplierPayment.supplier_id == supplier_id)
+                .order_by(SupplierPayment.paid_on.desc()).all())
+    with_money = []
+    for payment in payments:
+        left = unallocated(db, payment)
+        with_money.append({
+            "id": payment.id,
+            "paid_on": payment.paid_on,
+            "amount": round(payment.amount or 0.0, 2),
+            "method": payment.method or "",
+            "reference": payment.reference or "",
+            "allocated": round(round(payment.amount or 0.0, 2) - left, 2),
+            "on_account": left,
+            "has_receipt": payment.document_id is not None,
+            "against": [
+                {"invoice_id": a.invoice_id,
+                 "invoice_number": (a.invoice.invoice_number
+                                    if a.invoice else ""),
+                 "amount": round(a.amount or 0.0, 2)}
+                for a in payment.allocations],
+        })
+    return {
+        "supplier_id": supplier_id,
+        "supplier": supplier.name,
+        "invoices": open_invoices,
+        "payments": with_money,
+        "owed": round(sum(i["outstanding"] for i in open_invoices), 2),
+        "on_account": round(sum(p["on_account"] for p in with_money), 2),
+    }
 
 
 def paid_against(db: Session, invoice_ids: list[int]) -> dict[int, float]:
@@ -459,7 +660,13 @@ def ageing(db: Session, *, asof: date | None = None) -> dict:
     """
     asof = asof or date.today()
     invoices = (db.query(SupplierInvoice)
-                  .filter(SupplierInvoice.status != "paid").all())
+                  .filter(SupplierInvoice.status != "paid")
+                  # A DRAFT IS NOT YET A DEBT. Somebody is keying an invoice
+                  # that has not been checked against the delivery; counting
+                  # it as owed would have the pharmacy chasing an agreement
+                  # nobody has made, and a creditors figure that moves when
+                  # a half-typed row is saved.
+                  .filter(SupplierInvoice.status != "draft").all())
     outstanding_by_id = paid_against(db, [i.id for i in invoices])
 
     by_supplier: dict[int, dict] = {}
