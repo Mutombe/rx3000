@@ -208,6 +208,39 @@ def main() -> int:
             fails.append("an agreed note no longer says it began as a "
                          "request, so an IBT cannot be traced to the ask "
                          "behind it")
+
+        # ---- 7. AS MANY LINES AS THE SHOP NEEDS ---------------------
+        #
+        # Reported from the counter as "it only limits them to 4 items on
+        # each IBT". No such cap was found anywhere in the transfer path -
+        # not in the screen, not in the service, not in the printed note -
+        # and twelve lines go through end to end. This is here so that if a
+        # cap is ever introduced, it is this that says so rather than
+        # somebody at a counter.
+        many = []
+        with branch_scope.every_branch():
+            for n in range(12):
+                p = Product(pharmacy_id=holds.pharmacy_id,
+                            name=f"Bulk line {n}", stock_code=f"BK{n}",
+                            category="medicine", units_per_pack=1,
+                            cost_price=1.0, unit_price=2.0,
+                            quantity_on_hand=20)
+                db.add(p)
+                db.commit()
+                db.add(StockBatch(pharmacy_id=holds.pharmacy_id,
+                                  product_id=p.id, branch_id=holds.id,
+                                  batch_number=f"BK{n}", quantity_received=20,
+                                  quantity_remaining=20, unit_cost=1.0))
+                db.commit()
+                many.append(p)
+            big = transfer_notes.raise_note(
+                db, from_branch_id=holds.id, to_branch_id=asks.id,
+                lines=[{"product_id": p.id, "quantity": 1} for p in many],
+                user=sender, notes="")
+            held = len(list(big.lines))
+        if held != 12:
+            fails.append(f"a transfer raised with 12 lines kept {held}. "
+                         f"Four would be the cap the counter reported")
     finally:
         db.close()
 
