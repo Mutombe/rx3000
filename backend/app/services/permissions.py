@@ -350,6 +350,38 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     ("script.manage",
      "Release a dispensing hold, or cancel a script that never went out",
      ("admin", "manager", "pharmacist")),
+    # READING THE DISPENSARY, WHICH IS NOT DISPENSING.
+    #
+    # The same shape as `stock.view` above, and added for the same reason it
+    # was: fifteen dispensary screens were gated on `dispense.prescription`
+    # because that was the closest thing to "works in the dispensary", which
+    # hid every one of them from the accountant - including the history, the
+    # controlled register and the dispensary's own performance figures. The
+    # list endpoints behind them were never gated, so what was withheld was
+    # the way in rather than the data.
+    #
+    # Asked for in these words: "accountants need to have access to
+    # everything, every module, except the admin ones... they need to see all
+    # the numbers."
+    #
+    # IT IS DELIBERATELY NOT `dispense.prescription`. The withheld list below
+    # says why and the reason has not changed: an accountant is not a health
+    # professional and the controlled register has to be able to say so.
+    # Reading what was dispensed and being able to dispense are two different
+    # claims, and until now there was no way to make only the first.
+    #
+    # Not the cashier, who was deliberately kept off these screens - "they
+    # don't have to see the whole dispensary shenanigans" - and not the
+    # driver, who is not a staff account at all.
+    ("dispense.view",
+     "Read the dispensary - scripts, history, repeats and the register",
+     ("admin", "manager", "supervisor", "pharmacist", "accountant")),
+    # READING THE SELLING SIDE, for the same reason and with the same shape.
+    # Six screens behind `crm.work`, whose own note says the capability is
+    # about WORKING a lead. Who is being chased is not a number the accountant
+    # needs to change; what it became is one they are checking.
+    ("crm.view", "Read the selling side - leads, deals, campaigns and cases",
+     ("admin", "manager", "sales", "accountant")),
     ("claims.submit", "Send a claim batch to a funder",
      ("admin", "manager", "pharmacist", "accountant")),
     ("claims.write_off", "Write off a claim shortfall",

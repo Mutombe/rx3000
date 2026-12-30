@@ -1149,7 +1149,7 @@ VIEWS: list[tuple[str, str, str]] = [
 PAPER_APPLIES_TO: set[str] = set()
 
 
-def _only_these_branches(query):
+def _only_these_branches(query, chosen: int = 0):
     """Narrow a dispensing query to the shops this person may read.
 
     THE ANSWER IS ALREADY COMPUTED, so this asks rather than works it out.
@@ -1185,6 +1185,20 @@ def _only_these_branches(query):
     `__branch_optional__` states on the model.
     """
     allowed = branch_scope.visible_branch_ids()
+    if chosen:
+        # ONE SHOP, ASKED FOR BY NAME, and checked against what this person
+        # may read - or the picker becomes the way around the filter rather
+        # than a way through it. Intersected rather than validated, for the
+        # reason `TenancyMiddleware` gives about its own header: a check is
+        # something a later edit can forget to keep.
+        if allowed is not None and chosen not in allowed:
+            raise HTTPException(
+                status_code=403,
+                detail="That is not a branch whose history you can read.")
+        # A branch asked for BY NAME wants that branch's work, not the
+        # group's unbranched history as well. The whole-group reading keeps
+        # the NULLs; a named shop does not.
+        return query.filter(Dispensing.branch_id == chosen)
     if allowed is None:
         return query
     return query.filter(or_(Dispensing.branch_id.in_(allowed),
@@ -1196,6 +1210,7 @@ def _history_base(db: Session, *, q: str = "", patient_id: int = 0,
                   dispensed_by: int = 0, days: int = 0,
                   uncollected_only: bool = False, supply: str = "",
                   payment: str = "", rated: str = "",
+                  branch_id: int = 0,
                   eager: bool = True):
     """Everything the history is asked about BEFORE a view narrows it.
 
@@ -1211,7 +1226,7 @@ def _history_base(db: Session, *, q: str = "", patient_id: int = 0,
         Dispensing.prescription_item_id == PrescriptionItem.id)
     # BEFORE ANYTHING ELSE NARROWS IT, so the tab counts and the list agree
     # and neither can be read past the person's own shops.
-    query = _only_these_branches(query)
+    query = _only_these_branches(query, branch_id)
     # THE SALE AND THE CLAIM, ALWAYS, AND IN ONE PLACE.
     #
     # Outer, because "dispensed against a script and paid in cash" is a row
@@ -1483,6 +1498,8 @@ def history_views(
     payment: str = "",
     rated: str = "",
     paper: str = "",
+    #: One shop. Nought means every shop this person may read.
+    branch_id: int = 0,
     db: Session = Depends(get_db),
 ):
     """How many rows each named view holds, under the filters now set.
@@ -1516,7 +1533,7 @@ def history_views(
         uncollected_only=uncollected_only, supply=supply, payment=payment,
         # The counts come through the same base, so a chip cannot promise
         # twenty where the tab under it holds four.
-        rated=rated, eager=False))
+        rated=rated, branch_id=branch_id, eager=False))
     asked = []
     for name, _, _ in VIEWS:
         # `reversed` is answered off the claims, not the dispensings, so it
@@ -1796,6 +1813,8 @@ def dispensing_history(
     #: Under a claim view: `linked` or `missing`, meaning whether the paper
     #: behind the claim is on file against it.
     paper: str = "",
+    #: One shop. Nought means every shop this person may read.
+    branch_id: int = 0,
     page: int = 1,
     per_page: int = paging.DEFAULT_PER_PAGE,
     db: Session = Depends(get_db),
@@ -1816,7 +1835,7 @@ def dispensing_history(
         db, q=q, patient_id=patient_id, product_id=product_id,
         schedule=schedule, dispensed_by=dispensed_by, days=days,
         uncollected_only=uncollected_only, supply=supply,
-        payment=payment, rated=rated, eager=True)
+        payment=payment, rated=rated, branch_id=branch_id, eager=True)
 
     query = narrow_to_view(query, view, paper, db)
 

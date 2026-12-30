@@ -428,6 +428,33 @@ export default function DispensingHistory() {
   const [undispensed, setUndispensed] =
     useState<Paged<Undispensed> | null>(null);
   const [page, setPage] = useState(1);
+  /** WHICH SHOP'S WORK THIS IS, AND IT IS THE FIRST FILTER.
+   *
+   *  Asked for in these words: "it should be the first filter before they
+   *  even show the items on the screen in their page."
+   *
+   *  So it is not a narrowing applied to a list that has already been
+   *  fetched whole - it is part of the first request, and it starts on the
+   *  shop the person is standing in rather than on the group. A dispenser
+   *  at Central Avenue opening this screen is asking about Central Avenue;
+   *  being shown four shops' work and left to narrow it is how somebody
+   *  comes to read another town's scripts without meaning to.
+   *
+   *  The server refuses a branch this person may not read, so the control
+   *  is a convenience over a rule rather than the rule itself.
+   */
+  const session = useSession();
+  const [branch, setBranch] = useState<string>("");
+  const mine = session.me?.branch?.id;
+  // Set once the session has actually arrived; `me` is null on the first
+  // render and defaulting to "" then would stick on "every branch".
+  const [branchSet, setBranchSet] = useState(false);
+  useEffect(() => {
+    if (branchSet || !session.known) return;
+    if (mine) setBranch(String(mine));
+    setBranchSet(true);
+  }, [branchSet, session.known, mine]);
+  const canSee = session.me?.branches ?? [];
   const [q, setQ] = useState("");
   const [days, setDays] = useState("30");
   const [schedule, setSchedule] = useState("-1");
@@ -477,7 +504,9 @@ export default function DispensingHistory() {
   // Only for the invoice number in the money cell - see the comment there.
   // Not a permission check: nothing on this screen is withheld, the number is
   // simply furniture to everybody but the person reconciling the till.
-  const { role } = useSession();
+  // The same session object read above for the branch picker; calling
+  // the hook twice in one component works and reads as two sessions.
+  const { role } = session;
 
   /** ONE CLICK, AND THE LABEL COMES OFF THE ROLL.
    *
@@ -556,6 +585,8 @@ export default function DispensingHistory() {
       ...(dispenser ? { dispensed_by: dispenser } : {}),
       ...(supply ? { supply } : {}),
       ...(payment ? { payment } : {}),
+      // Part of the first request, not a filter over rows already fetched.
+      ...(branch ? { branch_id: branch } : {}),
     });
     // THE ONE VIEW THAT IS NOT A DISPENSING. A line that was never dispensed
     // has no dispensing row to ask about, so it is its own request over its
@@ -603,7 +634,7 @@ export default function DispensingHistory() {
         window.setTimeout(() => setSpinning(false), 400);
       });
   }, [page, q, days, schedule, unpaid, dispenser, supply, payment,
-      view]);
+      view, branch]);
 
   /** The counts on the view chips, under whatever filters are set.
    *
@@ -619,13 +650,16 @@ export default function DispensingHistory() {
       ...(dispenser ? { dispensed_by: dispenser } : {}),
       ...(supply ? { supply } : {}),
       ...(payment ? { payment } : {}),
+      // The chips count the same shop the list shows, or a tab promises
+      // rows that are not there when it is opened.
+      ...(branch ? { branch_id: branch } : {}),
     });
     api.get<{ views: View[] }>(`/api/dispensing/history/views?${params}`)
       .then((r) => setViews(r.views))
       // A COUNT THAT DID NOT ARRIVE IS NOT A ZERO. The chips stay as they
       // were and say nothing rather than claiming there is nothing there.
       .catch(() => setViews(null));
-  }, [q, days, schedule, unpaid, dispenser, supply, payment,
+  }, [q, days, schedule, unpaid, dispenser, supply, payment, branch,
     ]);
 
   useEffect(() => { load(); }, [load]);
@@ -634,7 +668,7 @@ export default function DispensingHistory() {
   // question is not a page anybody asked for.
   useEffect(() => { setPage(1); },
     [q, days, schedule, unpaid, dispenser, supply, payment,
-     view]);
+     view, branch]);
   // A sub-filter belongs to the view above it, so it is dropped when that
   // view is left. Carried along it would silently narrow the next view - a
   // list short by half with no visible reason why.
@@ -752,6 +786,20 @@ export default function DispensingHistory() {
             placeholder="Script, claim or invoice number, patient, prescriber or medicine…"
             value={q} onChange={(e) => setQ(e.target.value)}
           />
+          {/* FIRST, because it decides what the rest of the filters are
+              even about. Drawn only where there is a choice: at a pharmacy
+              with one shop, or for somebody who may read only their own, a
+              picker with a single option is furniture. */}
+          {canSee.length > 1 && (
+            <span className="filter-dim">
+              <Select value={branch} onChange={setBranch} ariaLabel="Branch"
+                      options={[
+                        { value: "", label: "Every branch I can see" },
+                        ...canSee.map((b) => ({ value: String(b.id),
+                                                label: b.name })),
+                      ]} />
+            </span>
+          )}
           <span className="filter-dim">
             <Select value={days} onChange={setDays} ariaLabel="Period"
                     options={WINDOWS.map(([v, l]) => ({ value: v, label: l }))} />

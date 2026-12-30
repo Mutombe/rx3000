@@ -136,6 +136,35 @@ def main() -> int:
         if both != {"central", "chinamano", "legacy"}:
             fails.append(f"an area manager reading two shops saw "
                          f"{sorted(both)} rather than both and the unbranched")
+
+        # ONE SHOP ASKED FOR BY NAME, which is the page's first filter. A
+        # named branch wants that branch's work and not the group's
+        # unbranched history with it.
+        def named(visible, chosen):
+            token = branch_scope.set_visible_branches(visible)
+            try:
+                return {made[r.id] for r in
+                        _history_base(db, branch_id=chosen, eager=False).all()}
+            finally:
+                branch_scope.reset_visible_branches(token)
+
+        picked = named(None, china.id)
+        if picked != {"chinamano"}:
+            fails.append(f"asking for Chinamano by name returned "
+                         f"{sorted(picked)} rather than Chinamano's own work")
+
+        # AND THE PICKER IS NOT A WAY ROUND THE FILTER. Somebody who may read
+        # only Central, asking for Chinamano, is refused rather than served.
+        from fastapi import HTTPException
+        try:
+            named(frozenset({central.id}), china.id)
+            fails.append("a reader confined to Central asked for Chinamano "
+                         "by name and was served it - the branch picker is a "
+                         "way around the filter rather than a way through it")
+        except HTTPException as exc:
+            if exc.status_code != 403:
+                fails.append(f"asking for a branch out of reach raised "
+                             f"{exc.status_code}, which is not a refusal")
     finally:
         db.close()
 

@@ -181,7 +181,8 @@ interface NavLinkDef {
 /** Dispensing at all, by any of the three routes.
  *
  *  Used by the dispensary's own screen, which serves all three. */
-const DISPENSES = ["dispense.prescription", "dispense.otc", "dispense.controlled"];
+const DISPENSES = ["dispense.prescription", "dispense.otc",
+                   "dispense.controlled", "dispense.view"];
 
 /** THE SCRIPT SIDE OF THE DISPENSARY, which is what a counter does not need.
  *
@@ -197,7 +198,7 @@ const DISPENSES = ["dispense.prescription", "dispense.otc", "dispense.controlled
  *  cashier reading a sidebar of fifty entries, two thirds of which are
  *  somebody else's job, and concluding the software is for somebody else.
  */
-const SCRIPTS = "dispense.prescription";
+const SCRIPTS = ["dispense.prescription", "dispense.view"];
 
 /** WORKING THE CLAIMS CYCLE, which is thirteen screens and none of them a
  *  counter's. Held by the administrator, the manager, the pharmacist and the
@@ -205,7 +206,7 @@ const SCRIPTS = "dispense.prescription";
  *  it in neither direction: they cannot send a claim and are not asked to read
  *  one, and a sidebar that offers them thirteen screens about it is a sidebar
  *  that buries the two they use. */
-const CLAIMS = "claims.submit";
+const CLAIMS = ["claims.submit", "dispense.view"];
 
 /** DOING STOCK AT ALL, which is the widest of the stock capabilities: the
  *  administrator, the manager, the supervisor, the pharmacist and the
@@ -213,7 +214,7 @@ const CLAIMS = "claims.submit";
  *
  *  Procurement, suppliers, quotes and the rest stay behind it, because those
  *  are the buying side rather than the shop floor. */
-const STOCK = "stock.count";
+const STOCK = ["stock.count", "stock.view"];
 
 /** LOOKING AT THE SHELF, which is not the same question and had no capability
  *  of its own, so Inventory was gated on counting it.
@@ -233,7 +234,7 @@ const VIEW_STOCK = "stock.view";
 /** Signing off what somebody else counted, and the paper a branch trades on.
  *  A narrower set, because these are the manager's half of stock rather than
  *  the floor's. */
-const STOCK_SIGNS = "stock.approve";
+const STOCK_SIGNS = ["stock.approve", "stock.view"];
 
 /** THE SELLING SIDE: leads, opportunities, campaigns, accounts and cases.
  *
@@ -242,7 +243,7 @@ const STOCK_SIGNS = "stock.approve";
  *  administrator, the manager and the sales role; see `crm.work` in
  *  `services/permissions.py` for why the pharmacist and the accountant are
  *  not in it by default and how a pharmacy says otherwise about one person. */
-const CRM = "crm.work";
+const CRM = ["crm.work", "crm.view"];
 
 const NAV: { section: string; links: NavLinkDef[] }[] = [
   {
@@ -338,9 +339,9 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // filing one under the other is how a hospital gets emailed a request
       // for its best price on Ringer Lactate.
       { to: "/quotations", label: "Quotations", icon: FileText,
-        needs: "stock.price" },
+        needs: ["stock.price", "stock.view"] },
       { to: "/credit-accounts", label: "Debtor Accounts", icon: Buildings,
-        needs: "account.charge" },
+        needs: ["account.charge", "reports.money"] },
     ],
   },
   {
@@ -360,7 +361,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // rather than a button inside Procurement, because the person doing it
       // has not come from an order and has somebody waiting for a signature.
       { to: "/receive", label: "Receive Stock", icon: Package,
-        needs: "stock.count_in" },
+        needs: ["stock.count_in", "stock.view"] },
       // The wholesalers themselves, which had no screen at all: create, edit
       // and retire existed on the server with no caller, so a supplier could
       // only be reached by following a link off an order.
@@ -399,7 +400,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // the capability each one needs.
       { to: "/branches/transfers", label: "Branch Transfers",
         page: "Stock Between Branches", icon: ArrowsLeftRight,
-        needs: ["stock.count_in", "stock.transfer",
+        needs: ["stock.count_in", "stock.transfer", "stock.view",
                 "stock.request_transfer"] },
       // Its own entry rather than a tab inside Branches, because it is the
       // one screen head office opens to ask a question ABOUT the branches
@@ -407,7 +408,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // difference that ages into a stocktake.
       { to: "/branches/differences", label: "Differences",
         page: "Differences Between Branches", icon: Scales,
-        needs: "stock.count_in" },
+        needs: ["stock.count_in", "stock.view"] },
       // The paper a branch trades on, and when it dies. Three of these
       // lapsing closes the shop.
       { to: "/compliance", label: "Licences", page: "Licences and Compliance",
