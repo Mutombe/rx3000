@@ -1387,6 +1387,7 @@ export default function POS() {
       const isLast = i === order.length - 1;
       // The last one carries what was handed over, less what the others took,
       // so its change is the change for the whole counter.
+      const walletCcy = was.walletCurrency || (currencyState?.base ?? "");
       const tenderedHere = isLast
         ? round2(Math.max(mine, (was.tendered || wholeFigure)
                                 - round2(wholeFigure - mine)))
@@ -1398,9 +1399,13 @@ export default function POS() {
           amount_tendered: was.method === "cash" ? tenderedHere : 0,
           ...(was.method === "mobile_money" ? {
             tenders: [{ method: "mobile_money", wallet: was.wallet,
-                        currency_code: was.walletCurrency
-                                       || (currencyState?.base ?? ""),
-                        amount: mine, reference: wallets }],
+                        currency_code: walletCcy,
+                        // Converted, not relabelled - see `inCurrency`. The
+                        // wallet charges in ITS currency; sending the base
+                        // figure under a ZiG label had the server divide it
+                        // by the rate and call the sale short.
+                        amount: inCurrency(mine, walletCcy),
+                        reference: wallets }],
           } : {}),
         });
         paidFor.push(bag.rx_number || bag.sale_number);
@@ -1517,11 +1522,17 @@ export default function POS() {
       const cardTender = !was.splitMode && was.method === "card"
         ? await resolveCardTender(owed, grown.sale_number)
         : {};
+      const grownCcy = was.walletCurrency || (currencyState?.base ?? "");
+      // Converted, not relabelled - see `inCurrency`. Both figures: the
+      // tender the server banks AND the amount pushed to the handset, which
+      // must ask the customer for what the screen said it would.
+      const grownCharge = inCurrency(owed, grownCcy);
       const mobileTenders = !was.splitMode && was.method === "mobile_money"
         ? [{ method: "mobile_money", wallet: was.wallet,
-             currency_code: was.walletCurrency || (currencyState?.base ?? ""),
-             amount: owed,
-             reference: await resolveMobileTender(owed, grown.sale_number) }]
+             currency_code: grownCcy,
+             amount: grownCharge,
+             reference: await resolveMobileTender(grownCharge,
+                                                  grown.sale_number) }]
         : null;
       const base = currencyState?.base ?? "";
       const cardCcy = (was.card.currency || "").toUpperCase();
@@ -2667,11 +2678,14 @@ export default function POS() {
       ? await resolveCardTender(was.payable, "POS")
       : {};
     // Mobile money settles as a tender so the provider reference is retained.
+    const ringCcy = was.walletCurrency || (currencyState?.base ?? "");
+    // Converted, not relabelled - see `inCurrency`.
+    const ringCharge = inCurrency(was.payable, ringCcy);
     const mobileTenders = !was.splitMode && was.payMethod === "mobile_money"
       ? [{ method: "mobile_money", wallet: was.wallet,
-           currency_code: was.walletCurrency || (currencyState?.base ?? ""),
-           amount: was.payable,
-           reference: await resolveMobileTender(was.payable, "POS") }]
+           currency_code: ringCcy,
+           amount: ringCharge,
+           reference: await resolveMobileTender(ringCharge, "POS") }]
       : null;
     // A CARD TAKEN IN ANOTHER CURRENCY SETTLES AS A TENDER, for the same
     // reason mobile money does: `payment_method` carries no currency, so a
