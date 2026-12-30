@@ -535,7 +535,26 @@ class ProductBase(BaseModel):
         return text
 
 
-class ProductCreate(ProductBase):
+class ProductWrite(ProductBase):
+    """What comes IN from a form, where the display name is COMPOSED.
+
+    `name` is required and non-empty on ProductBase because a nameless row in
+    the catalogue cannot be searched for, recognised on a shelf, or printed on
+    a receipt. That is right for what goes OUT and was wrong for what comes
+    in: the form stopped asking for a name when it was split into a brand and
+    a generic, and both write routes build `name` from those two with
+    `Product.compose_name`.
+
+    Pydantic runs before the route body does, so the constraint refused the
+    request before the name could be composed - and every product created from
+    the screen, of every kind, failed with "Name cannot be empty". The rule
+    itself has not gone anywhere: both routes refuse a product they cannot
+    name, and say which of the three fields would answer it.
+    """
+    name: str = Field(default="", max_length=200)
+
+
+class ProductCreate(ProductWrite):
     quantity_on_hand: int = 0
 
 

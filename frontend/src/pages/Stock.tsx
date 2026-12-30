@@ -1244,6 +1244,11 @@ export default function Stock() {
     if (!kind.clinical) {
       body.strength = ""; body.dosage_form = ""; body.nappi_code = "";
       body.schedule = 0;
+      // The brand and the generic were not asked for, so they are not
+      // written - and `compose_name` then falls through to the plain name
+      // that WAS asked for. Leaving a molecule typed under a previous
+      // answer in place would file a bottle of water under it.
+      body.generic_name = ""; body.brand_name = "";
     }
     if (!kind.shelved) {
       body.bin_location = ""; body.bin_location_2 = ""; body.bin_location_3 = "";
@@ -1670,20 +1675,41 @@ export default function Stock() {
                   the one rule lives in one place and the screen below only
                   shows what it will produce. */}
               <h3 className="form-head">What it is</h3>
-              <div className="form-row">
-                <div className="field span-6">
-                  <label htmlFor="p-generic">Generic name</label>
-                  <input id="p-generic" data-caps value={form.generic_name}
-                         onChange={set("generic_name")}
-                         placeholder="The molecule, as a doctor writes it" />
+              {/* A BRAND AND A MOLECULE, OR ONE PLAIN NAME.
+                  Splitting the name in two is a MEDICINE's answer: a
+                  dispenser substituting needs to know what the molecule is,
+                  and the box says something else. A bottle of water, a box
+                  of gloves and an airtime voucher have no molecule, and
+                  asking a front-shop line for its "generic name" invites
+                  somebody to type the product into the wrong box - which is
+                  what happened, and is why this was reported as "it should
+                  just take product name". The server composes `name` the
+                  same way for every kind; what differs is what is asked. */}
+              {kindOf(form.category).clinical ? (
+                <div className="form-row">
+                  <div className="field span-6">
+                    <label htmlFor="p-generic">Generic name</label>
+                    <input id="p-generic" data-caps value={form.generic_name}
+                           onChange={set("generic_name")}
+                           placeholder="The molecule, as a doctor writes it" />
+                  </div>
+                  <div className="field span-6">
+                    <label htmlFor="p-brand">Brand name</label>
+                    <input id="p-brand" data-caps value={form.brand_name}
+                           onChange={set("brand_name")}
+                           placeholder="As printed on the box, if any" />
+                  </div>
                 </div>
-                <div className="field span-6">
-                  <label htmlFor="p-brand">Brand name</label>
-                  <input id="p-brand" data-caps value={form.brand_name}
-                         onChange={set("brand_name")}
-                         placeholder="As printed on the box, if any" />
+              ) : (
+                <div className="form-row">
+                  <div className="field span-12">
+                    <label htmlFor="p-name">Product name</label>
+                    <input id="p-name" data-caps value={form.name}
+                           onChange={set("name")}
+                           placeholder="As it should read on a shelf label and a receipt" />
+                  </div>
                 </div>
-              </div>
+              )}
               <div className="field">
                 {/* WHAT IT WILL BE CALLED, shown rather than typed.
                     Nobody has to work out the house rule for combining them,
@@ -1691,10 +1717,15 @@ export default function Stock() {
                     neither keeps the name it already had, which this says
                     out loud instead of leaving the form looking empty. */}
                 <span className="hint">
-                  {composedName(form)
-                    ? <>Filed as <b>{composedName(form)}</b></>
-                    : "Give it a generic name, a brand name, or both."}
-                  {!form.generic_name.trim() && !form.brand_name.trim()
+                  {!kindOf(form.category).clinical
+                    ? (form.name.trim()
+                        ? <>Filed as <b>{form.name.trim()}</b></>
+                        : "Give it a product name.")
+                    : composedName(form)
+                      ? <>Filed as <b>{composedName(form)}</b></>
+                      : "Give it a generic name, a brand name, or both."}
+                  {kindOf(form.category).clinical
+                    && !form.generic_name.trim() && !form.brand_name.trim()
                     && form.name
                     && <> — the name it already has, which nothing here changes.</>}
                 </span>
@@ -1704,7 +1735,9 @@ export default function Stock() {
                     product into this very form, so "open this one" lands on
                     the line being duplicated rather than somewhere else. */}
                 <AlreadyInTheCatalogue
-                  name={composedName(form) || form.name}
+                  name={kindOf(form.category).clinical
+                        ? (composedName(form) || form.name)
+                        : form.name}
                   editingId={editing?.id ?? null}
                   onOpen={openEdit}
                 />

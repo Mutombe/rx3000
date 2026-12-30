@@ -760,6 +760,19 @@ def _shelf_figures(db: Session, product: Product, batches: list, user: User) -> 
     }
 
 
+#: Which kinds are asked for a brand and a generic, and which for one plain
+#: name. It mirrors `KIND_FIELDS` in Stock.tsx, where the form decides what to
+#: draw; the two have to agree or the screen asks for something the server
+#: will not accept.
+_CLINICAL_KINDS = {"medicine"}
+
+
+def _needs_a_name(category: str) -> str:
+    if (category or "medicine") in _CLINICAL_KINDS:
+        return "A medicine needs a generic name, a brand name, or both."
+    return "Give this a product name."
+
+
 @router.post("/products", response_model=schemas.ProductOut)
 def create_product(body: schemas.ProductCreate, db: Session = Depends(get_db),
                    user: User = Depends(get_current_user),
@@ -793,8 +806,12 @@ def create_product(body: schemas.ProductCreate, db: Session = Depends(get_db),
         data.get("brand_name", ""), data.get("generic_name", ""),
         data.get("name", ""))
     if not data["name"]:
-        raise HTTPException(400, "A medicine needs a generic name, a brand "
-                                 "name, or both.")
+        # SAID IN THE WORDS OF THE KIND BEING CREATED. A bottle of water and
+        # a box of gloves are not medicines and are not asked for a generic
+        # name, so telling whoever is adding one that "a medicine needs a
+        # generic name" names three fields, two of which are not on their
+        # screen.
+        raise HTTPException(400, _needs_a_name(data.get("category", "")))
 
     opening = data.pop("quantity_on_hand", 0)
     product = Product(**data, quantity_on_hand=0)
@@ -815,7 +832,7 @@ def _bin_field(slot: int) -> str:
 
 
 @router.put("/products/{product_id}", response_model=schemas.ProductOut)
-def update_product(product_id: int, body: schemas.ProductBase,
+def update_product(product_id: int, body: schemas.ProductWrite,
                    db: Session = Depends(get_db),
                    user: User = Depends(get_current_user)):
     product = db.get(Product, product_id)
@@ -886,6 +903,16 @@ def update_product(product_id: int, body: schemas.ProductBase,
         body.brand_name, body.generic_name, product.name or "")
     if composed:
         product.name = composed
+    if not (product.name or "").strip():
+        # THE CONSTRAINT THAT USED TO LIVE ON THE SCHEMA.
+        #
+        # `name` was required and non-empty on the way in, which refused this
+        # request before the route could compose anything - the reason no
+        # product of any kind could be created from the form. Relaxing it
+        # moved the rule here, and it has to be here on BOTH write paths or
+        # an edit that clears the brand and the generic saves a row with no
+        # name at all, which is the fault the constraint existed to stop.
+        raise HTTPException(400, _needs_a_name(product.category or ""))
 
     # Trimmed and cut to the column width on the way in, so a bin typed with a
     # trailing space is the same shelf as one typed without, everywhere.
