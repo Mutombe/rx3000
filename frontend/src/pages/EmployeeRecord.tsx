@@ -34,6 +34,7 @@ import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
 import ModalClose from "../components/ModalClose";
 import EmployeeForm, { BLANK, Draft } from "../components/EmployeeForm";
+import DateField from "../components/DateField";
 
 interface Pay {
   id: number; effective_from: string; currency_code: string;
@@ -526,7 +527,7 @@ function SalaryForm({ employeeId, name, current, onClose, onSaved }: {
           <FormRow>
             <Field label="In force from" span={4} required
                    hint="A payroll reads the figure in force on the period end">
-              <input type="date" value={f.effective_from}
+              <DateField value={f.effective_from}
                      onChange={(e) =>
                        setF({ ...f, effective_from: e.target.value })} />
             </Field>

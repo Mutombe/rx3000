@@ -36,6 +36,7 @@ import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
 import ModalClose from "../components/ModalClose";
 import { useCan } from "../session";
+import DateField from "../components/DateField";
 
 export interface Run {
   id: number; reference: string;
@@ -295,18 +296,18 @@ function OpenRun({ onClose, onOpened }: {
         <div>
           <FormRow>
             <Field label="Period from" span={4} required>
-              <input type="date" value={f.period_start}
+              <DateField value={f.period_start}
                      onChange={(e) =>
                        setF({ ...f, period_start: e.target.value })} />
             </Field>
             <Field label="Period to" span={4} required
                    hint="Salaries in force on this date are the ones used">
-              <input type="date" value={f.period_end}
+              <DateField value={f.period_end}
                      onChange={(e) =>
                        setF({ ...f, period_end: e.target.value })} />
             </Field>
             <Field label="Pay day" span={4}>
-              <input type="date" value={f.pay_date}
+              <DateField value={f.pay_date}
                      onChange={(e) =>
                        setF({ ...f, pay_date: e.target.value })} />
             </Field>

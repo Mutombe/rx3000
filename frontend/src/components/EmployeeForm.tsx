@@ -28,6 +28,7 @@ import { useToast } from "./Toast";
 import Field, { FormRow, CheckRow } from "./Field";
 import Select from "./Select";
 import InfoHint from "./InfoHint";
+import DateField from "./DateField";
 
 export interface Saved { id: number; name: string }
 
@@ -90,7 +91,7 @@ export default function EmployeeForm({
 
   /** Dates go up as null rather than as an empty string.
    *
-   *  A blank `<input type="date">` reads "" and the API wants a date or
+   *  A blank `<DateField>` reads "" and the API wants a date or
    *  nothing; sending "" fails validation with a message about date parsing
    *  that tells nobody which of eight date fields was left empty. */
   function body() {
@@ -181,7 +182,7 @@ export default function EmployeeForm({
                      placeholder="63-123456A63" />
             </Field>
             <Field label="Date of birth" span={4}>
-              <input type="date" value={d.date_of_birth}
+              <DateField value={d.date_of_birth}
                      onChange={(e) => set("date_of_birth", e.target.value)} />
             </Field>
           </FormRow>
@@ -237,11 +238,11 @@ export default function EmployeeForm({
           <FormRow>
             <Field label="Started on" span={4}
                    hint="Leave accrues from this date">
-              <input type="date" value={d.engaged_on}
+              <DateField value={d.engaged_on}
                      onChange={(e) => set("engaged_on", e.target.value)} />
             </Field>
             <Field label="Probation ends" span={4}>
-              <input type="date" value={d.probation_ends_on}
+              <DateField value={d.probation_ends_on}
                      onChange={(e) => set("probation_ends_on", e.target.value)} />
             </Field>
             {/* ONLY MEANINGFUL ON A FIXED TERM, and shown as such rather than
@@ -254,7 +255,7 @@ export default function EmployeeForm({
                 ? "A date that passes without a decision is itself a decision"
                 : "Only for a fixed term; a permanent job has no end date"}
             >
-              <input type="date" value={d.contract_ends_on}
+              <DateField value={d.contract_ends_on}
                      disabled={d.employment_type === "permanent"}
                      onChange={(e) => set("contract_ends_on", e.target.value)} />
             </Field>
@@ -278,7 +279,7 @@ export default function EmployeeForm({
               </Field>
               <Field label="Last day" span={4}
                      hint="They are still paid for the days they worked">
-                <input type="date" value={d.left_on}
+                <DateField value={d.left_on}
                        onChange={(e) => set("left_on", e.target.value)} />
               </Field>
               <Field label="Why they left" span={4}>
@@ -324,7 +325,7 @@ export default function EmployeeForm({
             </Field>
             <Field label="Expires" span={4}
                    hint="Sixty days' notice comes off this date">
-              <input type="date" value={d.registration_expires_on}
+              <DateField value={d.registration_expires_on}
                      onChange={(e) =>
                        set("registration_expires_on", e.target.value)} />
             </Field>

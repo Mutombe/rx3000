@@ -33,6 +33,7 @@ import Field, { FormRow } from "../components/Field";
 import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
 import ModalClose from "../components/ModalClose";
+import DateField from "../components/DateField";
 
 interface Band {
   id: number; from_amount: number; to_amount: number | null;
@@ -270,13 +271,13 @@ function TableForm({ onClose, onSaved }: {
           </FormRow>
           <FormRow>
             <Field label="In force from" span={4} required>
-              <input type="date" value={f.effective_from}
+              <DateField value={f.effective_from}
                      onChange={(e) =>
                        setF({ ...f, effective_from: e.target.value })} />
             </Field>
             <Field label="Until" span={4}
                    hint="Leave empty while it is the current table">
-              <input type="date" value={f.effective_to}
+              <DateField value={f.effective_to}
                      onChange={(e) =>
                        setF({ ...f, effective_to: e.target.value })} />
             </Field>

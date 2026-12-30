@@ -45,6 +45,7 @@ import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
 import ModalClose from "../components/ModalClose";
 import { useCan } from "../session";
+import DateField from "../components/DateField";
 
 interface Day {
   id: number;
@@ -453,7 +454,7 @@ function DayForm({ day, year, onClose, onSaved }: {
                    placeholder="Stock take, Good Friday, day of mourning" />
           </Field>
           <Field label="Date" required>
-            <input type="date" value={on}
+            <DateField value={on}
                    onChange={(e) => setOn(e.target.value)} />
           </Field>
           <Field label="Whose holiday"

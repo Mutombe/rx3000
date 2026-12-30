@@ -33,6 +33,7 @@ import Select from "../components/Select";
 import BusyButton from "../components/BusyButton";
 import ModalClose from "../components/ModalClose";
 import { useCan } from "../session";
+import DateField from "../components/DateField";
 
 interface Ask {
   id: number; employee_id: number; name: string; leave_type: string;
@@ -468,12 +469,12 @@ function AskForm({ people, kinds, onClose, onSaved }: {
           </FormRow>
           <FormRow>
             <Field label="From" span={4} required>
-              <input type="date" value={f.from_date}
+              <DateField value={f.from_date}
                      onChange={(e) =>
                        setF({ ...f, from_date: e.target.value })} />
             </Field>
             <Field label="To" span={4} required>
-              <input type="date" value={f.to_date}
+              <DateField value={f.to_date}
                      onChange={(e) => setF({ ...f, to_date: e.target.value })} />
             </Field>
             <Field

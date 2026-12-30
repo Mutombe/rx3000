@@ -49,6 +49,7 @@ import { COUNT_TABS } from "../countTabs";
 import CountWorksheet, { SheetRow } from "../components/CountWorksheet";
 import CountProductEdit from "../components/CountProductEdit";
 import { perPackOf } from "../packs";
+import DateField from "../components/DateField";
 
 interface Scope {
   category: string; bin: string; schedule: string; stale_days: number;
@@ -1388,8 +1389,8 @@ export default function StockTake() {
                             onChange={(e) => setBatches((rows) => rows.map(
                               (r, j) => j === i
                                 ? { ...r, batch_number: e.target.value } : r))} />
-                          <input type="date" value={b.expiry_date}
-                            aria-label={`Expiry, box ${i + 1}`}
+                          <DateField value={b.expiry_date}
+                            ariaLabel={`Expiry, box ${i + 1}`}
                             onChange={(e) => setBatches((rows) => rows.map(
                               (r, j) => j === i
                                 ? { ...r, expiry_date: e.target.value } : r))} />

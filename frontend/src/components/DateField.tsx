@@ -85,25 +85,88 @@ function spell(v: string): string {
     { day: "2-digit", month: "short", year: "numeric" });
 }
 
+/** A two-digit year, read the way a pharmacy means it.
+ *
+ *  This century unless that would be absurd for an expiry, which is the
+ *  commonest use of a date in this product. 70 and over reads as the 1900s,
+ *  which is where a date of birth lives. */
+function fullYear(y: number): number {
+  return y >= 100 ? y : y + (y >= 70 ? 1900 : 2000);
+}
+
+/** A month written in words, by any prefix of its name that is unambiguous.
+ *
+ *  "Dec", "DEC", "december" and "Decem" are all December. Three letters is
+ *  what people type; the whole word is what they type when they are being
+ *  careful. Returns 0 when it is not a month at all. */
+function monthFromWord(word: string): number {
+  const w = word.toLowerCase();
+  if (w.length < 3) return 0;
+  const hits = MONTHS
+    .map((m, i) => (m.toLowerCase().startsWith(w) ? i + 1 : 0))
+    .filter(Boolean);
+  return hits.length === 1 ? hits[0] : 0;
+}
+
 /** WHAT SOMEBODY ACTUALLY TYPES.
  *
- *  Not a parser for every date in the world - a parser for the four shapes a
- *  person types into a box that is already showing them a date: the ISO one
- *  back again, and day-first with any of three separators. Day-first because
- *  that is what this jurisdiction writes; a four-digit year disambiguates the
- *  ISO case, so `2026-03-04` is never read as the fourth of March in reverse. */
-function readTyped(text: string): string | null {
+ *  Asked for as: "if someone puts 12/12/2027 it should work, or even if they
+ *  put with spacings like 12 12 2027 or 12 12 27 - that field should be very
+ *  flexible and intuitional."
+ *
+ *  The three shapes named already worked. What did NOT, and is the whole
+ *  point of widening it, is everything a real hand does on the way to them:
+ *  a double space, a stray space beside the slash, the separators left out
+ *  altogether because the keypad is faster, and the month written in words
+ *  off the pack - an expiry is printed "DEC 2027" far more often than it is
+ *  printed 12/2027.
+ *
+ *  DAY FIRST, because that is what this jurisdiction writes. A four-digit
+ *  year leading disambiguates the ISO case, so `2026-03-04` is never read as
+ *  the fourth of March in reverse.
+ *
+ *  AMBIGUITY IS REFUSED, NOT GUESSED. `12/12` has no year and 31/02 is not a
+ *  day; both come back null, and the caller puts the box back to what it
+ *  held rather than saving a date nobody typed. A wrong expiry is a pack
+ *  dispensed out of date. */
+// Exported so a guard can hold the table of shapes it accepts. The
+// component is the only caller.
+export function readTyped(text: string): string | null {
   const t = text.trim();
   if (!t) return "";
-  const iso = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t);
+
+  // Year first, four digits: the ISO shape, and what the field itself emits.
+  const iso = /^(\d{4})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})$/.exec(t);
   if (iso) return build(+iso[1], +iso[2], +iso[3]);
-  const dmy = /^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{2,4})$/.exec(t);
-  if (dmy) {
-    let y = +dmy[3];
-    // A two-digit year is this century unless that would be absurd for an
-    // expiry, which is the commonest use. 70 and over reads as the 1900s.
-    if (y < 100) y += y >= 70 ? 1900 : 2000;
-    return build(y, +dmy[2], +dmy[1]);
+
+  // A month in words, with or without separators: 12 Dec 2027, 12-DEC-27,
+  // 12Dec2027. Read off a pack as often as it is typed from memory.
+  const worded = /^(\d{1,2})\s*[-/.\s]?\s*([A-Za-z]{3,})\s*[-/.\s]?\s*(\d{2,4})$/
+    .exec(t);
+  if (worded) {
+    const m = monthFromWord(worded[2]);
+    if (m) return build(fullYear(+worded[3]), m, +worded[1]);
+    return null;
+  }
+
+  // Day first, with ANY run of non-digits between the parts. One space or
+  // three, a slash with spaces around it, a dot, a dash - all the same date.
+  const dmy = /^(\d{1,2})\D+(\d{1,2})\D+(\d{2,4})$/.exec(t);
+  if (dmy) return build(fullYear(+dmy[3]), +dmy[2], +dmy[1]);
+
+  // No separators at all, because a keypad is faster than reaching for the
+  // slash. Six digits is ddmmyy. Eight is ddmmyyyy, and where that is not a
+  // real date it is tried as yyyymmdd before being refused - 20271212 can
+  // only be the one, and somebody who pasted it should not be told no.
+  const bare = /^(\d{6}|\d{8})$/.exec(t);
+  if (bare) {
+    const n = bare[1];
+    const d = +n.slice(0, 2), m = +n.slice(2, 4), y = +n.slice(4);
+    const asDmy = build(fullYear(y), m, d);
+    if (asDmy) return asDmy;
+    if (n.length === 8) {
+      return build(+n.slice(0, 4), +n.slice(4, 6), +n.slice(6));
+    }
   }
   return null;
 }
