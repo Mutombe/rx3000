@@ -29701,3 +29701,12 @@ tbody[aria-busy="true"] td {
                                   outline-offset: 2px; }
 .pick-file-name { display: inline-flex; align-items: center; gap: var(--s2);
                   font-size: .9em; }
+
+/* The opening balance is not a movement - it is where the book starts, so
+   it reads as its own line rather than as the first payment. */
+.cb-opening td { background: var(--surface-sunk); font-style: italic; }
+/* A cash book line is read for its description, so it wraps rather than
+   being clipped. The column takes what it needs; the figures beside it are
+   a fixed width anyway. */
+.cb-what { white-space: normal; overflow: visible; text-overflow: clip;
+           min-width: 18rem; }

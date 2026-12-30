@@ -192,6 +192,7 @@ const Repeats = lazy(() => import("./pages/Repeats"));
 const Reports = lazy(() => import("./pages/Reports"));
 const SaleDetail = lazy(() => import("./pages/SaleDetail"));
 const Shifts = lazy(() => import("./pages/Shifts"));
+const Cashbook = lazy(() => import("./pages/Cashbook"));
 const TillExpenses = lazy(() => import("./pages/TillExpenses"));
 const Claiming = lazy(() => import("./pages/Claiming"));
 const StockTake = lazy(() => import("./pages/StockTake"));
@@ -420,6 +421,7 @@ export default function Staff() {
                 <Route path="/reminders" element={<Reminders />} />
                 <Route path="/shifts" element={<Shifts />} />
                 <Route path="/till-expenses" element={<TillExpenses />} />
+                <Route path="/cashbook" element={<Cashbook />} />
                 <Route path="/claim-recovery" element={<ClaimRecovery />} />
                 <Route path="/claim-check" element={<ClaimCheck />} />
                 <Route path="/codes-to-decide" element={<CodesToDecide />} />

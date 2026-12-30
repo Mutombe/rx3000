@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from sqlalchemy import desc
 from sqlalchemy.orm import Session, selectinload
 
+from .. import auth
 from ..auth import get_current_user, require_role
 from ..database import get_db
 from ..services import paging, pastel
@@ -552,3 +553,41 @@ def pastel_export(start: date, end: date,
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
+
+
+@router.get("/cashbook")
+def cashbook_schedule(
+    since: str = "",
+    until: str = "",
+    branch_id: int = 0,
+    db: Session = Depends(get_db),
+    _user: User = Depends(auth.requires("reports.money")),
+):
+    """Every movement of cash in order, with the balance after each one.
+
+    The schedule CareXpress keep by hand - cash-ups in, salaries, purchases
+    and deposits out, a running balance down the side. See
+    `services/cashbook` for what counts as cash and what deliberately does
+    not: a card payment never reached a drawer, so a balance including it
+    could not be counted against the notes.
+
+    Defaults to the month to date, which is the window the sheet is read in.
+    """
+    from datetime import date as _date
+
+    from ..services import cashbook
+
+    try:
+        end = _date.fromisoformat(until) if until else _date.today()
+        start = (_date.fromisoformat(since) if since
+                 else end.replace(day=1))
+    except ValueError:
+        raise HTTPException(400, "Those dates could not be read.")
+    if start > end:
+        start, end = end, start
+    if (end - start).days > 400:
+        raise HTTPException(
+            400, "That is more than a year. Narrow the dates - the opening "
+                 "balance is summed from every movement before the window, "
+                 "so a longer run costs more than it tells you.")
+    return cashbook.schedule(db, since=start, until=end, branch_id=branch_id)

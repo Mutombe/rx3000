@@ -532,6 +532,13 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // label over both would send somebody to the wrong screen.
       { to: "/claim-receivables", label: "Funder Claims",
         page: "Claims Receivable", icon: Coins, needs: "reports.money" },
+      // EVERY MOVEMENT OF CASH, in the order it happened, with the
+      // balance after each one - the schedule this pharmacy already
+      // keeps by hand. Beside the ledger because it is read with it,
+      // and not inside it because a cash book is counted against the
+      // notes in a drawer rather than reconciled against a journal.
+      { to: "/cashbook", label: "Cash Book", page: "Cash Book",
+        icon: Vault, needs: "reports.money" },
       { to: "/ledger", label: "Ledger", page: "General Ledger", icon: Scales,
         needs: "reports.money" },
       { to: "/periods", label: "Periods", page: "Trading Periods",
