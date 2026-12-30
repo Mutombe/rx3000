@@ -3108,6 +3108,54 @@ class PurchaseOrderItem(Base, TenantMixin):
     order = relationship("PurchaseOrder", back_populates="items")
     product = relationship("Product")
 
+
+
+class SupplierContact(Base, TenantMixin):
+    """One person at a wholesaler, of the several a pharmacy actually deals with.
+
+    WHY A TABLE AND NOT THREE MORE COLUMNS
+
+    `Supplier` carries one `contact_person`, one `phone` and one `email`, and
+    a wholesaler has none of those things singular. Asked for plainly: "a
+    supplier can have more than one email and phone number and contacts, so
+    add that flexibility." At CAPS the person who takes an order, the person
+    who answers a query about an invoice and the person who reschedules a
+    delivery are three people, and a pharmacy that can only record one writes
+    the other two in the notes field - where nothing can send to them, and
+    nobody finds them under pressure.
+
+    THE SUPPLIER'S OWN COLUMNS STAY, AND ARE THE PRIMARY.
+
+    `supplier.email` is read in a dozen places - the order that goes out, the
+    remittance, the portal invitation - and rewriting all of them to pick a
+    row out of a list would be a large change that alters no behaviour for
+    the pharmacies with one contact, which is most of them. So the row marked
+    primary is MIRRORED onto those columns whenever it changes, and
+    everything that reads the supplier keeps working while the screen gains
+    the list. One fact, one place to read it from.
+    """
+
+    __tablename__ = "supplier_contacts"
+
+    id = Column(Integer, primary_key=True)
+    supplier_id = Column(Integer, ForeignKey("suppliers.id"), nullable=False,
+                         index=True)
+    name = Column(String(120), default="")
+    #: What they are FOR - "Orders", "Accounts", "Deliveries", "Rep". Free
+    #: text rather than a list: every wholesaler names these differently and
+    #: a dropdown that does not hold their word gets answered with "Other".
+    role = Column(String(60), default="")
+    email = Column(String(120), default="")
+    phone = Column(String(40), default="")
+    #: THE ONE THE REST OF THE PRODUCT USES. Exactly one per supplier, kept
+    #: true by `supplier_record.set_primary` rather than by a constraint: a
+    #: partial unique index is not portable to SQLite, which the development
+    #: database and every guard runs on.
+    is_primary = Column(Boolean, default=False)
+    notes = Column(String(300), default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    supplier = relationship("Supplier")
 
 class SupplierInvoice(Base, TenantMixin):
     """What the supplier says is owed, as against what we thought we ordered.

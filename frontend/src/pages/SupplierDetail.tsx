@@ -4,9 +4,10 @@
  *  the obvious next question, what is behind this two thousand dollars, had
  *  no answer short of running three reports.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { LinkSimple, Printer } from "@phosphor-icons/react";
-import { api, errorText, fmtDate, fmtDateTime, money , sentence} from "../api";
+import { api, apiBase, errorText, fmtDate, fmtDateTime, money, sentence }
+  from "../api";
 import { printDocument } from "../document";
 import { letterhead } from "../letterhead";
 import { EntityLink } from "../components/Filters";
@@ -16,6 +17,9 @@ import BusyButton from "../components/BusyButton";
 import { useToast } from "../components/Toast";
 import { useParams } from "react-router-dom";
 import Th from "../components/Th";
+import SupplierContacts from "../components/SupplierContacts";
+import FiledPaper from "../components/FiledPaper";
+import { useCan } from "../session";
 
 interface Order {
   id: number; order_number: string; status: string;
@@ -29,9 +33,13 @@ interface Order {
 interface Invoice {
   id: number; invoice_number: string; invoice_date: string; due_date: string | null;
   total: number; outstanding: number; status: string; order_id: number | null;
+  /** Whether the supplier's own invoice is on file behind the figures. */
+  has_paper: boolean;
 }
 interface Payment {
   id: number; paid_on: string; amount: number; method: string; reference: string;
+  /** The receipt, or the bank's proof the money went. */
+  has_receipt: boolean;
 }
 interface Supplies {
   product_id: number; product: string; units_received: number; last_cost: number;
@@ -159,12 +167,21 @@ export default function SupplierDetail() {
   const kept = (field: keyof Data) => (value: unknown) =>
     setD((x) => (x ? ({ ...x, [field]: value } as Data) : x));
 
-  useEffect(() => {
-    setD(null);
+  /** Named, because filing a document has to bring the row back without
+   *  throwing the page away: `has_paper` is the only thing that moved. */
+  const load = useCallback(() => {
     api.get<Data>(`/api/suppliers/${id}`)
       .then(setD)
       .catch((e) => setError(errorText(e, "That supplier could not be opened.")));
   }, [id]);
+
+  useEffect(() => { setD(null); load(); }, [id, load]);
+
+  // Who may file paper and correct the details. The server refuses either
+  // way; this decides whether the control is drawn at all.
+  const mayInvoice = useCan("supplier.invoice");
+  const mayPay = useCan("supplier.pay");
+  const mayManage = useCan("supplier.manage");
 
   const received = d?.orders.filter((o) => o.status === "received").length ?? 0;
 
@@ -347,12 +364,13 @@ export default function SupplierDetail() {
             <tr>
               <Th>Invoice</Th><Th>Dated</Th><Th>Due</Th>
               <Th className="num">Total</Th><Th className="num">Outstanding</Th>
-              <Th>Status</Th><Th>Order</Th>
+              <Th>Status</Th><Th>Order</Th><Th>Their invoice</Th>
             </tr>
           </thead>
           {!d ? (
-            <GhostRows cols={7} rows={3}
-                       widths={["60%", "50%", "50%", "45%", "45%", "40%", "35%"]} />
+            <GhostRows cols={8} rows={3}
+                       widths={["60%", "50%", "50%", "45%", "45%", "40%",
+                                "35%", "45%"]} />
           ) : (
             <tbody>
               {d.invoices.map((i) => (
@@ -372,6 +390,19 @@ export default function SupplierDetail() {
                     <EntityLink kind="order" id={i.order_id}>
                       {i.order_id ? `#${i.order_id}` : "none"}
                     </EntityLink>
+                  </td>
+                  {/* THE PAPER BEHIND THE FIGURES. A creditor's query weeks
+                      later - "your invoice says 1,240 and we have 1,204" -
+                      is settled by opening it, not by re-reading the
+                      keying. */}
+                  <td>
+                    <FiledPaper
+                      filed={i.has_paper}
+                      what="invoice"
+                      href={`${apiBase}/api/payables/invoices/${i.id}/paper`}
+                      uploadTo={`/api/payables/invoices/${i.id}/paper`}
+                      disabled={!mayInvoice}
+                      onFiled={load} />
                   </td>
                 </tr>
               ))}
@@ -441,10 +472,12 @@ export default function SupplierDetail() {
                empty={d ? "Nothing has been paid to this supplier." : undefined}>
           <table className="dt">
             <thead>
-              <tr><Th>Paid</Th><Th>Method</Th><Th>Reference</Th><Th className="num">Amount</Th></tr>
+              <tr><Th>Paid</Th><Th>Method</Th><Th>Reference</Th>
+                  <Th className="num">Amount</Th><Th>Receipt</Th></tr>
             </thead>
             {!d ? (
-              <GhostRows cols={4} rows={3} widths={["50%", "45%", "60%", "40%"]} />
+              <GhostRows cols={5} rows={3}
+                         widths={["50%", "45%", "60%", "40%", "45%"]} />
             ) : (
               <tbody>
                 {d.payments.map((p) => (
@@ -453,6 +486,18 @@ export default function SupplierDetail() {
                     <td>{p.method}</td>
                     <td className="mono">{p.reference || "none"}</td>
                     <td className="num">{money(p.amount)}</td>
+                    {/* The other half of the file: the invoice says what was
+                        owed, this says it was paid. A supplier chasing a
+                        settled invoice is answered by sending it back. */}
+                    <td>
+                      <FiledPaper
+                        filed={p.has_receipt}
+                        what="receipt"
+                        href={`${apiBase}/api/payables/payments/${p.id}/receipt`}
+                        uploadTo={`/api/payables/payments/${p.id}/receipt`}
+                        disabled={!mayPay}
+                        onFiled={load} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -460,6 +505,8 @@ export default function SupplierDetail() {
           </table>
         </Panel>
       </div>
+
+      <SupplierContacts supplierId={id!} mayEdit={mayManage} />
 
       <Panel title="What they supply" count={d?.supplies.length}
              empty={d ? "Nothing has been received from this supplier yet, so there is nothing to list."

@@ -134,11 +134,17 @@ def supplier(supplier_id: int, db: Session = Depends(get_db)):
                       "invoice_date": i.invoice_date, "due_date": i.due_date,
                       "total": round(i.total or 0.0, 2),
                       "outstanding": round((i.total or 0.0) - paid.get(i.id, 0.0), 2),
-                      "status": i.status, "order_id": i.order_id}
+                      "status": i.status, "order_id": i.order_id,
+                      # Whether the supplier's own invoice is on file. An
+                      # id, never the bytes: a hundred invoices must not
+                      # carry a hundred PDFs down the wire.
+                      "has_paper": i.document_id is not None}
                      for i in invoices],
         "payments": [{"id": p.id, "paid_on": p.paid_on,
                       "amount": round(p.amount or 0.0, 2),
-                      "method": p.method, "reference": p.reference or ""}
+                      "method": p.method, "reference": p.reference or "",
+                      # The receipt, or the bank's proof the money went.
+                      "has_receipt": p.document_id is not None}
                      for p in payments],
         "supplies": [{"product_id": pid, "product": f"{name} {strength or ''}".strip(),
                       "units_received": int(units or 0),

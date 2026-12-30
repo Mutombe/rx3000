@@ -1387,7 +1387,8 @@ def list_suppliers(db: Session = Depends(get_db)):
 
 
 @router.post("/suppliers", response_model=schemas.SupplierOut)
-def create_supplier(body: schemas.SupplierBase, db: Session = Depends(get_db)):
+def create_supplier(body: schemas.SupplierBase, db: Session = Depends(get_db),
+                    _: User = Depends(auth.requires("supplier.manage"))):
     supplier = Supplier(**body.model_dump())
     db.add(supplier)
     db.commit()
@@ -1398,7 +1399,7 @@ def create_supplier(body: schemas.SupplierBase, db: Session = Depends(get_db)):
 @router.put("/suppliers/{supplier_id}", response_model=schemas.SupplierOut)
 def update_supplier(supplier_id: int, body: dict = Body(...),
                     db: Session = Depends(get_db),
-                    _: User = Depends(require_role("admin", "manager"))):
+                    _: User = Depends(auth.requires("supplier.manage"))):
     """Correct a supplier.
 
     Suppliers could be created and listed and never changed. A wholesaler
@@ -3522,3 +3523,70 @@ def set_branch_level(branch_id: int, product_id: int, body: dict = Body(...),
                     f"{branch.name} is back to the group's figures for "
                     f"{product.name}."),
     }
+
+
+# ------------------------------------------------------ who to ring there
+#
+# A wholesaler is not one person. The one who takes an order, the one who
+# answers a query about an invoice and the one who reschedules a delivery
+# are three, and `Supplier` carries one name, one telephone number and one
+# address. Asked for: "a supplier can have more than one email and phone
+# number and contacts, so add that flexibility."
+#
+# The row marked primary is mirrored back onto the supplier's own columns, so
+# the dozen places that read `supplier.email` keep working untouched. See
+# `services/supplier_contacts` for why that mirroring lives in one place.
+
+
+@router.get("/suppliers/{supplier_id}/contacts")
+def supplier_contacts_list(supplier_id: int, db: Session = Depends(get_db)):
+    from ..services import supplier_contacts
+
+    return {"items": supplier_contacts.listing(db, supplier_id)}
+
+
+@router.post("/suppliers/{supplier_id}/contacts")
+def supplier_contact_add(supplier_id: int, body: dict = Body(...),
+                         db: Session = Depends(get_db),
+                         _: User = Depends(auth.requires("supplier.manage"))):
+    from ..services import supplier_contacts
+
+    try:
+        row = supplier_contacts.add(
+            db, supplier_id=supplier_id,
+            name=str(body.get("name") or ""),
+            role=str(body.get("role") or ""),
+            email=str(body.get("email") or ""),
+            phone=str(body.get("phone") or ""),
+            notes=str(body.get("notes") or ""),
+            is_primary=bool(body.get("is_primary")))
+    except supplier_contacts.ContactError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return supplier_contacts.describe(row)
+
+
+@router.put("/suppliers/contacts/{contact_id}")
+def supplier_contact_change(contact_id: int, body: dict = Body(...),
+                            db: Session = Depends(get_db),
+                            _: User = Depends(
+                                auth.requires("supplier.manage"))):
+    from ..services import supplier_contacts
+
+    try:
+        row = supplier_contacts.change(db, contact_id=contact_id, **body)
+    except supplier_contacts.ContactError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return supplier_contacts.describe(row)
+
+
+@router.delete("/suppliers/contacts/{contact_id}")
+def supplier_contact_remove(contact_id: int, db: Session = Depends(get_db),
+                            _: User = Depends(
+                                auth.requires("supplier.manage"))):
+    from ..services import supplier_contacts
+
+    try:
+        supplier_contacts.remove(db, contact_id=contact_id)
+    except supplier_contacts.ContactError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"ok": True}

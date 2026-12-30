@@ -462,6 +462,16 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
     # paying it are two acts, and a pharmacy that wants the pharmacist
     # keying deliveries and only the accountant releasing money can now say
     # so without inventing a second login.
+    # KEEPING THE SUPPLIER'S OWN DETAILS RIGHT.
+    #
+    # `update_supplier` was `require_role("admin", "manager")` and
+    # `create_supplier` was gated on nothing at all - anybody signed in
+    # could add a wholesaler, and the accountant who reconciles against
+    # those details could not correct them. Asked for: "for the metadata of
+    # the suppliers accountants should be able to edit as well."
+    ("supplier.manage",
+     "Add a supplier, and correct their details and contacts",
+     ("admin", "manager", "accountant")),
     ("supplier.invoice",
      "Record what a supplier billed, and file the invoice behind it",
      ("admin", "manager", "pharmacist", "accountant")),

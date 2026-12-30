@@ -29654,3 +29654,33 @@ tbody[aria-busy="true"] td {
 .feed-line-pick:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 1px;
 }
+
+/* THE DOCUMENT BEHIND A ROW: open it, or put one there.
+   Both halves on one line so the column does not grow a second row when a
+   file is attached, and the file input itself is off-screen rather than
+   `display:none` - hidden that way it cannot be reached from the keyboard,
+   and its label is the control. */
+.fp { display: inline-flex; align-items: center; gap: var(--s2);
+      white-space: nowrap; }
+.fp-open { display: inline-flex; align-items: center; gap: 4px; }
+.fp-attach {
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+  color: var(--ink-soft); font-size: .82em;
+}
+.fp-attach:hover { color: var(--accent); text-decoration: underline; }
+.fp-input {
+  position: absolute; width: 1px; height: 1px;
+  clip-path: inset(50%); overflow: hidden;
+}
+.fp-attach:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* WHO THE ORDERS ACTUALLY GO TO, marked on the row rather than left to be
+   guessed at from four addresses. */
+.sc-primary { margin-left: var(--s2); display: inline-flex; align-items: center;
+              gap: 3px; }
+.sc-acts { display: inline-flex; gap: var(--s1); justify-content: flex-end; }
+.sc-new input { width: 100%; }
+/* The table's standing ellipsis clipped "Open" to "Op…" - right for a
+   medicine name that is longer than its column and wrong for a pair of
+   controls, which are the width they are. */
+.fp-cell { white-space: nowrap; overflow: visible; text-overflow: clip; }
