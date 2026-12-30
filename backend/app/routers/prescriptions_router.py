@@ -2035,8 +2035,19 @@ def _initials_of(name: str) -> str:
     return "".join(p[0] for p in parts).upper()
 
 
-def _dispenser(dispensing, user) -> str:
+def _dispenser(dispensing, acting) -> str:
     """Who handed the medicine over, in words a patient can read.
+
+    `acting` IS THE PERSON WHO LAST ENTERED A CODE, not the morning's
+    sign-in. It matters only in the fallback, and the fallback is the common
+    case: labels are printed from the script BEFORE it is posted, so there is
+    no dispensing row yet and this is the whole of the answer. Reported from
+    the counter as "it always shows the person logged in instead of the
+    person that did the last auth code".
+
+    The dispensing, once it exists, already names the right person -
+    `_dispense` records `dispensed_by_id=acting.id`. So the row was never
+    wrong; the label printed before it was.
 
     The label used to print the pharmacist's initials, because the initials are
     what the checking pharmacist signed for while the login is only whoever was
@@ -2049,7 +2060,7 @@ def _dispenser(dispensing, user) -> str:
     name different people and the accountability belongs to the initial.
     """
     if dispensing is None:
-        return user.full_name
+        return acting.full_name or acting.username
 
     full = (dispensing.dispensed_by.full_name
             if dispensing.dispensed_by else "").strip()
@@ -2168,6 +2179,9 @@ def prescription_labels(
     dispensing_id: int = 0,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
+    # WHOSE NAME GOES ON THE STICKER. The session is the machine's; this is
+    # whoever last put their code in. See `_dispenser`.
+    acting: User = Depends(auth.acting_user),
 ):
     """Dispensing-label data for one bag — patient, directions, cautions, batch.
 
@@ -2384,7 +2398,7 @@ def prescription_labels(
             repeats_remaining=max(0, item.repeats_allowed - item.repeats_used),
             next_repeat_date=item.next_repeat_date,
             doctor_name=rx.doctor.name if rx.doctor else "",
-            dispensed_by=_dispenser(dispensing, user),
+            dispensed_by=_dispenser(dispensing, acting),
             dispensed_at=(dispensing.dispensed_at if dispensing else datetime.utcnow()),
             pharmacy_name=identity["name"],
             pharmacy_reg_no=identity["reg_no"],
@@ -2879,7 +2893,12 @@ def claim_form_pdf(rx_id: int, paper: str = "", db: Session = Depends(get_db),
 
 @router.get("/prescriptions/{rx_id}/claim-copy.pdf")
 def claim_copy(rx_id: int, db: Session = Depends(get_db),
-               user: User = Depends(get_current_user)):
+               user: User = Depends(get_current_user),
+               # The copy carries "Dispensed by" too, and it goes to the
+               # funder and the inspector. Naming the morning's sign-in on a
+               # document somebody is asked to stand behind is the same
+               # fault as naming them on the sticker.
+               acting: User = Depends(auth.acting_user)):
     """The A4 copy of a dispensing — for the funder, the inspector, the file.
 
     Reads the SALE lines rather than the script, because the script says what
@@ -2939,7 +2958,7 @@ def claim_copy(rx_id: int, db: Session = Depends(get_db),
         doctor_practice=(rx.doctor.practice_number or "") if rx.doctor else "",
         doctor_ahfoz=(getattr(rx.doctor, "ahfoz_number", "") or "") if rx.doctor else "",
         branch=(branch.name if branch else ""),
-        dispensed_by=(user.full_name or user.username),
+        dispensed_by=(acting.full_name or acting.username),
         lines=lines,
         total=sale.total or 0.0,
     )

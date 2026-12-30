@@ -306,7 +306,7 @@ def _destination(db: Session, source: Product, pack_size: int,
 
 @router.post("")
 def make_packs(body: dict = Body(...), db: Session = Depends(get_db),
-               user: User = Depends(get_current_user),
+               user: User = Depends(auth.acting_user),
                _may=Depends(auth.requires("stock.adjust"))):
     """Count the units out of the drum and on to the pack line.
 
@@ -491,7 +491,13 @@ def _label(db: Session, row: Repack, target: Product,
         repeats_remaining=0,
         next_repeat_date=None,
         doctor_name="",
-        dispensed_by=(user.full_name or user.username or ""),
+        # WHO MADE THE PACK, which the row records, falling back to
+        # whoever is standing here now. The same rule as a dispensing label:
+        # the stored person is the answer once there is one, and the
+        # fallback is the person who last entered a code rather than the
+        # morning's sign-in on a shared machine.
+        dispensed_by=((row.made_by.full_name if row.made_by else "")
+                      or user.full_name or user.username or ""),
         dispensed_at=row.made_at or datetime.utcnow(),
         pharmacy_name=identity["name"],
         pharmacy_reg_no=identity["reg_no"],
@@ -536,7 +542,7 @@ def recent(limit: int = 20, db: Session = Depends(get_db),
 
 @router.get("/{repack_id}/label")
 def label_again(repack_id: int, db: Session = Depends(get_db),
-                user: User = Depends(get_current_user)):
+                user: User = Depends(auth.acting_user)):
     """The same sticker as the day it was made."""
     row = db.get(Repack, repack_id)
     if row is None:
