@@ -33,7 +33,7 @@ DOWNLOADS = ROOT / "landing" / "downloads"
 #: Where the site is served from. The updater fetches the manifest and the
 #: installer from here, so it has to be the real origin rather than a relative
 #: path — a till has no page to be relative to.
-SITE = "https://rx3000-site.onrender.com"
+SITE = "https://rx3000-site-7r13.onrender.com"
 PAGE = ROOT / "landing" / "index.html"
 
 

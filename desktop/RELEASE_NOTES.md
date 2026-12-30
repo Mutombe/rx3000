@@ -1,40 +1,48 @@
-# 1.8.242
+# 1.8.243
 
-## A typed label laid out like a dispensing label
+## The free-typed sticker still printed in the corner
 
-A free-typed sticker came out with six lines of text in the top corner and two
-thirds of the paper blank. Three things were wrong, and only one of them was
-the size.
+1.8.242 rewrote how a typed label is laid out, and the sticker coming off the
+roll at Kwekwe did not change. The layout was not the problem. It was never
+being used.
 
-**Nothing wrapped.** The longest line governed the whole label: an address that
-would not fit at full size dragged every other line down to match, and then the
-space below it went unused. A line too long for the sticker is a line to break,
-not a reason to shrink the label.
+A typed label is supposed to be **one** drawing fed to whichever printer is
+present — the Zebra, the Windows driver, or a PDF. There was a fourth, written
+separately and long forgotten: the one the browser prints when no label printer
+is attached. That is the path a till without a label printer always takes, and
+it is also where the "What will print" preview comes from. So the preview
+agreed with the wrong sticker, which is why it looked correct on screen and
+wrong on paper.
 
-**It had no structure.** A dispensing label separates what the medicine is from
-who dispensed it with a rule across the sticker. A typed one is usually the same
-shape — the medicine, a blank line, the pharmacy — and drew it as one block.
+It now draws exactly what the roll draws: the medicine large, the pharmacy
+block smaller, a rule across the sticker wherever a blank line was typed, and
+the whole thing filling the paper.
 
-So a typed label now wraps, rules wherever a blank line was typed, sets the
-pharmacy block smaller the way a dispensing label does, and sits the whole thing
-down the paper instead of in a corner. What a patient reads across the room is
-the medicine; the address is for when they are already holding the box.
+The preview had a second fault worth naming. Its frame was a fixed height, so a
+counter on the taller 56×49 roll was shown the top of the label and never the
+bottom — which is the part carrying the telephone number.
 
-## A label printed at Kwekwe said Central Avenue
+## A margin, and a product form that lines up
 
-The sticker on a box dispensed at Kwekwe carried Central Avenue's name, address
-and telephone number. Filling in Kwekwe's own details changed nothing, because
-the label had not taken the wrong address — it had taken the wrong **branch**.
+The product form now reads **Cost price per pack · Markup % · Sells for per
+pack**, in equal thirds.
 
-A label is built before a sale exists, and with no sale to read a branch from it
-fell back to the shop marked as the default. Whoever was printing, wherever they
-stood.
+Typing a markup fills in the selling price. Typing either money figure
+re-reads the markup and leaves the other one alone — so correcting a cost that
+was keyed wrong can never quietly reprice a medicine on the shelf.
 
-It asks where the person printing is standing now. The same fault was found in
-five more places and fixed in all of them, including the claim copy that goes to
-the funder. A patient who reads the number on their box and rings it reaches the
-counter that served them.
+The margin is stated underneath rather than given a box of its own. Markup and
+margin are different numbers from the same two prices, and two boxes that move
+each other is how somebody charges a 40% markup believing it is a 40% margin.
 
-## Nothing else changed
+The rest of the form was wrong in a way that is easy to see and hard to
+describe: a field that did not say how wide it was took half the row, so every
+row of three left a hole beside it. Every row now divides the width exactly,
+under five headings, and the dialog is as wide as the staff form.
 
-Everything else in this release went out in 1.8.241 and is listed there.
+## Where your till talks to
+
+This release points the application at a new address for the RX5000 service.
+Nothing changes on screen and nothing is needed from you — the till takes this
+update and carries on. It is recorded here because the address is shown on the
+**This Till** screen, and it will read differently from today.

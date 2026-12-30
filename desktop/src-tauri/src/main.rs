@@ -46,7 +46,7 @@ use std::{env, fs, path::PathBuf};
 /// title bar here, which is where it was before the note in `setup` below
 /// took it out: a pharmacy should not read our hosting provider across the
 /// top of their own software.
-const DEFAULT_SERVER: &str = "https://rx3000-api.onrender.com";
+const DEFAULT_SERVER: &str = "https://rx3000-api-pthr.onrender.com";
 
 /// Where this till's backend lives.
 fn resolve_server() -> String {
