@@ -450,6 +450,21 @@ CAPABILITIES: list[tuple[str, str, tuple[str, ...]]] = [
       "assistant", "accountant")),
     ("supplier.pay", "Record a payment to a supplier",
      ("admin", "manager", "accountant")),
+    # RECORDING WHAT A SUPPLIER BILLED, AND FILING THE PAPER.
+    #
+    # `create_invoice` was gated on `require_role("admin", "manager",
+    # "pharmacist")` - a role list, which is the thing this module exists to
+    # replace, and which left the ACCOUNTANT out of the creditors ledger
+    # they are the one person employed to keep. Asked for: "for the metadata
+    # of the suppliers accountants should be able to edit as well."
+    #
+    # Separate from `supplier.pay` on purpose: recording what is owed and
+    # paying it are two acts, and a pharmacy that wants the pharmacist
+    # keying deliveries and only the accountant releasing money can now say
+    # so without inventing a second login.
+    ("supplier.invoice",
+     "Record what a supplier billed, and file the invoice behind it",
+     ("admin", "manager", "pharmacist", "accountant")),
     ("staff.manage", "Add staff, change roles, stop a login", ("admin",)),
     # ---- EMPLOYING PEOPLE, WHICH IS NOT THE SAME AS GIVING THEM A LOGIN ---
     #

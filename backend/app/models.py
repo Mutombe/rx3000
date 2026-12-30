@@ -3178,6 +3178,15 @@ class SupplierInvoice(Base, TenantMixin):
     #: this ships, silently and with no way back to what was true.
     __branch_optional__ = True
 
+    #: THE INVOICE ITSELF, as the supplier issued it.
+    #:
+    #: The figures live in the columns above and in `items`; this is the
+    #: paper they were keyed from. A creditor's query weeks later is
+    #: settled by the document rather than by the keying - "your invoice
+    #: says 1,240 and we have 1,204" is answered by opening it. The same
+    #: store as a prescription and a transfer note's photographed sheet.
+    document_id = Column(Integer, ForeignKey("script_documents.id"),
+                         nullable=True)
     supplier = relationship("Supplier")
     order = relationship("PurchaseOrder")
     items = relationship("SupplierInvoiceItem", back_populates="invoice",
@@ -3223,6 +3232,13 @@ class SupplierPayment(Base, TenantMixin):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    #: THE RECEIPT, OR THE BANK'S PROOF THAT THE MONEY WENT.
+    #:
+    #: The other half of a creditor's file: the invoice says what was
+    #: owed and this says it was paid. A supplier chasing an invoice that
+    #: is already settled is answered by sending this back to them.
+    document_id = Column(Integer, ForeignKey("script_documents.id"),
+                         nullable=True)
     supplier = relationship("Supplier")
     allocations = relationship("SupplierPaymentAllocation", back_populates="payment",
                                cascade="all, delete-orphan")

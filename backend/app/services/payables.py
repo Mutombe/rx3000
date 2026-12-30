@@ -602,6 +602,10 @@ def remittance(db: Session, payment_id: int) -> dict:
         "amount": round(payment.amount or 0.0, 2),
         "method": payment.method,
         "reference": payment.reference,
+        # The receipt, or the bank's proof the money went. See the note on
+        # the invoice's own document - an id, never the bytes.
+        "document_id": payment.document_id,
+        "has_receipt": payment.document_id is not None,
         "lines": lines,
         "allocated": allocated,
         "on_account": round((payment.amount or 0.0) - allocated, 2),

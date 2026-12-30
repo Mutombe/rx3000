@@ -246,7 +246,13 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
     # `SupplierInvoice` carries `__branch_optional__` for that reason - the
     # boot backfill would otherwise brand every one of them Central Avenue's
     # on the first start after this lands.
-    "supplier_invoices": {"branch_id": "INTEGER"},
+    # THE PAPER BEHIND THE MONEY, both ways round: the invoice as the
+    # supplier issued it, and the receipt proving it was paid. Points
+    # at `script_documents`, the one file store, exactly as a transfer
+    # note's photographed sheet does.
+    "supplier_invoices": {"branch_id": "INTEGER",
+                          "document_id": "INTEGER"},
+    "supplier_payments": {"document_id": "INTEGER"},
     # Till PINs. Nullable throughout: every user that existed before this has no
     # PIN, and the password path has to keep working for them rather than
     # locking them out of a prompt they have always answered with a password.

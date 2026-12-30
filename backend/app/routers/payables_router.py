@@ -1,11 +1,13 @@
 """Supplier invoices, the three-way match, payments and creditor ageing."""
 from datetime import date
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import (APIRouter, Body, Depends, File, Form, HTTPException,
+                     Query, UploadFile)
+from fastapi.responses import Response
 from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from ..auth import get_current_user, require_role
+from ..auth import get_current_user
 from .. import auth
 from ..database import get_db
 from ..models import (
@@ -53,6 +55,12 @@ def _invoice_json(db: Session, invoice: SupplierInvoice, paid: float = 0.0) -> d
         "paid": round(paid, 2),
         "outstanding": round((invoice.total or 0.0) - paid, 2),
         "notes": invoice.notes or "",
+        # WHETHER THE SUPPLIER'S OWN INVOICE IS ON FILE. An id and not the
+        # bytes: a list of invoices must not carry a megabyte of PDF each.
+        # The screen offers the document where there is one, and offers to
+        # file one where there is not.
+        "document_id": invoice.document_id,
+        "has_paper": invoice.document_id is not None,
         "items": [{
             "id": i.id, "product_id": i.product_id,
             "description": i.description or "",
@@ -105,7 +113,7 @@ def create_invoice(invoice_number: str = Body(...),
                    items: list[dict] = Body(default=[]),
                    notes: str = Body(default=""),
                    db: Session = Depends(get_db),
-                   user: User = Depends(require_role("admin", "manager", "pharmacist"))):
+                   user: User = Depends(auth.requires("supplier.invoice"))):
     """Record what the supplier billed, and match it against the order."""
     if db.get(Supplier, supplier_id) is None:
         raise HTTPException(400, "No such supplier.")
@@ -150,7 +158,7 @@ def create_invoice(invoice_number: str = Body(...),
 @router.post("/invoices/{invoice_id}/query")
 def query_invoice(invoice_id: int, note: str = Body(..., embed=True),
                   db: Session = Depends(get_db),
-                  user: User = Depends(require_role("admin", "manager", "pharmacist"))):
+                  user: User = Depends(auth.requires("supplier.invoice"))):
     """Mark an invoice as being disputed with the supplier.
 
     A queried invoice still appears in the ageing and still counts as owed. It
@@ -169,7 +177,7 @@ def query_invoice(invoice_id: int, note: str = Body(..., embed=True),
 
 @router.post("/invoices/{invoice_id}/approve")
 def approve_invoice(invoice_id: int, db: Session = Depends(get_db),
-                    user: User = Depends(require_role("admin", "manager", "pharmacist"))):
+                    user: User = Depends(auth.requires("supplier.invoice"))):
     """Approve for payment and bring the creditor to what was billed."""
     invoice = db.get(SupplierInvoice, invoice_id)
     if invoice is None:
@@ -225,7 +233,7 @@ def pay(supplier_id: int = Body(...), amount: float = Body(...),
         allocations: list[dict] = Body(default=[]),
         notes: str = Body(default=""),
         db: Session = Depends(get_db),
-        user: User = Depends(require_role("admin", "manager", "pharmacist")),
+        user: User = Depends(get_current_user),
         _may=Depends(auth.requires("supplier.pay"))):
     try:
         result = payables.record_payment(
@@ -275,3 +283,123 @@ def uninvoiced(db: Session = Depends(get_db)):
                     if order.received_at else None,
         })
     return {"items": out, "total": round(sum(o["value"] for o in out), 2)}
+
+
+# ------------------------------------------------------- the paper behind it
+#
+# THE INVOICE AS THE SUPPLIER ISSUED IT, AND THE RECEIPT THAT SETTLED IT.
+#
+# Asked for in these words: "in the suppliers / Creditors / CAPS HOLDINGS we
+# need to be able to upload invoices issued and reconcile them with their
+# receipts when we have done the payments, the trails should be kept."
+#
+# The reconciling was already here - `payables.record_payment` allocates a
+# payment across invoices and returns a remittance. What was missing was the
+# paper on either side of it. A creditor's query weeks later is settled by
+# the document and not by the keying: "your invoice says 1,240 and we have
+# 1,204" is answered by opening it, and a supplier chasing an invoice that is
+# already settled is answered by sending the receipt back.
+#
+# One store for both, and the same one a prescription and a transfer note's
+# photographed sheet use. `script_documents.take` enforces the size ceiling,
+# sniffs the real type rather than trusting the name, and records the digest
+# and who uploaded it - which is the trail, and is why this does not write
+# files of its own.
+
+
+def _invoice_or_404(db: Session, invoice_id: int) -> SupplierInvoice:
+    row = db.get(SupplierInvoice, invoice_id)
+    if row is None:
+        raise HTTPException(404, "That invoice is not on file.")
+    return row
+
+
+def _payment_or_404(db: Session, payment_id: int) -> SupplierPayment:
+    row = db.get(SupplierPayment, payment_id)
+    if row is None:
+        raise HTTPException(404, "That payment is not on file.")
+    return row
+
+
+async def _attach(db: Session, *, file: UploadFile, note: str, kind: str,
+                  user: User):
+    from ..services import script_documents
+
+    raw = await file.read()
+    try:
+        return script_documents.take(
+            db, content=raw, file_name=file.filename or kind,
+            mime_type=file.content_type or "", kind=kind,
+            note=note[:300], user=user)
+    except script_documents.DocumentError as exc:
+        raise HTTPException(exc.status, exc.said) from None
+
+
+def _serve(db: Session, document_id: int | None, *, missing: str) -> Response:
+    """The bytes back, named so a browser saves it as something readable."""
+    from ..models import ScriptDocument
+
+    row = db.get(ScriptDocument, document_id) if document_id else None
+    if row is None or row.content is None:
+        raise HTTPException(404, missing)
+    return Response(
+        row.content,
+        media_type=row.mime_type or "application/octet-stream",
+        headers={"Content-Disposition":
+                 f'inline; filename="{(row.file_name or "document")[:80]}"'})
+
+
+@router.post("/invoices/{invoice_id}/paper")
+async def attach_invoice_paper(invoice_id: int, file: UploadFile = File(...),
+                               note: str = Form(default=""),
+                               db: Session = Depends(get_db),
+                               user: User = Depends(
+                                   auth.requires("supplier.invoice"))):
+    """Hang the supplier's own invoice on the record of it."""
+    invoice = _invoice_or_404(db, invoice_id)
+    document = await _attach(
+        db, file=file, kind="supplier_invoice", user=user,
+        note=note or (f"Invoice {invoice.invoice_number} from "
+                      f"{invoice.supplier.name if invoice.supplier else 'a supplier'}"))
+    # REPLACING ONE IS NORMAL - a better scan, the right page. The old row
+    # stays in the store with its digest and its uploader, so what was
+    # replaced is still answerable for.
+    invoice.document_id = document.id
+    db.commit()
+    return {"ok": True, "document_id": document.id,
+            "file_name": document.file_name,
+            "said": f"Filed against invoice {invoice.invoice_number}."}
+
+
+@router.get("/invoices/{invoice_id}/paper")
+def read_invoice_paper(invoice_id: int, db: Session = Depends(get_db)):
+    invoice = _invoice_or_404(db, invoice_id)
+    return _serve(db, invoice.document_id,
+                  missing=(f"No invoice document has been filed against "
+                           f"{invoice.invoice_number}."))
+
+
+@router.post("/payments/{payment_id}/receipt")
+async def attach_payment_receipt(payment_id: int, file: UploadFile = File(...),
+                                 note: str = Form(default=""),
+                                 db: Session = Depends(get_db),
+                                 user: User = Depends(
+                                     auth.requires("supplier.pay"))):
+    """Hang the receipt, or the bank's proof, on the payment."""
+    payment = _payment_or_404(db, payment_id)
+    document = await _attach(
+        db, file=file, kind="supplier_receipt", user=user,
+        note=note or (f"Receipt for {payment.reference or 'a payment'} to "
+                      f"{payment.supplier.name if payment.supplier else 'a supplier'}"))
+    payment.document_id = document.id
+    db.commit()
+    return {"ok": True, "document_id": document.id,
+            "file_name": document.file_name,
+            "said": "Filed against the payment."}
+
+
+@router.get("/payments/{payment_id}/receipt")
+def read_payment_receipt(payment_id: int, db: Session = Depends(get_db)):
+    payment = _payment_or_404(db, payment_id)
+    return _serve(db, payment.document_id,
+                  missing="No receipt has been filed against this payment.")
