@@ -3108,7 +3108,7 @@ class PurchaseOrderItem(Base, TenantMixin):
     order = relationship("PurchaseOrder", back_populates="items")
     product = relationship("Product")
 
-
+
 
 class SupplierContact(Base, TenantMixin):
     """One person at a wholesaler, of the several a pharmacy actually deals with.
