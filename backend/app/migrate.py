@@ -49,6 +49,14 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         "amount_paid": "FLOAT DEFAULT 0",
         "paid_note": "VARCHAR(120) DEFAULT ''",
     },
+    # WHETHER A QUOTED LINE IS PACKS OR SINGLE UNITS. See
+    # `QuotationItem.sold_as`: it decides which of the two catalogue prices
+    # was copied onto the line, and they differ by the pack size. Defaulted
+    # to 'pack' because that is what every line written before this column
+    # existed meant - the old code had no other option.
+    "quotation_items": {
+        "sold_as": "VARCHAR(8) DEFAULT 'pack'",
+    },
     # Where a shorthand code is read two ways, said beside the code.
     "dosage_abbreviations": {
         "caution": "VARCHAR(200) DEFAULT ''",

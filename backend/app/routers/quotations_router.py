@@ -325,6 +325,10 @@ def add_line(quotation_id: int, payload: dict = Body(...),
         quantity=float(payload.get("quantity") or 1),
         unit_price=(float(payload["unit_price"])
                     if payload.get("unit_price") not in (None, "") else None),
+        # PACKS OR SINGLE UNITS. Omitted, the service defaults it from the
+        # product - packs for anything that comes thirty to a box, units for
+        # something that comes one to a pack. See `quotation.BASES`.
+        sold_as=payload.get("sold_as"),
         is_heading=bool(payload.get("is_heading")))
     db.commit()
     return {"line_id": item.id,
@@ -347,12 +351,24 @@ def edit_line(quotation_id: int, line_id: int, payload: dict = Body(...),
     for field in ("description", "pack"):
         if field in payload:
             setattr(item, field, (payload[field] or ""))
+    # THE CATALOGUE ROW, WHERE THERE IS ONE, because switching a line between
+    # packs and units has to re-read the price and only the product knows it.
+    # Read before `reprice` rather than inside it: the service takes no
+    # session, so that the same rules apply to a line being added, a line
+    # being edited, and a guard working in its own session.
+    product = (db.query(Product).filter(Product.id == item.product_id).first()
+               if item.product_id else None)
+    if "sold_as" in payload and (payload.get("sold_as") or "") not in quotes.BASES:
+        raise HTTPException(
+            400, "A line is quoted either in packs or in single units.")
     quotes.reprice(
         item,
         quantity=(float(payload["quantity"])
                   if payload.get("quantity") not in (None, "") else None),
         unit_price=(float(payload["unit_price"])
-                    if payload.get("unit_price") not in (None, "") else None))
+                    if payload.get("unit_price") not in (None, "") else None),
+        sold_as=(payload.get("sold_as") if "sold_as" in payload else None),
+        product=product)
     if "sort_order" in payload:
         item.sort_order = int(payload["sort_order"])
     db.commit()
@@ -537,6 +553,13 @@ def make_it_an_invoice(quotation_id: int, db: Session = Depends(get_db),
     db.flush()
 
     for line in lines:
+        # THE BASIS TRAVELS WITH THE LINE, and it already fits what a sale
+        # line is. `SaleItem.quantity` means whatever its `unit_price` was
+        # priced per: the till writes packs at the pack price and the
+        # dispensary writes single units at `product.per_unit()`, and both
+        # are sale lines. A quoted line carries exactly that pairing, so it
+        # is copied across as it stands and the money on the invoice is the
+        # money on the quotation, to the cent, on either basis.
         db.add(SaleItem(
             sale_id=sale.id,
             product_id=line.product_id,

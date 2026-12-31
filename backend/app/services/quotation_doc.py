@@ -40,6 +40,38 @@ def _money(value, currency: str) -> str:
     return f"{currency} {float(value):,.2f}"
 
 
+def _price(value, currency: str, quantity=None, total=None) -> str:
+    """A unit price, printed at the precision its own column needs.
+
+    THE COLUMN HAS TO MULTIPLY OUT. Two places is what money looks like and is
+    what every other figure on this document uses; it is also wrong for a
+    single tablet out of a box of thirty, where the price is 0.4667 and two
+    places print 0.47 - which times sixty is 28.20 against a line total of
+    28.00. A quotation whose own columns disagree by twenty cents is one the
+    pharmacy cannot defend in front of the person holding it.
+
+    So: two places where two places are exact, and up to four where they are
+    not. A pack quotation - every quotation before single units existed - is
+    printed exactly as it always was, because 14.00 is exact at two.
+    """
+    if value is None:
+        return ""
+    money = float(value)
+    shown = round(money, 2)
+    # EXACT AGAINST THE LINE'S OWN TOTAL, not against the price alone. 0.4667
+    # is not 0.47, but on a line of 3 it makes no difference to the cent and
+    # printing 0.4667 there would be noise. The question is only ever whether
+    # the column adds up.
+    if quantity is not None and total is not None:
+        if abs(shown * float(quantity) - float(total)) < 0.005:
+            return _money(shown, currency)
+    elif abs(shown - money) < 0.00005:
+        return _money(shown, currency)
+    # Trailing zeros trimmed: 0.4670 is noise, 0.467 is a price.
+    figure = f"{money:,.4f}".rstrip("0")
+    return f"{currency} {figure}0" if figure.endswith(".") else f"{currency} {figure}"
+
+
 def _qty(value) -> str:
     if value is None:
         return ""
@@ -243,7 +275,8 @@ def as_pdf(f: dict) -> bytes:
                 Paragraph(line["pack"] or "",
                           ParagraphStyle("c2", parent=styles["small"],
                                          alignment=1)),
-                Paragraph(_money(line["unit_price"], cur),
+                Paragraph(_price(line["unit_price"], cur,
+                                 line["quantity"], line["line_total"]),
                           ParagraphStyle("r2", parent=styles["body"],
                                          alignment=2)),
                 Paragraph(f"<b>{_money(line['line_total'], cur)}</b>",
@@ -623,7 +656,8 @@ def as_docx(f: dict) -> bytes:
                 what += f" · {line['pack']}"
             row[0].text = what
             row[1].text = _qty(line["quantity"])
-            row[2].text = _money(line["unit_price"], cur)
+            row[2].text = _price(line["unit_price"], cur,
+                                 line["quantity"], line["line_total"])
             row[3].text = _money(line["line_total"], cur)
             for at in (1, 2, 3):
                 for para in row[at].paragraphs:

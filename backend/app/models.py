@@ -5800,7 +5800,20 @@ class QuotationItem(Base, TenantMixin):
     description = Column(String(200), nullable=False, default="")
     #: "AMP", "1L", "200ML" - how it is supplied, which their quote carries
     #: in the drug column and which decides whether a price is comparable.
+    #:
+    #: FREE TEXT, AND A LABEL ONLY. What the arithmetic goes on is `sold_as`
+    #: below; this is the wording the customer reads beside it.
     pack = Column(String(40), default="")
+    #: WHETHER THIS LINE IS QUOTED IN PACKS OR IN SINGLE UNITS: "pack" or
+    #: "unit", per line, so one quotation can carry two boxes of gloves and
+    #: sixty loose tablets without either being wrong.
+    #:
+    #: This is not decoration, it is which price was copied. A pack line takes
+    #: `product.unit_price` (the PACK price) and a unit line takes
+    #: `product.per_unit()`, and the two differ by the pack size - thirty
+    #: times, commonly. Quoting sixty tablets at the pack price is the whole
+    #: bug this column exists to end: a clinic was billed a box per tablet.
+    sold_as = Column(String(8), default="pack")
 
     quantity = Column(Float, default=1.0)
     #: STORED, NOT DERIVED. See the note on `Quotation`: a quote that

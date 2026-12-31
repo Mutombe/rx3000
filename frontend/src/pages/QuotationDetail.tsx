@@ -67,6 +67,7 @@ import DateField from "../components/DateField";
 import BusyButton from "../components/BusyButton";
 import InfoHint from "../components/InfoHint";
 import Th from "../components/Th";
+import Choice from "../components/Choice";
 import { Block } from "../components/Skeleton";
 import { useToast } from "../components/Toast";
 import { useConfirm } from "../components/Confirm";
@@ -77,6 +78,10 @@ interface Line {
   is_heading: boolean;
   description: string;
   pack: string;
+  /** Whether this line's Qty counts PACKS or single units. The `pack` field
+   *  above is the wording the customer reads - "AMP", "200ML" - and is free
+   *  text; this is the fact the price was copied against. */
+  sold_as: "pack" | "unit";
   quantity: number | null;
   unit_price: number | null;
   line_total: number | null;
@@ -152,6 +157,10 @@ export default function QuotationDetail() {
   const [search, setSearch] = useState("");
   const [found, setFound] = useState<Found[]>([]);
   const [qty, setQty] = useState("1");
+  // PACKS OR SINGLE UNITS, and it STAYS where it was put. A quotation for a
+  // clinic is usually all one way - sixty of this, ninety of that - so asking
+  // again on every line would be asking the same question six times.
+  const [basis, setBasis] = useState<"pack" | "unit">("pack");
   const [freeText, setFreeText] = useState("");
   const [previewing, setPreviewing] = useState(false);
   const [preview, setPreview] = useState("");
@@ -245,7 +254,7 @@ export default function QuotationDetail() {
   async function addProduct(p: Found) {
     const want = Number(qty) || 1;
     await push(() => api.post(`/api/quotations/${quoteId}/lines`,
-      { product_id: p.id, quantity: want }));
+      { product_id: p.id, quantity: want, sold_as: basis }));
     setSearch(""); setFound([]); setQty("1");
     searchBox.current?.focus();
   }
@@ -441,12 +450,31 @@ export default function QuotationDetail() {
           </span>
         )}
       </span>
+      {/* WHAT THE NUMBER COUNTS, BESIDE THE NUMBER. A quantity of 60 is
+          sixty boxes or sixty tablets and the figure alone cannot say which;
+          this is the word that settles it, and pressing it moves the line to
+          the other basis AND re-prices it from the catalogue - a pack price
+          left standing on a line that now counts tablets is a clinic quoted
+          a box a tablet.
+          Only where the line names a product: a line typed in by hand has no
+          catalogue price to follow the basis, so the Unit column beside it is
+          the whole answer and a control that did nothing would be a lie. */}
       <span className="qd-c-qty">
         <input className="qd-in qd-num" type="number" min="0" step="any"
                defaultValue={line.quantity ?? 0} disabled={locked}
                aria-label="Quantity"
                onBlur={(e) => Number(e.target.value) !== line.quantity
                  && editLine(line.id, { quantity: e.target.value })} />
+        {line.product_id != null && (
+          <button type="button" className="qd-basis" disabled={locked || busy}
+                  title={line.sold_as === "unit"
+                    ? "Counted in single units. Press to quote packs instead."
+                    : "Counted in packs. Press to quote single units instead."}
+                  onClick={() => editLine(line.id, {
+                    sold_as: line.sold_as === "unit" ? "pack" : "unit" })}>
+            {line.sold_as === "unit" ? "units" : "packs"}
+          </button>
+        )}
       </span>
       <span className="qd-c-unit">
         <input className="qd-in" defaultValue={line.pack} disabled={locked}
@@ -818,6 +846,19 @@ export default function QuotationDetail() {
                 <input type="number" min="0" step="any" value={qty}
                        onChange={(e) => setQty(e.target.value)} />
               </Field>
+              {/* ASKED FOR: "they need flexibility to just put units or just
+                  packs". Both, per line, because a clinic order carries two
+                  boxes of gloves and sixty loose tablets on the same page.
+                  The price follows the answer - a pack line takes the pack
+                  price and a unit line a thirtieth of it - which is why this
+                  is a control and not a word typed into the Unit column. */}
+              <Field label="Counted in" span={3}
+                     hint="Packs, or single units.">
+                <Choice value={basis} ariaLabel="Counted in"
+                        onChange={(v) => setBasis(v as "pack" | "unit")}
+                        options={[{ value: "pack", label: "Packs" },
+                                  { value: "unit", label: "Units" }]} />
+              </Field>
               <Field label="Find a product" span={2}>
                 <input ref={searchBox} value={search}
                        placeholder="Name or catalogue number"
@@ -854,10 +895,20 @@ export default function QuotationDetail() {
                     <span className="muted small">
                       {p.stock_code || "no catalogue number"}
                     </span>
+                    {/* THE CATALOGUE'S OWN FACT, NOT A SECOND SUM. The
+                        price on file is a PACK price, so what it buys is
+                        said beside it rather than divided here: the line's
+                        own figure is the server's arithmetic and this page
+                        does not keep a second opinion about money. */}
                     <span className="num">
                       {p.unit_price != null
                         ? `${q.currency} ${money(p.unit_price)}`
                         : "no price on file"}
+                      {(p.units_per_pack || 1) > 1 && (
+                        <span className="muted small">
+                          {" "}for {p.units_per_pack}
+                        </span>
+                      )}
                     </span>
                   </button>
                 ))}

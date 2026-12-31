@@ -26245,6 +26245,14 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
    The width comes off the two text fields, which had four each and are
    inputs - an input gives up 60px without losing anything, and a button
    either fits or does not. */
+/* COUNTED IN NEEDS THREE, AND THE REASON IS MEASURED.
+   It is a two-key segmented control, and `.choice` wraps rather than
+   overflow. Two keys reading "Packs" and "Units" are about 132px together
+   with their padding, gap and border; the two-column cell Quantity uses is
+   118px, so the keys came apart and stood one above the other - which reads
+   as two buttons that happen to be adjacent, exactly what a segmented
+   control exists not to be. Seen on the page, not reasoned about. */
+.qt-add > .field.span-3 { grid-column: span 3; }   /* Counted in */
 .qt-add > .field.span-2 { grid-column: span 3; }   /* the two text fields */
 .qt-add > .qt-add-buttons { grid-column: span 4; }
 /* THE BUTTONS SIT ON THE INPUTS, not above them and not under them.
@@ -27420,6 +27428,35 @@ tr.qt-subtotal > td.col-money + td.col-money {
 
 .qd-c-desc { min-width: 0; display: flex; flex-direction: column; }
 .qd-c-qty, .qd-c-unit, .qd-c-price, .qd-c-total { min-width: 0; }
+/* WHAT THE NUMBER COUNTS, UNDER THE NUMBER.
+   Not beside it. The Qty column is 9fr of the sheet - about 77px - and a
+   two-digit box with the word "packs" alongside leaves neither room to be
+   read; the stock-count screen settled the same question the same way, and
+   for the same reason: "beside it, a two-digit count and a nine-character
+   word made the box jump about as somebody typed".
+   MEASURED, NOT ESTIMATED: a line without it is 34px and a line with it is
+   49px, so it costs 15px on lines that name a product. That is the trade
+   against a quantity that cannot say whether it means boxes or tablets -
+   the error it prevents is a clinic quoted twenty times the figure, on
+   paper, in writing. */
+.qd-c-qty { display: flex; flex-direction: column; align-items: stretch; }
+.qd-basis {
+  align-self: flex-end;
+  /* NOT A CONTROL-HEIGHT BUTTON. Every button in this product is one of
+     three heights, and this is not a button in that sense - it is a word
+     under a number that can be pressed. Left to the house rule it came out
+     40px tall and took the row from 34px to 75px, which on a forty-line
+     quotation is two and a half screens of nothing. Measured on the page
+     after it was drawn, because reading the rule would not have shown it. */
+  height: auto; min-height: 0;
+  background: none; border: 0; padding: 0 var(--s2) 2px;
+  font-size: 10px; font-weight: 600; line-height: 1.2;
+  color: var(--qd-faint); cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: 2px;
+  transition: color var(--m) var(--m-ease);
+}
+.qd-basis:hover:not(:disabled) { color: var(--qd-ink); }
+.qd-basis:disabled { cursor: default; text-decoration: none; }
 .qd-num { text-align: right; font-variant-numeric: tabular-nums; }
 .qd-c-total { font-weight: 700; }
 /* THE SAME INSET AS THE FIELDS, so a head sits exactly over its column.

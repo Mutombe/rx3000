@@ -42,6 +42,76 @@ from ..models import (Company, Product, Quotation, QuotationItem, Setting,
 #: their own paperwork implies and is short enough to survive a rate move.
 HOLDS_FOR_DAYS = 30
 
+#: THE TWO WAYS A LINE CAN BE QUOTED, and the reason this module has to know
+#: the difference rather than leave it to whoever is typing.
+#:
+#: A clinic asks for "60 Amlodipine 5mg" and a wholesaler asks for "2 boxes of
+#: 30". The paper looked the same either way - a Qty, a wording in the Unit
+#: column, a Unit price - but the PRICE does not: `product.unit_price` is what
+#: a PACK sells for and `product.per_unit()` is a thirtieth of it. Quoting the
+#: units and leaving the pack price standing is a quotation thirty times the
+#: real figure, and nothing on the screen said so, because the Unit column is
+#: free text and free text cannot drive arithmetic.
+#:
+#: So the basis is a FACT ON THE LINE, per line, and the price follows it.
+BASES = ("pack", "unit")
+
+
+def basis(said: str | None, product: "Product | None" = None) -> str:
+    """Settle which basis a line is on, defaulting from the product.
+
+    A product that comes one to a pack has no pack to speak of - a 1L bag of
+    saline is the thing itself - so it defaults to units; anything that comes
+    thirty to a box defaults to packs, which is what every line written before
+    this existed meant. A free-text line has no catalogue to ask, so it keeps
+    whatever it was given and falls back to packs.
+    """
+    want = (said or "").strip().lower()
+    if want in BASES:
+        return want
+    if product is not None and product.per_pack <= 1:
+        return "unit"
+    return "pack"
+
+
+def unit_word(product: "Product | None") -> str:
+    """What one of them is called, for the Unit column of a unit line.
+
+    The dosage form is what the catalogue holds - "Tablet", "Capsule" - and is
+    already how the counter talks about a single one. Where there is none,
+    "each" is honest and says nothing untrue.
+    """
+    said = ((getattr(product, "dosage_form", "") or "") if product is not None
+            else "").strip()
+    return (said.lower() or "each")[:40]
+
+
+def catalogue_price(product: "Product | None", on: str) -> float:
+    """What the catalogue says ONE of whatever is being quoted costs.
+
+    The single place the two prices are chosen between. Anything that copies a
+    price onto a line goes through here, so a basis can never be changed
+    without the money following it.
+    """
+    if product is None:
+        return 0.0
+    return float(product.per_unit() if on == "unit"
+                 else (product.unit_price or 0.0))
+
+
+def pack_label(product: "Product | None", on: str) -> str:
+    """The default wording in the Unit column for this basis.
+
+    Still free text afterwards - their own quote carries "AMP", "1L" and
+    "200ML" and none of those come out of a catalogue - but it starts off
+    saying the same thing the arithmetic is doing.
+    """
+    if product is None:
+        return ""
+    if on == "unit":
+        return unit_word(product)
+    return f"{product.per_pack}s" if product.per_pack > 1 else ""
+
 #: The settings a quotation fills itself in from. Each is plain text the
 #: pharmacy edits once; a quote takes a COPY, so changing these next year
 #: does not rewrite what a customer was told last year.
@@ -118,7 +188,7 @@ def start(db: Session, *, user: User | None, company_id: int | None = None,
 
 def add_line(db: Session, row: Quotation, *, product_id: int | None = None,
              description: str = "", pack: str = "", quantity: float = 1.0,
-             unit_price: float | None = None,
+             unit_price: float | None = None, sold_as: str | None = None,
              is_heading: bool = False) -> QuotationItem:
     """One line, filled from the catalogue where a product was named.
 
@@ -130,7 +200,13 @@ def add_line(db: Session, row: Quotation, *, product_id: int | None = None,
     if product_id:
         product = db.query(Product).filter(Product.id == product_id).first()
 
-    shelf = float(product.unit_price or 0.0) if product is not None else 0.0
+    # WHICH BASIS, AND THEREFORE WHICH PRICE. Settled before anything is
+    # copied: see `BASES`. `shelf` is what the catalogue says one of them
+    # costs ON THIS BASIS, so a typed price is compared against the right
+    # figure and `was_priced_at` does not report a negotiation that never
+    # happened.
+    on = basis(sold_as, product)
+    shelf = catalogue_price(product, on)
     price = shelf if unit_price is None else float(unit_price)
     at = db.query(func.coalesce(func.max(QuotationItem.sort_order), -1)).filter(
         QuotationItem.quotation_id == row.id).scalar()
@@ -140,9 +216,8 @@ def add_line(db: Session, row: Quotation, *, product_id: int | None = None,
         product_id=product.id if product is not None else None,
         description=(description.strip()
                      or (product.name if product is not None else ""))[:200],
-        pack=(pack.strip()
-              or (f"{product.per_pack}s" if product is not None
-                  and product.per_pack > 1 else ""))[:40],
+        pack=(pack.strip() or pack_label(product, on))[:40],
+        sold_as=on,
         quantity=0.0 if is_heading else float(quantity or 0),
         unit_price=0.0 if is_heading else round(price, 4),
         line_total=0.0 if is_heading
@@ -174,19 +249,41 @@ def add_line(db: Session, row: Quotation, *, product_id: int | None = None,
 
 
 def reprice(item: QuotationItem, *, quantity: float | None = None,
-            unit_price: float | None = None) -> None:
-    """Change a line and keep its total with it."""
+            unit_price: float | None = None, sold_as: str | None = None,
+            product: Product | None = None) -> None:
+    """Change a line and keep its total - and its basis - with it.
+
+    CHANGING THE BASIS RE-PRICES THE LINE, which is the whole point of the
+    basis being a fact rather than a word in a text box. Turning "2 packs of
+    30" into units means 2 TABLETS, and leaving the pack price on it would
+    quote two tablets at a box each; the price has to move with it or the
+    flexibility is just a new way to be wrong.
+    """
+    if sold_as is not None:
+        want = basis(sold_as, product)
+        moved = want != (item.sold_as or "pack")
+        item.sold_as = want
+        # Re-read the catalogue for the new basis, UNLESS this same call is
+        # setting a price by hand - somebody switching to units and typing
+        # their own figure meant the figure they typed.
+        if moved and product is not None and unit_price is None:
+            item.unit_price = round(catalogue_price(product, want), 4)
+            # And the wording, where it was still the one this module wrote.
+            # A label somebody typed themselves - "AMP", "200ML" - is theirs
+            # and is left alone.
+            other = "unit" if want == "pack" else "pack"
+            if (item.pack or "") in ("", pack_label(product, other)):
+                item.pack = pack_label(product, want)[:40]
     if quantity is not None:
         item.quantity = float(quantity)
     if unit_price is not None:
         item.unit_price = round(float(unit_price), 4)
-    # A quotation is quoted in PACKS and says so on its own face. The line
-    # carries a `pack` column - "30s", filled from `product.per_pack` in
-    # `add_line` - and the screen draws it between Qty and Unit price, so a
-    # row reads "2 | 30s | 14.00 | 28.00": two packs at the pack price.
-    #
-    # units ok: both sides count packs. The price copied off the catalogue
-    # in `add_line` is `product.unit_price`, which IS the pack price.
+    # BOTH SIDES COUNT THE SAME THING, whichever thing that is. `quantity` is
+    # in packs on a pack line and in single units on a unit line, and
+    # `unit_price` was copied to match it in `add_line` or just above, so this
+    # multiplication is true on either basis. A row reads "2 | 30s | 14.00 |
+    # 28.00" - two packs at the pack price - or "60 | tablet | 0.4667 | 28.00"
+    # - sixty tablets at a thirtieth of it.
     item.line_total = (0.0 if item.is_heading
                        else round((item.quantity or 0)
                                   * (item.unit_price or 0), 2))
@@ -217,10 +314,26 @@ def facts(db: Session, row: Quotation) -> dict:
             "is_heading": bool(item.is_heading),
             "description": item.description or "",
             "pack": item.pack or "",
+            #: PACKS OR SINGLE UNITS. The screen draws the choice and the
+            #: paper says it in words, so a customer reading "60" knows
+            #: whether sixty boxes or sixty tablets are being quoted.
+            "sold_as": (item.sold_as or "pack"),
             "quantity": (None if item.is_heading
                          else round(float(item.quantity or 0), 2)),
+            #: FOUR PLACES, NOT TWO, and only because a single unit can
+            #: cost less than a cent. A thirtieth of 14.00 is 0.4667, and
+            #: handing the documents 0.47 gives them a column that does not
+            #: multiply out: 0.47 x 60 is 28.20 beside a line total of 28.00,
+            #: and a customer with a calculator is holding a quotation the
+            #: pharmacy cannot explain. Rounding the STORED price instead was
+            #: the other way out and is worse - see `Product.per_unit`: a
+            #: capsule out of a tub of a thousand is a twentieth of a cent,
+            #: and two places turn it into nothing or into double.
+            #:
+            #: The renderers print two places where two are exact and four
+            #: where they are not, so an ordinary pack quotation is unchanged.
             "unit_price": (None if item.is_heading
-                           else round(float(item.unit_price or 0), 2)),
+                           else round(float(item.unit_price or 0), 4)),
             "line_total": (None if item.is_heading
                            else round(float(item.line_total or 0), 2)),
             "was_priced_at": item.was_priced_at,
