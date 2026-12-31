@@ -1,37 +1,84 @@
-# 1.8.245
+# 1.8.246
 
-One change, on the creditors side. Everything in 1.8.244 is still in this
-release and is listed there.
+Two things: altering a script now works properly, and this build fixes the
+reason tills stopped receiving updates.
 
-## Working out which payment settled which invoices
+## Tills can check for updates again
 
-Paying one invoice you have in front of you was already handled: the payment
-is recorded against it and both are settled.
+Every till had the update address built into it, and that address belonged
+to the hosting account the system moved off in December. When that account
+closed, every till reported **"This till cannot check for updates"** and no
+release could reach it.
 
-What had nowhere to go was the ordinary case — a round figure paid on
-account, the supplier's statement arriving a fortnight later, and somebody
-sitting down to work out what it covered. There was no way to say so, so
-those payments stayed **on account** for ever and the invoices they had
-actually settled stayed outstanding.
+The address is now **rx5000.com**, which is ours. A change of hosting will
+never cut the tills off again.
 
-A supplier's record now has a **Reconcile** section. Choose a payment, put
-amounts against the invoices it covered, and save. **All of it** fills a line
-to whichever is smaller — what is left on that invoice, or what is left of
-the payment.
+**This one build has to be installed by hand**, because a till that cannot
+check for updates cannot fetch the fix for not being able to check for
+updates. Download it from rx5000.com and run it once. After that, updates
+arrive on their own as they always did.
 
-Three things it will not let you do, each with the figures in the sentence:
-put more against an invoice than the invoice is for, place more than was
-paid, or touch another supplier's invoice.
+## Altering a script
 
-**It can be corrected.** Reconciling is something people get wrong once
-before getting it right, so changing a payment replaces what was there
-rather than adding to it — what is on the screen is what is stored. An
-invoice a payment already covers stays on the list even once it is settled,
-because that is where you would go to take money back off it.
+Correcting a script that had already been dispensed — the usual reason to
+correct one — did not work, and the ways it failed all came from the same
+place: a correction could only ever be **one line at a time**, and a script
+that had handed medicine over was refused outright.
 
-## Drafting an invoice
+### A whole script is corrected in one go
 
-An invoice can be saved as a **draft** while the delivery is still being
-checked against it. A draft is not a debt: it stays out of the creditors
-ageing, is not matched against the order, and cannot be paid until it is
-confirmed. Confirming it makes it all three.
+Change the quantity on one line, the directions on another, swap a third and
+take a fourth off — then press **Correct it** once and enter one code. It all
+goes on together, or none of it does.
+
+Before, each line needed its own code, and an edit saved on one line was
+silently thrown away the moment another line was clicked.
+
+### You can see what you have changed before you send it
+
+Each line shows what it will become — the new quantity, the new price, the
+medicine coming in with the old one struck through beside it — and is marked
+**changed** until the correction is made. A line marked to come off is struck
+through and marked **coming off**.
+
+Nothing is written until **Correct it**. The bin marks a line and un-marks
+it, so a line taken off by mistake is put back by pressing it again.
+
+### A line that has been dispensed can still be corrected
+
+All of it: the medicine, the quantity upwards, the directions, the days, the
+diagnosis. The shelf is put right both ways when the medicine changes, the
+receipt is corrected to name what actually left, and where a medical aid is
+holding a claim that is no longer true, the screen offers to amend it.
+
+**A dispensed line can now be taken off**, and taking it off undoes what it
+did: what went out goes back on the shelf as its own stock movement, an
+unpaid bill is worked out again from the lines left on it, and a promise of
+stock to the patient is cancelled with the reason.
+
+Two things are still refused, and each says what to do instead: a quantity
+below what has already gone out, and a line on a bill somebody has already
+**paid** — credit that line at the till first.
+
+### Correcting from the dispensary console
+
+A script opened through **Alter → Open in the console** keeps its own number.
+It used to be copied onto a brand new script, and when the medicines were
+ones already dispensed it refused altogether with *"...have already been
+dispensed, so nothing was dispensed now."*
+
+Pressing Finish on a correction no longer hands the medicine over a second
+time. Where there is nothing left to give, the button reads **Write the
+correction** and says so afterwards instead of reporting a dispensing that
+did not happen.
+
+### Smaller things on the same screen
+
+- **Correct it** is never greyed out. If the reason is missing it takes you
+  to the field instead of leaving you to work out what is wrong.
+- The reason sits at the foot of the panel and stays in view; the lines
+  scroll behind it. On a script with four lines it used to be off the bottom
+  of the dialog entirely.
+- Lines that have been dispensed are marked **N dispensed**. They always
+  should have been; the figure was never sent to the screen.
+- The bar across the bottom of the console fits on one line again.
