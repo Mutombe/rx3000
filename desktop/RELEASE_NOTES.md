@@ -1,56 +1,50 @@
-# 1.8.247
+# 1.8.248
 
-Three screens that could only be read can now be worked: the till's book, the
-cash book, and a creditor's page.
+A quotation can now be written in single units as readily as in packs, and
+the price follows what you chose.
 
-## The till's book can be corrected
+## Quote in packs, or quote in units
 
-A petty cash movement was written once and stood for ever. A slip entered as
-20.00 when it was 2.00 stayed 20.00, and the only way out was a second entry
-to cancel it that nobody could tell apart from a real payout.
+Until now every line on a quotation was a pack line. Picking a medicine
+copied the **pack** price out of the catalogue and wrote the pack size —
+`20s` — into the Unit column. That column is free text and nothing read it,
+so typing **tablets** over it changed the paper and not the money. A customer
+asking for forty tablets was quoted `40 · tablets · 50.00 · 2,000.00` — the
+price of forty boxes, on a document that reads perfectly correctly.
 
-- **Correct an entry** while the drawer it belongs to is still open. The
-  figure, the reason and the slip number can all be put right, and the trail
-  records who changed it and from what.
-- **Reverse an entry** once the drawer has been counted. The reversal is
-  written as its own movement, pointing at the one it undoes, and both are
-  marked on the list — the original as **reversed**, the reversal as what it
-  reverses. Neither can be edited again.
-- **A reversal no longer counts as money spent.** The day's cash-on-hand read
-  a reversed 30.00 payout as 32.00 spent instead of 2.00, because the reversal
-  looked exactly like another payout. It is now recorded as a reversal in its
-  own right, so the drawer balances.
-- The slip number you type is kept. The correction trail used to be written
-  into that same field and cut short at 60 characters, overwriting the
-  supplier's own reference; it now lives in the audit record where it belongs.
+- **Counted in** sits beside Quantity on the add panel: **Packs** or
+  **Units**. What you pick stays picked for the next line, so a whole
+  quotation in units is chosen once.
+- **The price comes from the basis.** Two packs of twenty at 50.00 is 100.00;
+  forty single tablets at 2.50 is 100.00. The same medicine, the same money,
+  either way round.
+- **Switch a line after the fact.** Under each line's quantity is the word
+  **packs** or **units** — press it and the line changes over: price, Unit
+  column and line total together. Press it again to go back.
+- **The Unit column says which.** A pack line reads `20s`; a unit line reads
+  the dosage form — *tablet*, *capsule*, *ml*. A wording you typed yourself,
+  like `200ML`, is left exactly as you typed it.
+- **A price you negotiated is still yours.** Typing a figure over the
+  catalogue price survives a change of basis in the same breath.
+- **A medicine that comes one to a pack quotes in units** without being
+  asked, because there is no pack to speak of.
+- **The search list says the pack size** — *for 20* beside a medicine held in
+  twenties — so the choice is made with the fact in view.
 
-Both actions need the usual cash authority, and a counted drawer can no
-longer be edited at all — only reversed.
+## The printed figure multiplies out
 
-## The cash book
+A unit price of 0.4667 printed as **0.47** beside a line total of **28.00**,
+and the two did not agree: 0.47 × 60 is 28.20. The quotation now prints two
+decimal places where two are exact and up to four where they are not, so
+every line on the paper multiplies out to its own total. Quotations priced in
+packs print exactly as they did before.
 
-- **Download it.** Any date range, as a spreadsheet, the same way every other
-  report is taken off the system.
-- **A Source column**, so each line says where it came from — a till payout,
-  an expense, a creditor payment, a shift. Before, two lines of the same
-  amount on the same day were indistinguishable.
-- **Links to where cash is entered**, because the cash book itself records
-  rather than captures. The four places are named at the top of the page.
-- A missing reason now reads **None given** rather than a dash.
+## Converting to an invoice
 
-## A creditor's page
+A quotation turned into an invoice bills what the quotation says. A unit line
+is invoiced as units at the unit price; a pack line as packs at the pack
+price. Nothing is re-read from the catalogue in between.
 
-- **Record an invoice** on the creditor's own page: number, total, VAT, the
-  date it was raised, when it falls due, the paper itself and a note. It can
-  be kept as a **draft** for the accountant to finish.
-- **A statement for a period.** Pick two dates and take the statement for
-  those, or the whole account. Previously only the whole account could be
-  downloaded, and only from inside the page.
-- **Statement from the creditors list**, beside Retire. The list offered a
-  way to retire a supplier and no way to get a statement off them.
-- Till Expenses carries a **download** too, and an expense column of 0.00
-  rather than a dash.
-
-Nothing on these screens was taken away. The one thing that changed shape is
-a reversed petty cash entry: it no longer has a pencil or an undo button,
-because it is settled.
+Nothing was taken away. Existing quotations are untouched: a line saved
+before this release carries no basis, and a line with no basis is a pack
+line, exactly as it always was.
