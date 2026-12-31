@@ -21,7 +21,8 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import Pagination from "../components/Pagination";
-import { Archive, ArrowCounterClockwise, Barcode, PencilSimple, Plus, Warning, X } from "@phosphor-icons/react";
+import { Archive, ArrowCounterClockwise, Barcode, PencilSimple, Plus, Receipt, Warning, X } from "@phosphor-icons/react";
+import { Link } from "react-router-dom";
 
 import { api, errorText } from "../api";
 import ModalClose from "../components/ModalClose";
@@ -356,6 +357,19 @@ export default function Suppliers() {
                                 onClick={() => setTeaching(s)}>
                           <Barcode size={14} weight="bold" /> Their codes
                         </button>
+                        {/* THE ROW COULD RETIRE THEM AND NOT SEND THEM A
+                            STATEMENT, which is the wrong way round: one is
+                            done once in a supplier's life and the other
+                            every month. Asked in those words - "you're
+                            leaving the buttons like Retire in the main page
+                            list and yet you dont put Statement download".
+                            It opens the record where the window is chosen,
+                            because a statement with no period on it is not
+                            the document a creditor is sent. */}
+                        <Link className="btn ghost small"
+                              to={`/suppliers/${s.id}?statement=1`}>
+                          <Receipt size={14} weight="bold" /> Statement
+                        </Link>
                         {s.active === false ? (
                           <button className="btn ghost small"
                                   disabled={list.isPending(s)}

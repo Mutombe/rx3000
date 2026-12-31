@@ -18,6 +18,9 @@ import { useToast } from "../components/Toast";
 import { useParams } from "react-router-dom";
 import Th from "../components/Th";
 import SupplierContacts from "../components/SupplierContacts";
+import SupplierInvoiceNew from "../components/SupplierInvoiceNew";
+import DateField from "../components/DateField";
+import { useSearchParams } from "react-router-dom";
 import SupplierReconcile from "../components/SupplierReconcile";
 import FiledPaper from "../components/FiledPaper";
 import { useCan } from "../session";
@@ -107,7 +110,13 @@ export default function SupplierDetail() {
     try {
       const [head, doc] = await Promise.all([
         letterhead(),
-        api.get<any>(`/api/payables/suppliers/${id}/statement`),
+        api.get<any>(`/api/payables/suppliers/${id}/statement`
+                     + (stFrom || stTo
+                        ? `?${new URLSearchParams({
+                            ...(stFrom ? { since: stFrom } : {}),
+                            ...(stTo ? { upto: stTo } : {}),
+                          }).toString()}`
+                        : "")),
       ]);
       printDocument(head, {
         kind: "Statement of account",
@@ -182,6 +191,21 @@ export default function SupplierDetail() {
   // way; this decides whether the control is drawn at all.
   const mayInvoice = useCan("supplier.invoice");
   const mayPay = useCan("supplier.pay");
+  /** Keying an invoice straight onto the record, rather than only through a
+   *  delivery. See `SupplierInvoiceNew` for why half a wholesaler's billing
+   *  never arrives with one. */
+  const [billing, setBilling] = useState(false);
+  /** The window the statement covers. It has ALWAYS been narrowable - the
+   *  endpoint takes `since` and `upto` - and the screen sent neither, so
+   *  the only statement anybody could get was the whole account from the
+   *  beginning. Asked for as "download filtered statements like we do with
+   *  debtors". */
+  const [stFrom, setStFrom] = useState("");
+  const [stTo, setStTo] = useState("");
+  /** Opened straight onto the statement from the list's own row, so the
+   *  two-click route is one click and a window. */
+  const [params] = useSearchParams();
+  const [stOpen, setStOpen] = useState(params.get("statement") === "1");
   const mayManage = useCan("supplier.manage");
 
   const received = d?.orders.filter((o) => o.status === "received").length ?? 0;
@@ -239,13 +263,15 @@ export default function SupplierDetail() {
               signal left was the button going grey, which looks exactly like
               a button that is simply disabled — so the mark spins instead,
               the way every other busy control in this product does. */}
-          <button className="btn secondary" onClick={printStatement}
-                  disabled={printing}
-                  aria-label={printing ? "Preparing the statement"
-                                       : "Print the statement"}
-                  title={printing ? "Preparing the statement…"
-                                  : "Print the statement"}>
-            <Printer size={15} />
+          {/* A BARE PRINTER ICON WAS THE WHOLE CONTROL, and it produced
+              the account from the beginning of time. Two things wrong with
+              that: an icon with no word beside it is not findable -
+              "you dont put Statement download, really?" - and a statement
+              nobody can narrow is not the document a creditor is sent. The
+              endpoint has taken `since` and `upto` since it was written;
+              only the screen never asked. */}
+          <button className="btn secondary" onClick={() => setStOpen((o) => !o)}>
+            <Printer size={15} /> Statement
           </button>
         </>
       )}
@@ -304,6 +330,36 @@ export default function SupplierDetail() {
           </Figure> },
       ]}
     >
+      {stOpen && (
+        <div className="card sd-statement">
+          <div className="filter-bar">
+            <span className="filter-range">
+              <DateField value={stFrom}
+                         onChange={(e) => setStFrom(e.target.value)}
+                         ariaLabel="Statement from" />
+              <span className="muted reg-to">to</span>
+              <DateField value={stTo}
+                         onChange={(e) => setStTo(e.target.value)}
+                         ariaLabel="Statement to" />
+            </span>
+            <button className="btn primary small" onClick={printStatement}
+                    disabled={printing}>
+              {printing ? "Preparing\u2026" : "Statement"}
+            </button>
+            <button className="btn ghost small"
+                    onClick={() => { setStFrom(""); setStTo(""); }}>
+              The whole account
+            </button>
+          </div>
+          <p className="muted small">
+            {stFrom || stTo
+              ? "Only the movements in that window, with the balance brought "
+                + "forward at the start of it."
+              : "Every movement on the account. Narrow it to send a creditor "
+                + "the period they are querying."}
+          </p>
+        </div>
+      )}
       {/* Five panel headings and twenty two column heads, every one of them
           written down here and the same for every wholesaler in the country.
           Behind the gate a buyer opening a supplier to settle an argument
@@ -359,7 +415,25 @@ export default function SupplierDetail() {
       </Panel>
 
       <Panel title="Invoices" count={d?.invoices.length}
-             empty={d ? "Nothing has been billed by this supplier yet." : undefined}>
+             empty={d ? "Nothing has been billed by this supplier yet. "
+                        + "Record one with the button beside this heading, "
+                        + "or book a delivery in and the invoice comes "
+                        + "with it."
+                      : undefined}
+             aside={mayInvoice && !billing ? (
+               <button type="button" className="btn ghost small"
+                       onClick={() => setBilling(true)}>
+                 Record an invoice
+               </button>
+             ) : undefined}>
+        {/* THE PANEL COULD LIST INVOICES AND FILE PAPER AGAINST ONE THAT
+            WAS ALREADY THERE, AND NOT PUT ONE THERE. The only way in was a
+            goods receipt, which is right for a delivery and wrong for the
+            half of a wholesaler's billing that arrives without one. */}
+        {billing && (
+          <SupplierInvoiceNew supplierId={id!} onAdded={load}
+                              onClose={() => setBilling(false)} />
+        )}
         <table className="dt">
           <thead>
             <tr>
