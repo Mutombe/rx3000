@@ -25,11 +25,19 @@ import Checkbox from "./Checkbox";
 import Select from "./Select";
 import Th from "./Th";
 import { HintedHeading } from "./InfoHint";
+import { useAsk } from "./Confirm";
+import { PencilSimple, ArrowUUpLeft } from "@phosphor-icons/react";
 
 interface Entry {
   id: number; amount: number; category: string; description: string;
   reference: string; receipt_seen: boolean; created_at?: string | null;
   user?: string;
+  /** The row this one undoes, where it undoes one. */
+  reverses_id?: number | null;
+  /** The row that undid THIS one, where something did. Both come off the
+   *  server rather than being worked out here: a screen that offers a
+   *  pencil on a settled row offers a press that answers 400. */
+  reversed_by?: number | null;
 }
 interface Listing { net: number; entries: Entry[] }
 
@@ -40,6 +48,7 @@ const CATEGORIES = [
 
 export default function PettyCash() {
   const toast = useToast();
+  const askFor = useAsk();
   const { guarded, prompt } = useStepUp();
   const [list, setList] = useState<Listing | null>(null);
   /* The tin's own ledger. It is read to find one payment: "what was that
@@ -48,6 +57,15 @@ export default function PettyCash() {
     [e.description, e.category, e.reference, e.user]);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  /** The movement being corrected, if one is.
+   *
+   *  THERE WAS NO WAY TO CORRECT ONE AT ALL. The screen could add a payout
+   *  and list it and nothing else, so a cashier who typed 20.00 for a 2.00
+   *  bus fare had eighteen dollars missing from their cash on hand for ever
+   *  and the only answer was a second entry that made the book say a second
+   *  untrue thing. Reported as "i dont see any practical, CRUD buttons in
+   *  the Till Expenses page, how is it going to be used". */
+  const [editing, setEditing] = useState<Entry | null>(null);
 
   const [direction, setDirection] = useState<"out" | "in">("out");
   const [amount, setAmount] = useState("");
@@ -80,6 +98,59 @@ export default function PettyCash() {
 
   useEffect(load, [load]);
 
+  /** Put a row's values into the form and open it on that row. */
+  function correctThis(e: Entry) {
+    setEditing(e);
+    setDirection(e.amount < 0 ? "out" : "in");
+    setAmount(String(Math.abs(e.amount)));
+    setCategory(e.category || CATEGORIES[0]);
+    setDescription(e.description || "");
+    setReference(e.reference || "");
+    setReceiptSeen(!!e.receipt_seen);
+    setOpen(true);
+  }
+
+  function startAfresh() {
+    setEditing(null);
+    setAmount(""); setDescription(""); setReference("");
+    setReceiptSeen(false); setDirection("out");
+    setCategory(CATEGORIES[0]);
+  }
+
+  /** Undo a movement by writing its opposite.
+   *
+   *  NOT A DELETE, and the server will not do one. A cash row that stops
+   *  existing takes with it the fact that somebody once said the money
+   *  left, and the cash-up that counted it is left explaining a figure with
+   *  no entry behind it. Both rows stay and each names the other. */
+  async function reverseThis(e: Entry) {
+    const go = await askFor({
+      title: `Reverse ${money(Math.abs(e.amount))}?`,
+      body: `"${e.description || "this movement"}" stays on the book and an `
+        + "equal and opposite entry is written beside it, so the drawer "
+        + "comes right and the record still says what happened.",
+      field: "Why it is being reversed",
+      placeholder: "e.g. recorded on the wrong till",
+      required: true,
+      maxLength: 200,
+      confirmLabel: "Reverse it",
+      destructive: true,
+    });
+    if (!go.ok) return;
+    try {
+      const said = await guarded<any>(
+        "pettycash.record",
+        (token) => api.post(`/api/shifts/petty-cash/${e.id}/reverse`,
+                            { reason: go.value.trim() }, token),
+        `Reverse ${money(Math.abs(e.amount))} on the drawer`);
+      if (said === CANCELLED) return;
+      toast.ok(`${money(Math.abs(e.amount))} reversed.`);
+      load();
+    } catch (err) {
+      toast.error(errorText(err, "That could not be reversed."));
+    }
+  }
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const value = Number(amount);
@@ -93,6 +164,44 @@ export default function PettyCash() {
       // enters a plain amount and cannot accidentally record a payout as a
       // top-up by forgetting a minus.
       const signed = direction === "out" ? -value : value;
+      // CORRECTING ONE, RATHER THAN WRITING ANOTHER. The same form either
+      // way: the fields a correction changes are the fields the record has,
+      // and a second, smaller form for them would be a second place for the
+      // two to disagree.
+      if (editing) {
+        const why = await askFor({
+          title: `Correct ${money(Math.abs(editing.amount))}?`,
+          body: "The movement is changed in place and the correction is "
+            + "written against your name. A shift that has been cashed up "
+            + "cannot be corrected this way - reverse it instead.",
+          field: "Why it is being corrected",
+          placeholder: "e.g. keyed as 20.00, the slip says 2.00",
+          required: true,
+          maxLength: 200,
+          confirmLabel: "Correct it",
+        });
+        if (!why.ok) { setBusy(false); return; }
+        const said = await guarded<any>(
+          "pettycash.record",
+          (token) => api.patch(`/api/shifts/petty-cash/${editing.id}`, {
+            amount: signed,
+            category,
+            description: description.trim(),
+            reference: reference.trim(),
+            receipt_seen: receiptSeen,
+            reason: why.value.trim(),
+          }, token),
+          `Correct ${money(Math.abs(editing.amount))} on the drawer`);
+        setBusy(false);
+        if (said === CANCELLED) return;
+        toast.ok(said?.corrected === false
+          ? "Nothing on that movement was different."
+          : `${money(Math.abs(signed))} corrected.`);
+        setOpen(false);
+        startAfresh();
+        load();
+        return;
+      }
       const res = await guarded(
         "pettycash.record",
         (token) => api.post<{ message: string }>("/api/shifts/petty-cash", {
@@ -133,7 +242,17 @@ export default function PettyCash() {
       <HintedHeading
         hint="Money that left or entered the drawer without a sale. Counted into what the till should hold, so anything not recorded here shows up as a variance somebody has to explain."
         right={
-          <button className="btn secondary small" onClick={() => setOpen((o) => !o)}>
+          /* A PRIMARY BUTTON, BECAUSE IT IS WHAT THE SCREEN IS FOR.
+             It was `secondary small` tucked into a heading, which on a page
+             called Till Expenses is the one act somebody came to do, drawn
+             as though it were a footnote - and with no edit or reverse
+             beside it the screen read as a report rather than a book you
+             keep. */
+          <button className={`btn ${open ? "secondary" : "primary"} small`}
+                  onClick={() => {
+                    if (open) { setOpen(false); startAfresh(); }
+                    else { startAfresh(); setOpen(true); }
+                  }}>
             {open ? "Close" : "Record a movement"}
           </button>
         }
@@ -143,6 +262,20 @@ export default function PettyCash() {
 
       {open && (
         <form onSubmit={save} className="pc-form">
+          {/* WHICH OF THE TWO THIS IS. The same form records a movement and
+              corrects one, and a form that looks identical either way is how
+              somebody writes a second entry believing they fixed the first. */}
+          {editing && (
+            <p className="pc-correcting">
+              Correcting {money(Math.abs(editing.amount))}
+              {editing.description ? ` - ${editing.description}` : ""}.
+              {" "}
+              <button type="button" className="linkish"
+                      onClick={() => { startAfresh(); }}>
+                Record a new one instead
+              </button>
+            </p>
+          )}
           <div className="form-row">
             <div className="field">
               <label>Direction</label>
@@ -204,7 +337,10 @@ export default function PettyCash() {
           )}
           <div className="cu-actions">
             <button className="btn primary" type="submit" disabled={busy}>
-              {busy ? "Recording…" : direction === "out" ? "Record the payout" : "Record the top-up"}
+              {/* The verb changes with the errand. */}
+              {busy ? (editing ? "Correcting…" : "Recording…")
+                : editing ? "Save the correction"
+                : direction === "out" ? "Record the payout" : "Record the top-up"}
             </button>
           </div>
         </form>
@@ -243,6 +379,8 @@ export default function PettyCash() {
                   <tr>
                     <Th className="col-when">When</Th><Th>Category</Th><Th className="col-why wrap-cell">What for</Th>
                     <Th className="num">Amount</Th><Th>Receipt</Th><Th className="col-name">By</Th>
+                    {/* The two acts a book needs and this one did not have. */}
+                    <Th className="num">{" "}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -268,6 +406,39 @@ export default function PettyCash() {
                             : <span className="badge danger">None</span>}
                       </td>
                       <td className="muted">{e.user ?? ""}</td>
+                      {/* CORRECT IT, OR REVERSE IT. A reversal is not a
+                          delete: the row stays and its opposite is written
+                          beside it, which is what a cash book does and what
+                          lets a cash-up still explain itself afterwards. */}
+                      <td className="num pc-acts">
+                        {/* A SETTLED ROW OFFERS NEITHER. One that has been
+                            reversed, and the reversal itself, are both
+                            refused by the server - drawing the buttons
+                            anyway is two presses that answer 400. What is
+                            true is said instead. */}
+                        {e.reversed_by ? (
+                          <span className="badge muted">reversed</span>
+                        ) : e.reverses_id ? (
+                          <span className="badge muted">
+                            undoes #{e.reverses_id}
+                          </span>
+                        ) : (
+                          <>
+                            <button type="button" className="icon-btn"
+                                    title={`Correct ${e.description || "this movement"}`}
+                                    aria-label={`Correct ${e.description || "this movement"}`}
+                                    onClick={() => correctThis(e)}>
+                              <PencilSimple size={14} weight="bold" />
+                            </button>
+                            <button type="button" className="icon-btn is-danger"
+                                    title={`Reverse ${e.description || "this movement"}`}
+                                    aria-label={`Reverse ${e.description || "this movement"}`}
+                                    onClick={() => void reverseThis(e)}>
+                              <ArrowUUpLeft size={14} weight="bold" />
+                            </button>
+                          </>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

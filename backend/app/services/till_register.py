@@ -45,7 +45,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .. import branch_scope
@@ -162,7 +162,16 @@ def book(db: Session, *, since: dt.date, until: dt.date,
         .filter(PettyCash.branch_id.in_(ids))
         .filter(func.date(PettyCash.created_at) >= since)
         .filter(func.date(PettyCash.created_at) <= until)
-        .filter(PettyCash.amount < 0)
+        # THE NEGATIVE SIDE, AND THE REVERSALS THAT CANCEL IT.
+        #
+        # `amount < 0` on its own is right about a float top-up - money put
+        # back into the tin is not an expense - and wrong about a reversal,
+        # which is a payout being taken back. Left out, a payout somebody
+        # reversed went on being counted as spent and cash on hand was
+        # short by it for ever. `reverses_id` is what tells the two
+        # positives apart; a form of words in `reference` could not.
+        .filter(or_(PettyCash.amount < 0,
+                    PettyCash.reverses_id.isnot(None)))
         .group_by("day", PettyCash.branch_id, PettyCash.currency_code)
         .all()
     )

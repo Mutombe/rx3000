@@ -461,6 +461,19 @@ ADDED_COLUMNS: dict[str, dict[str, str]] = {
         # them and is the honest reading of a column that did not exist.
         "requested_at": "TIMESTAMP",
     },
+    "petty_cash": {
+        # THE ROW THIS ONE UNDOES. A movement out of the drawer is never
+        # deleted - the cash-up that counted it would be left explaining a
+        # figure with no entry behind it - so an equal and opposite row is
+        # written and this says which it cancels.
+        #
+        # It has to be a column: `till_register` counts the negative side
+        # only, which is right about a float put back into the tin and
+        # wrong about a reversal, and nothing in the amount tells the two
+        # apart. NULL on every row that is not a reversal, which is nearly
+        # all of them.
+        "reverses_id": "INTEGER",
+    },
     "sales": {
         # WHY A SALE WAS TAKEN BACK, in the words of whoever took it back.
         #

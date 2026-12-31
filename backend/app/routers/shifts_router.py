@@ -1,10 +1,10 @@
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, selectinload
 
-from .. import auth, schemas
+from .. import audit, auth, schemas
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import Branch, Sale, Shift, User
@@ -1116,6 +1116,200 @@ def add_petty_cash(
     }
 
 
+class PettyCashEdit(BaseModel):
+    """A correction to a movement already written down.
+
+    Every field optional: a screen correcting a typo'd amount sends the
+    amount and nothing else, and a field left out is left alone.
+    """
+    amount: float | None = None
+    category: str | None = None
+    description: str | None = None
+    reference: str | None = None
+    receipt_seen: bool | None = None
+    #: Why it is being corrected. Not optional: a cash record that changes
+    #: without a reason is indistinguishable from one that was wrong twice.
+    reason: str = ""
+
+
+def _the_entry(db, entry_id: int):
+    from ..models import PettyCash
+
+    row = db.get(PettyCash, entry_id)
+    if not row:
+        raise HTTPException(status_code=404,
+                            detail="That movement is not on file.")
+    return row
+
+
+def _drawer_still_open(db, row) -> bool:
+    """Has the shift this movement belongs to been counted yet?
+
+    A petty-cash entry is counted into its shift's cash-up. Once that
+    cash-up is done and signed, the figure is part of a count somebody
+    stood behind - changing it afterwards makes a signed document wrong
+    without anybody being told. While the shift is open there is no such
+    document and a correction is just a correction.
+    """
+    from ..models import Shift
+
+    if not row.shift_id:
+        # No shift at all: nothing has counted it, so it can be corrected.
+        return True
+    shift = db.get(Shift, row.shift_id)
+    return shift is None or shift.closed_at is None
+
+
+@router.patch("/petty-cash/{entry_id}")
+def correct_petty_cash(
+    entry_id: int, body: PettyCashEdit,
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+    _grant=Depends(require_step_up("pettycash.record")),
+    _may=Depends(auth.requires("cash.petty")),
+):
+    """Correct a movement that was written down wrong.
+
+    THERE WAS NO WAY TO DO THIS AT ALL, and the drawer paid for it. The
+    endpoint could only ADD: a cashier who typed 20.00 for a 2.00 bus fare
+    had eighteen dollars missing from their cash on hand for ever, and the
+    only thing they could do about it was write a second entry that made
+    the book say something else untrue. Reported from the counter on
+    31 December 2026 as "i dont see any practical, CRUD buttons in the Till
+    Expenses page, how is it going to be used".
+
+    IT IS A CORRECTION WHILE THE DRAWER IS OPEN, AND A REVERSAL AFTER.
+    Once the shift has been counted, this entry is inside a cash-up
+    somebody signed; editing it would quietly change a document that has
+    been agreed. So it is refused there and `reverse` is named - which
+    leaves both facts on the book, which is what a cash book is for.
+    """
+    from ..models import PettyCash
+
+    row = _the_entry(db, entry_id)
+    if not body.reason.strip():
+        raise HTTPException(status_code=400,
+                            detail="Say why it is being corrected.")
+    if not _drawer_still_open(db, row):
+        raise HTTPException(
+            status_code=400,
+            detail="That shift has been cashed up, so this movement is "
+                   "inside a count somebody signed. Reverse it instead - "
+                   "that leaves both the original and the correction on "
+                   "the book.")
+
+    said: list[str] = []
+    if body.amount is not None and round(body.amount, 2) != round(row.amount, 2):
+        if not body.amount:
+            raise HTTPException(status_code=400, detail="Enter an amount.")
+        said.append(f"amount {row.amount:.2f} to {body.amount:.2f}")
+        row.amount = round(body.amount, 2)
+    if body.category is not None and body.category.strip() != (row.category or ""):
+        said.append(f"category {row.category or 'none'} to "
+                    f"{body.category.strip() or 'none'}")
+        row.category = body.category.strip()
+    if body.description is not None             and body.description.strip() != (row.description or ""):
+        if not body.description.strip():
+            # The same rule the create path states at greater length: the
+            # whole value of the record is what the money was for.
+            raise HTTPException(
+                status_code=400,
+                detail="Say what the money was for. That is the point of "
+                       "the record.")
+        said.append("what it was for")
+        row.description = body.description.strip()
+    if body.reference is not None and body.reference.strip() != (row.reference or ""):
+        said.append("reference")
+        row.reference = body.reference.strip()
+    if body.receipt_seen is not None and bool(body.receipt_seen) != bool(row.receipt_seen):
+        said.append("receipt " + ("seen" if body.receipt_seen else "not seen"))
+        row.receipt_seen = bool(body.receipt_seen)
+
+    if not said:
+        return {"corrected": False, "reason": "Nothing was different."}
+
+    # THE TRAIL GOES TO THE AUDIT LOG, NOT INTO THE REFERENCE.
+    #
+    # It went into `reference` first, which is a sixty-character field the
+    # person typing fills in with the supplier's slip number - so the
+    # correction's own stamp overwrote what somebody had written and then
+    # got cut off halfway. A record is not a place to keep a different
+    # record.
+    audit.note(db, user,
+               f"Petty cash #{row.id} corrected: {'; '.join(said)}. "
+               f"{body.reason.strip()}",
+               path="PATCH /api/petty-cash")
+    db.commit()
+    return {"corrected": True, "id": row.id, "changes": said,
+            "amount": row.amount}
+
+
+@router.post("/petty-cash/{entry_id}/reverse")
+def reverse_petty_cash(
+    entry_id: int, reason: str = Body(..., embed=True),
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+    _grant=Depends(require_step_up("pettycash.record")),
+    _may=Depends(auth.requires("cash.petty")),
+):
+    """Undo a movement by writing its opposite, never by deleting it.
+
+    A DELETE WAS THE OBVIOUS THING AND IS THE WRONG ONE. Cash records are
+    read backwards by people who were not there: a row that stops existing
+    takes with it the fact that somebody once said twenty dollars left the
+    drawer, and the cash-up that counted it is left explaining a figure
+    that has no entry behind it.
+
+    So the row stays and an equal and opposite one is written beside it,
+    each naming the other. The drawer ends up right, the book shows what
+    happened and what was done about it, and a cash-up that has already
+    been signed is not contradicted - the reversal lands in the shift that
+    is open now, which is where the money actually is.
+    """
+    from ..models import PettyCash
+
+    row = _the_entry(db, entry_id)
+    if not reason.strip():
+        raise HTTPException(status_code=400,
+                            detail="Say why it is being reversed.")
+    if row.reverses_id:
+        raise HTTPException(
+            status_code=400,
+            detail=f"#{row.id} is itself the reversal of #{row.reverses_id}. "
+                   "Record a fresh movement rather than reversing a "
+                   "reversal.")
+    already = (db.query(PettyCash)
+               .filter(PettyCash.reverses_id == row.id).first())
+    if already:
+        raise HTTPException(
+            status_code=400,
+            detail=f"That movement was already reversed by #{already.id}.")
+
+    shift = current_open_shift(db, user.id)
+    back = PettyCash(
+        shift_id=shift.id if shift else None,
+        branch_id=(getattr(shift, "branch_id", None) if shift
+                   else row.branch_id),
+        amount=round(-row.amount, 2),
+        currency_code=row.currency_code,
+        category=row.category,
+        description=f"Reversal of: {row.description or f'#{row.id}'}",
+        # The person's own reference is carried over, because the reversal
+        # is about the same slip. Which row it undoes is the column's job.
+        reference=row.reference,
+        receipt_seen=row.receipt_seen,
+        user_id=user.id,
+        created_at=datetime.utcnow(),
+        reverses_id=row.id,
+    )
+    db.add(back)
+    db.flush()
+    audit.note(db, user,
+               f"Petty cash #{row.id} reversed by #{back.id}. "
+               f"{reason.strip()}",
+               path="POST /api/petty-cash/reverse")
+    db.commit()
+    return {"reversed": row.id, "by": back.id, "amount": back.amount}
+
+
 @router.get("/petty-cash")
 def list_petty_cash(
     limit: int = 50, db: Session = Depends(get_db),
@@ -1129,6 +1323,12 @@ def list_petty_cash(
     if shift:
         query = query.filter(PettyCash.shift_id == shift.id)
     rows = query.order_by(PettyCash.created_at.desc()).limit(max(1, min(limit, 200))).all()
+    # Which of these rows has already been undone, in one query rather
+    # than one per row.
+    undone = {u.reverses_id: u.id
+              for u in db.query(PettyCash)
+              .filter(PettyCash.reverses_id.in_([r.id for r in rows] or [0]))
+              .all()}
     return {
         "net": round(sum(r.amount for r in rows), 2),
         "entries": [
@@ -1136,6 +1336,11 @@ def list_petty_cash(
                 "id": r.id, "amount": r.amount, "category": r.category,
                 "description": r.description, "reference": r.reference,
                 "receipt_seen": r.receipt_seen,
+                # WHICH ROWS ARE SETTLED AND BY WHAT. Without these the
+                # screen offers a pencil and a reverse on a row that has
+                # already been reversed, and both answer 400.
+                "reverses_id": r.reverses_id,
+                "reversed_by": undone.get(r.id),
                 # Who took the money out. The relationship existed and was never
                 # returned, so a screen could show every payout without showing
                 # who made it, which is most of what a petty-cash control is for.

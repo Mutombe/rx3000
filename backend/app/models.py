@@ -6550,6 +6550,22 @@ class PettyCash(Base, TenantMixin):
     receipt_seen = Column(Boolean, default=False)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    #: THE ROW THIS ONE UNDOES, where it undoes one.
+    #:
+    #: A movement is never deleted - a cash row that stops existing takes
+    #: with it the fact that somebody once said the money left, and the
+    #: cash-up that counted it is left explaining a figure with no entry
+    #: behind it. So an equal and opposite row is written instead, and this
+    #: is what says it is one.
+    #:
+    #: IT HAS TO BE A COLUMN AND NOT A FORM OF WORDS. `till_register` reads
+    #: the negative side only - "a float put back into the tin is not an
+    #: expense that day", which is right about a float and wrong about a
+    #: reversal: a payout that was taken back is not money the shop spent.
+    #: Without this the day book went on counting a reversed payout as an
+    #: expense, and cash on hand was short by it for ever.
+    reverses_id = Column(Integer, ForeignKey("petty_cash.id"),
+                         nullable=True, index=True)
 
     user = relationship("User")
 

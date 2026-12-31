@@ -34,6 +34,7 @@ import Select from "../components/Select";
 import DateField from "../components/DateField";
 import Th from "../components/Th";
 import RefreshButton from "../components/RefreshButton";
+import ExportButton from "../components/ExportButton";
 import { Highlights } from "../components/record";
 import { Figure, TableSkeleton } from "../components/Skeleton";
 import { api, errorText, fmtDate, money } from "../api";
@@ -164,6 +165,12 @@ export default function TillExpenses() {
                        ariaLabel="To" />
           </span>
           <RefreshButton onRefresh={load} what="the day book" />
+          {/* THE WEEK'S SHEET, AS A FILE. This is the register a pharmacy
+              already keeps by hand and hands to an accountant; being able
+              to narrow it on screen and not take it away is most of the
+              reason it still gets kept by hand. */}
+          <ExportButton dataset="till-register" label="Export"
+                        params={{ since, until }} />
         </div>
 
         {failed && <div className="alert error" role="alert">{failed}</div>}
@@ -192,7 +199,11 @@ export default function TillExpenses() {
                   {/* An expense is money OUT, so it reads as a deduction
                       rather than as another thing the shop took. */}
                   <td className="num neg">
-                    {r.expense_usd ? `(${money(r.expense_usd)})` : "—"}
+                    {/* NOTHING SPENT IS NOUGHT, NOT A SHRUG. A dash here reads as
+                        "not known", and whether the drawer paid anything out
+                        is exactly the thing this column is asked. */}
+                    {r.expense_usd ? `(${money(r.expense_usd)})`
+                      : <span className="muted">{money(0)}</span>}
                   </td>
                   <td className="num strong">{money(r.cash_on_hand)}</td>
                 </tr>
@@ -214,7 +225,8 @@ export default function TillExpenses() {
                   <td className="num strong">{money(t.swipe_eco_usd)}</td>
                   <td className="num strong">{t.swipe_eco_zwg.toFixed(2)}</td>
                   <td className="num strong neg">
-                    {t.expense_usd ? `(${money(t.expense_usd)})` : "—"}
+                    {t.expense_usd ? `(${money(t.expense_usd)})`
+                      : <span className="muted">{money(0)}</span>}
                   </td>
                   <td className="num strong">{money(t.cash_on_hand)}</td>
                 </tr>
