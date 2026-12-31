@@ -22,9 +22,12 @@ which is what `a-hold-is-a-prediction-not-a-rule` is about.
 
 WHAT MUST STAY REFUSED, and this guard holds both halves:
 
-  * the MEDICINE on a dispensed line
   * a QUANTITY cut below what has already gone out
-  * REMOVING a dispensed line
+  * emptying a script of its last medicine
+
+(The MEDICINE on a dispensed line and REMOVING one were both on this list
+and are not any more - they are answered rather than refused, by moving the
+stock. `a-whole-script-is-corrected-at-once` holds those two.)
 
 WHY A GUARD. The fix is a narrowing, and a narrowing is the easiest kind of
 change to over-apply: one more `if` in the wrong place and the medicine
@@ -267,12 +270,26 @@ def walk(client, db, boss_id, patient_id, aspirin_id, other_id, doctor_id):
     else:
         ok("a quantity below what has gone out is still refused")
 
-    r = alter(remove=True, reason="Trying to remove a line that happened.")
+    # REMOVING A DISPENSED LINE IS NO LONGER REFUSED FOR BEING DISPENSED -
+    # it undoes what it did; see `a-whole-script-is-corrected-at-once`, which
+    # holds that rule and checks the stock goes back.
+    #
+    # What is asserted here is the rule that DOES still apply to this script,
+    # and it is a different one: it has a single line, and a script with no
+    # medicine on it is not a script. Asserted by the SENTENCE and not only
+    # by the status, because this check used to read "removing a dispensed
+    # line is still refused" and passed on this refusal instead - a guard
+    # agreeing with itself about a rule that had already changed.
+    r = alter(remove=True, reason="Trying to empty the script.")
     if r.status_code == 200:
-        fail("A DISPENSED LINE WAS REMOVED. It happened; the register still "
-             "says so and the script no longer does.")
+        fail("THE LAST MEDICINE WAS TAKEN OFF THE SCRIPT, leaving a script "
+             "with nothing on it. Voiding the whole thing is the way to get "
+             "rid of it.")
+    elif "only medicine" not in r.text.lower():
+        fail(f"the last line was refused for the wrong reason, so this "
+             f"check is no longer about what it says: {r.text[:200]}")
     else:
-        ok("removing a dispensed line is still refused")
+        ok("the last medicine cannot be taken off, and says so")
 
     # ---- and a RAISE is allowed, which leaves more to follow -------------
     r = alter(quantity=60, reason="The script was for sixty, not thirty.")

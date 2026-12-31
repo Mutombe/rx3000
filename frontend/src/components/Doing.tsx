@@ -76,6 +76,18 @@ interface Job {
    *  is the name they say it by. */
   about?: string;
   aboutOf?: (result: any) => string | null;
+  /** WHAT TO SAY WHEN WHAT HAPPENED IS NOT KNOWN UNTIL IT HAS.
+   *
+   *  `said` is fixed at the press, which is right for work with one
+   *  outcome. Pressing Finish on a script opened through Alter has two: the
+   *  medicine goes out, or there was nothing left to hand over and only the
+   *  correction was written. "Dispensed." is false in the second case, and
+   *  a counter told a script was dispensed when it was not is being lied to
+   *  about the one fact they will act on.
+   *
+   *  The same shape as `nextOf`/`backOf`/`aboutOf` beside it: a function of
+   *  the result, falling back to `said`. */
+  saidOf?: (result: any) => string | null;
 }
 
 export interface DoingApi {
@@ -98,6 +110,8 @@ export interface DoingApi {
     next?: (result: any) => Offer | null;
     back?: (result: any) => Offer | null;
     about?: (result: any) => string | null;
+    /** What to say when the outcome decides the word. See `Job.saidOf`. */
+    saidOf?: (result: any) => string | null;
   }) => void;
   /** Take the chip away because what it reports has been undone.
    *
@@ -171,12 +185,16 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
         const next = job.nextOf?.(result) ?? null;
         const back = job.backOf?.(result) ?? null;
         const about = job.aboutOf?.(result) ?? null;
+        // The word for what actually happened, where the work knows it and
+        // the press could not. See `Job.saidOf`.
+        const word = job.saidOf?.(result) ?? job.said ?? `${job.label}. Done.`;
         setJobs((all) => trim(all.map((j) => (
           j.id === job.id
-            ? { ...j, state: "done" as const, next: next ?? undefined,
+            ? { ...j, state: "done" as const, said: word,
+                next: next ?? undefined,
                 back: back ?? undefined, about: about ?? undefined }
             : j))));
-        toast.ok(job.said ?? `${job.label}. Done.`);
+        toast.ok(word);
         // WORK THAT IS FINISHED FADES. AN OFFER WAITS.
         //
         // This used to give somewhere to go nine seconds, on the reasoning
@@ -213,7 +231,7 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
   const api = useMemo<DoingApi>(() => ({
     busy: jobs.some((j) => j.state === "working"),
     retire,
-    run: ({ label, said, run, done, undo, next, back, about }) => {
+    run: ({ label, said, run, done, undo, next, back, about, saidOf }) => {
       seq += 1;
       start({
         id: seq, label, said, state: "working", detail: "",
@@ -221,7 +239,7 @@ export function DoingProvider({ children }: { children: React.ReactNode }) {
           (j) => (j.id === seq && j.state === "working")
             ? { ...j, detail: what } : j)))
           .then((r) => { done?.(r); return r; }),
-        undo, nextOf: next, backOf: back, aboutOf: about,
+        undo, nextOf: next, backOf: back, aboutOf: about, saidOf,
       });
     },
   }), [jobs, start, retire]);
@@ -330,12 +348,13 @@ export function useDoing(): DoingApi {
   return api ?? {
     busy: false,
     retire: () => undefined,
-    run: ({ label, said, run, done, undo }) => {
+    run: ({ label, said, run, done, undo, saidOf }) => {
       // THE FALLBACK WITH NO PROVIDER ABOVE IT. There is no chip to write
       // a stage onto, so `say` is a no-op rather than absent - the work
       // must not have to know which of the two it is running under.
       run(() => undefined)
-        .then((r) => { done?.(r); toast.ok(said ?? `${label}. Done.`); })
+        .then((r) => { done?.(r);
+                       toast.ok(saidOf?.(r) ?? said ?? `${label}. Done.`); })
         .catch((e) => { const why = errorText(e); toast.error(why); undo?.(why); });
     },
   };

@@ -313,6 +313,18 @@ interface DraftItem {
    *  It is NOT read on a cash script. Nothing is on an aid there, the Finish
    *  dialog does not offer the choice, and the whole bill is at the till. */
   no_claim?: boolean;
+  /** HOW MUCH OF THIS LINE HAS ALREADY LEFT THE SHELF.
+   *
+   *  Carried only when the row came off a script that was opened here, and
+   *  only so the screen can tell the truth about what pressing Finish will
+   *  do. A script opened through Alter whose lines have all gone out is
+   *  being CORRECTED, not dispensed, and a button reading "Dispense 3
+   *  items" over a press that hands nothing over is the same lie the work
+   *  tray used to tell afterwards.
+   *
+   *  Summed, not counted: a line dispensed in two parts has two rows and
+   *  the patient has the sum. */
+  gone?: number;
   /** WHAT THE FUNDER IS BILLED INSTEAD OF THIS MEDICINE.
    *
    *  A combination product is one box with two active ingredients, and a
@@ -4674,6 +4686,20 @@ export default function Dispense() {
       .map((i) => ({ was: i.alteredFrom!.name, now: i.product.name })),
     [items]);
 
+  /** HOW MANY LINES THIS PRESS WOULD ACTUALLY HAND OVER.
+   *
+   *  On an ordinary script that is every row. On one opened through Alter
+   *  the lines that have already gone out are not handed over a second
+   *  time - that would be a second bag and a second claim - so they do not
+   *  count towards what the button promises. */
+  const correcting = correctingRx !== null && correctingRx === fromRx?.id;
+  const toGo = correcting
+    ? items.filter((i) => !(i.gone && i.gone > 0)).length
+    : items.length;
+  /** A correction with nothing left to hand over. The press writes what was
+   *  changed and dispenses nothing, and the button says so. */
+  const correctingOnly = correcting && items.length > 0 && toGo === 0;
+
   const blockedBecause = (): string => {
     // First, because nothing below it matters until it is released.
     if (hold) {
@@ -6318,6 +6344,8 @@ export default function Dispense() {
             amount: Number(c.amount) || 0,
           })),
           item_id: i.id,
+          gone: (i.dispensings ?? []).reduce(
+            (n: number, d: any) => n + (Number(d.quantity) || 0), 0),
         }));
       if (!ready.length) {
         toast.warn("Nothing is outstanding on that script.");
@@ -6691,6 +6719,14 @@ export default function Dispense() {
       // put back on failure; without that, every retry would go on the
       // funder's bypass with nobody asked.
       print, printCheck, noPrint,
+      // WHETHER THIS SCRIPT WAS OPENED TO BE CORRECTED.
+      //
+      // Snapshotted with everything else and for the same reason: the press
+      // clears the console so the counter can start the next patient, and
+      // `setCorrectingRx(null)` runs before the tray does. Read off the
+      // component inside the walk, this would always have been false, and
+      // the walk would have handed the medicine over a second time.
+      correcting,
     };
     const said = `${fromRx?.number ?? "This script"} for ${patient.first_name} ${patient.last_name}`;
 
@@ -6729,6 +6765,17 @@ export default function Dispense() {
       said: "Dispensed.",
       run: (say) => dispenseTheScript(before, already,
                                       (made) => { already = made; }, say),
+      // "DISPENSED." IS NOT TRUE OF EVERY PRESS OF THIS BUTTON.
+      //
+      // A script opened through Alter whose lines have all gone out has
+      // nothing to hand over: the correction is the whole errand, and
+      // telling the counter it was dispensed is a lie about the one fact
+      // they will act on. The walk knows which happened and the press
+      // cannot, so the word comes from the result.
+      saidOf: (made: any) => (made?.corrected
+        ? `${made.rx_number} corrected. Nothing was dispensed - it had `
+          + `already gone out.`
+        : null),
       // WHETHER THE SCHEME LEFT A SHORTFALL, EVERY TIME, EITHER WAY.
       //
       // Asked for: "automatically it should be noted whether there is a
@@ -7019,11 +7066,12 @@ export default function Dispense() {
     say: (what: string) => void = () => {},
   ) {
     const { patient, doctorId, items, complianceNotes, scanChecks, packExpiry,
-            payHow } = before as {
+            payHow, correcting } = before as {
       patient: Patient; doctorId: number | ""; items: DraftItem[];
       complianceNotes: string;
       scanChecks: Record<number, string>; packExpiry: Record<number, string>;
       payHow: string;
+      correcting: boolean;
     };
     {
       // A queued script is dispensed as itself. Capturing it again would leave
@@ -7385,10 +7433,6 @@ export default function Dispense() {
       //
       // The old script is untouched - that is the point of taking a new
       // number rather than forcing the correction through.
-      let revisionRefused = false;
-      //: The medicines that have ALREADY gone out on this script, as the
-      //: server named them. What decides whether carrying on is safe.
-      let alreadyOut: number[] = [];
       if (changed.length && !startedFresh) {
         const done = await guarded(
           "script.alter",
@@ -7414,16 +7458,7 @@ export default function Dispense() {
           }, token),
           `${rx.rx_number || "This script"}: `
           + `${changed.length} line${changed.length === 1 ? "" : "s"} corrected`,
-        ).catch((err: any) => {
-          // Only this one refusal, by the server's own name for it. Anything
-          // else - a closed period, a stock rule, a lost session - is not
-          // ours to reinterpret and goes to the caller as it always did.
-          if (err?.code !== "ALREADY_DISPENSED") throw err;
-          revisionRefused = true;
-          alreadyOut = Array.isArray(err?.detail?.product_ids)
-            ? (err.detail.product_ids as number[]) : [];
-          return undefined;
-        });
+        );
         // CANCELLING THE CODE STOPS THE DISPENSING, AND SAYS SO.
         //
         // Without this the walk carried on, the script still held the old
@@ -7436,62 +7471,29 @@ export default function Dispense() {
             `The correction was not authorised, so nothing was dispensed. `
             + `${rx.rx_number || "The script"} is unchanged.`);
         }
-        if (revisionRefused) {
-          // AND ONLY WHERE A NEW SCRIPT CANNOT BECOME A SECOND SUPPLY.
-          //
-          // The refusal fires when ANY line on the script has gone out, and
-          // the commonest reason to be here is a medicine ADDED to a script
-          // whose other lines were dispensed - nothing on the table has been
-          // supplied, so a new script hands over nothing twice.
-          //
-          // A medicine that IS one of the ones already dispensed is a
-          // different act. `already_at_the_till.waiting_for` would normally
-          // catch a repeat press, but it keys on `prescription_item_id` and
-          // a new script has new line ids, so it would not see the first
-          // supply at all. Nothing downstream would stop it.
-          //
-          // So that one case is handed back to the dispenser, naming the
-          // medicine and both routes. It is the only case where the answer
-          // is genuinely theirs: whether this patient is to be given the
-          // same medicine a second time is not a thing to infer from a
-          // table somebody was editing.
-          const supplied = new Set(alreadyOut);
-          const repeats = items.filter((r) => supplied.has(r.product.id));
-          if (repeats.length) {
-            throw new Said(
-              `${repeats.map((r) => r.product.name).join(", ")} `
-              + `${repeats.length === 1 ? "has" : "have"} already been `
-              + `dispensed on ${(rx as any).rx_number || "this script"}, so `
-              + `nothing was dispensed now. To hand it over again, start a `
-              + `new script for it. To fix what was recorded, correct that `
-              + `line on the script itself.`);
-          }
-          const wasCalled = (rx as any).rx_number || `#${rx.id}`;
-          rx = await writeANewScript();
-          startedFresh = true;
-          adoptIds(rx);
-          // The rows are on a new script now, so nothing on the table is
-          // still "being altered" - the same clearing the revision path
-          // does below, for the same reason.
-          setItems((rows) => rows.map((r) => (r.alteredFrom
-            ? { ...r, alteredFrom: undefined } : r)));
-          toast.ok(`${wasCalled} has already dispensed something, so it `
-                   + `cannot be changed as a whole. These lines have gone on `
-                   + `${rx.rx_number ?? `#${rx.id}`} instead, and `
-                   + `${wasCalled} is untouched.`);
-        }
-        // AND READ BACK, because `selected` below joins on the script's own
-        // products and the script has just changed under it. Without this the
-        // join still misses and the refusal still fires - on a script that is
-        // now correct.
+        // THE WHOLE "PUT IT ON A NEW SCRIPT" FALLBACK HAS GONE, with the
+        // refusal that made it necessary.
         //
-        // Not after a refusal: `writeANewScript` has just returned the whole
-        // script and `adoptIds` has taken its ids, so re-reading it would be
-        // a round trip for what is already in hand.
-        if (!revisionRefused) {
-          rx = await api.get<Prescription>(`/api/prescriptions/${rx.id}`);
-          adoptIds(rx);
-        }
+        // `/revise` used to turn away any script that had dispensed
+        // anything, so the console copied the corrected table onto a NEW
+        // script - and could not even do that when the medicines were among
+        // the ones already supplied, because a new script has new line ids
+        // and nothing downstream would have seen the first supply. That
+        // last case was the dead end photographed at the counter on
+        // 31 December 2026: "AMOXICILLIN, SALBUTAMOL, DICLOFENAC have
+        // already been dispensed on RX261100005, so nothing was dispensed
+        // now."
+        //
+        // The server corrects a supplied line properly now - the stock
+        // moves both ways, the sale line is put right and the funder's copy
+        // is raised - so the script keeps its number and there is nothing
+        // to route around. See `_correct_one_line`.
+        //
+        // AND READ BACK, because `selected` below joins on the script's own
+        // products and the script has just changed under it. Without this
+        // the join misses and a correct script is refused.
+        rx = await api.get<Prescription>(`/api/prescriptions/${rx.id}`);
+        adoptIds(rx);
         // AND THE TABLE IS NO LONGER BEING ALTERED - IT HAS BEEN.
         //
         // Cleared here and not left to the console clearing on success,
@@ -7518,9 +7520,39 @@ export default function Dispense() {
       await carryTheOverrides(rx, items);
 
       const onScreen = new Set(items.map((i) => i.product.id));
+      /** WAS THIS SCRIPT OPENED TO BE CORRECTED, RATHER THAN DISPENSED?
+       *  Read once, because the state is cleared on the keystroke and this
+       *  walk runs in the tray afterwards. */
+      const puttingRight = correcting;
       const selected = (rx.items ?? [])
         .filter((i: any) => onScreen.has(i.product_id))
+        // A CORRECTION DOES NOT HAND THE MEDICINE OVER AGAIN.
+        //
+        // Opened through Alter, Finish means "write what I have changed".
+        // The lines that have already gone out are the reason the dispenser
+        // is here; dispensing them a second time would put the same
+        // medicine in a second bag and claim it twice. Lines that have NOT
+        // gone out are still handed over - a script with three supplied
+        // lines and one to follow is corrected and the fourth goes out in
+        // the same press.
+        //
+        // Only when correcting. An ordinary `?rx=` open of a part-supplied
+        // line is a genuine second supply - the balance that came in on the
+        // van - and must go on working exactly as it did.
+        .filter((i: any) => !(puttingRight
+                              && ((i.dispensings?.length ?? 0) > 0)))
         .map((i: any) => i.id);
+      // NOTHING LEFT TO HAND OVER, AND THAT IS A SUCCESS.
+      //
+      // A fully dispensed script opened through Alter and corrected has no
+      // medicine to give: the correction IS the errand. This used to fall
+      // through to the refusal below and report the whole press as a
+      // failure, with the correction already written - so the screen said
+      // nothing had happened when something had.
+      if (puttingRight && !selected.length) {
+        return { corrected: true,
+                 rx_number: (rx as any).rx_number || `#${rx.id}` };
+      }
       if (!selected.length) {
         // WHAT IS ACTUALLY IN THE WAY, named. "Reopen it and try again" is no
         // help when the reason is a medicine added to the table that the
@@ -14740,10 +14772,20 @@ ${d.action}`}
                                 nothing is being sent and nothing is being
                                 decided - what happens here is that it is
                                 written down. */}
+                            {/* WHAT THIS PRESS WILL ACTUALLY DO.
+                                On a script opened through Alter, the lines
+                                that have already gone out are not handed
+                                over again - that would be a second bag and
+                                a second claim - so where none is left the
+                                press writes the correction and nothing
+                                else, and says so. See `dispenseTheScript`,
+                                which draws the same line. */}
                             {busy || printing ? "Working…"
-                              : manualClaim
-                                ? `Record ${items.length} item${items.length === 1 ? "" : "s"}`
-                                : `Dispense ${items.length} item${items.length === 1 ? "" : "s"}`}
+                              : correctingOnly
+                                ? "Write the correction"
+                                : manualClaim
+                                ? `Record ${toGo} item${toGo === 1 ? "" : "s"}`
+                                : `Dispense ${toGo} item${toGo === 1 ? "" : "s"}`}
                           </span>
                           <span className="fin-dispense-sub">
                             {(() => {

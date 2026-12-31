@@ -3027,21 +3027,36 @@ def repeats_daily(days: int = 14, db: Session = Depends(get_db)):
 # Alter script
 # ---------------------------------------------------------------------------
 
-def _remove_line(db: Session, rx, item, reason: str, user):
-    """Take a line off a captured script, and leave its history behind.
+def _remove_line(db: Session, rx, item, reason: str, user, commit: bool = True):
+    """Take a line off a captured script, and undo what it did.
 
-    Only a line that has done nothing yet. A line that has been dispensed,
-    billed, entered in the controlled register or owed to a patient is a line
-    other records point at, and removing it would leave those rows explaining
-    nothing. Each of those is a refusal that names the route out rather than a
-    wall: reverse the dispensing, credit the sale, and the line can go.
+    A LINE THAT HAS GONE OUT CAN STILL COME OFF, and that is the change.
+    The old rule was "only a line that has done nothing yet", which sounds
+    careful and in practice refused the commonest correction there is: the
+    wrong medicine keyed onto a script that has since been dispensed. A
+    counter told to reverse a real dispensing to delete a line it should
+    never have had does neither, and keeps a script that says something
+    untrue.
+
+    So the line goes AND WHAT IT DID IS UNDONE, in the order the records
+    were written: the stock goes back on the shelf as its own movement, the
+    unpaid bill is written again from the lines left on it, a promise of
+    stock the patient was waiting for is cancelled with the reason, and the
+    dispensing rows go with the line they name. All of it under one reason
+    and one name, as a `ScriptChange` apiece.
+
+    TWO THINGS STILL REFUSE, and both name the way out rather than the rule:
+    the controlled register, which is corrected by a signed entry and not by
+    deleting its subject; and a sale somebody has already PAID, because
+    money that has changed hands is not rewritten behind the counter.
 
     `script_changes` is kept and DETACHED rather than deleted. The record of
     what somebody did to a line has to outlive the line, or removal becomes
     the one alteration that erases its own history.
     """
-    from ..models import (OwedItem, PrescriptionItem, PriceOverride,
-                          RegisterEntry, RepeatRequest, SaleItem, ScriptChange)
+    from ..models import (Dispensing, OwedItem, PrescriptionItem,
+                          PriceOverride, RegisterEntry, RepeatRequest,
+                          SaleItem, ScriptChange)
 
     # A SCRIPT WITH NO MEDICINES ON IT IS NOT A SCRIPT. Signposted rather than
     # simply refused: there is a right way to get rid of the whole thing.
@@ -3053,19 +3068,56 @@ def _remove_line(db: Session, rx, item, reason: str, user):
             detail="This is the only medicine on the script. Void the whole "
                    "script rather than emptying it.")
 
-    for model, what in ((SaleItem, "billed on a sale"),
-                        (RegisterEntry, "written into the controlled register"),
-                        (OwedItem, "owed to the patient")):
-        if db.query(model).filter(
-                model.prescription_item_id == item.id).first():
-            name = item.product.name if item.product else "That line"
-            raise HTTPException(
-                status_code=400,
-                detail=f"{name} has been {what}, so it cannot simply be "
-                       "removed - that record would be left pointing at "
-                       "nothing. Reverse or credit that first.")
-
     name = item.product.name if item.product else f"#{item.product_id}"
+
+    # THE CONTROLLED REGISTER IS NOT OURS TO EDIT.
+    #
+    # Everything else below is a record this pharmacy keeps and can put
+    # right. A register entry is a page an inspector reads, and the way to
+    # correct one is a correcting entry signed by a pharmacist, not a row
+    # that stops existing. The one refusal here that is a law rather than a
+    # habit, and it says which.
+    if db.query(RegisterEntry).filter(
+            RegisterEntry.prescription_item_id == item.id).first():
+        raise HTTPException(
+            status_code=400,
+            detail=f"{name} is written into the controlled register, so the "
+                   "line cannot be taken off - the register is corrected by "
+                   "a signed entry, not by deleting the one it refers to.")
+
+    # HOW MUCH OF IT ACTUALLY WENT OUT. Summed, not counted: a line
+    # dispensed in two parts has two rows and the patient has the sum.
+    gone = sum((d.quantity or 0) for d in (item.dispensings or []))
+
+    # WHAT THE TILL WAS TOLD, AND WHETHER ANYBODY HAS PAID IT YET.
+    #
+    # THIS USED TO REFUSE THE MOMENT A SALE LINE EXISTED, which is to say
+    # the moment anything had been dispensed at all - so the one correction
+    # a counter reaches for after a mis-keyed script, taking the wrong
+    # medicine off it, was refused on every script that had done its job.
+    # Reported at the counter on 31 December 2026 as "when i delete a line
+    # of medicine it says Already dispensed, this line cannot be removed".
+    #
+    # A sale nobody has paid is a bill still being written, and a line comes
+    # off it the way a line comes off any bill: it goes, and the total is
+    # worked out again from what is left. A sale that HAS been paid is money
+    # that changed hands, and rewriting its total behind the counter is the
+    # one thing this correction must never do - so that case is refused, and
+    # it names the invoice and the way out instead of the rule.
+    billed = (db.query(SaleItem)
+              .filter(SaleItem.prescription_item_id == item.id).all())
+    settled = [db.get(Sale, b.sale_id) for b in billed if b.sale_id]
+    settled = [sale for sale in settled
+               if sale is not None and (sale.status or "") == "paid"]
+    if settled:
+        where = ", ".join(sorted({s.sale_number or f"#{s.id}"
+                                  for s in settled}))
+        raise HTTPException(
+            status_code=400,
+            detail=f"{name} was paid for on {where}, so it cannot be taken "
+                   "off the script - the money has changed hands. Credit "
+                   "that line at the till first and it will come off.")
+
     quantity = item.quantity
 
     # The history survives the line it is about.
@@ -3076,6 +3128,64 @@ def _remove_line(db: Session, rx, item, reason: str, user):
         prescription_id=rx.id, prescription_item_id=None,
         field="removed", old_value=f"{name} x{quantity}", new_value="",
         reason=reason, changed_at=datetime.utcnow(), changed_by_id=user.id))
+
+    # WHAT PHYSICALLY LEFT THE SHELF GOES BACK ON IT.
+    #
+    # The same correction the swap below makes, for the same reason: the
+    # register of movements has to end up agreeing with the shelf, and the
+    # way to make it agree is to move the stock, not to refuse. Written as
+    # its own movement naming this script, so the count is explained.
+    if gone and item.product is not None:
+        helpers.move_stock(
+            db, item.product, gone, "adjustment", user.id,
+            reference=rx.rx_number, prescription_id=rx.id,
+            reason_code="script_altered",
+            notes=(f"Back on the shelf: {name} x{gone} was taken off "
+                   f"{rx.rx_number or 'this script'}. {reason}"))
+        db.add(ScriptChange(
+            prescription_id=rx.id, prescription_item_id=None,
+            field="dispensing_removed", old_value=f"{name} x{gone}",
+            new_value="", reason=reason, changed_at=datetime.utcnow(),
+            changed_by_id=user.id))
+
+    # THE BILL IS WRITTEN AGAIN FROM WHAT IS LEFT ON IT, never patched by a
+    # subtraction: a total arrived at by taking figures away drifts from the
+    # lines under it the first time one of them is rounded.
+    for row in billed:
+        db.delete(row)
+    db.flush()
+    for sale in {b.sale_id for b in billed if b.sale_id}:
+        bill = db.get(Sale, sale)
+        if bill is None:
+            continue
+        rest = db.query(SaleItem).filter(SaleItem.sale_id == bill.id).all()
+        bill.total = round(sum(float(r.line_total or 0) for r in rest), 2)
+        bill.subtotal = round(sum(float(r.line_total or 0)
+                                  / (1 + float(r.vat_rate or 0)) for r in rest), 2)
+        bill.vat_amount = round(bill.total - bill.subtotal, 2)
+
+    # THE PATIENT IS NO LONGER OWED SOMETHING THAT IS NOT ON THE SCRIPT.
+    # Cancelled with the reason rather than deleted: somebody was promised
+    # this medicine, and that promise being withdrawn is itself a fact.
+    for owed in db.query(OwedItem).filter(
+            OwedItem.prescription_item_id == item.id).all():
+        owed.status = "cancelled"
+        owed.cancelled_reason = reason[:200]
+        owed.prescription_item_id = None
+
+    # THE DISPENSING ROWS GO WITH THE LINE THEY NAME. `prescription_item_id`
+    # is NOT NULL on a dispensing, so there is no detaching it: the supply
+    # has been undone above - the stock is back and the bill is rewritten -
+    # and what is left would be a row pointing at a line that is gone.
+    #
+    # One at a time through the session rather than a bulk `delete()`: a
+    # bulk delete leaves the rows in the identity map, and `item` holds them
+    # in `item.dispensings`, so the flush that follows would try to write
+    # them back. See the SAWarning that cost an afternoon in payables.
+    for supplied in list(db.query(Dispensing)
+                         .filter(Dispensing.prescription_item_id == item.id)
+                         .all()):
+        db.delete(supplied)
 
     # A repeat of a line that is going away means nothing, and the column
     # cannot be nulled.
@@ -3088,11 +3198,16 @@ def _remove_line(db: Session, rx, item, reason: str, user):
 
     db.delete(item)
     stamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M")
+    said = (f"removed {name} x{quantity}"
+            + (f", {gone} back on the shelf" if gone else ""))
     rx.notes = (f"{rx.notes}\n[{stamp}] {user.full_name} removed "
-                f"{name} x{quantity}. Reason: {reason}").strip()
-    db.commit()
+                f"{name} x{quantity}"
+                f"{f' and put {gone} back on the shelf' if gone else ''}. "
+                f"Reason: {reason}").strip()
+    if commit:
+        db.commit()
     return {"altered": True, "removed": True, "rx_number": rx.rx_number,
-            "changes": [f"removed {name} x{quantity}"],
+            "changes": [said],
             "by": user.full_name, "note": rx.notes.splitlines()[-1]}
 
 
@@ -3292,61 +3407,31 @@ def revise_script(rx_id: int, lines: list[ReviseLine] = Body(...),
                             detail="A revision needs at least one line.")
 
     held = {i.id: i for i in (rx.items or [])}
-    # NOTHING MAY HAVE GONE OUT, and it is asked of every line on the script
-    # rather than of the lines being revised: a dispenser who takes a supplied
-    # row off the screen and adds another is still revising a script that has
-    # handed medicine over.
-    supplied = [i for i in held.values()
-                if sum((d.quantity or 0) for d in (i.dispensings or []))]
-    if supplied:
-        names = ", ".join(sorted((i.product.name if i.product else f"#{i.id}")
-                                 for i in supplied))
-        # A REFUSAL THE CONSOLE CAN ACT ON, not only one it can print.
-        #
-        # This was a sentence and nothing else, so the only thing the screen
-        # could do with it was show it. It named two ways out - correct the
-        # line, or reverse the dispensing - and offered neither, in front of
-        # a patient, which is how it was photographed on 17 December 2026 and
-        # reported as "INSTEAD OF BUGGING THE USER WITH [this], HE WANTS TO
-        # SERVE A SICK PATIENT WAITING IN LINE".
-        #
-        # THE REFUSAL ITSELF IS RIGHT AND STAYS. Medicine physically left the
-        # shelf; revising the script as a whole would contradict a register
-        # that has already been written, and `/alter` is the careful job that
-        # handles a script which has supplied something.
-        #
-        # What changes is that the answer is machine-readable. `code` lets
-        # the console take the one way out that needs no decision from the
-        # dispenser - put the corrected table on a new script and carry on
-        # dispensing - instead of printing a dead end. `message` is the same
-        # sentence as before, and `readableDetail` in `api.ts` already
-        # prefers it, so anything that only prints the error is unchanged.
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "code": "ALREADY_DISPENSED",
-                "message": f"{names} has already been dispensed on "
-                           f"{rx.rx_number or 'this script'}, so it cannot be "
-                           f"revised as a whole.",
-                "rx_number": rx.rx_number or "",
-                "names": sorted((i.product.name if i.product else f"#{i.id}")
-                                for i in supplied),
-                # WHICH MEDICINES ACTUALLY WENT OUT, by id.
-                #
-                # The console carries the corrected table onto a new script
-                # rather than printing this refusal - but only where that
-                # cannot become a SECOND SUPPLY of the same medicine. The
-                # duplicate check that would otherwise catch it,
-                # `already_at_the_till.waiting_for`, keys on
-                # `prescription_item_id`: a new script has new line ids, so
-                # it would not see the first supply at all.
-                #
-                # By id and not by the names above, because the names are
-                # for reading and a product is not reliably found from one.
-                "product_ids": sorted({i.product_id for i in supplied
-                                       if i.product_id}),
-            })
-
+    # A SCRIPT THAT HAS ALREADY SUPPLIED SOMETHING USED TO BE REFUSED HERE,
+    # AND THAT REFUSAL IS GONE.
+    #
+    # It said: medicine left the shelf, the register says so, and rewriting
+    # the script as a whole would contradict a record that is already
+    # written. The first half was true and the conclusion did not follow.
+    # What contradicts the register is a NAIVE rewrite - the loop below
+    # reassigning `line.product_id` and moving no stock - and the answer to
+    # that is to correct the line carefully, which `_correct_one_line` has
+    # known how to do all along: put the medicine that was recorded as
+    # leaving back on the shelf, take the one that actually left off it,
+    # correct the sale line, and raise the funder's copy.
+    #
+    # With the refusal in place there was no route at all. The console fell
+    # back to copying the table onto a NEW script - which it could not do
+    # either when the medicines were among the ones already dispensed, so it
+    # ended at "AMOXICILLIN, SALBUTAMOL, DICLOFENAC have already been
+    # dispensed on RX261100005, so nothing was dispensed now", photographed
+    # at the counter on 31 December 2026 with the verdict "script altering
+    # is not working at all". The dispenser was correcting one line of a
+    # script the pharmacy had already handed over, which is the ordinary
+    # reason to correct a script.
+    #
+    # So the question is now asked PER LINE, in the loop below, and only of
+    # the thing that genuinely cannot change: a quantity below what has gone.
     wanted = [l.product_id for l in lines]
     catalogue = {p.id: p for p in db.query(Product)
                  .filter(Product.id.in_(wanted)).all()}
@@ -3357,6 +3442,9 @@ def revise_script(rx_id: int, lines: list[ReviseLine] = Body(...),
 
     changes: list[str] = []
     stamp = datetime.utcnow()
+    #: Lines whose correction changed something the FUNDER was told, so the
+    #: claim question is asked once at the end. See `_TOLD_THE_FUNDER`.
+    told: list = []
 
     def record(item_id, field, old_value, new_value):
         db.add(ScriptChange(
@@ -3450,6 +3538,39 @@ def revise_script(rx_id: int, lines: list[ReviseLine] = Body(...),
             _bill_as_components(db, line, row.components, user)
             continue
 
+        # A LINE THAT HAS GONE OUT IS CORRECTED, NOT ASSIGNED.
+        #
+        # Everything below this is a plain field assignment, which is right
+        # for a script sitting on the worklist and wrong the moment medicine
+        # has left the shelf: swapping `line.product_id` on a dispensed line
+        # would leave the stock count naming a medicine the patient never
+        # received. `_correct_one_line` is the careful version - it moves the
+        # stock both ways, corrects the sale line, and refuses a quantity
+        # below what has already gone - and it is the same code `/alter` and
+        # `/correct` run, so the three cannot drift apart.
+        if sum((d.quantity or 0) for d in (line.dispensings or [])):
+            said, written, moved = _correct_one_line(
+                db, rx, line,
+                quantity=row.quantity,
+                dosage_instructions=directions,
+                icd10_code=diagnosis if row.icd10_code is not None else None,
+                supply_days=row.supply_days,
+                product_id=product.id if product.id != line.product_id else None,
+                reason=reason.strip(), user=user)
+            for written_row in written:
+                db.add(written_row)
+            changes.extend(f"{product.name}: {one}" for one in said)
+            if _TOLD_THE_FUNDER & set(moved):
+                told.append(line)
+            if bool(row.no_claim) != bool(line.no_claim):
+                changes.append(f"{product.name} "
+                               + ("taken off the aid" if row.no_claim
+                                  else "put back on the aid"))
+                record(line.id, "no_claim", line.no_claim, row.no_claim)
+                line.no_claim = bool(row.no_claim)
+            _bill_as_components(db, line, row.components, user)
+            continue
+
         if line.product_id != product.id:
             was = line.product.name if line.product else f"#{line.product_id}"
             changes.append(f"medicine {was} to {product.name}")
@@ -3501,125 +3622,75 @@ def revise_script(rx_id: int, lines: list[ReviseLine] = Body(...),
     rx.notes = (f"{rx.notes}\n[{stamp:%Y-%m-%d %H:%M}] {user.full_name} "
                 f"revised {rx.rx_number or 'this script'}: "
                 f"{'; '.join(changes)}. Reason: {reason.strip()}").strip()
+    # A FUNDER MAY NOW BE HOLDING SOMETHING THAT IS NO LONGER TRUE, and the
+    # console offers to put it right rather than sending it on the way past -
+    # an amendment is a message to a medical aid about money, and it is the
+    # counter's to send. Null on every ordinary revision, which is most.
+    owing = None
+    for line in told:
+        owing = _claim_to_amend(db, line)
+        if owing:
+            break
     db.commit()
     return {"revised": True, "rx_number": rx.rx_number, "changes": changes,
-            "by": user.full_name, "note": rx.notes.splitlines()[-1]}
+            "by": user.full_name, "note": rx.notes.splitlines()[-1],
+            "claim_to_amend": owing}
 
 
-@router.post("/prescriptions/{rx_id}/alter")
-def alter_script(rx_id: int, item_id: int = Body(...),
-                 quantity: int | None = Body(default=None),
-                 dosage_instructions: str | None = Body(default=None),
-                 icd10_code: str | None = Body(default=None),
-                 supply_days: int | None = Body(default=None),
-                 product_id: int | None = Body(default=None),
-                 remove: bool = Body(default=False),
-                 reason: str = Body(...),
-                 db: Session = Depends(get_db),
-                 user: User = Depends(get_current_user),
-                 _grant=Depends(require_step_up("script.alter"))):
-    """Correct a captured script without voiding and re-keying it.
+def _correct_one_line(db: Session, rx, item, *, quantity=None,
+                      dosage_instructions=None, icd10_code=None,
+                      supply_days=None, product_id=None, reason: str,
+                      user) -> tuple[list, list, list]:
+    """One line of a script, corrected. Nothing is committed and nothing is
+    written to the script's notes - both belong to the correction as a
+    whole, and a correction can be more than one line.
 
-    The rule that makes this safe rather than a hole: **nothing a correction
-    writes may contradict what physically left the shelf.** Every correction
-    is written into the script's notes with a reason and a name, and as a
-    `ScriptChange` row - a silent edit is indistinguishable from a mistake.
+    WHY THIS IS A FUNCTION AND NOT THE ENDPOINT IT USED TO BE.
 
-    THIS USED TO REFUSE EVERY EDIT TO A DISPENSED LINE, AND THAT WAS TOO WIDE.
+    There were two ways to correct a script and neither did the job. `/alter`
+    knew every rule about a line that has already supplied something - move
+    the stock when the medicine changes, refuse a quantity below what has
+    gone, raise the funder's copy - and could only ever do ONE line, behind
+    one single-use code. `/revise` took the whole table in one call and
+    refused outright the moment anything on the script had gone out.
 
-    The report was an aspirin line: "ASPIRIN 300MG 1000S has already been
-    dispensed and cannot be altered - the register would no longer match the
-    medicine. Reverse the dispensing first, or capture a new script." The
-    dispenser was correcting the DIRECTIONS. Correcting the words on the label
-    cannot make the register disagree with the medicine, because the register
-    records the medicine and the quantity and knows nothing about the words.
+    So a dispenser correcting three lines of a dispensed script had no route
+    at all: one code per line through the first, or a flat refusal from the
+    second. Reported from the counter on 31 December 2026, in those words -
+    "script altering is not working at all".
 
-    So the counter was being sent to reverse a real dispensing - a reversal
-    that goes to the funder, that `a-dispensing-is-single-use` says BonVie
-    will not let the line be re-claimed after - in order to fix a typo. That
-    is a hold presented as a rule, and the way round it was worse than the
-    thing it prevented.
+    The rules live here, once. `/alter` is one line through them and
+    `/correct` is a list, and both spend exactly one authorisation.
 
-    TWO THINGS GENUINELY CANNOT CHANGE once something has gone out, and they
-    are refused one at a time, each saying what is actually in the way:
+    WHAT A LINE THAT HAS ALREADY GONE OUT STILL ALLOWS.
 
-    * the QUANTITY, below what has already gone. Seven cannot have been
-      dispensed against a line for five.
-    * REMOVING the line. It happened.
+    One thing genuinely cannot change: the QUANTITY, below what has already
+    gone. Seven cannot have been dispensed against a line for five, and that
+    is refused here naming the figure.
 
-    THE MEDICINE USED TO BE A THIRD AND IS NOT ANY MORE - and this list went
-    on saying it was for a fortnight after the code stopped agreeing, which
-    is exactly the kind of comment that sends the next reader the wrong way.
-    A swap on a dispensed line is ANSWERED rather than refused: the stock
-    moves back and forth below, the sale line is corrected to name what
-    actually left, and `claim_to_amend` raises the funder's copy. See
-    `qa/a-dispensed-line-can-still-be-corrected`, which proves all three.
+    Everything else is corrected on a dispensed line as freely as on any
+    other. The MEDICINE is answered rather than refused - the stock moves
+    back and forth below, the sale line is corrected to name what actually
+    left, and `_claim_to_amend` raises the funder's copy. The directions, the
+    diagnosis, the days of supply and a quantity RAISED are ours alone and
+    touch nothing the shelf or a funder is holding. Taking the line off
+    altogether is `_remove_line`, which undoes what it did.
 
-    Everything else - the directions, the diagnosis, the days of supply, and a
-    quantity raised rather than lowered - is corrected on a dispensed line as
-    freely as on any other, and is recorded as having been corrected after
-    dispensing so the trail says so.
+    Returns `(changes, recorded, touched)`: what to say, the `ScriptChange`
+    rows to add, and which fields moved - the last so the caller can ask the
+    funder question of what was actually touched.
     """
-    from ..models import PrescriptionItem
-
-    rx = db.get(Prescription, rx_id)
-    if not rx:
-        raise HTTPException(status_code=404, detail="Prescription not found")
-    if rx.status == "draft":
-        raise HTTPException(status_code=400,
-                            detail="This is still a draft - edit it rather than altering it.")
-    if not reason.strip():
-        raise HTTPException(status_code=400, detail="An alteration needs a reason.")
-
-    item = db.get(PrescriptionItem, item_id)
-    if not item or item.prescription_id != rx.id:
-        raise HTTPException(status_code=404, detail="That line is not on this script.")
-    # HOW MUCH OF THIS LINE HAS ACTUALLY GONE OUT.
-    #
-    # Summed, not counted: a line dispensed twice in two parts has two rows,
-    # and `len(item.dispensings)` would say "2" where the register says the
-    # patient has eleven tablets.
     gone = sum((d.quantity or 0) for d in (item.dispensings or []))
-    if gone:
-        where = (f"{item.product.name}: {gone} already dispensed")
-        # THE MEDICINE USED TO BE REFUSED HERE, AND IS NOT ANY MORE.
-        #
-        # The refusal was right about the danger and wrong about the remedy.
-        # Its sentence said the register would stop matching the shelf - true,
-        # and the answer to that is to MOVE THE STOCK, not to refuse. Told to
-        # reverse the dispensing or capture a new script, a counter that has
-        # already handed over the right medicine against the wrong line does
-        # neither: it keeps a script that says something untrue.
-        #
-        # What happens instead is below, beside the swap: the medicine that
-        # was recorded as leaving the shelf goes back on, the one that
-        # actually left comes off, and both are written as movements naming
-        # this script. The register ends up matching the shelf because it has
-        # been corrected, which is what it was protecting all along.
-        if remove is True:
-            raise HTTPException(
-                status_code=400,
-                detail=f"{where}, so this line cannot be removed - it "
-                       "happened. Reverse the dispensing first if it should "
-                       "not have.")
-        if quantity is not None and quantity < gone:
-            raise HTTPException(
-                status_code=400,
-                detail=f"{where}, so this line cannot be cut to {quantity}. "
-                       f"It can be raised, which leaves {'' if quantity > gone else 'no '}"
-                       "more to follow, or the dispensing can be reversed.")
+    if gone and quantity is not None and quantity < gone:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{item.product.name}: {gone} already dispensed, so this "
+                   f"line cannot be cut to {quantity}. "
+                   f"It can be raised, which leaves "
+                   f"{'' if quantity > gone else 'no '}"
+                   "more to follow, or the dispensing can be reversed.")
 
     from ..models import ScriptChange
-
-    # `is True`, NOT truthiness. `remove: bool = Body(default=False)` is a
-    # `Body` OBJECT until FastAPI resolves it, and an object is truthy - so
-    # any direct Python call to this function that did not mention `remove`
-    # went straight into the removal branch and deleted the line. Found by a
-    # harness calling it to prove the SWAP worked, which deleted the line
-    # instead. Over HTTP it was always False; the destructive default was
-    # reachable only from inside, which is the worst place to leave one.
-    if remove is True:
-        return _remove_line(db, rx, item, reason.strip(), user)
 
     changes = []
     # Each change is also written as a row, not only as prose in the notes.
@@ -3628,8 +3699,8 @@ def alter_script(rx_id: int, item_id: int = Body(...),
     # capture, and by whom" had no answer despite the information being there.
     recorded: list[ScriptChange] = []
 
-    #: The fields that were changed, so the claim question below can be asked
-    #: of what was actually touched rather than inferred from the prose.
+    #: The fields that were changed, so the claim question can be asked of
+    #: what was actually touched rather than inferred from the prose.
     touched: list[str] = []
 
     def record(field: str, old_value, new_value):
@@ -3640,7 +3711,7 @@ def alter_script(rx_id: int, item_id: int = Body(...),
             field=field,
             old_value=str(old_value if old_value not in (None, "") else ""),
             new_value=str(new_value if new_value not in (None, "") else ""),
-            reason=reason.strip(),
+            reason=reason,
             changed_at=datetime.utcnow(),
             changed_by_id=user.id,
         ))
@@ -3729,16 +3800,89 @@ def alter_script(rx_id: int, item_id: int = Body(...),
         record("supply_days", item.supply_days, supply_days)
         item.supply_days = supply_days
 
+    return changes, recorded, touched
+
+
+def _write_the_correction(rx, user, said: str, changes: list, reason: str):
+    """The script's own notes, in the words somebody will read later.
+
+    On the script rather than only in `script_changes`, because the notes are
+    what the next dispenser sees when they open it and the rows are what a
+    report counts. Both, and they say the same thing.
+    """
+    stamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M")
+    rx.notes = (f"{rx.notes}\n[{stamp}] {user.full_name} {said}: "
+                f"{'; '.join(changes)}. Reason: {reason}").strip()
+
+
+def _the_script_and_the_line(db, rx_id: int, item_id: int, reason: str,
+                             doing: str):
+    """The script, the line, and the three things that are always asked."""
+    from ..models import PrescriptionItem
+
+    rx = db.get(Prescription, rx_id)
+    if not rx:
+        raise HTTPException(status_code=404, detail="Prescription not found")
+    if rx.status == "draft":
+        raise HTTPException(
+            status_code=400,
+            detail=f"This is still a draft - edit it rather than {doing} it.")
+    if not reason.strip():
+        raise HTTPException(status_code=400,
+                            detail=f"A correction needs a reason.")
+    if item_id is None:
+        return rx, None
+    item = db.get(PrescriptionItem, item_id)
+    if not item or item.prescription_id != rx.id:
+        raise HTTPException(status_code=404,
+                            detail="That line is not on this script.")
+    return rx, item
+
+
+@router.post("/prescriptions/{rx_id}/alter")
+def alter_script(rx_id: int, item_id: int = Body(...),
+                 quantity: int | None = Body(default=None),
+                 dosage_instructions: str | None = Body(default=None),
+                 icd10_code: str | None = Body(default=None),
+                 supply_days: int | None = Body(default=None),
+                 product_id: int | None = Body(default=None),
+                 remove: bool = Body(default=False),
+                 reason: str = Body(...),
+                 db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user),
+                 _grant=Depends(require_step_up("script.alter"))):
+    """ONE line of a captured script, corrected. See `/correct` for several.
+
+    The rules are `_correct_one_line`'s and are written there. This is the
+    single-line door onto them, kept because a correction made from a
+    dispensing on the history, or from a script's own page, is about exactly
+    one line and sending a list of one would be ceremony.
+    """
+    rx, item = _the_script_and_the_line(db, rx_id, item_id, reason, "altering")
+
+    # `is True`, NOT truthiness. `remove: bool = Body(default=False)` is a
+    # `Body` OBJECT until FastAPI resolves it, and an object is truthy - so
+    # any direct Python call to this function that did not mention `remove`
+    # went straight into the removal branch and deleted the line. Found by a
+    # harness calling it to prove the SWAP worked, which deleted the line
+    # instead. Over HTTP it was always False; the destructive default was
+    # reachable only from inside, which is the worst place to leave one.
+    if remove is True:
+        return _remove_line(db, rx, item, reason.strip(), user)
+
+    changes, recorded, touched = _correct_one_line(
+        db, rx, item, quantity=quantity,
+        dosage_instructions=dosage_instructions, icd10_code=icd10_code,
+        supply_days=supply_days, product_id=product_id,
+        reason=reason.strip(), user=user)
+
     if not changes:
         return {"altered": False, "reason": "Nothing on that line was different."}
 
     for row in recorded:
         db.add(row)
-
-    stamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M")
-    rx.notes = (f"{rx.notes}\n[{stamp}] {user.full_name} altered "
-                f"{item.product.name}: {'; '.join(changes)}. "
-                f"Reason: {reason.strip()}").strip()
+    _write_the_correction(rx, user, f"altered {item.product.name}", changes,
+                          reason.strip())
 
     # DOES A FUNDER NOW HOLD A CLAIM THAT SAYS SOMETHING UNTRUE?
     #
@@ -3747,11 +3891,113 @@ def alter_script(rx_id: int, item_id: int = Body(...),
     # their record naming a drug the patient never received - same amount,
     # wrong claim, and the one an audit would find. Directions and a
     # diagnosis typo are ours alone and go nowhere.
-    #
-    # Only a claim the funder is actually HOLDING: a rejected one is held by
-    # nobody, and a reversed one has already been taken back, so neither has
-    # anything to amend.
     owing = _claim_to_amend(db, item) if _TOLD_THE_FUNDER & set(touched) else None
+    db.commit()
+    return {"altered": True, "rx_number": rx.rx_number, "changes": changes,
+            "by": user.full_name, "note": rx.notes.splitlines()[-1],
+            "claim_to_amend": owing}
+
+
+class CorrectLine(BaseModel):
+    """One line of a script, as the correction leaves it.
+
+    Every field is optional and `None` means LEAVE IT ALONE - the same
+    contract `/alter` has always had, so a screen that only changed the
+    directions sends the directions and nothing else. A field sent equal to
+    what is already there is not a change and is not recorded as one.
+    """
+    item_id: int
+    quantity: int | None = None
+    dosage_instructions: str | None = None
+    icd10_code: str | None = None
+    supply_days: int | None = None
+    #: The medicine this line is to become. The stock moves both ways and the
+    #: funder's copy is raised - see `_correct_one_line`.
+    product_id: int | None = None
+    #: Take the line off the script altogether, undoing what it did. The one
+    #: correction that cannot be corrected back, so it is its own flag rather
+    #: than an absence.
+    remove: bool = False
+
+
+@router.post("/prescriptions/{rx_id}/correct")
+def correct_script(rx_id: int, lines: list[CorrectLine] = Body(...),
+                   reason: str = Body(...),
+                   db: Session = Depends(get_db),
+                   user: User = Depends(get_current_user),
+                   _grant=Depends(require_step_up("script.alter"))):
+    """EVERY correction on one script, in one call and behind one code.
+
+    WHY A LIST AND NOT A LOOP OVER `/alter`.
+
+    `require_step_up` issues a fresh, single-use grant, so three corrected
+    lines through `/alter` is three codes typed with a patient waiting. One
+    revision of one script is one decision and takes one authorisation -
+    which `/revise` already said, and then refused to do on any script that
+    had dispensed something. This is that call without the refusal: the
+    per-line rules are the careful ones `/alter` has always applied, so a
+    line that has gone out moves its stock, keeps its register straight and
+    raises the funder's copy rather than being turned away.
+
+    THE REMOVALS GO LAST, and that is not tidiness. `_remove_line` refuses to
+    empty a script, and it counts what is left: taking two lines off a
+    four-line script must see four, then three, and a removal interleaved
+    with the field corrections would have it counting a table half rewritten.
+
+    ONE COMMIT. A correction that applied two lines of three and then failed
+    would leave a script nobody could describe, so either all of it is
+    written or none of it is.
+    """
+    reason = reason.strip()
+    rx, _ = _the_script_and_the_line(db, rx_id, None, reason, "correcting")
+    if not lines:
+        raise HTTPException(status_code=400,
+                            detail="A correction needs at least one line.")
+
+    changes: list[str] = []
+    owing = None
+    #: Every line the correction touched that the FUNDER was told about, so
+    #: the claim question is asked once at the end rather than per line - one
+    #: claim covers the whole dispensing and offering to amend it three times
+    #: is three ways to send the same message twice.
+    told: list = []
+
+    for ask in [l for l in lines if not l.remove]:
+        _, item = _the_script_and_the_line(db, rx_id, ask.item_id, reason,
+                                           "correcting")
+        said, recorded, touched = _correct_one_line(
+            db, rx, item, quantity=ask.quantity,
+            dosage_instructions=ask.dosage_instructions,
+            icd10_code=ask.icd10_code, supply_days=ask.supply_days,
+            product_id=ask.product_id, reason=reason, user=user)
+        if not said:
+            continue
+        for row in recorded:
+            db.add(row)
+        changes.extend(f"{item.product.name}: {one}" for one in said)
+        if _TOLD_THE_FUNDER & set(touched):
+            told.append(item)
+
+    for ask in [l for l in lines if l.remove]:
+        _, item = _the_script_and_the_line(db, rx_id, ask.item_id, reason,
+                                           "correcting")
+        if _TOLD_THE_FUNDER & {"product_id"} and (item.dispensings or []):
+            told.append(item)
+        out = _remove_line(db, rx, item, reason, user, commit=False)
+        changes.extend(out.get("changes") or [])
+        # So the next removal counts a table that has actually lost a line.
+        db.flush()
+
+    if not changes:
+        return {"altered": False,
+                "reason": "Nothing on that script was different."}
+
+    _write_the_correction(rx, user, f"corrected {rx.rx_number or 'this script'}",
+                          changes, reason)
+    for item in told:
+        owing = _claim_to_amend(db, item)
+        if owing:
+            break
     db.commit()
     return {"altered": True, "rx_number": rx.rx_number, "changes": changes,
             "by": user.full_name, "note": rx.notes.splitlines()[-1],

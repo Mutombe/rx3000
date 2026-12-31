@@ -14981,7 +14981,31 @@ table.dt.sub th { font-size: var(--t-xs); }
 
      So: it may shrink, down to a width a sentence can start in, and below
      that the bar wraps and gives it a line of its own. */
-  flex: 1 1 auto; min-width: 14rem;
+  /* 14rem WAS A FLOOR THAT PUSHED THE BAR ONTO TWO LINES.
+     The bar wraps so the sentence always has somewhere to go, and with a
+     224px floor on this slot the sentence took a whole row of its own the
+     moment the controls beside it were wide - leaving half the bar empty to
+     the right of Finish and the sentence stranded above. Photographed on
+     31 December 2026 with "Correcting RX261100005 - it keeps its number,
+     and the shelf follows." on its own line.
+     The floor exists so the slot cannot shrink to nothing, which is the
+     older bug - a `min-width: 0` flex child disappears rather than
+     overflowing, and five releases of sentences were drawn 0px wide. 7rem
+     is a width a sentence visibly STARTS in, so it never vanishes and never
+     forces the wrap: below that the ellipsis does the work, which is what
+     the sentence is built for. */
+  /* THE BASIS, NOT THE FLOOR, IS WHAT DECIDED THE WRAP.
+     `flex: 1 1 auto` makes this slot's hypothetical size its CONTENT - and
+     a wrapping flex container breaks lines against the hypothetical size
+     BEFORE it shrinks anything. A 1028px sentence beside a 724px row of
+     controls in a 1034px bar therefore took a line of its own, and
+     lowering `min-width` could not help: shrinking only ever happens
+     within a line that has already been chosen.
+     Measured on 31 December 2026: bar 1034, status 1028, controls 724, two
+     rows. With a 7rem basis it is 112 + 724 and they share one row, and
+     `flex-grow: 1` then hands this slot everything the controls did not
+     take, which the sentence fills and ellipsises out of. */
+  flex: 1 1 7rem; min-width: 7rem;
   display: flex; align-items: center; gap: var(--s2);
 }
 .disp-status > p {
@@ -19118,6 +19142,15 @@ button.fin-ack { cursor: pointer; }
 .alt-split.alt-one {
   grid-template-columns: 1fr; height: auto; max-height: min(30rem, 62vh);
   overflow: hidden;
+  /* THE ROW IS BOUNDED, SO THE PANE INSIDE IT CAN SCROLL.
+     `height: auto` with a `max-height` sized the single row to its CONTENT,
+     so `.alt-work`'s own `overflow-y: auto` had nothing to scroll against -
+     the pane was its full height and the grid simply CLIPPED the bottom of
+     it. On a four-line script that cut off the Why field entirely, which is
+     the one field the correction cannot go without, and it was reported as
+     "noone is seeing it". `minmax(0, 1fr)` lets the track shrink below its
+     content, which is what hands the overflow to the pane. */
+  grid-template-rows: minmax(0, 1fr);
 }
 /* HUNTING: nothing chosen yet, so there is no second column and the search
    and its results have the dialog to themselves.
@@ -19190,6 +19223,18 @@ button.fin-ack { cursor: pointer; }
   height: 100%; text-align: center; margin: 0; padding: 0 var(--s3);
 }
 .alt-chosen { font-size: var(--t-md); margin-bottom: var(--s3); overflow-wrap: anywhere; }
+/* THE REASON DOES NOT SCROLL AWAY.
+   Every correction needs it and nothing else on the pane does, so on a
+   script with four or five lines it was the field below the fold - typed
+   last, looked for first, and the reason "Correct it" appeared to do
+   nothing. Stuck to the foot of the pane it is in front of somebody for the
+   whole errand, and the lines scroll behind it. */
+.alt-why {
+  position: sticky; bottom: 0; z-index: 1;
+  margin-bottom: 0; padding-top: var(--s2);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
 
 /* The lines as rows, not a dropdown: which of them can still be corrected is
    the one thing worth seeing before choosing, and a dropdown hides it. */
@@ -19202,7 +19247,42 @@ button.fin-ack { cursor: pointer; }
 }
 .alt-line:hover:not(:disabled) { border-color: var(--line-strong); }
 .alt-line.is-picked { border-color: var(--accent, var(--ink)); box-shadow: inset 0 0 0 1px var(--accent, var(--ink)); }
-.alt-line.is-gone { opacity: .55; cursor: not-allowed; }
+/* A LINE THAT HAS GONE OUT IS NOT A LINE YOU CANNOT TOUCH.
+   This was `opacity: .55; cursor: not-allowed`, written when a dispensed
+   row was genuinely disabled. It is editable now - directions, days,
+   quantity upwards, the medicine, and taking it off - so a dimmed row
+   under a barred cursor is the screen telling the dispenser the opposite
+   of the truth. It has never actually been SEEN, because
+   `PrescriptionItemOut` did not send `dispensings` until the same day this
+   comment was written; it would have appeared the moment it did. */
+.alt-line.is-gone { cursor: pointer; }
+/* A ROW WITH A CORRECTION WAITING ON IT.
+   The whole point of the draft is that it is visible before it is sent, so
+   the row that holds one has to look different from the four that do not -
+   otherwise "Save it for the correction" is a press with no answer, which
+   is exactly how it was reported. */
+.alt-line.is-changed {
+  border-color: var(--warn-line, var(--warn));
+  background: var(--warn-soft, var(--surface-sunk));
+}
+/* AND ONE THAT IS COMING OFF. Struck through rather than hidden: a line
+   removed from the list cannot be put back by somebody who changed their
+   mind, and the bin is a toggle now. */
+.alt-line.is-off {
+  border-color: var(--danger-line, var(--danger));
+  background: var(--danger-soft, rgba(185, 28, 28, .06));
+}
+.alt-line.is-off .alt-line-name,
+.alt-line.is-off .alt-line-qty,
+.alt-line.is-off .alt-line-each,
+.alt-line.is-off .alt-line-days { text-decoration: line-through; }
+/* The medicine being swapped out, beside the one coming in. Small and quiet:
+   it is what the line WAS, and the thing worth reading is what it is
+   becoming. */
+.alt-line-was {
+  flex: 0 0 auto; font-size: var(--t-sm); color: var(--ink-soft);
+  text-decoration: line-through;
+}
 /* THE LINE AND ITS TWO ACTS SHARE A ROW.
    The row chooses which line is being corrected; the buttons beside it edit
    that line or take it off. They are siblings of the radio rather than
@@ -19232,6 +19312,13 @@ button.fin-ack { cursor: pointer; }
 .alt-line-act.is-danger:hover:not(:disabled) {
   border-color: var(--danger, #b91c1c);
   background: var(--danger-soft, rgba(185, 28, 28, .08));
+}
+/* PRESSED IN, because it is a toggle and not a trigger. A bin that looks the
+   same whether or not the line is marked is a bin somebody presses twice. */
+.alt-line-act.is-danger.is-on {
+  border-color: var(--danger, #b91c1c);
+  background: var(--danger, #b91c1c);
+  color: var(--on-accent, #fff);
 }
 .alt-line-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .alt-line-qty { font-variant-numeric: tabular-nums; color: var(--ink-mid); }

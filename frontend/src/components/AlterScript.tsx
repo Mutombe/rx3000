@@ -41,7 +41,6 @@ import BusyButton from "./BusyButton";
 import { CANCELLED, useStepUp } from "./StepUp";
 import { useToast } from "./Toast";
 import InfoHint from "./InfoHint";
-import { useAsk } from "./Confirm";
 import { REMOVAL_REASONS } from "../reversal";
 import ScriptLabels from "./ScriptLabels";
 
@@ -63,6 +62,52 @@ interface Line {
    *  them: a line dispensed in two parts has two rows and the patient
    *  has the sum, not the count. */
   dispensings?: { quantity?: number | null }[];
+}
+
+/** A medicine the catalogue can be swapped to, as the picker hands it over.
+ *  The PACK price and the PACK cost despite the names - the same shape
+ *  `Line.product` carries, because both come off the catalogue. */
+interface Swap {
+  id: number; name: string; strength?: string;
+  unit_price?: number; cost_price?: number; units_per_pack?: number;
+}
+
+/** ONE LINE'S CORRECTION, BEFORE ANYBODY HAS PRESSED ANYTHING.
+ *
+ *  THIS IS THE WHOLE OF WHAT WAS WRONG WITH THIS DIALOG.
+ *
+ *  The four fields, the swap and the agreed price were each ONE piece of
+ *  state belonging to whichever row happened to be selected, and an effect
+ *  on `itemId` wiped all six every time somebody clicked a different row.
+ *  So: correct the quantity on line one, click line two to correct its
+ *  directions, and line one's correction had silently never existed. The
+ *  rows went on showing the server's figures throughout, because they were
+ *  drawn from `rx.items` and nothing was ever written there - which is why
+ *  "Save it for the correction" looked like it had done nothing. And
+ *  "Correct it" posted ONE `/alter` for the selected line, so even the edit
+ *  that survived was the only one that could ever have been sent.
+ *
+ *  Reported from the counter on 31 December 2026: "script altering is not
+ *  working at all."
+ *
+ *  A draft per line, kept until the correction is made or the dialog is
+ *  closed. The rows draw themselves from it, so what somebody typed is on
+ *  the screen; `Correct it` sends every line that differs, in one call and
+ *  behind one code - see `/prescriptions/{id}/correct`.
+ */
+interface Draft {
+  quantity: string;
+  supplyDays: string;
+  dosage: string;
+  /** The medicine this line is to become, or null to leave it alone. */
+  swapTo: Swap | null;
+  /** Marked to come off the script. Not done until `Correct it`, so it can
+   *  be undone on the row - a removal that fired on the press was the one
+   *  act in this dialog that could not be taken back by changing it back. */
+  remove: boolean;
+  /** A price already authorised for the medicine this line WILL hold, put
+   *  on the line once the correction has put that medicine there. */
+  price: { id: number; each: number; kept?: boolean; productId: number } | null;
 }
 
 /** What one unit of this line is priced at, or null where nothing is known.
@@ -184,41 +229,10 @@ export default function AlterScript({ onClose, onAltered, rxId,
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState("");
   const [itemId, setItemId] = useState<number | 0>(0);
-  const askFor = useAsk();
-  const [quantity, setQuantity] = useState("");
-  /** The medicine to swap this line to, and the search behind it. Null means
-   *  "leave it as it is", which is why it is not seeded from the line: a
-   *  product_id sent back unchanged is a no-op the server has to spot, and a
-   *  swap field pre-filled with the current medicine reads like a choice
-   *  somebody already made. */
-  const [swapTo, setSwapTo] = useState<{ id: number; name: string;
-                                         strength?: string;
-                                         /* The PACK price and PACK cost,
-                                            despite the names - the same shape
-                                            `Line.product` carries, because
-                                            both come off the catalogue. Held
-                                            so the price dialog can be opened
-                                            against the medicine coming IN. */
-                                         unit_price?: number;
-                                         cost_price?: number;
-                                         units_per_pack?: number } | null>(null);
-  /** A price authorised for the medicine being SWAPPED IN, waiting for the
-   *  swap that makes it applicable.
-   *
-   *  The old behaviour priced whatever the line holds now, so a dispenser
-   *  swapping A for B and setting a price set it on A - the medicine about to
-   *  leave the script - and B went out at the catalogue price. The server
-   *  cannot be told otherwise in that order: `_hand_set_price` refuses "an
-   *  authorisation for a different medicine", and rightly, because that check
-   *  is what stops one code becoming a standing discount.
-   *
-   *  So the authorisation is taken now, against B, and applied the moment the
-   *  swap has happened - inside the same correction, by `save`. The figure
-   *  still never travels from this screen to the line: the line quotes the
-   *  row written behind somebody's code. */
-  const [pendingPrice, setPendingPrice] =
-    useState<{ id: number; each: number; kept?: boolean;
-               productId: number } | null>(null);
+  /** EVERY LINE'S CORRECTION, KEYED BY THE LINE. See `Draft`: six pieces of
+   *  state belonging to the selected row were six pieces of work lost the
+   *  moment somebody clicked another one. */
+  const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   /** The claim a funder is still holding that this correction has made
    *  untrue, as the server worked it out. Null the rest of the time, which
    *  is most of it. */
@@ -229,9 +243,10 @@ export default function AlterScript({ onClose, onAltered, rxId,
   const [editing, setEditing] = useState<number | null>(null);
   const [swapQ, setSwapQ] = useState("");
   const [swapHits, setSwapHits] = useState<any[]>([]);
-  const [dosage, setDosage] = useState("");
-  const [supplyDays, setSupplyDays] = useState("");
   const [reason, setReason] = useState("");
+  /** SO THE BUTTON CAN POINT AT THE FIELD INSTEAD OF REFUSING TO BE PRESSED.
+   *  See `correctIt`. */
+  const whyRef = useRef<HTMLInputElement>(null);
   /** Whether the price dialog is open over this one.
    *
    *  "Can i also change the price" - asked of this modal, which could correct
@@ -256,6 +271,44 @@ export default function AlterScript({ onClose, onAltered, rxId,
   const searchRef = useRef<HTMLInputElement>(null);
 
   const line: Line | undefined = rx?.items?.find((i: Line) => i.id === itemId);
+
+  /** WHAT THE SERVER SAYS THIS LINE IS. The starting point of every draft and
+   *  the thing a draft is compared against to know whether it is a change. */
+  function baseline(l: Line): Draft {
+    return {
+      quantity: String(l.quantity ?? ""),
+      supplyDays: String(l.supply_days ?? ""),
+      dosage: l.dosage_instructions ?? "",
+      swapTo: null, remove: false, price: null,
+    };
+  }
+  /** What this line reads as NOW - the draft where one has been started, and
+   *  the server's own values where none has. Every row draws itself from
+   *  this, which is how a correction typed into the editor is on the screen
+   *  before it has been sent. */
+  const draftFor = (l: Line): Draft => drafts[l.id] ?? baseline(l);
+  function patch(l: Line | undefined, p: Partial<Draft>) {
+    if (!l) return;
+    setDrafts((d) => ({ ...d, [l.id]: { ...(d[l.id] ?? baseline(l)), ...p } }));
+  }
+  /** Is there anything on this line to send? Compared field by field against
+   *  the server, so a value typed back to what it already was is not a
+   *  correction and does not spend a code. */
+  function changed(l: Line): boolean {
+    const d = drafts[l.id];
+    if (!d) return false;
+    const was = baseline(l);
+    return d.remove || !!d.swapTo || !!d.price
+      || d.quantity !== was.quantity || d.supplyDays !== was.supplyDays
+      || d.dosage !== was.dosage;
+  }
+
+  /** The selected line's draft. Named `swapTo` and `pendingPrice` still,
+   *  because that is what the panels below are about - they are now one
+   *  line's two decisions rather than the dialog's. */
+  const draft: Draft | null = line ? draftFor(line) : null;
+  const swapTo = draft?.swapTo ?? null;
+  const pendingPrice = draft?.price ?? null;
 
   /** The list, live. Empty search means the scripts captured most recently,
    *  which is what somebody coming here to fix a typo is looking for. */
@@ -290,21 +343,16 @@ export default function AlterScript({ onClose, onAltered, rxId,
     return () => window.clearTimeout(t);
   }, [term, load, only]);
 
-  // Whatever the line holds now, so a correction starts from the current value
-  // rather than from empty — retyping a quantity that was already right is how
-  // a second mistake gets made while fixing the first.
-  useEffect(() => {
-    if (!line) return;
-    // A medicine chosen for the PREVIOUS line must not follow the cursor to
-    // this one: that is a swap nobody asked for, applied to the wrong row.
-    setSwapTo(null); setSwapQ(""); setSwapHits([]);
-    // A price agreed for a medicine that is no longer being swapped in is a
-    // price for nothing. Dropped with the line, exactly as the swap is.
-    setPendingPrice(null);
-    setQuantity(String(line.quantity ?? ""));
-    setDosage(line.dosage_instructions ?? "");
-    setSupplyDays(String(line.supply_days ?? ""));
-  }, [itemId]);
+  // THE SEARCH BOX IS THE ONLY THING THAT FOLLOWS THE CURSOR.
+  //
+  // This used to reset the quantity, the days, the directions, the swap and
+  // the agreed price every time the selection moved - which is to say it
+  // deleted the work somebody had just done on the line they were leaving.
+  // Those all live in that line's own draft now and stay there. What must
+  // NOT follow the cursor is a half-typed medicine search: "amox" left in
+  // the box while a different row is selected is an offer to swap the wrong
+  // line.
+  useEffect(() => { setSwapQ(""); setSwapHits([]); }, [itemId]);
 
   async function openId(id: number) {
     setOpening(true);
@@ -312,6 +360,10 @@ export default function AlterScript({ onClose, onAltered, rxId,
       const full = await api.get<any>(`/api/prescriptions/${id}`);
       setRx(full);
       setReason("");
+      // A DIFFERENT SCRIPT IS A DIFFERENT CORRECTION. Also the re-read after
+      // one has been made: the drafts have become the server's values, and
+      // keeping them would redraw every row as still-changed.
+      setDrafts({});
       // ONE CORRECTABLE LINE NEEDS NO CHOOSING, and three do.
       //
       // A script with a single undispensed line offered a radio group of one
@@ -358,58 +410,32 @@ export default function AlterScript({ onClose, onAltered, rxId,
     return () => clearTimeout(timer);
   }, [swapQ]);
 
-  /** Take the line off the script. Its own act, with its own confirmation:
-   *  removal is the one correction here that cannot be undone by correcting
-   *  it back, so it does not share a button with the edits. */
-  /** `which` IS PASSED, NEVER READ BACK OFF THE SELECTION.
+  /** MARK THE LINE TO COME OFF - and press it again to change your mind.
    *
-   *  The row's bin selects the line and asks in the same press, and React
-   *  has not applied the selection by the time this runs - so reading
-   *  `itemId` here would take off whichever line happened to be chosen
-   *  before. The footer's button passes the selected id; the row's passes
-   *  its own. Nothing is inferred. */
-  async function removeLine(which?: number) {
+   *  THIS USED TO FIRE ON THE PRESS, with its own confirmation and its own
+   *  reason, and go straight to the server. Three things were wrong with
+   *  that and they are the same three the rest of this dialog had:
+   *
+   *  * it spent its own authorisation code, so taking two lines off a script
+   *    was two codes with a patient waiting;
+   *  * it happened BEFORE "Correct it", so a dispenser who removed a line
+   *    and then closed the dialog had removed it anyway - the one act here
+   *    that cannot be undone by doing it again;
+   *  * and it was the only correction that did not show on the row, because
+   *    the row was already gone.
+   *
+   *  Now it is a mark on that line's draft like any other: the row says it
+   *  is coming off, the same press takes the mark back, and nothing reaches
+   *  the script until `Correct it` - where ONE code covers the whole
+   *  correction and the step-up prompt names what is about to happen.
+   */
+  function markOff(which?: number) {
     const id = which ?? itemId;
     const target = id
       ? (rx?.items ?? []).find((i: Line) => i.id === id) as Line | undefined
       : undefined;
-    if (!rx || !id || !target) return;
-    const name = target.product?.name ?? `#${target.product_id}`;
-    const go = await askFor({
-      title: `Take ${name} off ${rx.rx_number}?`,
-      body: "The line goes from the script. What has been dispensed, billed "
-        + "or entered in the register cannot be removed, and the record of "
-        + "this stays on the script with your name.",
-      field: "Why it is coming off",
-      suggestions: REMOVAL_REASONS,
-      placeholder: "Or type the reason",
-      required: true,
-      maxLength: 200,
-      confirmLabel: "Take it off",
-      destructive: true,
-    });
-    if (!go.ok) return;
-    run({
-      // DELIBERATELY NOT onClose. The edits shut the modal because correcting
-      // one line is the whole errand; a script captured with a duplicate on
-      // it usually has one more thing wrong with it, and closing after each
-      // removal means finding the script again every time.
-      shut: () => setItemId(0),
-      work: async () => {
-        const result = await guarded(
-          "script.alter",
-          (token) => api.post(`/api/prescriptions/${rx.id}/alter`, {
-            item_id: id, remove: true, reason: go.value.trim(),
-          }, token),
-          `Remove a line from ${rx.rx_number}`,
-        );
-        if (result === CANCELLED) return;
-        toast.ok(`${name} taken off ${rx.rx_number}.`);
-        await openId(rx.id);
-        onAltered?.();
-      },
-      failed: "That line could not be taken off.",
-    });
+    if (!rx || !target) return;
+    patch(target, { remove: !draftFor(target).remove });
   }
 
   /** Set this line's price, through the authorisation that owns prices.
@@ -474,31 +500,22 @@ export default function AlterScript({ onClose, onAltered, rxId,
         + `${money(asked.each)} each`,
       );
       if (said === CANCELLED) return;
-      if (swapTo) {
-        // THE LINE DOES NOT HOLD THIS MEDICINE YET, so the server would refuse
-        // the authorisation as being "for a different medicine" - which is the
-        // check that stops one code becoming a standing discount, and must not
-        // be loosened to let this through. It is applied by `save`, the moment
-        // the swap has put the medicine on the line.
-        setPendingPrice({ id: said.id, each: said.now, kept: said.kept,
-                          productId: swapTo.id });
-        toast.ok(`${target?.name} will go on at ${money(said.now)} each when `
-                 + `the correction is made.`);
-        return;
-      }
-      await api.post(
-        `/api/prescriptions/${rx.id}/items/${line.id}/price`,
-        { price_override_id: said.id });
-      toast.ok(
-        said.kept
-          ? `${target?.name} is now ${money(said.now)} each on every `
-            + `script.`
-          : `${target?.name} is ${money(said.now)} each on `
-            + `${rx.rx_number}.`);
-      // Re-read, so the row above shows the figure the server now holds
-      // rather than the one this screen hoped for.
-      await openId(rx.id);
-      onAltered?.();
+      // HELD ON THE LINE'S DRAFT, WHETHER OR NOT THERE IS A SWAP.
+      //
+      // With a swap it has to be: the line does not hold that medicine yet,
+      // and the server would refuse the authorisation as being "for a
+      // different medicine" - the check that stops one code becoming a
+      // standing discount, which must not be loosened to let this through.
+      //
+      // WITHOUT a swap it used to be posted straight onto the line, which
+      // made the price the one thing in this dialog that happened before
+      // "Correct it" - so a dispenser who set a price and then closed the
+      // dialog had changed the price anyway. Everything here waits for the
+      // same press now.
+      patch(line, { price: { id: said.id, each: said.now, kept: said.kept,
+                             productId: targetId } });
+      toast.ok(`${target?.name} goes on at ${money(said.now)} each when you `
+               + `press Correct it.`);
       },
     });
   }
@@ -506,60 +523,109 @@ export default function AlterScript({ onClose, onAltered, rxId,
   /** A price agreed in the row's editor that has not come back yet. */
   const priceInFlight = useRef<Promise<void> | null>(null);
 
-  async function save() {
-    if (!rx || !itemId) return;
+  /** EVERY LINE SOMEBODY CHANGED, IN ONE CALL AND BEHIND ONE CODE.
+   *
+   *  This used to send `/alter` for the single selected line, which is why
+   *  a dispenser who corrected three lines saw one of them corrected. It
+   *  sends `/correct` with the lot - the endpoint that applies the same
+   *  per-line rules a dispensed script needs, under one authorisation.
+   *
+   *  THE DIALOG DOES NOT CLOSE, and that is not a spinner trap: it stays
+   *  open showing the corrected rows, because the thing somebody wants to
+   *  see after pressing this is that it happened. The drafts stay on the
+   *  screen until the re-read replaces them with the server's own values,
+   *  so nothing flickers back to what it was.
+   */
+  async function correctIt() {
+    if (!rx) return;
+    const todo = lines.filter(changed);
+    if (!todo.length) {
+      toast.warn("Nothing has been changed yet. Edit a line, swap its "
+                 + "medicine, or mark one to come off.");
+      return;
+    }
+    // THE BUTTON TAKES YOU TO THE FIELD RATHER THAN REFUSING TO BE PRESSED.
+    //
+    // It used to be `disabled` until the reason was typed, and the reason
+    // field is at the bottom of a pane that scrolls - so the button was
+    // greyed out and the thing that would un-grey it was off the screen.
+    // Asked for in exactly those words: "it should just take you to the
+    // fields that required to be filled before pressing correct it".
+    if (reason.trim().length < 3) {
+      whyRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      whyRef.current?.focus();
+      toast.warn("Say why, and the correction goes on the script with your "
+                 + "name beside it.");
+      return;
+    }
+    const ask = todo.map((l) => {
+      const d = draftFor(l);
+      const was = baseline(l);
+      if (d.remove) return { item_id: l.id, remove: true };
+      return {
+        item_id: l.id,
+        remove: false,
+        quantity: d.quantity !== was.quantity && d.quantity.trim() !== ""
+          ? Number(d.quantity) : null,
+        supply_days: d.supplyDays !== was.supplyDays
+          && d.supplyDays.trim() !== "" ? Number(d.supplyDays) : null,
+        dosage_instructions: d.dosage !== was.dosage ? d.dosage : null,
+        product_id: d.swapTo ? d.swapTo.id : null,
+      };
+    });
+    //: The authorisations waiting on the lines that will hold the medicine
+    //: they were agreed for. Applied AFTER the correction, never before -
+    //: `_hand_set_price` refuses an authorisation for a different medicine,
+    //: and until the swap has been written the line still holds the old one.
+    const prices = todo
+      .filter((l) => !draftFor(l).remove && draftFor(l).price)
+      .map((l) => ({ itemId: l.id, held: draftFor(l).price! }));
+    const going = todo.length;
+
     run({
-      shut: onClose,
+      // Nothing to shut: the drafts stay on the rows until the re-read makes
+      // them the server's own values. A failure leaves them exactly where
+      // they are, which is what "put it back" would have had to do anyway.
+      shut: () => setAmend(null),
+      failed: "That correction could not be made. Nothing was changed.",
       work: async () => {
         // ANY PRICE STILL BEING AGREED LANDS FIRST, so the correction below
         // carries it rather than racing it.
         if (priceInFlight.current) await priceInFlight.current;
 
-        const result = await guarded(
+        const result = await guarded<any>(
           "script.alter",
-          (token) => api.post(`/api/prescriptions/${rx.id}/alter`, {
-            item_id: itemId,
-            quantity: quantity === "" ? null : Number(quantity),
-            dosage_instructions: dosage || null,
-            supply_days: supplyDays === "" ? null : Number(supplyDays),
-            product_id: swapTo ? swapTo.id : null,
-            reason: reason.trim(),
+          (token) => api.post(`/api/prescriptions/${rx.id}/correct`, {
+            lines: ask, reason: reason.trim(),
           }, token),
-          `Alter ${rx.rx_number}`,
+          `Correct ${rx.rx_number}: ${going} `
+          + `line${going === 1 ? "" : "s"}`,
         );
         if (result === CANCELLED) return;
-        // THE HELD PRICE, NOW THAT THE LINE HOLDS THE MEDICINE IT WAS FOR.
-        //
-        // After the swap and never before it. If this fails the correction
-        // still stands - the medicine has been swapped - so it says what is
-        // and is not done rather than reporting the whole thing as failed.
-        // THE MEDICINE THE LINE WILL HOLD, which is the incoming one where
-        // a swap was chosen and the line's own where none was. It used to
-        // compare against `swapTo?.id ?? 0`, so a price agreed in the row's
-        // editor with no swap could never match and was silently dropped.
-        if (pendingPrice
-            && pendingPrice.productId === (swapTo?.id ?? line?.product_id)) {
+
+        // THE HELD PRICES, NOW THAT THE LINES HOLD THE MEDICINES THEY WERE
+        // FOR. If one fails the correction still stands - the medicines have
+        // been swapped - so it says which part did not land rather than
+        // reporting the whole thing as failed.
+        for (const one of prices) {
           try {
             await api.post(
-              `/api/prescriptions/${rx.id}/items/${itemId}/price`,
-              { price_override_id: pendingPrice.id });
-            toast.ok(`${rx.rx_number} corrected, at `
-                     + `${money(pendingPrice.each)} each.`);
+              `/api/prescriptions/${rx.id}/items/${one.itemId}/price`,
+              { price_override_id: one.held.id });
           } catch (err) {
-            toast.warn(`${rx.rx_number} was corrected, but the price could `
-                       + `not be put on the line: `
-                       + `${errorText(err, "it was refused")}`);
+            toast.warn(`${rx.rx_number} was corrected, but `
+                       + `${money(one.held.each)} each could not be put on `
+                       + `the line: ${errorText(err, "it was refused")}`);
           }
-          setPendingPrice(null);
-          offerTheAmendment(result);
-          onAltered?.();
-          return;
         }
-        toast.ok(`${rx.rx_number} corrected.`);
+        toast.ok(result?.altered === false
+          ? `Nothing on ${rx.rx_number} was different.`
+          : `${rx.rx_number} corrected: ${going} `
+            + `line${going === 1 ? "" : "s"}.`);
+        await openId(rx.id);
         offerTheAmendment(result);
         onAltered?.();
       },
-      failed: "That correction could not be made.",
     });
   }
 
@@ -572,11 +638,16 @@ export default function AlterScript({ onClose, onAltered, rxId,
    *  this dialog shows is written until Correct it is pressed.
    */
   function keepTheEdit(v: LineEditValues) {
-    setQuantity(v.quantity);
-    setSupplyDays(v.supplyDays);
-    setDosage(v.dosage);
+    const l = line;
+    if (!l) { setEditing(null); return; }
+    // ONTO THE LINE'S OWN DRAFT, which is what the row draws itself from -
+    // so "Save it for the correction" changes the row it was opened on.
+    // These three went into state belonging to the dialog, and the row went
+    // on quoting the server, so the press did nothing anybody could see.
+    patch(l, { quantity: v.quantity, supplyDays: v.supplyDays,
+               dosage: v.dosage });
     setEditing(null);
-    if (!v.priceEach.trim() || !rx || !line) return;
+    if (!v.priceEach.trim() || !rx) return;
     // THE AUTHORISATION IS KEPT, NOT JUST STARTED.
     //
     // The editor closes on the press, as every decision in this product
@@ -584,9 +655,9 @@ export default function AlterScript({ onClose, onAltered, rxId,
     // pressed while that is still in the air, and the price would be
     // authorised against a line that had already been corrected without it -
     // agreed, recorded, and applied to nothing. `save` waits on this.
-    const target = swapTo ?? line.product;
-    const targetId = swapTo ? swapTo.id : line.product_id;
-    const before = swapTo ? catalogueEach(swapTo) : priceNow(line);
+    const target = swapTo ?? l.product;
+    const targetId = swapTo ? swapTo.id : l.product_id;
+    const before = swapTo ? catalogueEach(swapTo) : priceNow(l);
     const each = Number(v.priceEach);
     priceInFlight.current = (async () => {
       try {
@@ -596,7 +667,7 @@ export default function AlterScript({ onClose, onAltered, rxId,
             product_id: targetId,
             now: Number(each.toFixed(4)),
             was: before ?? 0,
-            quantity: line.quantity,
+            quantity: l.quantity,
             reason: v.priceReason,
             keep: false,
           }, token),
@@ -605,8 +676,8 @@ export default function AlterScript({ onClose, onAltered, rxId,
           + `${money(each)} each`,
         );
         if (said === CANCELLED) return;
-        setPendingPrice({ id: said.id, each: said.now, kept: said.kept,
-                          productId: targetId });
+        patch(l, { price: { id: said.id, each: said.now, kept: said.kept,
+                            productId: targetId } });
       } catch (err) {
         toast.warn(`That price was not agreed: `
                    + `${errorText(err, "it was refused")}`);
@@ -636,7 +707,9 @@ export default function AlterScript({ onClose, onAltered, rxId,
   const lines: Line[] = (rx?.items ?? []).map((i: Line) => ({
     ...i, dispensings: i.dispensings ?? [],
   }));
-  const ready = !!itemId && reason.trim().length >= 3;
+  /** HOW MANY LINES ARE WAITING TO BE CORRECTED. On the button, so the
+   *  press is about the whole correction rather than the selected row. */
+  const waiting = lines.filter(changed).length;
 
   /** Arrow keys move through the list and Enter opens, so a script can be found
    *  and opened without the hand leaving the keyboard — the same way the
@@ -794,6 +867,19 @@ export default function AlterScript({ onClose, onAltered, rxId,
                        patient has the sum of them, not "2". */
                     const out = (i.dispensings ?? [])
                       .reduce((n, d) => n + (d.quantity ?? 0), 0);
+                    /* WHAT THIS ROW SAYS NOW. The draft where somebody has
+                       started one, so a quantity typed into the editor is on
+                       the row the moment it is saved - which is the whole of
+                       "the updates i would have made should be persistent to
+                       show here as well". */
+                    const d = draftFor(i);
+                    const moved = changed(i);
+                    const each = d.price ? d.price.each : priceNow(i);
+                    const name = d.swapTo
+                      ? `${d.swapTo.name}${d.swapTo.strength
+                          ? ` ${d.swapTo.strength}` : ""}`
+                      : `${i.product?.name ?? `#${i.product_id}`}`
+                        + `${i.product?.strength ? ` ${i.product.strength}` : ""}`;
                     /* THE LINE AND ITS TWO ACTS, on one row.
                        The row itself still chooses which line is being
                        corrected; the two buttons beside it are their own
@@ -815,35 +901,55 @@ export default function AlterScript({ onClose, onAltered, rxId,
                                  are refused now, and the server says which. */
                               disabled={opening}
                               className={`alt-line${itemId === i.id ? " is-picked" : ""}`
-                                + `${out ? " is-gone" : ""}`}
-                              title={out
-                                ? `${out} already dispensed: the directions, `
-                                  + "diagnosis and days of supply can be "
-                                  + "corrected; the medicine cannot"
+                                + `${out ? " is-gone" : ""}`
+                                + `${moved ? " is-changed" : ""}`
+                                + `${d.remove ? " is-off" : ""}`}
+                              title={d.remove
+                                ? "Coming off the script when you press "
+                                  + "Correct it. Press the bin again to keep it."
+                                : out
+                                ? `${out} already dispensed: the stock is put `
+                                  + "right both ways if you change the "
+                                  + "medicine, and a quantity cannot go below "
+                                  + `${out}`
                                 : undefined}
                               onClick={() => setItemId(i.id)}>
                         <span className="alt-line-name tone-medicine">
-                          {i.product?.name ?? `#${i.product_id}`}
-                          {i.product?.strength ? ` ${i.product.strength}` : ""}
+                          {name}
                         </span>
-                        <span className="alt-line-qty">×{i.quantity}</span>
+                        {d.swapTo && (
+                          <span className="alt-line-was">
+                            was {i.product?.name ?? `#${i.product_id}`}
+                          </span>
+                        )}
+                        <span className="alt-line-qty">
+                          ×{d.quantity || i.quantity}
+                        </span>
                         {/* WHAT THE PENCIL CHANGES, ON THE ROW IT CHANGES IT
                             ON. The numbers moved into the editor, and a list
                             that then showed only a name would make somebody
                             open four dialogs to find the line they meant. */}
-                        {priceNow(i) !== null && (
+                        {each !== null && (
                           <span className="alt-line-each">
-                            {money(priceNow(i)!)} each
+                            {money(each)} each
                           </span>
                         )}
-                        {i.supply_days ? (
+                        {d.supplyDays ? (
                           <span className="alt-line-days">
-                            {i.supply_days}d
+                            {d.supplyDays}d
                           </span>
                         ) : null}
                         {out > 0 && (
                           <span className="badge muted">{out} dispensed</span>
                         )}
+                        {/* WHAT IS WAITING ON THIS ROW, said on the row.
+                            A correction that is typed, saved and invisible
+                            is one somebody types twice. */}
+                        {d.remove ? (
+                          <span className="badge danger">coming off</span>
+                        ) : moved ? (
+                          <span className="badge warn">changed</span>
+                        ) : null}
                       </button>
                       {/* EDIT. Opens the one line's own editor: how many,
                           how long, what the label says and what it costs,
@@ -862,12 +968,18 @@ export default function AlterScript({ onClose, onAltered, rxId,
                       {/* AND TAKE IT OFF. Red, and on the far side, because
                           it is the one correction here that cannot be
                           corrected back. It asks for its own reason. */}
-                      <button type="button" className="alt-line-act is-danger"
+                      <button type="button"
+                              className={`alt-line-act is-danger`
+                                + `${d.remove ? " is-on" : ""}`}
                               disabled={opening}
-                              title={`Take ${i.product?.name ?? "this line"} off the script`}
-                              aria-label={`Take ${i.product?.name ?? "this line"} off the script`}
-                              onClick={() => { setItemId(i.id);
-                                               void removeLine(i.id); }}>
+                              title={d.remove
+                                ? `Keep ${i.product?.name ?? "this line"} on the script`
+                                : `Take ${i.product?.name ?? "this line"} off the script`}
+                              aria-pressed={d.remove}
+                              aria-label={d.remove
+                                ? `Keep ${i.product?.name ?? "this line"} on the script`
+                                : `Take ${i.product?.name ?? "this line"} off the script`}
+                              onClick={() => { setItemId(i.id); markOff(i.id); }}>
                         <Trash size={14} weight="bold" />
                       </button>
                       </div>
@@ -881,10 +993,12 @@ export default function AlterScript({ onClose, onAltered, rxId,
                        the old rule and the reason somebody read this and
                        closed the modal. What is actually true is narrower. */
                     <p className="alt-all-gone">
-                      <Warning size={13} weight="fill" /> Every line here has been
-                      dispensed. The directions, the diagnosis and the days of
-                      supply can still be corrected; the medicine itself cannot,
-                      because the register records what left the shelf.
+                      <Warning size={13} weight="fill" /> Every line here has
+                      been dispensed. All of it can still be corrected - the
+                      medicine, the quantity upwards, the directions, the days
+                      - and the shelf is put right both ways. A line taken off
+                      puts back what went out. Only a quantity below what has
+                      already gone is refused.
                     </p>
                   )}
                 </div>
@@ -904,8 +1018,9 @@ export default function AlterScript({ onClose, onAltered, rxId,
                             <span className="muted"> · swapping in</span>
                           </span>
                           <button type="button" className="btn ghost small"
-                                  onClick={() => { setSwapTo(null); setSwapQ("");
-                                                   setPendingPrice(null); }}>
+                                  onClick={() => { patch(line, { swapTo: null,
+                                                                 price: null });
+                                                   setSwapQ(""); }}>
                             Leave it as it is
                           </button>
                         </div>
@@ -928,11 +1043,12 @@ export default function AlterScript({ onClose, onAltered, rxId,
                             .map((p: any) => (
                             <div key={p.id} className="product-pick"
                                  role="button" tabIndex={0}
-                                 onClick={() => { setSwapTo(p); setSwapQ(""); }}
+                                 onClick={() => { patch(line, { swapTo: p });
+                                                  setSwapQ(""); }}
                                  onKeyDown={(e) => {
                                    if (e.key === "Enter" || e.key === " ") {
                                      e.preventDefault();
-                                     setSwapTo(p); setSwapQ("");
+                                     patch(line, { swapTo: p }); setSwapQ("");
                                    }
                                  }}>
                               <span><b className="tone-medicine">{p.name}</b> {p.strength ?? ""}</span>
@@ -1035,17 +1151,35 @@ export default function AlterScript({ onClose, onAltered, rxId,
                       </div>
                     </div>
 
-                    <div className="field">
-                      <label>Why</label>
-                      <input value={reason} onChange={(e) => setReason(e.target.value)}
-                             placeholder="e.g. prescriber wrote 60, captured as 30" />
-                      <span className="field-hint">
-                        Written into the script with your name. A silent edit is
-                        indistinguishable from a mistake.
-                      </span>
-                    </div>
                   </>
                 )}
+
+                {/* AND THE REASON, WHATEVER IS SELECTED.
+                    It sat inside the block above, which only draws when a
+                    row is chosen - so on a script with more than one line
+                    (nothing is pre-selected, deliberately) the field the
+                    correction cannot go without was not on the screen at
+                    all. It is about the whole correction, not the selected
+                    row, so it belongs out here with the list. */}
+                <div className="field alt-why">
+                  <label htmlFor="alt-why">Why</label>
+                  {/* ONE REASON FOR THE WHOLE CORRECTION, not one per line.
+                      Every line being corrected is being corrected for the
+                      same reason - that is what makes it one correction and
+                      one code - and asking four times produced four copies
+                      of the same sentence. */}
+                  <input id="alt-why" ref={whyRef} value={reason}
+                         list="alt-why-said" maxLength={200}
+                         onChange={(e) => setReason(e.target.value)}
+                         placeholder="e.g. prescriber wrote 60, captured as 30" />
+                  <datalist id="alt-why-said">
+                    {REMOVAL_REASONS.map((r) => <option key={r} value={r} />)}
+                  </datalist>
+                  <span className="field-hint">
+                    Written into the script with your name. A silent edit is
+                    indistinguishable from a mistake.
+                  </span>
+                </div>
                 </div>
                 )}
               </>
@@ -1082,7 +1216,9 @@ export default function AlterScript({ onClose, onAltered, rxId,
                 && line.unit_price_override !== undefined
                 ? `Agreed on ${rx?.rx_number ?? "this script"}.`
                 : "What the catalogue asks for it."}
-            initial={{ quantity, supplyDays, dosage }}
+            initial={{ quantity: draft?.quantity ?? "",
+                       supplyDays: draft?.supplyDays ?? "",
+                       dosage: draft?.dosage ?? "" }}
             onSave={keepTheEdit}
             onClose={() => setEditing(null)} />
         )}
@@ -1137,8 +1273,9 @@ export default function AlterScript({ onClose, onAltered, rxId,
               it asks for its own. */}
           {line && (
             <button type="button" className="btn ghost alt-remove"
-                    onClick={() => removeLine()}>
-              <Trash size={14} weight="bold" /> Take this line off
+                    onClick={() => markOff()}>
+              <Trash size={14} weight="bold" />
+              {draft?.remove ? " Keep this line on" : " Take this line off"}
             </button>
           )}
           {/* THE SAME SCRIPT, ON THE COUNTER'S OWN TABLE.
@@ -1160,9 +1297,16 @@ export default function AlterScript({ onClose, onAltered, rxId,
               <Table size={14} weight="bold" /> Open in the console
             </button>
           )}
-          <BusyButton className="btn primary" disabled={!ready} onClick={save}
+          {/* NEVER MUTED. A disabled primary button is a dead end:
+              it says something is missing and not what, and here the
+              thing missing was usually the Why field at the bottom of a
+              pane that scrolls. It presses, and it takes you to what it
+              needs. */}
+          <BusyButton className="btn primary" onClick={correctIt}
                       busyLabel="Correcting…"><PencilSimple size={14} weight="bold" /> 
-            Correct it
+            {waiting > 0
+              ? `Correct ${waiting} line${waiting === 1 ? "" : "s"}`
+              : "Correct it"}
           </BusyButton>
         </div>
         )}
@@ -1185,7 +1329,7 @@ export default function AlterScript({ onClose, onAltered, rxId,
         <SetThePrice
           name={target.name}
           strength={target.strength}
-          quantity={line.quantity}
+          quantity={Number(draft?.quantity) || line.quantity}
           shelf={(Number(target.unit_price) || 0) / pack}
           cost={(Number(target.cost_price) || 0) / pack}
           current={swapTo ? catalogueEach(swapTo) : (priceNow(line) ?? 0)}

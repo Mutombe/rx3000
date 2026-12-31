@@ -255,6 +255,12 @@ def _rx_loaded(query):
         joinedload(Prescription.patient),
         joinedload(Prescription.doctor),
         selectinload(Prescription.items).joinedload(PrescriptionItem.product),
+        # WHAT HAS GONE OUT, in ONE more query for the whole page rather than
+        # one per line. `PrescriptionItemOut.dispensings` is read by every
+        # screen that corrects a script; left to the lazy loader it is the
+        # N+1 this function exists to prevent.
+        selectinload(Prescription.items)
+        .selectinload(PrescriptionItem.dispensings),
     )
 
 

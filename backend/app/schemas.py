@@ -851,6 +851,31 @@ class PrescriptionItemOut(ORM):
     #: wrong. It is also what makes a repeat of a combination keep the
     #: arrangement that got it paid last month.
     components: list["ClaimComponentOut"] = []
+    #: WHAT HAS ALREADY GONE OUT AGAINST THIS LINE, and it was never sent.
+    #:
+    #: Every screen that corrects a script needs it, and three of them
+    #: already read `item.dispensings` as though it were here: the alter
+    #: dialog styles a supplied row differently, badges it "N dispensed",
+    #: and warns when every line on the script has gone - none of which has
+    #: ever appeared, because the field was not on the wire. The console's
+    #: Finish button reads it too, to know whether a press on a script
+    #: opened through Alter is handing anything over or only writing a
+    #: correction.
+    #:
+    #: The QUANTITY and nothing else. Who dispensed it, when, and against
+    #: which sale are all real questions and all answered elsewhere; what
+    #: these screens ask is "how much of this line has left the shelf", and
+    #: a fuller object here would be a second place for the dispensing
+    #: record to be read from.
+    #:
+    #: EAGERLY LOADED BY `_rx_loaded`. Left lazy this is a query per line on
+    #: a list of a hundred scripts - the exact N+1 that comment is about.
+    dispensings: list["DispensedSoFar"] = []
+
+
+class DispensedSoFar(ORM):
+    """How much of one line went out, once."""
+    quantity: int = 0
 
 
 class ClaimComponentOut(ORM):
