@@ -22,11 +22,13 @@
  * their own code, and the note records them.
  */
 import {
-  ArrowLeft, Trash, Truck,
+  ArrowLeft, Plus, Trash, Truck,
 } from "@phosphor-icons/react";
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
+import BulkBar, { SelectAll, SelectRow } from "../components/BulkBar";
+import Choice from "../components/Choice";
 import Select from "../components/Select";
 import { CANCELLED, useStepUp } from "../components/StepUp";
 import { useToast } from "../components/Toast";
@@ -39,8 +41,30 @@ type Branch = { id: number; name: string; active: boolean };
  *  this screen could not say what a quantity was in boxes. Optional because
  *  most of this catalogue has never been told - 84% of it - and one means
  *  the pack IS the unit. */
+/** `here` is DISPENSABLE UNITS ON THE SHELF AT THE BRANCH THIS IS LEAVING,
+ *  which the server counts for us - see `at_branch` on `GET /api/products`.
+ *  Null where nobody has said which branch yet, and that is a different
+ *  statement from zero: one is "we have not counted", the other is "there
+ *  are none". The screen says which. */
 type Product = { id: number; name: string; stock_code?: string;
-                 units_per_pack?: number };
+                 units_per_pack?: number; here?: number | null };
+
+/** The most results worth putting on a screen at once, and one more asked
+ *  for so the screen can tell "exactly fifty" from "fifty of hundreds".
+ *
+ *  IT WAS EIGHT, AND IT SAID NOTHING. Typing `amo` at Care Xpress matches
+ *  248 products in the catalogue; the picker showed eight of them and gave
+ *  no sign the other 240 existed, which is what "I can only get four
+ *  products into a transfer" turned out to be. Eight was not a cap anybody
+ *  chose for this screen - it is the shortlist length a typeahead wants,
+ *  and this is not a typeahead, it is somebody loading a van. */
+const SHOW = 50;
+
+/** What a unit count comes to in whole packs and loose units. */
+function packsAndLoose(units: number, perPack: number) {
+  const each = Math.max(1, Math.floor(perPack || 1));
+  return { packs: Math.floor(units / each), loose: units % each, each };
+}
 /** `quantity` is LOOSE UNITS and `packs` is whole boxes. What is sent is
  *  always units - `unitsOn` multiplies the boxes out - because branch stock
  *  is summed from `StockBatch.quantity_remaining` and that is units.
@@ -66,6 +90,25 @@ export default function RaiseTransferNote() {
   const navigate = useNavigate();
   const { guarded, prompt } = useStepUp();
 
+  /* SENDING AND ASKING ARE TWO ACTS, AND THE PERSON SAYS WHICH.
+   *
+   * This was inferred from a capability and the inference could never fire.
+   * `mayOnlyAsk` below is `!maySend && mayAsk`, and `permissions.py` grants
+   * `stock.transfer` to every role in the product - admin, manager,
+   * supervisor, pharmacist, assistant AND cashier. So `maySend` is true for
+   * everybody, `mayOnlyAsk` is false for everybody, and the asking path
+   * written for the till was unreachable code on a screen that also would
+   * not show it: the Branches feed labelled its own button the same way,
+   * off the same always-true test. The capability was not the question. A
+   * shop manager who can send stock still needs to ask the next branch for
+   * amoxil, and only they know which of the two they are doing.
+   *
+   * `?ask=1` so the feed can link straight into the right one. */
+  const [params] = useSearchParams();
+  const [act, setAct] = useState<"send" | "ask">(
+    params.get("ask") ? "ask" : "send");
+  const asking = act === "ask";
+
   const [branches, setBranches] = useState<Branch[] | null>(null);
   const [fromId, setFromId] = useState<number | "">("");
   const [toId, setToId] = useState<number | "">("");
@@ -73,6 +116,20 @@ export default function RaiseTransferNote() {
   const [lines, setLines] = useState<Line[]>([]);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Product[]>([]);
+  /* Still waiting on the server, as distinct from "asked and the answer was
+     nothing". Without it the panel reads "Nothing matches" for the 220ms of
+     the debounce on every keystroke, which is a screen telling somebody
+     their medicine does not exist while they are still typing its name. */
+  const [looking, setLooking] = useState(false);
+  /* TICKED, AND IT SURVIVES THE NEXT SEARCH.
+     A van manifest is not one search: it is amoxil, then paracetamol, then
+     whatever else is on the list in somebody's hand. Clearing the ticks when
+     the query changes would make multi-select useful only inside a single
+     word. The bar at the foot of the screen carries the count the whole
+     time, so nothing is ticked out of sight without being said. The product
+     itself is kept, not just its id, because the row it came from is gone
+     from the screen by the time Add is pressed. */
+  const [picked, setPicked] = useState<Map<number, Product>>(new Map());
   /* The keyboard's place in the list. Type, look down, Enter - the same
      three movements as the receiving screen, because a hand reaching for
      the next carton does not change between the two. */
@@ -112,24 +169,59 @@ export default function RaiseTransferNote() {
    */
   const { me } = useSession();
   const myBranch = me?.branch ?? null;
-  const mayChooseFrom = !!me?.all_branches || !myBranch;
+  /* WHICHEVER END IS MINE IS THE ONE THAT IS SETTLED, and which end that is
+     depends on the act. Sending, the stock leaves MY shelf, so From is
+     mine. Asking, it arrives at MY shelf, so To is mine - and the server
+     says the same thing from its side: `request_note` refuses unless the
+     caller is placed at the branch the stock is coming TO, because a
+     request addressed anywhere else puts stock on a third party's shelf in
+     their name. With From pinned to the asker's own shop, as it was, every
+     request this screen could have raised would have been refused. */
+  const freeHand = !!me?.all_branches || !myBranch;
+  const mayChooseFrom = freeHand || asking;
+  const mayChooseTo = freeHand || !asking;
   useEffect(() => {
     // Only ever FILLS it, never moves it: somebody who may choose and has
     // chosen must not have the choice taken back on the next render.
     if (!mayChooseFrom && myBranch && fromId === "") setFromId(myBranch.id);
-  }, [mayChooseFrom, myBranch, fromId]);
+    if (!mayChooseTo && myBranch && toId === "") setToId(myBranch.id);
+  }, [mayChooseFrom, mayChooseTo, myBranch, fromId, toId]);
 
+  /** Changing the act reverses the note, because the words have reversed.
+   *
+   *  Somebody who has picked both shops and then realises they meant to ASK
+   *  means the same two shops the other way round - they do not mean to ask
+   *  the shop they were about to send to. Leaving the ids where they sat
+   *  would quietly address the request to the wrong branch. */
+  function changeAct(next: "send" | "ask") {
+    if (next === act) return;
+    setAct(next);
+    setFromId(toId);
+    setToId(fromId);
+  }
+
+  /* THE SEARCH FOLLOWS THE BRANCH IT IS LEAVING FROM.
+     `at_branch` is what makes the stock figures the shelf this van is being
+     loaded off, rather than the shelf the person pressing the keys happens
+     to stand at - which for head office is a different city. So the query
+     re-runs when From moves, or the numbers beside each medicine would be
+     the last branch's. */
   useEffect(() => {
     const q = query.trim();
-    if (q.length < 2) { setFound([]); return; }
+    if (q.length < 2) { setFound([]); setLooking(false); return; }
     let alive = true;
+    setLooking(true);
     const t = window.setTimeout(() => {
-      api.get<Product[]>(`/api/products?q=${encodeURIComponent(q)}&limit=8`)
-        .then((rows) => { if (alive) { setFound(rows ?? []); setCursor(0); } })
-        .catch(() => { if (alive) setFound([]); });
+      const at = fromId === "" ? "" : `&at_branch=${fromId}`;
+      api.get<Product[]>(
+        `/api/products?q=${encodeURIComponent(q)}&limit=${SHOW + 1}${at}`)
+        .then((rows) => {
+          if (alive) { setFound(rows ?? []); setCursor(0); setLooking(false); }
+        })
+        .catch(() => { if (alive) { setFound([]); setLooking(false); } });
     }, 220);
     return () => { alive = false; window.clearTimeout(t); };
-  }, [query]);
+  }, [query, fromId]);
 
   function add(p: Product) {
     // A product already on the note is not added twice. Two lines of the
@@ -143,6 +235,43 @@ export default function RaiseTransferNote() {
     setQuery("");
     setFound([]);
     setCursor(0);
+    setPicked(new Map());
+  }
+
+  /** Everything ticked, onto the note in one movement.
+   *
+   *  SILENT ABOUT THE ONES ALREADY THERE, where `add` complains. One product
+   *  picked twice is somebody's slip and worth saying; a batch of twelve that
+   *  includes one already on the note is not a mistake, it is a list, and a
+   *  toast per duplicate would bury the eleven that landed. The count says
+   *  what happened. */
+  function addPicked() {
+    const already = new Set(lines.map((l) => l.product.id));
+    const fresh = [...picked.values()].filter((p) => !already.has(p.id));
+    if (fresh.length === 0) {
+      toast.error(picked.size === 1
+        ? "That one is already on this note."
+        : "All of those are already on this note.");
+      setPicked(new Map());
+      return;
+    }
+    setLines((was) => [...was,
+      ...fresh.map((p) => ({ product: p, quantity: "", packs: "" }))]);
+    const skipped = picked.size - fresh.length;
+    toast.ok(`${fresh.length} product${fresh.length === 1 ? "" : "s"} added`
+      + (skipped ? `, ${skipped} already on the note.` : "."));
+    setPicked(new Map());
+    setQuery("");
+    setFound([]);
+    setCursor(0);
+  }
+
+  function tick(p: Product) {
+    setPicked((was) => {
+      const next = new Map(was);
+      if (next.has(p.id)) next.delete(p.id); else next.set(p.id, p);
+      return next;
+    });
   }
 
   function setQty(id: number, value: string) {
@@ -161,7 +290,33 @@ export default function RaiseTransferNote() {
   // sends; without it, `stock.request_transfer` asks. Both are checked again
   // on the server - this only decides what the screen says and where it posts.
   const maySend = useCan("stock.transfer");
-  const mayOnlyAsk = !maySend && useCan("stock.request_transfer");
+  const mayAsk = useCan("stock.request_transfer");
+  /* The act is what decides where this posts, and the capability only
+     decides whether that act is OFFERED. Somebody who holds one of the two
+     never sees the other, so `act` can never name something they may not
+     do - and the server checks both again regardless. */
+  const asks = asking || !maySend;
+
+  /* WHAT THE PANEL IS ACTUALLY SHOWING. One more than SHOW is asked for, so
+     the extra row is evidence that there are more rather than a row to
+     draw. */
+  const shown = found.slice(0, SHOW);
+  const more = found.length > SHOW;
+  const onNote = new Set(lines.map((l) => l.product.id));
+  const fromName = branches?.find((b) => b.id === fromId)?.name ?? "";
+  const tickable = shown.filter((p) => !onNote.has(p.id));
+  const allShownTicked =
+    tickable.length > 0 && tickable.every((p) => picked.has(p.id));
+
+  /** The header tick: everything on screen that is not already on the note. */
+  function tickAllShown() {
+    setPicked((was) => {
+      const next = new Map(was);
+      if (allShownTicked) tickable.forEach((p) => next.delete(p.id));
+      else tickable.forEach((p) => next.set(p.id, p));
+      return next;
+    });
+  }
 
   const ready =
     fromId !== "" && toId !== "" && lines.length > 0
@@ -172,15 +327,14 @@ export default function RaiseTransferNote() {
     setBusy(true);
     try {
       const where = branches?.find((b) => b.id === fromId)?.name ?? "that branch";
-      // A TILL THAT MAY ONLY ASK, ASKS.
+      // ASKING POSTS SOMEWHERE ELSE, AND MOVES NOTHING.
       //
       // Sending stock draws it off a shelf and claims what left, which is the
-      // holding shop's act - a till operator holds `stock.request_transfer`
-      // and not `stock.transfer`. Rather than a second screen that would be
-      // this one with the custody block hidden, the same screen posts to the
+      // holding shop's act. Rather than a second screen that would be this
+      // one with the custody block hidden, the same screen posts to the
       // request route, where nothing moves until the shop holding the stock
       // agrees. No step-up either: there is nothing to authorise.
-      if (mayOnlyAsk) {
+      if (asks) {
         const asked = await api.post<{ reference: string; message: string;
                                        id: number }>(
           "/api/transfers/notes/requests",
@@ -193,7 +347,18 @@ export default function RaiseTransferNote() {
             notes,
           });
         toast.ok(asked.message || `${asked.reference} asked.`);
-        navigate(`/transfers/notes/${asked.id}`);
+        /* THE FEED, NOT THE NOTE. This read `/transfers/notes/<id>`, which
+           is not a route in this application and never has been - the only
+           note route is `/branches/transfers/:id`, and React Router sent
+           the whole thing to the Command Centre. Nobody saw it because
+           nobody could reach this branch of the code.
+           And the note page is the wrong destination anyway: it is
+           `CountTransferIn`, and there is nothing to count in - nothing has
+           left anybody's shelf. The feed is where a request lives until the
+           other shop answers it, under "Going out" for them and "Coming to
+           us" here, so it is the page that can act on what was just
+           raised. */
+        navigate("/branches/transfers");
         return;
       }
       const got = await guarded(
@@ -236,11 +401,19 @@ export default function RaiseTransferNote() {
       <div className="page-head">
         <div>
           <h1>
-            <Truck size={22} /> Send stock to another branch
+            {asks ? <Plus size={22} weight="bold" /> : <Truck size={22} />}
+            {asks ? " Ask another branch for stock"
+                  : " Send stock to another branch"}
             <InfoHint label="What this page is">
-              One note, however many products are going. It leaves the sending
-              shelf now and arrives when somebody at the other end counts it
-              in.
+              {asks
+                ? <>One note, however many products you need. Nothing leaves
+                    anybody&rsquo;s shelf until the shop you are asking
+                    agrees - and they can agree to part of it, line by line,
+                    if they only have some. What they agree to becomes the
+                    transfer, carrying this request with it.</>
+                : <>One note, however many products are going. It leaves the
+                    sending shelf now and arrives when somebody at the other
+                    end counts it in.</>}
             </InfoHint>
           </h1>
         </div>
@@ -250,9 +423,26 @@ export default function RaiseTransferNote() {
       </div>
 
       <div className="card tn-form">
+        {/* OFFERED ONLY WHERE THERE IS A CHOICE. Somebody who holds just one
+            of the two capabilities is not being asked a question they
+            cannot answer; the heading above already says which act they are
+            performing. */}
+        {maySend && mayAsk && (
+          <div className="field tn-act">
+            <label>What this note is</label>
+            <Choice
+              value={act}
+              onChange={(v) => changeAct(v as "send" | "ask")}
+              options={[
+                { value: "send", label: "I am sending stock" },
+                { value: "ask", label: "I am asking for stock" },
+              ]}
+            />
+          </div>
+        )}
         <div className="form-row">
           <div className="field">
-            <label>From</label>
+            <label>{asks ? "Ask this branch" : "From"}</label>
             {mayChooseFrom ? (
               <Select
                 value={String(fromId ?? "")}
@@ -275,14 +465,27 @@ export default function RaiseTransferNote() {
             )}
           </div>
           <div className="field">
-            <label>To</label>
-            <Select
-              value={String(toId ?? "")}
-              onChange={(v) => setToId(v === "" ? "" : Number(v))}
-              options={[{ value: "", label: branches === null ? "Loading…" : "Choose…" },
-                        ...live.filter((b) => b.id !== fromId)
-                          .map((b) => ({ value: String(b.id), label: b.name }))]}
-            />
+            <label>{asks ? "Bring it to" : "To"}</label>
+            {mayChooseTo ? (
+              <Select
+                value={String(toId ?? "")}
+                onChange={(v) => setToId(v === "" ? "" : Number(v))}
+                options={[{ value: "", label: branches === null ? "Loading…" : "Choose…" },
+                          ...live.filter((b) => b.id !== fromId)
+                            .map((b) => ({ value: String(b.id), label: b.name }))]}
+              />
+            ) : (
+              /* The same settled fact as From carries when sending, on the
+                 other side of the note, because asking reverses which end
+                 is mine. */
+              <p className="tn-is">
+                {myBranch?.name}
+                <span className="muted small">
+                  {" "}&mdash; where you work, so it is where the stock is
+                  coming to
+                </span>
+              </p>
+            )}
           </div>
         </div>
 
@@ -316,24 +519,72 @@ export default function RaiseTransferNote() {
         </div>
       </div>
 
-      {found.length > 0 && (
+      {(looking || query.trim().length >= 2) && (
         <div className="card tn-hits">
+          {/* WHAT THE LIST IS, BEFORE THE LIST. How many matched, whether
+              this is all of them, and - the question somebody picking stock
+              to send actually has - which shelf the figures beside each
+              medicine are counted on. */}
+          <div className="tn-hits-head">
+            <span className="tn-hits-count">
+              {looking ? "Looking…"
+                : found.length === 0
+                  ? <>Nothing in the catalogue matches
+                      {" "}<b>{query.trim()}</b>.</>
+                  : more
+                    ? <>More than <b>{SHOW}</b> match. These are the first{" "}
+                        {SHOW} by name — type a little more to narrow it.</>
+                    : <><b>{found.length}</b>{" "}
+                        {found.length === 1 ? "match" : "matches"}.</>}
+            </span>
+            {shown.length > 0 && (
+              <span className="tn-hits-at">
+                {fromName
+                  ? `In stock at ${fromName}`
+                  : "Choose where it is leaving from to see what is in stock"}
+              </span>
+            )}
+          </div>
+          {shown.length > 0 && (
+          <div className="tn-hits-scroll">
           <table className="dt">
             <thead>
               <tr>
+                <SelectAll checked={allShownTicked} onChange={tickAllShown}
+                           width={44} />
                 <th className="col-code">Stock code</th>
                 <th>Medicine</th>
+                {/* THE SAME TWO COLUMNS AS THE NOTE BELOW, in the same
+                    order, because they are the same question asked twice:
+                    what is on the shelf, then what is going on the van.
+                    Reading "4 packs and 11" above a box you then type 2
+                    into is the whole point of showing it here at all. */}
+                <th className="num col-packs">Packs</th>
+                <th className="num col-count">Units</th>
+                <th className="col-bin"><span className="sr-only">Add</span></th>
               </tr>
             </thead>
             <tbody>
-              {found.map((p, i) => (
-                /* THE WHOLE ROW IS THE BUTTON, as it is on the receiving
-                   screen. A small target at one end of a line somebody is
-                   already reading is the slowest way to pick from a list. */
+              {shown.map((p, i) => {
+                const on = onNote.has(p.id);
+                const { packs, loose, each } =
+                  packsAndLoose(Math.max(0, Number(p.here) || 0),
+                                Number(p.units_per_pack) || 1);
+                const counted = p.here !== null && p.here !== undefined;
+                return (
+                /* THE WHOLE ROW IS STILL THE BUTTON, as it is on the
+                   receiving screen: a small target at one end of a line
+                   somebody is already reading is the slowest way to pick
+                   from a list. The tick beside it does NOT add - `SelectRow`
+                   stops the click for the whole cell, not just the 14px box,
+                   so reaching for the tick and missing it by a few pixels
+                   cannot put a product on the note instead. */
                 <tr key={p.id}
-                    className={`rcv-hit${i === cursor ? " on" : ""}`}
+                    className={`rcv-hit${i === cursor ? " on" : ""}`
+                               + (on ? " tn-on-note" : "")}
                     tabIndex={0} role="button"
-                    aria-label={`Put ${p.name} on this note`}
+                    aria-label={on ? `${p.name} is already on this note`
+                                   : `Put ${p.name} on this note`}
                     onMouseEnter={() => setCursor(i)}
                     onClick={() => add(p)}
                     onKeyDown={(e) => {
@@ -341,16 +592,67 @@ export default function RaiseTransferNote() {
                         e.preventDefault(); add(p);
                       }
                     }}>
+                  <SelectRow checked={picked.has(p.id)}
+                             onChange={() => tick(p)} />
                   <td className="mono">
                     {p.stock_code || "no code on file"}
                   </td>
-                  <td>{p.name}</td>
+                  <td><span className="tone-medicine">{p.name}</span></td>
+                  {/* A PACK FIGURE IS ONLY PRINTED WHERE THERE IS A PACK.
+                      84% of this catalogue has never been told its pack size
+                      - 14,728 of 17,507 lines at one pharmacy - and for all
+                      of those the pack IS the unit. Dividing by one and
+                      printing the same number in both columns would be a
+                      made-up fact in the column somebody reads first. */}
+                  <td className="num">
+                    {!counted ? <span className="tn-soft">not counted</span>
+                      : each > 1 ? <span className="tn-have">{packs}</span>
+                        : <span className="tn-soft"
+                                title="No pack size on file, so this counts in single units">
+                            single units
+                          </span>}
+                  </td>
+                  <td className="num">
+                    {counted
+                      ? <span className={loose || packs ? "tn-have" : "tn-dry"}>
+                          {each > 1 ? loose : Number(p.here) || 0}
+                        </span>
+                      : <span className="tn-soft">not counted</span>}
+                  </td>
+                  <td className="num">
+                    {on ? (
+                      <span className="tn-soft">on the note</span>
+                    ) : (
+                      <button
+                        className="icon-btn tn-add"
+                        aria-label={`Put ${p.name} on this note`}
+                        title="Put this on the note"
+                        onClick={(e) => { e.stopPropagation(); add(p); }}
+                      >
+                        <Plus size={15} weight="bold" />
+                      </button>
+                    )}
+                  </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
+          </div>
+          )}
         </div>
       )}
+
+      {/* EVERYTHING TICKED, WHEREVER IT WAS TICKED. The bar is the house
+          one, fixed to the foot of the window, so a manifest built out of
+          four different searches is never a count somebody has lost sight
+          of. */}
+      <BulkBar count={picked.size} noun="product"
+               onClear={() => setPicked(new Map())}>
+        <button className="btn primary sm" onClick={addPicked}>
+          Add to the note
+        </button>
+      </BulkBar>
 
       {lines.length > 0 && (
         <div className="card">
@@ -413,9 +715,14 @@ export default function RaiseTransferNote() {
                         onChange={(e) => setPacks(l.product.id, e.target.value)}
                       />
                     ) : (
+                      /* IT WAS AN EM DASH with the explanation hidden in a
+                         tooltip nobody hovers. The column beside it in the
+                         search panel above says "single units" in words, and
+                         two different marks for one fact on one screen is
+                         the reader's problem, not the writer's. */
                       <span className="tn-no-packs"
                             title="This comes as single units, so there are no packs to count">
-                        &mdash;
+                        single units
                       </span>
                     )}
                   </td>
@@ -456,6 +763,14 @@ export default function RaiseTransferNote() {
         </div>
       )}
 
+      {/* NOTHING IS BEING CARRIED YET, SO NOBODY IS CARRYING IT.
+          A request names no driver and no vehicle because no van has been
+          loaded - the shop being asked decides what goes, and they fill
+          this in when they agree. Asking somebody for a vehicle
+          registration for a journey that may never happen is a form
+          collecting a fact that does not exist. */}
+      {!asks && (
+      <>
       {/* The custody details, off their own form. Optional, every one of
           them: a note raised at a counter with no van involved should not be
           blocked on a vehicle registration that does not exist. */}
@@ -493,6 +808,25 @@ export default function RaiseTransferNote() {
           />
         </div>
       </div>
+      </>
+      )}
+
+      {/* A REQUEST STILL GETS TO SAY WHY, which is the one part of the
+          block above that means something before anything has moved: "for
+          a patient waiting at the counter" is what decides whether the
+          other shop goes and looks now or on Friday. */}
+      {asks && (
+        <div className="card tn-form">
+          <div className="field">
+            <label>Anything to say about it</label>
+            <input
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="e.g. a patient is waiting for this"
+            />
+          </div>
+        </div>
+      )}
 
       <div className="card sheet-foot">
         <p className="muted">
@@ -501,11 +835,16 @@ export default function RaiseTransferNote() {
             : !ready
               ? "Every line needs a quantity, and both branches have to be "
                 + "chosen."
-              : `${lines.length} line${lines.length === 1 ? "" : "s"} leaving `
-                + `now. Nobody can count it in until it has been sent.`}
+              : asks
+                ? `${lines.length} line${lines.length === 1 ? "" : "s"} to ask `
+                  + `for. Nothing leaves their shelf until they agree, and `
+                  + `they can agree to part of it.`
+                : `${lines.length} line${lines.length === 1 ? "" : "s"} leaving `
+                  + `now. Nobody can count it in until it has been sent.`}
         </p>
         <button className="btn primary" disabled={!ready || busy} onClick={send}>
-          {busy ? "Sending…" : "Send it"}
+          {busy ? (asks ? "Asking\u2026" : "Sending\u2026")
+                : (asks ? "Ask for it" : "Send it")}
         </button>
       </div>
     </div>

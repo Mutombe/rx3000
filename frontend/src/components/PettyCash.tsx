@@ -15,7 +15,7 @@
  *  receipt was actually seen, and the list shows which entries have no receipt
  *  behind them.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText, fmtDateTime, money } from "../api";
 import { drawerIsWired, openTheDrawer } from "../labelRun";
 import { useStepUp, CANCELLED } from "./StepUp";
@@ -46,7 +46,28 @@ const CATEGORIES = [
   "Staff welfare", "Bank charges", "Other",
 ];
 
-export default function PettyCash() {
+/** THE BUTTON CAN BE SOMEWHERE ELSE, BECAUSE ON ONE PAGE IT HAS TO BE.
+ *
+ *  Reported: "why are there no CRUD buttons in the till expenses page, I
+ *  don't even see where they can add an expense at all." Every control was
+ *  already there - a primary button, a pencil on each row, an undo on each
+ *  row. What was not there was the word. The page is called Till Expenses,
+ *  this card is called Petty cash, and the button said "Record a movement",
+ *  so somebody looking to add an expense read three screensful and never
+ *  met the word they came with; and the one act the page exists for sat in
+ *  the middle of it, while every other page in the product puts its primary
+ *  act in the page head.
+ *
+ *  So the owner of this card may put the trigger where that page needs it.
+ *  Uncontrolled by default, which is what the shifts screen still wants.
+ */
+export default function PettyCash({ open: openIs, onOpen, hideTrigger }: {
+  /** Controlled, where the page outside owns the button. */
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
+  /** Draw the card without its own button, because the page drew one. */
+  hideTrigger?: boolean;
+} = {}) {
   const toast = useToast();
   const askFor = useAsk();
   const { guarded, prompt } = useStepUp();
@@ -56,7 +77,16 @@ export default function PettyCash() {
   const { q, setQ, shown } = useSearch(list?.entries ?? [], (e) =>
     [e.description, e.category, e.reference, e.user]);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [openOwn, setOpenOwn] = useState(false);
+  /* Controlled when the page outside passed one, its own otherwise. The
+     form still opens itself for a correction - `startAfresh` and the
+     pencil both call `setOpen` - so the setter has to tell the page, or a
+     page holding the button would show "Record" over an open form. */
+  const open = openIs === undefined ? openOwn : openIs;
+  const setOpen = (to: boolean) => {
+    if (openIs === undefined) setOpenOwn(to);
+    onOpen?.(to);
+  };
   /** The movement being corrected, if one is.
    *
    *  THERE WAS NO WAY TO CORRECT ONE AT ALL. The screen could add a payout
@@ -97,6 +127,20 @@ export default function PettyCash() {
   }, [toast]);
 
   useEffect(load, [load]);
+
+  /* OPENED FROM OUTSIDE MEANS A NEW ONE.
+     The card's own button cleared the form before opening it; a page that
+     owns the button cannot, so it is cleared here. Only on the way OPEN,
+     and only when nothing is being corrected - `correctThis` fills the
+     form and then opens it, and wiping that would make the pencil a button
+     that blanks the row you pressed it on. */
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (openIs !== undefined && open && !wasOpen.current && editing === null) {
+      startAfresh();
+    }
+    wasOpen.current = open;
+  });
 
   /** Put a row's values into the form and open it on that row. */
   function correctThis(e: Entry) {
@@ -241,7 +285,7 @@ export default function PettyCash() {
       {prompt}
       <HintedHeading
         hint="Money that left or entered the drawer without a sale. Counted into what the till should hold, so anything not recorded here shows up as a variance somebody has to explain."
-        right={
+        right={hideTrigger ? undefined : (
           /* A PRIMARY BUTTON, BECAUSE IT IS WHAT THE SCREEN IS FOR.
              It was `secondary small` tucked into a heading, which on a page
              called Till Expenses is the one act somebody came to do, drawn
@@ -253,9 +297,9 @@ export default function PettyCash() {
                     if (open) { setOpen(false); startAfresh(); }
                     else { startAfresh(); setOpen(true); }
                   }}>
-            {open ? "Close" : "Record a movement"}
+            {open ? "Close" : "Record an expense"}
           </button>
-        }
+        )}
       >
         Petty cash
       </HintedHeading>
@@ -327,11 +371,15 @@ export default function PettyCash() {
           </div>
           {direction === "out" && (
             <div className="check-row">
-              <Checkbox checked={receiptSeen} onChange={setReceiptSeen}>
-              A receipt was seen for this
-              <span className="muted">
-                {". "}Payouts without one are listed separately below.
-              </span>
+              {/* THE SECOND LINE IS A HINT, AND `Checkbox` HAS ONE.
+                  Put inside the label it wrapped under the tick as its own
+                  line beginning with a full stop - ". Payouts without one
+                  are listed separately below." - which is a sentence that
+                  starts with punctuation. The component's `hint` draws the
+                  same words in the same grey, in the slot built for them. */}
+              <Checkbox checked={receiptSeen} onChange={setReceiptSeen}
+                        hint="Payouts without one are listed separately below.">
+                A receipt was seen for this
               </Checkbox>
             </div>
           )}

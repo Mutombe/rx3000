@@ -370,6 +370,50 @@ def stock_at(db: Session, branch_id: int, *, low_only: bool = False) -> list[dic
     return sorted(out, key=lambda r: r["name"])
 
 
+def _register_the_move(db: Session, *, product_id: int, delta: int,
+                       reference: str, branch_id: int,
+                       other_branch_id: int | None,
+                       user_id: int | None) -> None:
+    """Write the controlled register line for a branch transfer.
+
+    THE REGISTER DID NOT KNOW TRANSFERS HAPPENED. Every other way a
+    controlled substance moves writes a line here - dispensing, receiving a
+    delivery, an adjustment, a write-off, a return, a compound - and moving
+    one to another shop wrote a `StockMovement` and nothing else. Measured
+    on the live estate before this was written: 133 movements of schedule
+    5/6 products between Care Xpress branches, 100,349 units, from May 2025
+    to December 2026, and nought register lines for any of them. A register
+    an inspector reads is the one record that is supposed to account for
+    every unit, and a hundred thousand of them left by a door it could not
+    see.
+
+    `record_register_entry` is a no-op below schedule 5, so this is called
+    on every transfer and writes on the few that matter.
+
+    WHICH SHOP IT WENT TO, IN THE REFERENCE. The register row points at a
+    document, and for a transfer that document is the note - but "IBT-123"
+    alone does not say whether this shelf gained or lost, nor to whom. The
+    branch CODE goes in beside it, short enough that 60 characters holds
+    both, so the line reads as the paper book's would: out to CX-CHI.
+    """
+    from .. import helpers as _h
+
+    product = db.get(Product, product_id)
+    if product is None:
+        return
+    where = ""
+    if other_branch_id:
+        other = db.get(Branch, other_branch_id)
+        if other is not None:
+            where = other.code or other.name or ""
+    arrow = "to" if delta < 0 else "from"
+    said = f"{reference} {arrow} {where}".strip() if where else reference
+    _h.record_register_entry(
+        db, product, delta,
+        "transfer_out" if delta < 0 else "transfer_in",
+        user_id, reference=said[:60], branch_id=branch_id)
+
+
 def _next_reference(db: Session) -> str:
     """The next transfer reference. See `helpers.next_number`.
 
@@ -561,6 +605,10 @@ def despatch(db: Session, *, from_branch_id: int, to_branch_id: int,
         product_id=product_id, movement_type="transfer_out",
         quantity_delta=-quantity, balance_after=available - quantity,
         reference=transfer.reference, branch_id=from_branch_id, user_id=user_id))
+    _register_the_move(db, product_id=product_id, delta=-quantity,
+                       reference=transfer.reference,
+                       branch_id=from_branch_id,
+                       other_branch_id=to_branch_id, user_id=user_id)
     db.commit()
     db.refresh(transfer)
     return transfer
@@ -746,6 +794,14 @@ def receive(db: Session, *, transfer_id: int, user_id: int | None,
         notes=("" if taking == outstanding else
                f"Part receipt: {taking} of {outstanding} still in transit."),
         branch_id=transfer.to_branch_id, user_id=user_id))
+    # THE ARRIVING END, AND ONLY FOR WHAT ACTUALLY ARRIVED. A part receipt
+    # books what is on the counter now; the rest writes its own line when it
+    # turns up, exactly as the stock movement beside it does.
+    _register_the_move(db, product_id=transfer.product_id, delta=taking,
+                       reference=transfer.reference,
+                       branch_id=transfer.to_branch_id,
+                       other_branch_id=transfer.from_branch_id,
+                       user_id=user_id)
     transfer.quantity_received = already + taking
     # In transit until the last unit is here. Closing it early is what makes a
     # shortfall disappear rather than be chased.
@@ -940,6 +996,11 @@ def approve_transfer(db: Session, *, transfer_id: int,
         balance_after=available - transfer.quantity,
         reference=transfer.reference, branch_id=transfer.from_branch_id,
         user_id=user_id))
+    _register_the_move(db, product_id=transfer.product_id,
+                       delta=-transfer.quantity,
+                       reference=transfer.reference,
+                       branch_id=transfer.from_branch_id,
+                       other_branch_id=transfer.to_branch_id, user_id=user_id)
     db.commit()
     db.refresh(transfer)
     return transfer

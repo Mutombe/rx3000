@@ -28,6 +28,7 @@
  *  money that is not there. See `services/till_register`.
  */
 import { useCallback, useEffect, useState } from "react";
+import { Plus, X } from "@phosphor-icons/react";
 import PettyCash from "../components/PettyCash";
 import PageHead from "../components/PageHead";
 import Select from "../components/Select";
@@ -69,6 +70,11 @@ function iso(d: Date): string {
 
 export default function TillExpenses() {
   const session = useSession();
+  /* Whether the payout form is open. The page owns it because the page
+     owns the button; `PettyCash` still opens it itself when somebody
+     presses the pencil on a row, and tells us so. */
+  const [recording, setRecording] = useState(false);
+
   const today = iso(new Date());
   const weekAgo = iso(new Date(Date.now() - 6 * 86400000));
 
@@ -117,6 +123,25 @@ export default function TillExpenses() {
       <PageHead
         title="Till Expenses"
         hint="What the counter spent out of the drawer, and what is left in it."
+        /* THE ONE ACT THIS PAGE EXISTS FOR, WHERE THE PRODUCT PUTS ACTS.
+           Reported: "why are there no CRUD buttons in the till expenses
+           page, I don't even see where they can add an expense at all."
+           There were - a primary button, a pencil and an undo on every
+           row - but the button was in the middle of the page inside a card
+           headed Petty cash, saying "Record a movement", and the top-right
+           of a page is where every other screen here puts the thing you
+           came to do. Somebody arriving with the word "expense" in their
+           head met it nowhere. */
+        primary={
+          <button className="btn primary"
+                  onClick={() => setRecording((was) => !was)}>
+            {/* The plus is the act. With the form open the button closes
+                it, and a plus over the word Close is two instructions. */}
+            {recording ? <X size={16} weight="bold" />
+                       : <Plus size={16} weight="bold" />}
+            {recording ? " Close" : " Record an expense"}
+          </button>
+        }
       />
 
       {/* WHAT IS IN THE DRAWER NOW, before anybody is asked to count it.
@@ -135,8 +160,9 @@ export default function TillExpenses() {
           hint: "cash less expenses - swipe and eco never reached the drawer" },
       ]} />
 
-      {/* THE ERRAND. */}
-      <PettyCash />
+      {/* THE ERRAND. The button for it is in the page head above, so the
+          card does not draw a second one that does the same thing. */}
+      <PettyCash open={recording} onOpen={setRecording} hideTrigger />
 
       {/* THE WEEK, IN THE SHAPE THEY ALREADY KEEP IT. */}
       <section className="card">

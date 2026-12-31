@@ -7235,10 +7235,24 @@ td.sh-drawer { line-height: 1.25; }
    which here is the patient's name. */
 table.reg-table   { min-width: 81rem; }
 .reg-sched   { width: 5rem; }
-.reg-entry   { width: 7rem; }
+/* MEASURED, with the transfer badge in it: "from a branch" needs 88px of
+   text and 7rem of column left it 88px of room, so it wrapped to two lines
+   and took that row from 45px to 53px - one row taller than every other in
+   a register read by running an eye down it. */
+.reg-entry   { width: 8.5rem; }
 .reg-qty     { width: 5rem; }
 .reg-balance { width: 6.5rem; }
-.reg-ref     { width: 7.5rem; }
+/* A TRANSFER'S REFERENCE IS LONGER THAN A SCRIPT NUMBER, and it is the
+   half that says where the stock went: "IBT-20261231-0006/1 to MAIN" needs
+   215px and this column gave it 120, so the shop it was sent to was the
+   part that got cut off.
+
+   THE ROOM IS TAKEN FROM NOBODY IN PARTICULAR. Patient and Prescriber
+   state no width and share whatever the fixed columns leave, so widening
+   this one lets the table rebalance them both a little. Pinning those two
+   instead - tried, rendered and reverted - cut them to "DR P GWE...",
+   which is a worse answer than a reference that needed one more line. */
+.reg-ref     { width: 14.5rem; }   /* 215px of content, measured */
 .col-row   { width: 4.5rem; }  /* a row number in an uploaded file */
 
 /* Left at 19rem. Narrowing it to buy width for the six ageing bands beside it
@@ -25490,6 +25504,65 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
    hand picking a medicine does not change between the two screens. */
 .tn-hits { margin-bottom: var(--s4); overflow: hidden; }
 
+/* WHAT THE LIST IS, ABOVE THE LIST. The count, and which shelf the two
+   stock columns are counted on. */
+/* SENDING OR ASKING: TWO KEYS, NOT A WALL.
+   `Choice` lays its options out as a row that fills its container, and this
+   field sits alone in the card, so two keys were drawn 616px wide each -
+   rendered and looked at. A control's width is a claim about how much there
+   is to choose between. Capped at the width of the two fields below it. */
+.tn-act { max-width: 32rem; }
+
+/* WHERE A TRANSFER STARTED, under the sentence saying where it is now.
+   Quieter than the standing line and marked with the turn-back arrow,
+   because it is history rather than the thing to act on. */
+.feed-note-origin {
+  margin: 2px 0 0; display: flex; align-items: center; gap: var(--s2);
+  font-size: var(--t-xs); color: var(--ink-faint);
+}
+
+.tn-hits-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--s4); flex-wrap: wrap;
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+.tn-hits-count { font-size: var(--t-sm); color: var(--ink-soft); }
+.tn-hits-count b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.tn-hits-at { font-size: var(--t-xs); color: var(--ink-faint);
+              white-space: nowrap; }
+
+/* FIFTY ROWS WITHOUT FIFTY ROWS OF PAGE.
+   The panel sits between the branch fields and the note being built, and a
+   list that pushes the note off the bottom of the screen makes somebody
+   scroll past what they have already done to add the next line.
+
+   MEASURED, not guessed: a row in this table is 45px, not the 34px of the
+   note below it, because the stock columns put two lines of text in some
+   of them. 21rem of scroller is 336px, which is seven whole rows and half
+   of the eighth - and the half row is the point, because a list that ends
+   flush with the panel looks like the end of the list. */
+.tn-hits-scroll { max-height: 21rem; overflow-y: auto; }
+/* The column heads stay while the rows move - `.dt th` is already sticky,
+   and inside a scroller it sticks to the scroller. Nothing to add here but
+   the note that it was checked. */
+.tn-hits .col-packs { width: 6rem; }
+.tn-hits .col-count { width: 6rem; }
+.tn-hits .col-bin { width: 3.5rem; }
+
+/* A FIGURE THAT IS THERE, A FIGURE THAT IS ZERO, AND NO FIGURE AT ALL -
+   three different statements, and they are not the same colour. */
+.tn-have { font-variant-numeric: tabular-nums; }
+.tn-dry { font-variant-numeric: tabular-nums; color: var(--ink-faint); }
+.tn-soft { font-size: var(--t-xs); color: var(--ink-faint); }
+
+/* Already on the note: still readable, plainly spent. */
+.tn-on-note > td { opacity: 0.62; }
+
+/* The add key. 28px inside a 34px row, at the end of the line, for the
+   people who want a button to press rather than a row to click. */
+.tn-add { width: 28px; height: 28px; min-height: 0; }
+
 .tn-form { padding: var(--s4); margin-bottom: var(--s4);
            display: flex; flex-direction: column; gap: var(--s3); }
 .tn-form h2 { margin: 0; font-size: var(--t-md); }
@@ -28066,16 +28139,51 @@ textarea.qd-in {
 
 /* Which page is open, above its own table. */
 .reg-open {
-  display: flex; align-items: baseline; gap: var(--s3);
+  display: flex; align-items: baseline; gap: var(--s4);
   margin-bottom: var(--s3);
 }
+/* THE WAY OUT IS THE FIRST THING ON THE ROW, and it does not stretch: a
+   back control that grows with the row stops reading as one. */
+.reg-back { flex: 0 0 auto; align-self: center; }
+/* What you are looking at, next, as one phrase rather than two things with
+   a gap between them. */
+.reg-open-title {
+  display: flex; align-items: baseline; gap: var(--s3);
+  min-width: 0; flex: 1 1 auto;
+}
 .reg-open-name { font-weight: 600; font-size: var(--t-lg); }
+.reg-open-held { white-space: nowrap; font-size: var(--t-sm); }
 
 /* STOCK COMING IN, MARKED. The paper register has two columns - Amount
    received and Amount supplied - and a line is one or the other. Tinting
    the received line is the screen's version of that division, so a
    delivery is not read as a hand-over at a glance. */
 .reg-table tr.reg-in > td { background: var(--ok-soft, rgba(80, 160, 90, .08)); }
+/* A BRANCH TRANSFER IS NOT A DELIVERY, AND IT GETS ITS OWN COLOUR.
+   Both add or remove stock, and before this both additions wore the one
+   green tint, so controlled stock arriving from the group's own safe read
+   exactly like controlled stock bought from a wholesaler. The edge bar is
+   what makes either stand out down a column of dispensings - a tint alone
+   is nearly invisible at the bottom of a long register.
+
+   OUT IS THE RED ONE. Controlled stock leaving this building on nobody's
+   prescription is the line an inspector is looking for, and the line a
+   shortfall is explained by. */
+.reg-table tr.reg-ibt-out > td {
+  background: var(--danger-soft, rgba(190, 70, 70, .07));
+}
+.reg-table tr.reg-ibt-out > td:first-child {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+.reg-table tr.reg-ibt-in > td {
+  background: var(--info-soft, rgba(70, 120, 190, .07));
+}
+.reg-table tr.reg-ibt-in > td:first-child {
+  box-shadow: inset 3px 0 0 var(--info);
+}
+.reg-table tr.reg-in > td:first-child {
+  box-shadow: inset 3px 0 0 var(--ok);
+}
 /* The figure itself, not only the row. A received line is read down the
    Received column, so that is where the weight belongs; an empty cell in
    the other column says "not this kind of movement" without printing a
@@ -29795,7 +29903,8 @@ tbody[aria-busy="true"] td {
 }
 /* A product that comes as single units has no packs to count, and an empty
    cell reads as a field somebody forgot. */
-.tn-no-packs { color: var(--ink-faint); }
+.tn-no-packs { color: var(--ink-faint); font-size: var(--t-xs);
+               line-height: 1.2; }
 
 /* The pack reading under a transfer quantity. A shelf is read in boxes and
    the figure moved is units, so the one nobody typed is worked out - which

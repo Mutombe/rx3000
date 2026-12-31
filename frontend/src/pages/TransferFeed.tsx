@@ -24,7 +24,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CardListSkeleton } from "../components/Skeleton";
 import { Link } from "react-router-dom";
 import {
-  Check, ClipboardText, FilePdf, Plus, Prohibit, Scales, Truck,
+  ArrowUUpLeft, Check, ClipboardText, FilePdf, Plus, Prohibit, Scales,
+  Truck,
 } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate } from "../api";
@@ -65,6 +66,14 @@ type Note = {
   raised_by: string;
   counted_by: string;
   paper_document_id?: number | null;
+  /** WHERE THIS NOTE CAME FROM. The server has sent both of these since
+   *  requests were built and no screen read either, so a transfer that
+   *  began as another shop asking for it looked exactly like one this shop
+   *  decided to send - which is the question somebody asks first when a van
+   *  turns up: did we offer this, or did they ask? `origin` is the server's
+   *  own sentence, taken rather than rewritten, so the two cannot drift. */
+  came_from_a_request?: boolean;
+  origin?: string;
   lines: Line[];
 };
 
@@ -274,11 +283,27 @@ export default function TransferFeed() {
          *  than a neutral "New transfer" that means whichever of the two the
          *  server decides afterwards.
          */
-        primary={(maySend || mayAsk) ? (
+        /* BOTH ACTS, BECAUSE ALMOST EVERYBODY MAY DO BOTH.
+         *
+         * This read `maySend ? send : ask`, and `permissions.py` grants
+         * `stock.transfer` to every role in the product - cashier and
+         * assistant included. So the ask button was unreachable: nobody has
+         * ever seen it, which is why asking for stock looked like a feature
+         * that did not exist. Sending stays the primary act because it is
+         * the one the shop holding the stock performs; asking sits beside
+         * it as the second thing somebody would start here. */
+        primary={maySend ? (
           <Link className="btn primary" to="/branches/transfers/new">
-            {maySend
-              ? <><Truck size={16} weight="bold" /> Send stock to a branch</>
-              : <><Plus size={16} weight="bold" /> Ask a branch for stock</>}
+            <Truck size={16} weight="bold" /> Send stock to a branch
+          </Link>
+        ) : mayAsk ? (
+          <Link className="btn primary" to="/branches/transfers/new?ask=1">
+            <Plus size={16} weight="bold" /> Ask a branch for stock
+          </Link>
+        ) : undefined}
+        also={(maySend && mayAsk) ? (
+          <Link className="btn" to="/branches/transfers/new?ask=1">
+            <Plus size={16} weight="bold" /> Ask a branch for stock
           </Link>
         ) : undefined}
       />
@@ -357,6 +382,17 @@ export default function TransferFeed() {
           </div>
 
           <p className="feed-note-standing">{standing(note, way)}</p>
+          {/* WHERE IT STARTED, ON A NOTE THAT IS NO LONGER A REQUEST.
+              While it is still `requested` the sentence above already says
+              so and this would repeat it; once it has been agreed and the
+              van is moving, this is the only thing on the screen that says
+              the shop receiving it is the shop that asked for it. */}
+          {note.came_from_a_request && note.status !== "requested"
+            && note.origin && (
+            <p className="feed-note-origin">
+              <ArrowUUpLeft size={13} weight="bold" /> {note.origin}
+            </p>
+          )}
           {note.notes && <p className="muted small feed-note-aside">{note.notes}</p>}
 
           {/* THE COUNT BESIDE THE MEDICINE, NOT A THOUSAND PIXELS FROM IT.

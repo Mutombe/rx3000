@@ -75,6 +75,7 @@ def _product_search(db: Session, q: str, category: str, low_stock: bool,
 def list_products(q: str = "", category: str = "", category_id: int = 0,
                   low_stock: bool = False, limit: int = 300,
                   counter_only: bool = False, include_hidden: bool = False,
+                  at_branch: int = 0,
                   db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
     """Capped list, for pickers and typeaheads that want a shortlist.
@@ -98,7 +99,22 @@ def list_products(q: str = "", category: str = "", category_id: int = 0,
     # The same branch the stock figures below are counted at, deliberately.
     # A row saying "12 in stock here" beside a line hidden somewhere else
     # would be two answers to "where am I standing".
-    standing = _branch_of(db, user)
+    #
+    # `at_branch` lets a caller ask about a shop other than its own, and the
+    # transfer note is the case: it is choosing what to send FROM Chinamano
+    # while the person doing it sits at Central Avenue.
+    #
+    # IT HAS TO NAME A REAL SHOP OF THIS PHARMACY. `standing_at` checks a
+    # named branch against what the caller may SEE, and for somebody with
+    # the run of the group that check is "no restriction" - which answered
+    # `at_branch=99999` with a straight face and a shelf of zeroes for every
+    # row. Zero is a claim about a shelf. A branch that does not exist has
+    # no shelf, so the question falls back to where the caller is standing
+    # rather than being answered with a number nobody should act on.
+    if at_branch and not db.query(Branch.id).filter(
+            Branch.id == at_branch).first():
+        at_branch = 0
+    standing = _branch_of(db, user, at_branch)
     search = _product_search(db, q, category, low_stock, category_id,
                              branch_id=standing,
                              include_hidden=include_hidden)
@@ -428,8 +444,16 @@ def product_usage(product_id: int, months: int = 12,
     }
 
 
-def _branch_of(db: Session, user: User) -> int:
+def _branch_of(db: Session, user: User, asked: int = 0) -> int:
     """Which shelf this person is standing at.
+
+    `asked` is a shop the REQUEST named, and it is checked rather than
+    trusted: `standing_at` only honours a branch this caller may see, and
+    falls back to where they are placed for one they may not. The transfer
+    note needs it - it counts the stock at the branch the van is leaving
+    FROM, which for head office is not the branch they are standing in, and
+    without it the screen offers a picker twelve hundred units that are in
+    another city.
 
     One line now, because the question is the same one the till, the
     dispensary and the mixing bench ask, and it was being answered five
@@ -438,7 +462,7 @@ def _branch_of(db: Session, user: User) -> int:
     answered with their own instead of the one they chose.
     """
     from ..services import branches as branch_svc
-    return branch_svc.standing_at(db, user)
+    return branch_svc.standing_at(db, user, asked or None)
 
 
 @router.get("/products/hide-reasons")

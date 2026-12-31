@@ -35,6 +35,42 @@ type Drug = {
   route: string;
 };
 
+/** WHAT KIND OF MOVEMENT THIS LINE IS, IN A WORD AND IN A COLOUR.
+ *
+ *  Asked for: "when showcasing the recieval line or IBT line it should
+ *  stand out which means it should have its own color... showing the
+ *  invoice number etc if it was recieval and appropriate details if its
+ *  IBT, maybe we transfered a DD to another branch or we recieved it."
+ *
+ *  The entry column printed the raw `entry_type` - "dispense", "receive",
+ *  "adjustment" - which is the column's name for itself rather than an
+ *  account of what happened, and every addition wore one green tint
+ *  whether it came off a supplier's van or out of another branch's safe.
+ *  Those are different questions to an inspector: one is a purchase with
+ *  an invoice behind it, the other is the same group's own stock changing
+ *  shelves, and the register has to be able to be read as either.
+ *
+ *  Stock LEAVING for another branch is the loud one. It is controlled
+ *  stock going out of this building on nobody's prescription, and it is
+ *  the line somebody is looking for when they are checking a shortfall.
+ */
+function look(kind: string, delta: number):
+    { word: string; tone: string; row: string } {
+  if (kind === "transfer_out") {
+    return { word: "to a branch", tone: "danger", row: "reg-ibt-out" };
+  }
+  if (kind === "transfer_in") {
+    return { word: "from a branch", tone: "waiting", row: "reg-ibt-in" };
+  }
+  if (kind === "receive") return { word: "received", tone: "ok", row: "reg-in" };
+  if (kind === "return") return { word: "returned", tone: "ok", row: "reg-in" };
+  if (kind === "dispense") return { word: "dispense", tone: "warn", row: "" };
+  // Everything else keeps the word the register stored and the tint that
+  // says which way the stock went, which is the honest answer for a kind
+  // this function has not been taught.
+  return { word: kind, tone: "muted", row: delta > 0 ? "reg-in" : "" };
+}
+
 export default function Register() {
   /* The code this country writes, not the ordinal the database stores. A
      register printed for an inspector in Harare said "S5" where the law, the
@@ -511,7 +547,27 @@ export default function Register() {
 
         {drug && (
         <>
+        {/* THE WAY BACK COMES FIRST, THEN WHAT YOU ARE LOOKING AT, THEN
+            HOW IT IS FILTERED.
+            This row read: two date boxes, then the back button, then the
+            name of the drug at the far right - so the heading of the page
+            you were on was the last thing on the line and the way off it
+            was in the middle. A reader coming to this row wants, in order:
+            where am I, what is this, and only then how do I narrow it.
+            Rendered and looked at before and after. */}
         <div className="reg-open">
+          <button type="button" className="btn ghost small reg-back"
+                  onClick={() => { setDrug(null); setPage(1); }}>
+            &larr; All drugs
+          </button>
+          <span className="reg-open-title">
+            <span className="reg-open-name ent-medicine">
+              {fullName(drug)}
+            </span>
+            <span className="muted reg-open-held">
+              {drug.quantity_on_hand} on hand
+            </span>
+          </span>
           <span className="filter-range reg-open-dates">
             <DateField value={dateFrom}
                    onChange={(e) => setDateFrom(e.target.value)} />
@@ -519,22 +575,16 @@ export default function Register() {
             <DateField value={dateTo}
                    onChange={(e) => setDateTo(e.target.value)} />
           </span>
-          <button type="button" className="btn ghost small"
-                  onClick={() => { setDrug(null); setPage(1); }}>
-            &larr; All drugs
-          </button>
-          <span className="reg-open-name ent-medicine">
-            {fullName(drug)}
-          </span>
-          <span className="muted">{drug.quantity_on_hand} on hand</span>
         </div>
         <Refreshable
           loading={loading}
           hasData={entries.length > 0}
           skeleton={<TableSkeleton cols={9}
-            headers={["Date & time", "Substance", "Sched.", "Entry", "Qty",
-                      "Balance", "Patient", "Prescriber", "Reference"]}
-            widths={["16ch", "18ch", "6ch", "8ch", "6ch", "8ch", "16ch", "14ch", "10ch"]} />}
+            headers={["Date & time", "Sched.", "Entry", "Received",
+                      "Supplied", "Balance", "Patient", "Prescriber",
+                      "Reference"]}
+            widths={["16ch", "6ch", "10ch", "6ch", "6ch", "8ch", "14ch",
+                     "14ch", "16ch"]} />}
         >
         {/* The controlled register: nine columns wanting 1,168px in a
             1,002px card, and not one of them droppable — this is the page an
@@ -547,7 +597,16 @@ export default function Register() {
             <tr>
               {pick.head}
               <Th>Date &amp; time</Th>
-              <Th>Substance</Th>
+              {/* THE SUBSTANCE COLUMN HAS GONE, AND IT SAID NOTHING.
+                  This table only ever draws inside `{drug && ...}` - one
+                  medicine, filtered - so every row of it repeated the name
+                  in the heading directly above, 20 times a page, for 169px
+                  of an 11-column table that had none to spare. Taking it
+                  out is what let the reference column hold "IBT-...-0006/1
+                  to MAIN" and the prescriber column hold "DR F SIBANDA"
+                  instead of "DR F SIBA...". The export still carries the
+                  substance on every line, because a spreadsheet leaves its
+                  page and a column header does not travel with it. */}
               <Th className="reg-sched">Sched.</Th>
               <Th className="reg-entry">Entry</Th>
               {/* TWO COLUMNS, BECAUSE THE BOOK HAS TWO. The paper
@@ -577,12 +636,12 @@ export default function Register() {
                  other - so the row says which rather than leaving a
                  reader to work it out from the sign on a number. */
               <tr key={e.id}
-                  className={e.quantity_delta > 0 ? "reg-in" : ""}>
+                  className={look(e.entry_type, e.quantity_delta).row}>
                 {pick.cell(e)}
                 <td>{fmtDateTime(e.created_at)}</td>
-                <td><EntityLink kind="product" id={e.product?.id}><b>{e.product?.name}</b> {e.product?.strength}</EntityLink></td>
                 <td><span className="badge sched">{sched(e.schedule)}</span></td>
-                <td><span className={`badge ${e.entry_type === "dispense" ? "warn" : e.entry_type === "receive" ? "ok" : "muted"}`}>{e.entry_type}</span></td>
+                <td><span className={`badge ${look(e.entry_type, e.quantity_delta).tone}`}>
+                  {look(e.entry_type, e.quantity_delta).word}</span></td>
                 <td className="num reg-recd">
                   {e.quantity_delta > 0 ? e.quantity_delta : ""}</td>
                 <td className="num reg-suppl">

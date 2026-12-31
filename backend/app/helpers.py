@@ -869,8 +869,20 @@ def record_register_entry(
     doctor_id: int | None = None,
     prescription_item_id: int | None = None,
     reference: str = "",
+    branch_id: int | None = None,
 ) -> RegisterEntry | None:
-    """Record an S5/S6 register entry. No-op for lower schedules."""
+    """Record an S5/S6 register entry. No-op for lower schedules.
+
+    WHICH SHOP'S REGISTER, WHERE THE CALLER KNOWS AND THE SESSION CANNOT.
+
+    Left unset, `branch_scope`'s before_flush stamps the row with the one
+    branch in force. That is right for a dispensing, which happens at the
+    counter the request is scoped to. It is wrong for a branch transfer:
+    that work runs inside `every_branch()`, so no single branch is in force,
+    the stamper logs a warning and leaves the column NULL - and a register
+    line belonging to no shop appears in no shop's register, which for the
+    one record an inspector reads per shop is the same as not writing it.
+    """
     if (product.schedule or 0) < REGISTER_SCHEDULE_MIN:
         return None
     entry = RegisterEntry(
@@ -884,6 +896,7 @@ def record_register_entry(
         prescription_item_id=prescription_item_id,
         user_id=user_id,
         reference=reference,
+        branch_id=branch_id,
     )
     db.add(entry)
     return entry

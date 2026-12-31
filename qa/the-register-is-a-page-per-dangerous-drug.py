@@ -133,12 +133,36 @@ def checks() -> list[str]:
     say('params.set("product_id"' in page,
         "opening a drug asks for that drug's entries, not the whole "
         "register filtered by eye")
-    say('className={e.quantity_delta > 0 ? "reg-in" : ""}' in page,
-        "and a line that brought stock IN is marked as one")
+    # THE RULE, NOT THE EXPRESSION THAT HAPPENED TO IMPLEMENT IT.
+    #
+    # This asserted the literal source line
+    # `className={e.quantity_delta > 0 ? "reg-in" : ""}`, which is a
+    # ternary and not a rule: rewriting the same behaviour any other way
+    # failed it, and writing any other behaviour into the same ternary
+    # passed it. What the register actually owes a reader is that a line
+    # which moved stock WITHOUT a patient behind it is marked, and that
+    # the three ways that happens are told apart - a delivery from a
+    # supplier, stock gone to another branch, stock in from one.
+    # The rule exists AND the row is wired to it. Checking only the first
+    # let a plant that blanked the row's className sail through: `look`
+    # still said all the right things and nothing on screen wore them.
+    say("className={look(" in page,
+        "the row wears whatever that rule decides, rather than deciding "
+        "again for itself")
+    say('row: "reg-in"' in page,
+        "a line that brought stock IN is marked as one")
+    say('"reg-ibt-out"' in page and '"reg-ibt-in"' in page,
+        "and a branch transfer is marked as its own thing, either way")
+    say('delta > 0 ? "reg-in" : ""' in page,
+        "a kind nobody has taught the page still says which way the "
+        "stock went, rather than drawing as an ordinary dispensing")
 
     css = (ROOT / CSS).read_text(encoding="utf-8")
     say(".reg-table tr.reg-in > td {" in css,
         "marked with a colour, which is what was asked for")
+    say(".reg-table tr.reg-ibt-out > td {" in css
+        and ".reg-table tr.reg-ibt-in > td {" in css,
+        "and the two transfer directions have colours of their own")
 
     db.close()
     return wrong
@@ -153,9 +177,17 @@ PLANTS = {
                   "            .filter(Product.schedule == schedule,\n"
                   "                    Product.quantity_on_hand > 1000)\n"
                   "            .order_by(Product.name).all())"),
+    # Every line draws the same, so a delivery and a hand-over to a patient
+    # are told apart only by which number column is empty.
     "nomark": ("frontend/src/pages/Register.tsx",
-               'className={e.quantity_delta > 0 ? "reg-in" : ""}',
+               'className={look(e.entry_type, e.quantity_delta).row}',
                'className=""'),
+    # The loud one made quiet: controlled stock leaving the building for
+    # another shop drawn exactly like a dispensing.
+    "ibtquiet": ("frontend/src/pages/Register.tsx",
+                 'return { word: "to a branch", tone: "danger", '
+                 'row: "reg-ibt-out" };',
+                 'return { word: "to a branch", tone: "muted", row: "" };'),
 }
 
 
