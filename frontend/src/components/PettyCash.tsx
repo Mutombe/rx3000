@@ -422,7 +422,7 @@ export default function PettyCash({ open: openIs, onOpen, hideTrigger }: {
               <TableSearch value={q} onChange={setQ}
                            placeholder="Find a payment, a category or a name…"
                            shown={shown.length} total={list.entries.length} />
-              <table>
+              <table className="pc-table">
                 <thead>
                   <tr>
                     <Th className="col-when">When</Th><Th>Category</Th><Th className="col-why wrap-cell">What for</Th>
@@ -438,9 +438,17 @@ export default function PettyCash({ open: openIs, onOpen, hideTrigger }: {
                         {e.created_at ? fmtDateTime(e.created_at) : "No date"}
                       </td>
                       <td>{e.category || <span className="muted">None</span>}</td>
-                      <td>
+                      {/* THE REFERENCE IS A SECOND LINE, NOT MORE SENTENCE.
+                          `main td > .muted` is inline product-wide and
+                          `main td` never wraps, so "Courier fare" and
+                          "SLIP-9" ran together and the reversal reasons
+                          were cut off mid-word. `.pc-why` says this cell
+                          is prose with a reference under it. */}
+                      <td className="col-why pc-why">
                         {e.description || <span className="muted">No description</span>}
-                        {e.reference && <div className="muted mono small">{e.reference}</div>}
+                        {e.reference && (
+                          <div className="muted mono small pc-ref">{e.reference}</div>
+                        )}
                       </td>
                       {/* Out is shown negative, because that is what it does to
                           the drawer. A payout displayed as a positive number is

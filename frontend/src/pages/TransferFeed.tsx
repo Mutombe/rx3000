@@ -24,7 +24,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CardListSkeleton } from "../components/Skeleton";
 import { Link } from "react-router-dom";
 import {
-  ArrowUUpLeft, Check, ClipboardText, FilePdf, Plus, Prohibit, Scales,
+  ArrowUUpLeft, Check, ClipboardText, FilePdf, HandArrowDown, Prohibit, Scales,
   Truck,
 } from "@phosphor-icons/react";
 
@@ -298,12 +298,12 @@ export default function TransferFeed() {
           </Link>
         ) : mayAsk ? (
           <Link className="btn primary" to="/branches/transfers/new?ask=1">
-            <Plus size={16} weight="bold" /> Ask a branch for stock
+            <HandArrowDown size={16} weight="bold" /> Ask a branch for stock
           </Link>
         ) : undefined}
         also={(maySend && mayAsk) ? (
           <Link className="btn" to="/branches/transfers/new?ask=1">
-            <Plus size={16} weight="bold" /> Ask a branch for stock
+            <HandArrowDown size={16} weight="bold" /> Ask a branch for stock
           </Link>
         ) : undefined}
       />
@@ -423,7 +423,9 @@ export default function TransferFeed() {
                     </span>
                   ) : (
                     <span className="feed-line-count mono">
-                      {line.counted === null
+                      {note.status === "requested"
+                        ? `${line.sent} asked for`
+                        : line.counted === null
                         ? `${line.sent} sent`
                         : `${line.sent} sent, ${line.counted} counted`}
                     </span>

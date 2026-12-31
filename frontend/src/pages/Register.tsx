@@ -64,7 +64,20 @@ function look(kind: string, delta: number):
   }
   if (kind === "receive") return { word: "received", tone: "ok", row: "reg-in" };
   if (kind === "return") return { word: "returned", tone: "ok", row: "reg-in" };
-  if (kind === "dispense") return { word: "dispense", tone: "warn", row: "" };
+  // BOTH SPELLINGS. The product writes "dispense"; older rows and the
+  // seeded registers carry "dispensed", and one of the two was falling
+  // through to the grey default - the commonest line in the book drawn as
+  // the kind this screen had never heard of.
+  if (kind === "dispense" || kind === "dispensed") {
+    return { word: "dispensed", tone: "warn", row: "" };
+  }
+  if (kind === "adjustment") {
+    return { word: delta > 0 ? "added" : "taken off", tone: "muted",
+             row: delta > 0 ? "reg-in" : "" };
+  }
+  if (kind === "compound") {
+    return { word: "compounded", tone: "muted", row: "" };
+  }
   // Everything else keeps the word the register stored and the tint that
   // says which way the stock went, which is the honest answer for a kind
   // this function has not been taught.
@@ -579,12 +592,12 @@ export default function Register() {
         <Refreshable
           loading={loading}
           hasData={entries.length > 0}
-          skeleton={<TableSkeleton cols={9}
-            headers={["Date & time", "Sched.", "Entry", "Received",
+          skeleton={<TableSkeleton cols={8}
+            headers={["Date & time", "Entry", "Received",
                       "Supplied", "Balance", "Patient", "Prescriber",
                       "Reference"]}
-            widths={["16ch", "6ch", "10ch", "6ch", "6ch", "8ch", "14ch",
-                     "14ch", "16ch"]} />}
+            widths={["16ch", "10ch", "6ch", "6ch", "8ch", "16ch",
+                     "16ch", "18ch"]} />}
         >
         {/* The controlled register: nine columns wanting 1,168px in a
             1,002px card, and not one of them droppable — this is the page an
@@ -607,7 +620,15 @@ export default function Register() {
                   instead of "DR F SIBA...". The export still carries the
                   substance on every line, because a spreadsheet leaves its
                   page and a column header does not travel with it. */}
-              <Th className="reg-sched">Sched.</Th>
+              {/* AND SO HAS THE SCHEDULE, FOR THE SAME REASON. One
+                  medicine has one schedule, so this column printed "DD"
+                  against every line of a page already headed DD, and the
+                  picker above it is literally the schedule being read.
+                  Its 80px is what let the reference hold a receipt -
+                  "IBT-...-0006/1 from MAIN-OLD" measures 233px - while
+                  the patient and the prescriber each gained 11px back and
+                  stopped reading "DR T CHIKWAN...". The export carries
+                  the schedule on every line. */}
               <Th className="reg-entry">Entry</Th>
               {/* TWO COLUMNS, BECAUSE THE BOOK HAS TWO. The paper
                   register is headed "Amount received" and "Amount
@@ -639,7 +660,6 @@ export default function Register() {
                   className={look(e.entry_type, e.quantity_delta).row}>
                 {pick.cell(e)}
                 <td>{fmtDateTime(e.created_at)}</td>
-                <td><span className="badge sched">{sched(e.schedule)}</span></td>
                 <td><span className={`badge ${look(e.entry_type, e.quantity_delta).tone}`}>
                   {look(e.entry_type, e.quantity_delta).word}</span></td>
                 <td className="num reg-recd">

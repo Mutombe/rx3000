@@ -22,7 +22,7 @@
  * their own code, and the note records them.
  */
 import {
-  ArrowLeft, Plus, Trash, Truck,
+  ArrowLeft, HandArrowDown, Plus, Trash, Truck,
 } from "@phosphor-icons/react";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -401,7 +401,7 @@ export default function RaiseTransferNote() {
       <div className="page-head">
         <div>
           <h1>
-            {asks ? <Plus size={22} weight="bold" /> : <Truck size={22} />}
+            {asks ? <HandArrowDown size={22} /> : <Truck size={22} />}
             {asks ? " Ask another branch for stock"
                   : " Send stock to another branch"}
             <InfoHint label="What this page is">

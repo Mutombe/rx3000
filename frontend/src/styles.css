@@ -7234,13 +7234,15 @@ td.sh-drawer { line-height: 1.25; }
    takes the 5rem back out of whichever neighbour can least afford it,
    which here is the patient's name. */
 table.reg-table   { min-width: 81rem; }
-.reg-sched   { width: 5rem; }
 /* MEASURED, with the transfer badge in it: "from a branch" needs 88px of
    text and 7rem of column left it 88px of room, so it wrapped to two lines
    and took that row from 45px to 53px - one row taller than every other in
    a register read by running an eye down it. */
 .reg-entry   { width: 8.5rem; }
-.reg-qty     { width: 5rem; }
+.reg-qty     { width: 5.5rem; }
+/* MEASURED HEADERS, NOT MEASURED FIGURES. These three hold one or two
+   digits and are sized by their own headings: "Received" needs 64px of
+   text and 5rem left it 56, so the column head read "Receiv...". */
 .reg-balance { width: 6.5rem; }
 /* A TRANSFER'S REFERENCE IS LONGER THAN A SCRIPT NUMBER, and it is the
    half that says where the stock went: "IBT-20261231-0006/1 to MAIN" needs
@@ -7251,8 +7253,13 @@ table.reg-table   { min-width: 81rem; }
    state no width and share whatever the fixed columns leave, so widening
    this one lets the table rebalance them both a little. Pinning those two
    instead - tried, rendered and reverted - cut them to "DR P GWE...",
-   which is a worse answer than a reference that needed one more line. */
-.reg-ref     { width: 14.5rem; }   /* 215px of content, measured */
+   which is a worse answer than a reference that needed one more line.
+
+   RECEIVING IS LONGER THAN SENDING. "IBT-20261231-0006/1 from MAIN-OLD"
+   measures 233px of text against 208 of room at 14.5rem, so the branch a
+   controlled drug came FROM was cut off while the one it went to fitted -
+   the half of the pair nobody would have looked at twice. */
+.reg-ref     { width: 16.5rem; }   /* 240px of content, measured */
 .col-row   { width: 4.5rem; }  /* a row number in an uploaded file */
 
 /* Left at 19rem. Narrowing it to buy width for the six ageing bands beside it
@@ -8095,6 +8102,16 @@ th.bulk-tick,
 /* THE TILL'S OWN BOOK, which had no acts on its rows at all.
    A cashier who keyed a payout wrong could only add another one. */
 .pc-acts { display: flex; gap: var(--s1); justify-content: flex-end; }
+
+/* WHAT IT WAS FOR IS THE ONE CELL THAT IS A SENTENCE.
+   `main td` is nowrap with an ellipsis and `main td > .muted` is inline, so
+   this cell read "Courier fareSLIP-9", and a reversal reason - 562px of it
+   in a 336px cell - was cut off mid-word: "recorded on the wrong til".
+   Those two rules are right for every other cell on the page, which is a
+   figure, a name or a date, so the cell says otherwise rather than the
+   product changing its mind. */
+.pc-table td.pc-why { white-space: normal; }
+.pc-table td.pc-why > .pc-ref { display: block; margin-top: 1px; }
 /* The cash book is a DERIVED ledger: every line is written by a document
    somewhere else, so what it owes the reader is where that is. */
 .cb-sources {
@@ -25293,7 +25310,13 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 .feed-note-standing {
   margin: 0; font-size: var(--t-sm); line-height: 1.5; max-width: 44rem;
 }
-.feed-note-aside { margin: calc(var(--s1) * -1) 0 0; }
+/* WHAT WAS NOT SENT IS ITS OWN LINE. `agree()` appends "Not sent: ..."
+   below whatever the shop typed, separated by a newline, and a paragraph
+   folded the two together: "a patient is waiting Not sent: ENALAPRIL: 12
+   of 46". The note keeps the breaks the server put in it. */
+.feed-note-aside {
+  margin: calc(var(--s1) * -1) 0 0; white-space: pre-line;
+}
 .feed-note-when {
   font-size: var(--t-xs); color: var(--text-dim); white-space: nowrap;
 }
