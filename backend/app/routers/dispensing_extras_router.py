@@ -2066,6 +2066,38 @@ def export(
                  "branch": shops.get(s.branch_id, ""),
                  "status": s.status}
                 for s in sales]
+    elif dataset == "cashbook":
+        # THE CASH BOOK, AS A FILE. The page could be narrowed by branch and
+        # by date and the only way to get the figures off it was to read
+        # them off the screen, which for a month end is how a cash book
+        # ends up being typed into a spreadsheet by hand.
+        #
+        # Built from the same `cashbook.schedule` the page draws, so the
+        # file and the screen cannot disagree about what counts as cash.
+        from datetime import date as _date
+
+        from ..services import cashbook as cashbook_svc
+
+        # DATES, NOT THE STRINGS THE QUERY CARRIES. `schedule` takes a
+        # `dt.date`; handed a string it compares str to date deep inside
+        # the query and fails there rather than here.
+        try:
+            _end = _date.fromisoformat(until) if until else _date.today()
+            _start = (_date.fromisoformat(since) if since
+                      else _end.replace(day=1))
+        except ValueError:
+            raise HTTPException(400, "Those dates could not be read.")
+        if _start > _end:
+            _start, _end = _end, _start
+        book = cashbook_svc.schedule(db, since=_start, until=_end,
+                                     branch_id=int(branch_id or 0))
+        rows = [{"date": r.get("on"), "what": r.get("what"),
+                 "source": r.get("kind"), "reference": r.get("reference"),
+                 "branch": r.get("branch"),
+                 "received": r.get("received"),
+                 "disbursed": r.get("disbursed"),
+                 "balance": r.get("balance")}
+                for r in (book.get("rows") or [])]
     elif dataset == "dispensary-today":
         # THE DAY ITSELF, as a sheet of plain statements.
         #
@@ -2386,7 +2418,7 @@ def export(
         where = ""
     # The days in the file, where the file is about days at all.
     # The days in the file, where the file is about days at all.
-    if dataset == "till-register":
+    if dataset in ("till-register", "cashbook"):
         period = dataset_doc.period_words(since, until)
     elif dataset == "dispensary-today":
         period = dataset_doc.period_words(since, until)

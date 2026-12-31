@@ -31,6 +31,7 @@ export type Dataset =
   | "branch-scorecard"
   | "branch-movement" | "branch-targets" | "patient-requests"
   | "request-turnaround" | "expenses-vs-sales" | "cashup-variance"
+  | "cashbook"
   | "historic-months";
 
 export default function ExportButton({

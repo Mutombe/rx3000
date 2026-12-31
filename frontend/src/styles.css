@@ -8078,6 +8078,47 @@ th.bulk-tick,
 }
 .icon-btn:hover { background: var(--hover); color: var(--ink); border-color: var(--line); }
 .icon-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-ring); }
+/* THE TILL'S OWN BOOK, which had no acts on its rows at all.
+   A cashier who keyed a payout wrong could only add another one. */
+.pc-acts { display: flex; gap: var(--s1); justify-content: flex-end; }
+/* The cash book is a DERIVED ledger: every line is written by a document
+   somewhere else, so what it owes the reader is where that is. */
+.cb-sources {
+  margin: 0 0 var(--s3); font-size: var(--t-sm); color: var(--ink-soft);
+}
+.cb-sources a { color: var(--accent); }
+
+/* ========================================================================
+   A CREDITOR'S OWN PAGE: the two things it could not do.
+   ======================================================================== */
+/* The statement's window, opened from the head rather than standing open:
+   most visits to a supplier are not about sending one. */
+.sd-statement { margin-bottom: var(--s4); }
+.sd-statement .filter-bar { margin-bottom: var(--s2); }
+.sd-statement p { margin: 0; }
+
+/* Keying an invoice the pharmacy was sent, where the invoices are. Set in
+   the panel rather than a dialog: it is a form about the list under it, and
+   a modal over the list hides the thing somebody is checking it against. */
+.si-new {
+  padding: var(--s3); margin-bottom: var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--surface-sunk);
+}
+.si-new-foot {
+  display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap;
+  margin-top: var(--s3); padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+/* The sentence gives way before the buttons do. */
+.si-draft-said { flex: 1 1 14rem; min-width: 0; }
+.si-new-acts { display: flex; gap: var(--s2); margin-left: auto; }
+.pc-correcting {
+  margin: 0 0 var(--s3); padding: var(--s2) var(--s3);
+  border: 1px solid var(--warn-line, var(--line));
+  background: var(--warn-soft, var(--surface-sunk));
+  border-radius: var(--r-md); font-size: var(--t-sm);
+}
 .icon-btn.is-danger:hover { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-soft); }
 /* THE SAME RULE FOR A GHOST BUTTON, which had none - so `btn ghost is-danger`
    on the register's Reverse drew a control identical to the Reprint beside

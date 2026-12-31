@@ -221,6 +221,12 @@ CATALOGUE: dict[str, tuple[str, str]] = {
         "Stock movement by branch",
         "What moved through each branch over the window - in, out, and what "
         "is sitting still. Where the buying decisions are made from."),
+    "cashbook": (
+        "Cash book",
+        "Every movement of actual cash in the window, in date order, with "
+        "a running balance - what the tills took, what was paid out of the "
+        "drawer, cash expenses and cash paid to suppliers. Card and wallet "
+        "takings are deliberately not in it: they never reached a drawer."),
     "till-register": (
         "Till register",
         "Every sale this till has settled, in the days the register was "
@@ -286,6 +292,7 @@ DOMAIN: dict[str, str] = {
     "suppliers": "Purchasing", "orders": "Purchasing",
     "deliveries": "Deliveries", "drivers": "Deliveries",
     "shifts": "Till", "register": "Till", "till-register": "Till",
+    "cashbook": "Accounting",
     "dispensary-day": "Performance", "script-by-dispenser": "Performance",
     "branch-scorecard": "Performance", "branch-movement": "Performance",
     "branch-targets": "Performance", "patient-requests": "Performance",

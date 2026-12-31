@@ -17,6 +17,8 @@ import Select from "../components/Select";
 import DateField from "../components/DateField";
 import Th from "../components/Th";
 import RefreshButton from "../components/RefreshButton";
+import ExportButton from "../components/ExportButton";
+import { Link } from "react-router-dom";
 import { Highlights } from "../components/record";
 import { Figure, TableSkeleton } from "../components/Skeleton";
 import { api, errorText, fmtDate, money } from "../api";
@@ -106,7 +108,31 @@ export default function Cashbook() {
                        ariaLabel="To" />
           </span>
           <RefreshButton onRefresh={load} what="the cash book" />
+          {/* OFF THE SCREEN AND INTO A FILE, which it could not do.
+              A cash book that can be narrowed by branch and by date and
+              then only read off the glass is a cash book somebody retypes
+              into a spreadsheet every month end. Same window, same branch:
+              the file answers the question on screen. */}
+          <ExportButton dataset="cashbook" label="Export"
+                        params={{ since, until,
+                                  ...(branch ? { branch_id: branch } : {}) }} />
         </div>
+
+        {/* WHERE THE LINES COME FROM, AND THEREFORE WHERE TO GO.
+            Nothing on this page could be added or changed and nothing said
+            why - reported as "i dont see any practical, CRUD buttons".
+            The reason is real: every row here is DERIVED from a document
+            somewhere else, and a figure typed straight into a cash book has
+            nothing behind it. So rather than a button that would invent an
+            entry, this says plainly what writes each kind of row and takes
+            you there. The Source column on each line names which. */}
+        <p className="cb-sources">
+          Every line here is written by something else.
+          {" "}<Link to="/till-expenses">Till payouts and top-ups</Link>
+          {" · "}<Link to="/expenses">Expenses paid in cash</Link>
+          {" · "}<Link to="/payables">Cash paid to suppliers</Link>
+          {" · "}<Link to="/shifts">Cash-ups</Link>
+        </p>
 
         {failed && <div className="alert error" role="alert">{failed}</div>}
 
@@ -114,7 +140,7 @@ export default function Cashbook() {
           <table className="dt">
             <thead>
               <tr>
-                <Th>Date</Th><Th>Description</Th><Th>Ref</Th>
+                <Th>Date</Th><Th>Description</Th><Th>Source</Th><Th>Ref</Th>
                 <Th className="num">Disbursed</Th>
                 <Th className="num">Received</Th>
                 <Th className="num">Balance</Th>
@@ -134,8 +160,19 @@ export default function Cashbook() {
                     {r.what}
                     {r.branch && <span className="muted small"> · {r.branch}</span>}
                   </td>
+                  {/* WHICH BOOK WROTE THIS LINE. It has always been on the
+                      row - `kind` - and was never drawn, so a figure
+                      somebody wanted to question gave no clue where to go
+                      and look for it. */}
+                  <td>
+                    {r.kind === "opening"
+                      ? <span className="muted">Brought forward</span>
+                      : <span className="badge muted">{r.kind}</span>}
+                  </td>
+                  {/* NEVER A DASH. A dash is a shrug: it does not say
+                      whether there was no reference or nobody typed one. */}
                   <td className="mono">
-                    {r.reference || <span className="muted">—</span>}
+                    {r.reference || <span className="muted">None given</span>}
                   </td>
                   <td className="num neg">
                     {r.disbursed ? money(r.disbursed) : ""}
@@ -148,7 +185,7 @@ export default function Cashbook() {
               ))}
               {book && book.rows.length <= 1 && (
                 <tr>
-                  <td colSpan={6} className="muted pad">
+                  <td colSpan={7} className="muted pad">
                     No cash moved between these dates. Takings on a card or a
                     wallet are not in this book - they never reached a drawer.
                   </td>
@@ -158,7 +195,7 @@ export default function Cashbook() {
             {book && book.rows.length > 1 && (
               <tfoot>
                 <tr>
-                  <td colSpan={3} className="strong">Totals</td>
+                  <td colSpan={4} className="strong">Totals</td>
                   <td className="num strong neg">{money(book.disbursed)}</td>
                   <td className="num strong">{money(book.received)}</td>
                   <td className="num strong">{money(book.closing)}</td>
