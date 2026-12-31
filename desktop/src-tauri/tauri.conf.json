@@ -55,7 +55,8 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhDMTM5N0Y0RkNBQzcxNEUKUldST2Nhejg5SmNUakZNR0VvRmltUWxFV0g1RlgzK1RYWkhrak95RmFtemRFajN1V245VFRadmIK",
       "endpoints": [
-        "https://rx3000-site.onrender.com/downloads/latest.json"
+        "https://rx5000.com/downloads/latest.json",
+        "https://rx3000-site-7r13.onrender.com/downloads/latest.json"
       ],
       "windows": {
         "installMode": "passive"

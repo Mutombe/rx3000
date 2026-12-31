@@ -33,7 +33,22 @@ DOWNLOADS = ROOT / "landing" / "downloads"
 #: Where the site is served from. The updater fetches the manifest and the
 #: installer from here, so it has to be the real origin rather than a relative
 #: path — a till has no page to be relative to.
-SITE = "https://rx3000-site-7r13.onrender.com"
+#:
+#: THE DOMAIN WE OWN, NOT THE HOST THAT HAPPENS TO SERVE IT.
+#:
+#: This was `rx3000-site.onrender.com`, baked into every installed binary as
+#: the updater endpoint. When the services moved to another Render account on
+#: 26 December 2026 that name could not be taken with them - Render will not
+#: release a used `*.onrender.com` - and the moment the old account was
+#: suspended, five days later, EVERY till in the field said "this till cannot
+#: check for updates" and could not be reached by a release. Measured at
+#: 07:56 on 31 December: the old host answers 503 and the new one answers 200
+#: with the same file.
+#:
+#: A hostname a third party assigns is not an address to bake into a binary
+#: somebody else is running. `rx5000.com` is ours, its DNS can be pointed
+#: anywhere in minutes, and a move of hosts never reaches the till again.
+SITE = "https://rx5000.com"
 PAGE = ROOT / "landing" / "index.html"
 
 
