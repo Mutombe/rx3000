@@ -1264,7 +1264,13 @@ export default function AlterScript({ onClose, onAltered, rxId,
                     onClick={() => setAmend(null)}>Not now</button>
           </div>
         )}
-        {pane === "lines" && (
+        {/* AND ONLY ONCE THERE IS A SCRIPT TO CORRECT.
+            While the picker is still being searched there is nothing for
+            "Correct it" to act on - it was drawn anyway and did nothing at
+            all when pressed, which is worse than a button that refuses,
+            because a press that produces no answer reads as a broken
+            screen. The other two already guarded themselves. */}
+        {pane === "lines" && rx && (
         <div className="modal-actions">
           {/* ITS OWN ACT, on the far side of the row. Correcting a line and
               taking it off are different kinds of thing, and the one that
