@@ -407,7 +407,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
       {failed && <p className="alert error">{failed}</p>}
 
       <div className="days-work-figures">
-        <div className="dw-stat dw-lead">
+        <div className="dw-stat dw-lead is-money">
           <div className="label">
             Taken at the till{" "}
             <InfoHint label="What taken at the till means">
@@ -443,7 +443,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
             Off the journal, so an expense a bookkeeper posted as an
             ordinary entry counts - not only what was typed into the
             Expenses form. */}
-        <div className="dw-stat">
+        <div className="dw-stat is-money">
           <div className="label">
             Profit{" "}
             <InfoHint label="How profit is worked out here">
@@ -496,7 +496,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           <Whole k="expenses" />
         </div>
 
-        <div className="dw-stat">
+        <div className="dw-stat is-money">
           <div className="label">Medical aids allowed</div>
           <div className="value">
             <Figure ready={!!said} w="6ch">
@@ -548,7 +548,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           )}
         </div>
 
-        <div className="dw-stat">
+        <div className="dw-stat is-money">
           <div className="label">Shortfalls</div>
           <div className="value">
             <Figure ready={!!said} w="6ch">
@@ -566,7 +566,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           </div>
         </div>
 
-        <div className="dw-stat">
+        <div className="dw-stat is-person">
           <div className="label">Customers served</div>
           <div className="value">
             <Figure ready={!!said} w="4ch">{said?.customers}</Figure>
@@ -578,7 +578,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           </div>
         </div>
 
-        <div className="dw-stat">
+        <div className="dw-stat is-script">
           <div className="label">Scripts dispensed</div>
           <div className="value">
             <Figure ready={!!said} w="4ch">{said?.scripts}</Figure>
@@ -596,7 +596,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           )}
         </div>
 
-        <div className="dw-stat">
+        <div className="dw-stat is-money">
           <div className="label">Dispensary / front shop</div>
           <div className="value">
             <Figure ready={!!said} w="7ch">

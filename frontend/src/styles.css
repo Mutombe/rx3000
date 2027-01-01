@@ -20189,7 +20189,26 @@ button.fin-ack { cursor: pointer; }
 .ax-dock-grab:active { cursor: grabbing; }
 
 .ax-dock {
-  position: fixed; right: var(--s5); bottom: var(--s5); z-index: 120;
+  /* BELOW EVERY DIALOG, AND THIS ONE COST A TILL AN AFTERNOON.
+   *
+   * It stood at 120. `.modal-backdrop` - every dialog in this product -
+   * stands at 50. So the assistant sat ON TOP of every modal, and a dialog
+   * is centred, which puts its action buttons exactly where this panel is.
+   *
+   * Measured on CareXpress, 1 January 2027: `bzhou` pressed Reverse on
+   * INV270100113 four times, at 13:36, 13:37, 13:55 and 13:59. Every one
+   * came back 428 - "this needs a second person" - and NOT ONE `/api/step-up`
+   * was ever posted. The authorisation dialog opened, the manager typed her
+   * password, and the press landed in the assistant. Reported as "some
+   * people are trying to void a sale in the till and CHARMAINE, THE MANAGER
+   * tried authorising, it failed".
+   *
+   * Padding the page's foot, which is what the last fix did, cannot help a
+   * modal: a modal is `position: fixed` and does not sit in the page's flow.
+   * The layer order is the fix. 45 keeps it floating over ordinary page
+   * content - which is unpositioned and therefore below it regardless - and
+   * puts it under every dialog, where a floating helper belongs. */
+  position: fixed; right: var(--s5); bottom: var(--s5); z-index: 45;
   width: min(30rem, calc(100vw - 2 * var(--s5)));
   max-height: min(38rem, calc(100vh - 6rem));
   display: flex; flex-direction: column;
@@ -26472,10 +26491,37 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
 }
 .days-work-dates { display: flex; align-items: center; gap: var(--s2); }
+/* NO ORPHAN ON THE LAST ROW.
+ *
+ * This was `repeat(auto-fit, minmax(13rem, 1fr))`, which at a desktop width
+ * fits six columns - and there are seven tiles, so the seventh sat alone on
+ * a second row with five columns of nothing beside it. Reported as the
+ * figures having no symmetry.
+ *
+ * A grid cannot fix that: `auto-fit` decides the column count from the
+ * width and the leftovers fall where they fall. Flex-wrap can, because
+ * items on a short last row GROW to fill it - so whatever the count, and
+ * however many tiles are conditional on the day, every row is a full row.
+ *
+ * 20rem rather than 13: at 1450px it lays seven out as four and three,
+ * which is the balanced reading of seven, instead of six and a hole. */
 .days-work-figures {
-  display: grid; gap: var(--s3);
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  display: flex; flex-wrap: wrap; gap: var(--s3);
 }
+.days-work-figures > .dw-stat { flex: 1 1 20rem; min-width: 0; }
+
+/* WHAT KIND OF FIGURE IT IS, IN THE COLOUR THAT ALREADY MEANS IT.
+   The product teaches four families - person, prescriber, script, medicine,
+   money - and this page taught none of them: seven tiles in one grey. The
+   LABEL carries it, not the figure: seven coloured numbers is a row
+   shouting, and the small caps above each one is the part that says what
+   the number is. Same hues as the sidebar, the entity links and the badges,
+   so there is nothing new to learn. See `entityTone.ts`. */
+.dw-stat.is-money .label  { color: var(--e-money); }
+.dw-stat.is-person .label { color: var(--e-person); }
+.dw-stat.is-script .label { color: var(--e-script); }
+.dw-stat.is-medicine .label { color: var(--e-medicine); }
+.dw-stat.is-prescriber .label { color: var(--e-prescriber); }
 /* The same three lines as `.card stat`: what it is, the figure, and what the
    figure means. Not nested cards - a card inside a card is a box drawn round
    something that is already in a box. See `remove-the-box-dont-nudge-what-is-
