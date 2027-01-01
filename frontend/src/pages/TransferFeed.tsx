@@ -612,7 +612,8 @@ export default function TransferFeed() {
               <tbody>
                 {cuttingNote.lines.map((line) => (
                   <tr key={line.id}>
-                    <td>{line.product}</td>
+                    {/* A MEDICINE, IN THE COLOUR A MEDICINE WEARS. */}
+                    <td className="ent-medicine">{line.product}</td>
                     <td className="num mono">{line.sent}</td>
                     <td className="num">
                       <input className="feed-line-pick" type="number" min={0}

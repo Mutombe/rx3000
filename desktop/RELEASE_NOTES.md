@@ -1,72 +1,65 @@
-# 1.8.254
+# 1.8.255
 
-**The till can void a sale again.** Plus every filter rail in the product,
-pinning in the sidebar, and an assistant you can drag.
+**A filter rail is one instrument, not three boxes inside each other.** Plus
+the dispensary console's totals on one line, and every screen in the
+sidebar speaking the product's colour language.
 
-## Why the void failed, and it was not the manager
+## The rails
 
-A till could not reverse a sale. The cashier pressed Reverse, the manager
-came over and typed her password, and nothing happened. Reported as
-"CHARMAINE, THE MANAGER tried authorising, it failed".
+A rail had a rounded border, and inside it Refresh and Export each drew a
+square-cornered white box of their own, inside a white rail, against a
+rounded corner. Reported with a screenshot, more than once: *"sometimes
+they are a cut button, sometimes an inner border that looks like it has
+sharp corners while its outer border has curved corners"*.
 
-Nothing was wrong with her, her password or her role. Read off the live
-records: INV270100113 was sent for reversal four times — 13:36, 13:37,
-13:55 and 13:59 — and every one came back "this needs a second person".
-**Not one authorisation ever reached the server.**
+Both halves of that are the same fault, and the rail's own design note had
+said so for months: controls inside a rail give up their border and their
+ground, which is what makes it read as one instrument rather than four
+things that happen to be adjacent. Every control obeyed that except the
+buttons.
 
-The RX-Assistant dock is pinned to the bottom-right of every screen and
-stood one layer **above every dialog in the product**. A dialog is centred,
-which puts its buttons exactly where that panel sits — so the manager's
-press on *Authorise* landed in the assistant's conversation instead.
+They do now. A button inside a rail is a segment — no outline, no fill,
+and the rail's ground when the pointer is on it. A segment with no outline
+cannot be cut and cannot disagree with the corner it sits beside.
 
-It sits below dialogs now, where a floating helper belongs. The same fault
-was eating the supplier record's buttons earlier the same day; that fix
-padded the foot of the page, which cannot help a dialog, because a dialog
-does not sit in the page's flow. A guard now checks the layer order and
-names anything new that climbs above a confirmation.
+**And one blue action at the far end.** On the supplier statement bar, the
+one the request keeps pointing at, the blue control is *Download the
+statement* — the thing you do with what you have just chosen. An Export is
+the same act under another name, so on every rail that has one, it is now
+the blue thing.
 
-**If a till is still on an older version, closing the RX-Assistant before
-authorising will let the press through.**
+## Gross, Cost and Margin sit on two lines, and only two
 
-## One filter rail, everywhere
+Measured on a live basket: every figure sat on one line, but the names
+above them did not — Gross's name sat eleven pixels higher than Cost's and
+Margin's.
 
-There are **fifty-six** filter rails in this product. An earlier release
-fixed five by hand; fifty still huddled their controls into the left third
-of a box as wide as the card.
+Gross is not the same markup as the other two. It is a control, because a
+gross can be typed over, and a button brings a taller line box than the
+plain figure beside it; the cells are columns, so a taller figure pushes
+its own name up and nothing else's. Both rows now have a stated height, so
+a button, a plain figure, a skeleton or the input the gross becomes while
+it is being typed into all leave the strip on the same two lines.
 
-- **What is being chosen sits left, what is done with it sits right.** The
-  trailing run of actions moves to the far end, so Refresh and Export
-  travel together. Rails already ending in a search box or a record count
-  are untouched — those were using their width.
-- **Every segment is the same height.** A dropdown stood 40 pixels, a tick
-  box 19 and the word naming a date range 17, so the hairlines between them
-  began and ended at different places.
+## Fifteen screens that opened grey
 
-## Pin a screen to the top of the sidebar
+This product colours what a thing is: a person navy, a prescriber bottle
+green, a script violet, a medicine raspberry, money bronze. The sidebar is
+where that is learnt, and fifteen destinations in it had never been given a
+subject — the cashbook, till and shop expenses, credit accounts, targets
+and payroll; the staff list and the four screens about their time;
+quotations; receiving, branch transfers and branch differences.
 
-Hover any screen in the rail and press the pin. **Pinned** sits above
-**Most used**, in the order you pinned things. Most used is a habit the
-product works out for itself; a pin is a decision. It belongs to you alone —
-not the branch, not the pharmacy, not whoever shares the till.
+They were not neutral on purpose. They had simply never been written down,
+so each one opened grey after a coloured mark. All fifteen now carry their
+family, along with three record pages whose eyebrow was also grey, and the
+delivery, authorisation, transfer and staff tables that named a supplier, a
+funder, a medicine or a person in the same plain grey as the text around
+them.
 
-## The assistant moves
+## Also
 
-Drag the dock by its header; double-click the header to send it back. It
-stays where you left it, cannot be dragged off the edge, and keeps its
-corner when the window is resized.
-
-## Dispensary performance
-
-- **No orphan tile.** Seven figures in a six-column grid left the seventh
-  alone on a second row with five columns of nothing beside it. The row now
-  fills whatever the count.
-- **The figures are colour coded** in the families the product already
-  teaches — money, person, script — so a tile says what kind of number it
-  is before it is read.
-
-## The console's head
-
-The script number and its date were a two-line stack beside a row of
-full-height buttons. The number is bigger, the date is a soft chip beside it
-rather than grey text under it, and the number, the chip, the copy mark and
-the buttons at the far end all sit on one line.
+- The Record-a-delivery table names its reference as a document and its
+  supplier as money.
+- Authorisations name the reference as a document and the funder as money.
+- A transfer's lines name their medicine in the medicine colour.

@@ -385,12 +385,16 @@ export default function Authorisations() {
                     <Fragment key={a.id}>
                     <tr className={`${state === "declined" ? "is-off" : ""} ${rowClass(list.stateOf(a))}`.trim()}>
                       <td>
-                        <span className="mono">{a.reference}</span>
+                        {/* AN AUTHORISATION IS A DOCUMENT AND A FUNDER IS
+                            money, and this table named both in grey. The
+                            colours are the product's own - see
+                            `entityTone.ts` - not new ones for this screen. */}
+                        <span className="mono ent-script">{a.reference}</span>
                         {a.authorisation_number && (
                           <div className="muted mono small">{a.authorisation_number}</div>
                         )}
                       </td>
-                      <td>{a.funder_id}</td>
+                      <td className="ent-money">{a.funder_id}</td>
                       <td>
                         <span className="clip" title={a.description}>
                           {a.description || <span className="muted">None</span>}

@@ -678,7 +678,10 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
                     className={byPerson
                                && r.user_id === said!.narrowed!.user_id
                                ? "is-picked" : undefined}>
-                  <td>{r.who}</td>
+                  {/* A NAME IS A PERSON, IN THE COLOUR A PERSON WEARS
+                      everywhere else in this product. This column was the
+                      one list of staff drawn in plain grey. */}
+                  <td className="ent-person">{r.who}</td>
                   {tills && (
                     <td className="num">
                       {/* NOUGHT SALES IS A REAL ANSWER for a pharmacist whose

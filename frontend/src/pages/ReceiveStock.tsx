@@ -916,8 +916,16 @@ export default function ReceiveStock() {
                 const draft = r.status !== "received";
                 return (
                 <tr key={r.id}>
-                  <td className="mono">{r.grv_number}</td>
-                  <td>{r.supplier || "no supplier on it"}</td>
+                  {/* IN THE COLOURS THE REST OF THE PRODUCT USES. A
+                      delivery is a document and a supplier is money going
+                      out, and this table named both in the same grey - so
+                      the one screen a buyer reads down all morning taught
+                      none of the four colours every other screen teaches.
+                      See `entityTone.ts`. */}
+                  <td className="mono ent-script">{r.grv_number}</td>
+                  <td className="ent-money">
+                    {r.supplier || <span className="muted">no supplier on it</span>}
+                  </td>
                   <td className="mono">
                     {r.invoice_number || "no invoice number yet"}
                   </td>

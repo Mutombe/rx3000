@@ -266,6 +266,11 @@ export const LABEL_FAMILY: Record<string, Family> = {
   Claiming: "money", "Medical aid": "money", "Pay office": "money",
   "What this funder owes": "money",
   "Dispensing shorthand": "script",
+  // THREE RECORD PAGES THAT OPENED GREY. A credit account is what a debtor
+  // owes and a payroll run is what the shop owes its staff - both money. A
+  // staff file is a person, which is what `person` means here: who it is
+  // for, or who did it.
+  "Credit account": "money", Payroll: "money", "Staff file": "person",
 };
 
 /** The sidebar. Every destination, and the thing it is mostly about.
@@ -319,11 +324,38 @@ export const ROUTE_FAMILY: Record<string, Family> = {
   // them, and the scanner exists to read one off a shelf.
   "/bins": "medicine", "/movements": "medicine", "/returns": "medicine",
   "/stock-takes": "medicine", "/scanner": "medicine",
+  // Receiving is a medicine arriving and a transfer is one going to another
+  // shop, so the two branch screens and the delivery door are the same axis
+  // as the rest of the stock: a difference between two branches is a
+  // difference about medicines.
+  "/receive": "medicine", "/branches/transfers": "medicine",
+  "/branches/differences": "medicine",
 
   // The money axis. An authorisation is a funder's promise with a balance on
   // it — the model's own note calls it "a promise with an expiry date and a
   // balance" — and a held claim and the claiming calendar are both about when
   // a funder pays.
+  // THE MONEY THE SHOP ITSELF HANDLES, as opposed to the money a funder
+  // owes. A cashbook, the drawer's expenses, the shop's other expenses, what
+  // a debtor owes and what the month is aiming at are all one subject, and
+  // all five opened grey after a coloured mark in the sidebar. A payroll run
+  // is money leaving for people, which is still money: the person axis is
+  // who the staff ARE, not what they are paid.
+  "/cashbook": "money", "/till-expenses": "money", "/expenses": "money",
+  "/credit-accounts": "money", "/targets": "money", "/payroll": "money",
+
+  // A QUOTATION IS A SCRIPT THAT HAS NOT BEEN DISPENSED YET. It carries a
+  // patient, lines, quantities and prices and turns into one, so it takes
+  // the document colour rather than the money one - `/rfqs`, which is a
+  // quote asked of a SUPPLIER, stays on the medicine axis above.
+  "/quotations": "script",
+
+  // The people who work here, and the four screens about their time. The
+  // person axis already means "who it is for, or who did it"; a leave day
+  // and a diary entry are both about who.
+  "/staff": "person", "/people": "person", "/people/leave": "person",
+  "/people/holidays": "person", "/people/diary": "person",
+
   "/authorisations": "money", "/claims-held": "money",
   "/claim-recovery": "money", "/claim-check": "money", "/claim-matching": "money", "/claim-queries": "money", "/claim-assessment": "money",
   "/claiming-calendar": "money",
