@@ -9178,11 +9178,23 @@ export default function Dispense() {
             {typing ? "Label" : fromRx ? fromRx.number
               : quoting ? "Quote" : nextNumber ?? "New script"}
           </span>
-          <span className="disp-scriptid-when">
+          {/* THE NUMBER IS NOT EXPLAINED EVERY TIME IT IS SHOWN.
+              It used to read "RX270100008 · 01 Jan, 2027 · taken on
+              dispensing". The last three words are true - the number is a
+              prediction rather than a reservation, so two tills can be told
+              the same one and the first to dispense takes it - but they are
+              furniture by the second script of the morning, and they were
+              standing on the busiest line of the busiest screen.
+              The fact is kept, on the number itself, where somebody
+              wondering about it will look. Asked for directly. */}
+          <span className="disp-scriptid-when"
+                title={nextNumber && !fromRx && !quoting && !typing
+                       ? "The next number, taken when this script is "
+                         + "dispensed. Another till dispensing first takes it."
+                       : undefined}>
             {fmtDate(fromRx?.date ?? new Date().toISOString().slice(0, 10))}
             {typing ? " · not a script" : fromRx?.draft ? " · N-Repeat"
-              : fromRx ? "" : quoting ? " · not a script"
-              : nextNumber ? " · taken on dispensing" : " · numbered on dispensing"}
+              : fromRx ? "" : quoting ? " · not a script" : ""}
           </span>
         </div>
         <span className="spacer" />
@@ -9416,16 +9428,23 @@ export default function Dispense() {
                 On the tab it asserted a rule about the strictest schedule over
                 every script captured there, including the ones with no
                 controlled line on them at all. */}
-            {needsCompliance && (
-              <div className="card sec sec-check dd-rule">
-                <Warning size={15} weight="fill" />
-                <span>
-                  <b>{schedCode(highestSchedule)}</b>
-                  {activePolicy?.max_repeats === 0 ? " permits no repeats and" : ""}
-                  {" "}needs the checking pharmacist's initials.
-                </span>
-              </div>
-            )}
+            {/* AND NOW IT SAYS NOTHING, BECAUSE THE SCREEN ALREADY DOES.
+                This notice has been cut twice: three sentences of
+                regulation, then one. The one that was left told a DD
+                dispenser two things, and the screen was already telling
+                them both in the place where they matter.
+                  - "permits no repeats": the repeats box and the
+                    auto-refill selector are DISABLED when the schedule's
+                    policy allows none, with "Schedule N: no repeats
+                    permitted" beside them in the line's own dialog.
+                  - "needs the checking pharmacist's initials": the Checked
+                    by field is on the bar and again at Finish, and the
+                    dispensing is refused without it.
+                A banner across the top of the console repeating both is a
+                rule announced to somebody who has not done anything yet,
+                and it pushed the patient, the prescriber and the first
+                medicine down the page on exactly the scripts that need the
+                most care. Asked for directly: it should be removed. */}
 
             {/* PATIENT, PRESCRIBER AND MEDICINE ARE NOT DRAWN WHILE A
                 LABEL IS BEING TYPED.

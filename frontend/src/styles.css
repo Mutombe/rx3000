@@ -22376,12 +22376,11 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
   grid-column: auto; margin-bottom: 0; max-width: none !important;
 }
 
-/* The rule that changes what a dispenser does next, and nothing else. */
-.dd-rule {
-  display: flex; align-items: center; gap: var(--s2);
-  padding: var(--s2) var(--s3);
-}
-.dd-rule svg { flex: 0 0 auto; color: var(--warn); }
+/* `.dd-rule` went with the notice it styled. The banner told a DD
+   dispenser that the schedule permits no repeats and needs the checking
+   pharmacist's initials - both of which the screen says where they are
+   acted on, the first beside a disabled repeats box and the second on the
+   Checked by field. See the note in Dispense.tsx. */
 /* The register lives on its own screen; this is the way to it. */
 .dd-register-link, .otc-register-link { margin: var(--s3) 0 0; }
 
