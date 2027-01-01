@@ -137,9 +137,20 @@
    *
    * Guarded by `qa/a-border-can-be-seen.py` - these are not numbers to
    * nudge back down one at a time. */
-  --line-soft: rgba(20, 20, 26, 0.20);   /* within a component      1.54:1 */
-  --line: rgba(20, 20, 26, 0.30);        /* row from row, card from page 1.98:1 */
-  --line-strong: rgba(20, 20, 26, 0.46); /* the edge of a control   3.06:1 */
+  /* PUT BACK, ON THE WORD OF SOMEBODY LOOKING AT THE SCREENS.
+     These were lifted to 0.20 / 0.30 / 0.46 to clear the contrast a
+     boundary needs, and the measurement behind that stands: at these
+     values a line draws at 1.23, 1.41 and 1.78 against the surface, where
+     WCAG 1.4.11 asks 3.0 of an edge somebody has to find. The screens with
+     the heavier lines were looked at and rejected, which is the answer
+     that counts - a measurement says what a number is, not whether a
+     product looks right. Asked for directly: "i also think the border gray
+     should go back to what it was".
+     The ghost button keeps the edge it was given, which was a separate
+     report about a control that could not be seen at all. */
+  --line-soft: rgba(20, 20, 26, 0.10);   /* an edge, barely stated */
+  --line: rgba(20, 20, 26, 0.16);        /* separates one row from the next */
+  --line-strong: rgba(20, 20, 26, 0.26); /* used once per component, at most */
 
   /* ---- brand ----
    * The purple is the mark. It belongs on the logo, the wordmark and the sign-in
@@ -10008,9 +10019,9 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
      rather than assumed from the light ones: 1.48, 2.18 and 3.34. White at
      low alpha lifts faster over a dark ground than black does over a light
      one, so the alphas are not the light theme's numbers. */
-  --line-soft: rgba(255, 255, 255, 0.13);   /* 1.48:1 */
-  --line: rgba(255, 255, 255, 0.24);        /* 2.18:1 */
-  --line-strong: rgba(255, 255, 255, 0.36); /* 3.34:1 */
+  --line-soft: rgba(255, 255, 255, 0.08);
+  --line: rgba(255, 255, 255, 0.13);
+  --line-strong: rgba(255, 255, 255, 0.24);
 
   --accent: #ebebf1;
   --accent-hover: #ffffff;

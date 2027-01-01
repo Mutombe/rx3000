@@ -1,83 +1,62 @@
-# 1.8.257
+# 1.8.258
 
-**The screens were dull because the lines were, not the text.** Plus status
-chips that finally carry their colour, buttons you can see, and shorter
-names on the worst offenders.
+**A remittance advice now settles the claims it pays for.** Tested end to
+end on a real CIMAS statement. The border greys are back where they were.
 
-## It was not the grey in the text
+## The borders are back
 
-Reported as *"OUR SCREENS ARE TOO DULL IN ALL UI, I DONT KNOW IF ITS
-BECAUSE OF THE GREY YOU USED IN TEXT, BORDERS ETC, MAYBE ITS TOO LIGHT"*.
-The text was measured first, and the text was innocent — every ink tone
-clears AA body contrast, the weakest at 5.38:1.
+They were lifted last release to clear the contrast a boundary needs, and
+the measurement behind that stands: at these values a line draws at 1.23,
+1.41 and 1.78 against the surface where WCAG asks 3.0 of an edge somebody
+has to find. The heavier screens were looked at and rejected, which is the
+answer that counts — a measurement says what a number is, not whether a
+product looks right.
 
-The lines were drawing at **1.23, 1.41 and 1.78**. A boundary somebody has
-to see needs **3.0**. Every border in the product was at roughly half, so
-the words were crisp and nothing held them. That is what reads as dull.
+The ghost button keeps the edge it was given. That was a separate report
+about a control with a transparent ground **and** a transparent border, on
+the branch-differences head, which is not a faint control but an invisible
+one.
 
-Three tiers now, each measured against its own surface in both themes:
+## Importing a remittance: what was tested, and what was broken
 
-| | was | now | job |
-|---|---|---|---|
-| `--line-soft` | 1.23 | **1.54** | a hairline inside one component |
-| `--line` | 1.41 | **1.98** | one row from the next, one card from the page |
-| `--line-strong` | 1.78 | **3.06** | the edge of a control |
+Run against a real CIMAS advice, two pages, four payment lines, 3,827.25
+paid. The reading was never the problem — all four lines, both totals to
+the cent, the payment reference, the date the money landed and the reason
+code on the short-paid line all came out exactly. Two things downstream
+of that did not work.
 
-Every input, select, textarea and secondary button already reached for the
-strong tier, so one value put a real edge on every control in the product.
+**Only one line in four reached a claim.** Three of them quote the
+pharmacy's own invoice number, which is what CIMAS put in that column —
+their legend at the foot of the statement says so: *"Invoice Number: Your
+invoice number"*. The matcher tried our claim number, the switch's
+reference, then the member and the amount, and never the thing actually
+printed. So 3,817.25 of 3,827.25 landed `unmatched`, and **the one real
+shortfall on the statement — 75.80 against reason 6, "amount claimed
+exceeds tariff" — was invisible to the shortfall chase**, because that
+list can only see a line that reached a claim.
 
-## A button you could not see
+It is matched on now, beside the claim number rather than below the
+guesses: a sale number is ours and unique, so it is evidence, not
+inference. The claim is reached through the sale, so a sale with no claim
+declines and falls through to the rungs below.
 
-The branch-differences head carried a button with `background:
-transparent` **and** `border-color: transparent` — reported as *"the button
-has the same color as the background as if you just wrote on a white
-paper"*. That is the `ghost` style, and it is used 176 times. A ghost keeps
-its quiet ground, which is the point of it, and now takes a real edge.
+**And no claim was settled, on any advice, ever.** A CIMAS statement
+prints no currency anywhere on either page — no symbol, no code, not even
+on the payment line. Settlement across a currency nobody has stated is
+refused, and rightly: a funder echoes our own figure back in their money,
+so the amounts agree and only the currencies can tell you that USD 45 came
+back as ZiG 45. But there was nowhere to say what the advice was in, so
+every matched line became `wrong_money` and the money was never credited.
 
-## 41 status chips that drew grey while saying what they meant
+The importer now has a **Paid in** field. Left empty it still refuses, as
+before. It is there for the person holding the document and the bank
+deposit, who can see what the parser cannot.
 
-Harvested from the running product across twenty screens: 78 distinct
-chips, **41 of them grey**. Not from neglect — the call sites said what
-they meant and the stylesheet only listened to one spelling:
+### The same statement, before and after
 
-```
-Draft      <span class="chip warn">        grey
-Completed  <span class="chip ok">          grey
-accepted   <span class="pill tone-ok">     grey
-declined   <span class="pill tone-warn">   grey
-```
-
-The tones existed for `.badge` and nowhere else. They are shared now, so a
-status word carries its colour whether it is written as a badge, a chip or
-a pill. Three grey chips remain and all three are deliberate.
-
-Four classes that styled nothing — `.warn-text`, `.cell-strong`,
-`.cell-sub`, `.qd-billed` — have been given the rules their names ask for.
-
-## Shorter names on 21 buttons
-
-*"in branch transfer page we have buttons like 'Ask a branch for stock' and
-'send stock to a branch', ITS REDICULOUS!"* — it is. The icon beside each
-one already said the direction; the words were repeating it.
-
-**Send stock to a branch → Send · Ask a branch for stock → Request ·
-Say what happened → Explain · Start this delivery → Start · Capture a
-script → Capture · Save for later → Hold · Make it a quote → To quote ·
-Open an account → New account · Record an expense → Add expense · Write
-the first one → New rule · Make it mine → Adopt · Work out the split →
-Split it · Carry last month forward → Carry forward · Request an
-authorisation → Request · Count it in → Receive · Send everything held →
-Send all · Tell 200 it is ready → Tell 200 · Give the rest → Give rest**
-
-Across twenty-eight screens: one-word buttons **35 → 43**, three-word
-**30 → 19**, four-or-more **25 → 19**. What is left at four words is not
-an action — suggestion chips, branch selects, and filter tabs that carry a
-count.
-
-## Guarded
-
-`qa/a-border-can-be-seen.py` reads each line tier, composites it over its
-own theme's surface and checks it against the floor its job needs. These
-are the kind of numbers that get nudged down half a point at a time by
-somebody making one screen calmer, and three of those nudges is how they
-got where they were.
+| | before | after |
+|---|---|---|
+| lines matched | 1 of 4 | **4 of 4** |
+| shortfall found | 0.00 | **75.80**, with its reason |
+| claims settled | none | the money credited, dated |
+| second import | refused | refused |

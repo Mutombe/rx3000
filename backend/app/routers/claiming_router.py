@@ -1119,6 +1119,22 @@ def get_batch(batch_id: int, db: Session = Depends(get_db)):
 @router.post("/advice/pdf")
 async def import_advice_pdf(file: UploadFile = File(...),
                             funder_id: str = Form(""),
+                            # WHAT THIS ADVICE IS PAYING IN, FROM THE PERSON
+                            # HOLDING IT. A CIMAS statement prints no currency
+                            # anywhere on either page - not a symbol, not a
+                            # code, not even on the payment line. `era` is
+                            # right to refuse to settle a claim across a
+                            # currency nobody has stated, but with no way to
+                            # state one, every matched line on every CIMAS
+                            # advice landed `wrong_money` and no claim was
+                            # ever settled from a PDF import. Proved end to
+                            # end on a real statement before this existed.
+                            #
+                            # Blank still means unstated and still refuses.
+                            # This only gives the person holding the document
+                            # and the bank deposit a way to say what they can
+                            # see and the parser cannot.
+                            currency_code: str = Form(""),
                             db: Session = Depends(get_db),
                             user: User = Depends(get_current_user)):
     """Import a remittance advice from the PDF the funder actually sent.
@@ -1170,7 +1186,7 @@ async def import_advice_pdf(file: UploadFile = File(...),
             #
             # Empty where the advice does not say, which `era` now treats as
             # a question rather than as agreement.
-            currency_code=advice.currency,
+            currency_code=currency_code or advice.currency,
             lines=advice.lines, source="upload",
             notes=f"Read from {file.filename}")
     except era.RemittanceError as exc:

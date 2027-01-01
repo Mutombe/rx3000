@@ -29,7 +29,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from .nexus_member import membership_stem
-from ..models import Claim, GatewayTransaction, Patient, Remittance, RemittanceLine
+from ..models import (Claim, GatewayTransaction, Patient, Remittance,
+                      RemittanceLine, Sale)
 
 #: A payment arriving in a currency the claim is not held in is withheld from
 #: that claim's settled figure rather than folded in. It is rare, it is never
@@ -236,6 +237,30 @@ def _match_line(db: Session, line: dict) -> tuple[Claim | None, str, str]:
         claim = db.query(Claim).filter(Claim.claim_number == reference).first()
         if claim:
             return claim, "claim_number", ""
+
+        # 1b. OUR OWN INVOICE NUMBER, which is what the reference column on a
+        #     CIMAS advice actually holds. Their own legend at the foot of the
+        #     statement says so in as many words - "Invoice Number: Your
+        #     invoice number" - and on the advice this was written against,
+        #     three of the four lines quoted a sale number and one quoted a
+        #     claim number. Only the claim number matched, so three quarters
+        #     of a real statement, 3,817.25 of 3,827.25, landed `unmatched`
+        #     and the one genuine shortfall on it - 75.80 against reason 6,
+        #     "amount claimed exceeds tariff" - was invisible to the chase,
+        #     because `outstanding_query` can only see a line that reached a
+        #     claim.
+        #
+        #     A sale number is ours and is unique, so this sits with the claim
+        #     number rather than below the guesses: it is evidence, not
+        #     inference. The claim is reached through the sale rather than
+        #     queried directly, so a sale with no claim declines here and
+        #     falls through to the rungs below instead of matching nothing.
+        sale = db.query(Sale).filter(Sale.sale_number == reference).first()
+        if sale is not None:
+            on_it = (db.query(Claim).filter(Claim.sale_id == sale.id)
+                     .order_by(Claim.created_at.desc()).all())
+            if len(on_it) == 1:
+                return on_it[0], "invoice_number", ""
 
         # 2. The switch's or funder's reference, recorded when we submitted.
         txn = (db.query(GatewayTransaction)

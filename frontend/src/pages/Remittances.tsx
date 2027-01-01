@@ -137,6 +137,19 @@ export default function Remittances() {
 
   // import
   const [funder, setFunder] = useState("");
+  /** WHAT THE ADVICE IS PAYING IN, because the document often will not say.
+   *
+   *  A CIMAS statement prints no currency anywhere on either page - no
+   *  symbol, no code, not even on the payment line. `era` refuses to settle
+   *  a claim across a currency nobody has stated, and it is right to: a
+   *  funder echoes our own figure back in their money, so the figures agree
+   *  and only the currencies can tell you that USD 45 came back as ZiG 45.
+   *
+   *  Proved end to end on a real statement: every matched line landed
+   *  `wrong_money` and not one claim was settled, because there was nowhere
+   *  to say. Blank still means unstated and still refuses to settle; this is
+   *  for the person holding the document and the bank deposit. */
+  const [currency, setCurrency] = useState("");
   const [number, setNumber] = useState("");
   const [payRef, setPayRef] = useState("");
   const [payDate, setPayDate] = useState("");
@@ -268,6 +281,7 @@ export default function Remittances() {
         const form = new FormData();
         form.append("file", file);
         if (funder.trim()) form.append("funder_id", funder.trim());
+        if (currency.trim()) form.append("currency_code", currency.trim());
         const res = await api.post<{ remittance_number?: string;
                                      lines?: number; matched?: number }>(
           where, form);
@@ -634,6 +648,23 @@ export default function Remittances() {
                   <label>Advice number</label>
                   <input value={number} onChange={(e) => setNumber(e.target.value)}
                     placeholder="As printed on the advice" required />
+                </div>
+                <div className="field">
+                  <label htmlFor="rm-ccy">Paid in</label>
+                  <Select
+                    id="rm-ccy"
+                    value={currency}
+                    onChange={setCurrency}
+                    clearable
+                    placeholder="If the advice does not say"
+                    options={[{ value: "USD", label: "USD" },
+                              { value: "ZWG", label: "ZWG" }]}
+                  />
+                  <span className="hint">
+                    Left empty, a claim is not settled from this advice: a
+                    funder quotes our own figure back in their money, so the
+                    amounts agree whichever it is.
+                  </span>
                 </div>
               </div>
               <div className="form-row">
