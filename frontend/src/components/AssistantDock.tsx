@@ -110,6 +110,47 @@ export default function AssistantDock({ open, onClose }: {
   // itself is drawn by the chat.
   const thread = useSyncExternalStore(subscribeThread, getThread, getThread);
 
+  /** THE PAGE LEAVES ROOM FOR IT, AND THAT IS NOT DECORATION.
+   *
+   *  This dock says, a few lines down, that there is no scrim because "the
+   *  page behind stays usable on purpose". It is not: it is an opaque panel
+   *  thirty rems wide and up to thirty-eight tall, fixed over the
+   *  bottom-right corner, and everything under it is unreachable. Measured
+   *  on a supplier's record with the dock open - "Record an invoice" sat
+   *  behind it and a click on that button resolved to `div.ax-thread`, so
+   *  the press never reached the button at all.
+   *
+   *  Reported from the counter as the buttons themselves being broken:
+   *  "it seems the crude buttons are not opening any modals inclusinf the
+   *  adding of invoices". Nothing was wrong with the buttons.
+   *
+   *  So the page is told how tall the dock is and pads its foot by that
+   *  much, which means anything the page offers can always be scrolled
+   *  clear of it. Measured rather than assumed, because the dock grows with
+   *  its conversation and doubles in `is-big`. */
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!open || onItsOwnPage) {
+      root.classList.remove("ax-docked");
+      root.style.removeProperty("--ax-dock-h");
+      return;
+    }
+    root.classList.add("ax-docked");
+    const say = () => {
+      const box = panel.current?.getBoundingClientRect();
+      if (box) root.style.setProperty("--ax-dock-h", `${Math.ceil(box.height)}px`);
+    };
+    say();
+    const watch = typeof ResizeObserver === "undefined" ? null
+      : new ResizeObserver(say);
+    if (watch && panel.current) watch.observe(panel.current);
+    return () => {
+      watch?.disconnect();
+      root.classList.remove("ax-docked");
+      root.style.removeProperty("--ax-dock-h");
+    };
+  }, [open, onItsOwnPage, big]);
+
   // Escape closes it, like every other layer in this product. Bound only while
   // it is open, so it cannot swallow Escape from the script underneath.
   useEffect(() => {

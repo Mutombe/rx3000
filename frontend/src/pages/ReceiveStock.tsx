@@ -62,7 +62,8 @@ import { Panel } from "../components/RecordPage";
 import Select, { Option } from "../components/Select";
 import Th from "../components/Th";
 import DateField from "../components/DateField";
-import { Figure, ListSkeleton } from "../components/Skeleton";
+import { Figure, GhostRows, ListSkeleton } from "../components/Skeleton";
+import Pagination from "../components/Pagination";
 import { useConfirm } from "../components/Confirm";
 import { useToast } from "../components/Toast";
 import { useCan } from "../session";
@@ -237,6 +238,14 @@ export default function ReceiveStock() {
   });
   const [adding, setAdding] = useState(false);
   const [stillOpen, setStillOpen] = useState<StillOpen[] | null>(null);
+  /** WHICH PAGE OF THE DELIVERIES, and how many to a page.
+   *
+   *  The list was sliced to the first forty and the other pages did not
+   *  exist: a pharmacy receiving ten vans a day loses last week inside a
+   *  fortnight, and nothing on the screen said there was more. Paged the
+   *  way every other list here is paged. */
+  const [openPage, setOpenPage] = useState(1);
+  const [openPerPage, setOpenPerPage] = useState(25);
   const { fetchFile } = useDownloads();
   //: The product whose catalogue record is being corrected, if any.
   const [editing, setEditing] = useState<Found | null>(null);
@@ -288,16 +297,32 @@ export default function ReceiveStock() {
     // without going and finding it somewhere else. The list says which each
     // one is; the label is the point.
     api.quiet<{ receipts?: StillOpen[] }>("/api/goods-receipts")
-      .then((got) => { if (live) setStillOpen((got?.receipts ?? []).slice(0, 40)); })
+      /* NOT `.slice(0, 40)`. The pager below is what decides how much of
+         this is on screen, and cutting the list here made the last page of
+         a busy fortnight simply not exist. */
+      .then((got) => { if (live) setStillOpen(got?.receipts ?? []); })
       .catch(() => { if (live) setStillOpen([]); });
     return () => { live = false; };
   }, [receiptId]);
+
+  /** The page of deliveries on screen, and what the pager says about it. */
+  const openPages = Math.max(
+    1, Math.ceil((stillOpen?.length ?? 0) / openPerPage));
+  const openHere = (stillOpen ?? []).slice((openPage - 1) * openPerPage,
+                                           openPage * openPerPage);
+  const openMeta = {
+    total: stillOpen?.length ?? 0, page: openPage, pages: openPages,
+    per_page: openPerPage,
+    showing_from: (stillOpen?.length ?? 0) === 0
+      ? 0 : (openPage - 1) * openPerPage + 1,
+    showing_to: Math.min(stillOpen?.length ?? 0, openPage * openPerPage),
+  };
 
   /** Read the list again. The effect above owns the first read; this is for
    *  after something on the list changes under it. */
   const loadOpen = useCallback(() => {
     api.quiet<{ receipts?: StillOpen[] }>("/api/goods-receipts")
-      .then((got) => setStillOpen((got?.receipts ?? []).slice(0, 40)))
+      .then((got) => setStillOpen(got?.receipts ?? []))
       .catch(() => undefined);
   }, []);
 
@@ -795,14 +820,69 @@ export default function ReceiveStock() {
           : undefined}
       />
 
-      {/* WHAT SOMEBODY ELSE LEFT OPEN, READ BEFORE A NEW ONE IS STARTED.
-          Above the form rather than below it, because that is the order it
-          matters in: a delivery nobody signed for is stock on the books that
-          no invoice has been checked against, and the mistake it prevents -
-          opening a second receipt against the same van - is made by filling
-          in the form underneath. It also leaves the foot where the transfer
-          note keeps it, which is last. */}
-      {!receiptId && !!stillOpen?.length && (
+
+      <Panel title="The delivery"
+        hint={"Key the invoice total before the first carton. Everything after "
+          + "it is checked against that figure while the person who brought "
+          + "it is still here."}>
+        <FormRow>
+          <Field label="Supplier" span={3} required>
+            <Select
+              value={supplierId}
+              onChange={setSupplierId}
+              options={newSupplier.with(supplierOptions)}
+              searchable
+              disabled={!!receiptId}
+              placeholder={suppliers === null ? "Reading the list…" : "Who delivered"}
+              onCreate={newSupplier.onCreate}
+              createLabel={newSupplier.label}
+              ariaLabel="Supplier"
+            />
+          </Field>
+          <Field label="Their invoice number" span={3}>
+            <input value={invoiceNumber} disabled={!!receiptId}
+              onChange={(e) => setInvoiceNumber(e.target.value)}
+              placeholder="As written on it" />
+          </Field>
+          <Field label="What the invoice totals" span={3}
+            hint="Correctable while the delivery is open.">
+            <input value={invoiceTotal} inputMode="decimal"
+              onChange={(e) => setInvoiceTotal(e.target.value)}
+              onBlur={pushTotal}
+              placeholder="0.00" />
+          </Field>
+          {/* FOUR EVEN QUARTERS. They were 4 / 3 / 3 / 2, which draws four
+              boxes of four different widths with no reason on the screen for
+              any of them, and the hint under the third made that column taller
+              than its neighbours as well. Four questions of the same kind, in
+              one row, at one width - which is what the transfer note does and
+              what makes it read as designed rather than assembled. */}
+          <Field label="Delivery note" span={3}>
+            <input value={deliveryNote} disabled={!!receiptId}
+              onChange={(e) => setDeliveryNote(e.target.value)}
+              placeholder="The driver's" />
+          </Field>
+        </FormRow>
+      </Panel>
+
+      {/* WHAT SOMEBODY ELSE LEFT OPEN, UNDER THE FORM THAT STARTS A NEW ONE.
+          This sat ABOVE the form, on the argument that a delivery nobody
+          signed for should be read before a second one is opened against
+          the same van. Asked to turn it round, and the request is right:
+          the errand somebody comes to this page for is the van on the
+          floor now, and a list of what is already done in front of it
+          makes every visit scroll past history to reach the work.
+          The warning is not lost with the position - a draft says so on
+          its own row, and Carry on is the control that actually prevents
+          the second receipt against one invoice. */}
+      {/* DRAWN WHILE IT IS READING, not conditional on having arrived.
+          `stillOpen` starts null and the panel was hidden until the answer
+          came back, so the page was a form and then, a moment later, a form
+          with a table above it - the jump this product's skeletons exist to
+          stop. The heading and the column heads are drawn at once because
+          they are the same on every visit; only the rows wait, which is
+          what `scoped-loading-is-the-rule` means. */}
+      {!receiptId && (stillOpen === null || stillOpen.length > 0) && (
         <Panel title="Recent deliveries"
           hint={"A delivery stays a DRAFT until it is signed off, and a "
             + "draft can be carried on with later - press Carry on rather "
@@ -826,8 +906,13 @@ export default function ReceiveStock() {
                   class and an unstyled column. */}
               <Th className="actions" />
             </tr></thead>
+            {stillOpen === null ? (
+              <GhostRows cols={8} rows={4}
+                         widths={["70%", "60%", "60%", "40%", "50%", "55%",
+                                  "45%", "90%"]} />
+            ) : (
             <tbody>
-              {stillOpen.map((r) => {
+              {openHere.map((r) => {
                 const draft = r.status !== "received";
                 return (
                 <tr key={r.id}>
@@ -900,53 +985,18 @@ export default function ReceiveStock() {
                 </tr>
               ); })}
             </tbody>
+            )}
           </table>
+          {/* Under the table, on its own line. Only where there is more
+              than one page: a pager over eleven deliveries is furniture. */}
+          {stillOpen !== null && stillOpen.length > openPerPage && (
+            <Pagination meta={openMeta} onPage={setOpenPage}
+                        onPerPage={(size) => { setOpenPerPage(size);
+                                               setOpenPage(1); }}
+                        noun="delivery" />
+          )}
         </Panel>
       )}
-
-      <Panel title="The delivery"
-        hint={"Key the invoice total before the first carton. Everything after "
-          + "it is checked against that figure while the person who brought "
-          + "it is still here."}>
-        <FormRow>
-          <Field label="Supplier" span={3} required>
-            <Select
-              value={supplierId}
-              onChange={setSupplierId}
-              options={newSupplier.with(supplierOptions)}
-              searchable
-              disabled={!!receiptId}
-              placeholder={suppliers === null ? "Reading the list…" : "Who delivered"}
-              onCreate={newSupplier.onCreate}
-              createLabel={newSupplier.label}
-              ariaLabel="Supplier"
-            />
-          </Field>
-          <Field label="Their invoice number" span={3}>
-            <input value={invoiceNumber} disabled={!!receiptId}
-              onChange={(e) => setInvoiceNumber(e.target.value)}
-              placeholder="As written on it" />
-          </Field>
-          <Field label="What the invoice totals" span={3}
-            hint="Correctable while the delivery is open.">
-            <input value={invoiceTotal} inputMode="decimal"
-              onChange={(e) => setInvoiceTotal(e.target.value)}
-              onBlur={pushTotal}
-              placeholder="0.00" />
-          </Field>
-          {/* FOUR EVEN QUARTERS. They were 4 / 3 / 3 / 2, which draws four
-              boxes of four different widths with no reason on the screen for
-              any of them, and the hint under the third made that column taller
-              than its neighbours as well. Four questions of the same kind, in
-              one row, at one width - which is what the transfer note does and
-              what makes it read as designed rather than assembled. */}
-          <Field label="Delivery note" span={3}>
-            <input value={deliveryNote} disabled={!!receiptId}
-              onChange={(e) => setDeliveryNote(e.target.value)}
-              placeholder="The driver's" />
-          </Field>
-        </FormRow>
-      </Panel>
 
       {/* THE ACT AT THE FOOT, WITH WHAT IS STILL MISSING BESIDE IT.
           It sat inside the card, under the fields, where a primary button

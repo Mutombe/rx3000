@@ -21,14 +21,23 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { CardListSkeleton } from "../components/Skeleton";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import BulkAction from "../components/BulkAction";
+import Proportions from "../components/Proportions";
+import { TableSkeleton } from "../components/Skeleton";
+import ModalClose from "../components/ModalClose";
+import Th from "../components/Th";
+import { useRowPicker } from "../hooks/useRowPicker";
 import {
-  ArrowUUpLeft, Check, ClipboardText, FilePdf, HandArrowDown, Prohibit, Scales,
+  Check, ClipboardText, FilePdf, HandArrowDown, Prohibit, Receipt, Scales,
   Truck,
 } from "@phosphor-icons/react";
 
 import { api, errorText, fmtDate } from "../api";
+
+/** One width per column, in column order. The tick and the action column
+ *  are furniture and say so in rem; the rest share what is left. */
+const COLUMNS = ["4rem", "18ch", "26ch", "22ch", "5ch", "15ch", "11rem"];
 import BusyButton from "../components/BusyButton";
 import InfoHint from "../components/InfoHint";
 import PageHead from "../components/PageHead";
@@ -199,6 +208,7 @@ export default function TransferFeed() {
    */
   const [cutting, setCutting] = useState<number | null>(null);
   const [picks, setPicks] = useState<Record<number, string>>({});
+  const nav = useNavigate();
 
   function startCutting(note: Note) {
     setCutting(note.id);
@@ -253,6 +263,55 @@ export default function TransferFeed() {
   }, [notes]);
 
   const waiting = sorted.filter((n) => n.status === "requested").length;
+  const cuttingNote = sorted.find((n) => n.id === cutting) ?? null;
+
+  /** TICKING SEVERAL NOTES, and the one act that honestly covers all of
+   *  them.
+   *
+   *  The test `useRowPicker` sets for a bulk action is whether ONE decision
+   *  covers every ticked row. Agreeing a request does: the shop is saying
+   *  "send all of what each of these asked for", which is the same sentence
+   *  whatever is on them. Sending PART of one does not, which is why that
+   *  stays the row's own control and opens a dialog.
+   *
+   *  Offered only on notes that are actually waiting on this shop - a
+   *  ticked note that has already gone cannot be agreed, and a bulk action
+   *  that silently skips half its rows is worse than one that is absent. */
+  const pick = useRowPicker(sorted, (n) => n.id, {
+    noun: "note",
+    columns: [
+      { header: "Reference", value: (n) => n.reference },
+      { header: "Between", value: (n) => n.origin || "" },
+      { header: "Standing", value: (n) => n.status },
+      { header: "Lines", value: (n) => n.lines.length },
+    ],
+    actions: (picked) => {
+      const askable = picked.filter((n) => n.status === "requested");
+      if (!maySend || way !== "out" || askable.length === 0) return null;
+      return (
+        <BulkAction
+          rows={askable}
+          label={`Agree ${askable.length}`}
+          icon={<Check size={14} weight="bold" />}
+          plan={{
+            ask: {
+              title: `Agree ${askable.length} request`
+                + (askable.length === 1 ? "" : "s") + "?",
+              body: "All of what each one asked for leaves your shelf now. "
+                + "To send part of a note, use Some\u2026 on its own row.",
+              confirmLabel: "Agree and send",
+            },
+            each: (note) => api.post(
+              `/api/transfers/notes/${note.id}/agree`, {}),
+            name: (note) => note.reference,
+            ok: (n) => `${n} note${n === 1 ? "" : "s"} agreed and sent.`,
+            refused: "could not be sent",
+            after: () => { void load(way, page, perPage); },
+            settle: (refused) => pick.keepOnly(refused),
+          }} />
+      );
+    },
+  });
 
   return (
     <div className="page">
@@ -337,7 +396,12 @@ export default function TransferFeed() {
           lines as it carries - so this reserves a typical one rather than
           claiming an exactness it cannot have. */}
       {notes === null && failed === "" && (
-        <CardListSkeleton rows={4} lines={3} />
+        /* SCOPED, AND IN THE SHAPE OF THE TABLE IT STANDS IN FOR.
+           It was a ghost of the card list this page no longer draws, so
+           the page would have settled from cards into a table. */
+        <TableSkeleton cols={7}
+          headers={["", "Note", "Between", "Standing", "Lines", "When", ""]}
+          widths={COLUMNS} />
       )}
 
       {notes !== null && sorted.length === 0 && (
@@ -359,192 +423,225 @@ export default function TransferFeed() {
         </div>
       )}
 
-      {sorted.map((note) => (
-        <div className="card feed-note" key={note.id}>
-          <div className="feed-note-head">
-            <div className="feed-note-who">
-              <Link to={`/branches/transfers/${note.id}`} className="mono">
-                {note.reference}
-              </Link>
-              <span className={`badge ${mark(note, way).tone}`}>
-                {mark(note, way).word}
-              </span>
-            </div>
-            <div className="feed-note-when">
-              {note.counted_at
-                ? `Counted ${fmtDate(note.counted_at)}`
-                : note.despatched_at
-                  ? `Sent ${fmtDate(note.despatched_at)}`
-                  : note.raised_by
-                    ? `Asked for by ${note.raised_by}`
-                    : "Not sent yet"}
-            </div>
-          </div>
+      {/* A TABLE, NOT A WALL OF CARDS.
+          Each note was a card carrying its own heading, its own sentence,
+          a bulleted list of every line on it and a row of buttons, so ten
+          notes were ten different heights and nothing could be compared
+          down a column - which is the only thing a list of transfers is
+          for. Asked for: "the items should be displayed in a table manner
+          with their action buttons and other displayed metadata and all the
+          rows should be clickable to go to the detail page ... with our
+          standard table row height and multi-select options".
 
-          <p className="feed-note-standing">{standing(note, way)}</p>
-          {/* WHERE IT STARTED, ON A NOTE THAT IS NO LONGER A REQUEST.
-              While it is still `requested` the sentence above already says
-              so and this would repeat it; once it has been agreed and the
-              van is moving, this is the only thing on the screen that says
-              the shop receiving it is the shop that asked for it. */}
-          {note.came_from_a_request && note.status !== "requested"
-            && note.origin && (
-            <p className="feed-note-origin">
-              <ArrowUUpLeft size={13} weight="bold" /> {note.origin}
-            </p>
-          )}
-          {note.notes && <p className="muted small feed-note-aside">{note.notes}</p>}
+          THE LINES MOVED TO THE COLUMN THAT COUNTS THEM. A note's medicines
+          are what the detail page is for; on a list, what is wanted is how
+          many and whether any of them disagree, and both fit in a cell.
 
-          {/* THE COUNT BESIDE THE MEDICINE, NOT A THOUSAND PIXELS FROM IT.
-              Rendered and looked at: the name sat at the left edge and the
-              figure at the right, so on a wide screen the eye had to cross
-              the whole card to join a medicine to its quantity, and a line
-              whose counts disagreed drew in the same dim grey as one that
-              was fine. The figure now sits in a column of its own width at
-              the end of the name, and a disagreement is marked. */}
-          <ul className="feed-note-lines">
-            {note.lines.map((line) => {
-              const off = line.counted !== null && line.counted !== line.sent;
+          THE WHOLE ROW OPENS THE NOTE, with the controls inside it still
+          winning their own press - the rule `RowLink` enforces on a table
+          row. `RowLink` itself is a `<tr>` that navigates, which is exactly
+          this; it is not used only because these rows also carry a tick. */}
+      {notes !== null && sorted.length > 0 && (
+      <div className="table-wrap">
+        <table className="dt tf-table">
+          <Proportions widths={COLUMNS} />
+          <thead>
+            <tr>
+              {pick.head}
+              <Th>Note</Th>
+              <Th>Between</Th>
+              <Th>Standing</Th>
+              <Th className="num">Lines</Th>
+              <Th>When</Th>
+              <th className="actions" />
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((note) => {
               return (
-                <li key={line.id} className={off ? "is-off" : undefined}>
-                  <span className="feed-line-what">{line.product}</span>
-                  {cutting === note.id ? (
-                    // Asked for on the left, sending on the right, so the
-                    // two numbers are read against each other rather than
-                    // one replacing the other on the screen.
-                    <span className="feed-line-count mono">
-                      {line.sent} asked{" "}
-                      <input className="feed-line-pick" type="number" min={0}
-                             max={line.sent ?? undefined}
-                             aria-label={`How many ${line.product} to send`}
-                             value={picks[line.id] ?? ""}
-                             onChange={(e) => setPicks((was) => ({
-                               ...was, [line.id]: e.target.value }))} />
+                <tr key={note.id}
+                    onClick={(e) => {
+                      if (e.defaultPrevented || e.button !== 0) return;
+                      const hit = e.target as HTMLElement | null;
+                      if (hit?.closest("a, button, input, label")) return;
+                      nav(`/branches/transfers/${note.id}`);
+                    }}>
+                  {pick.cell(note)}
+                  <td className="mono">
+                    <Link to={`/branches/transfers/${note.id}`}>
+                      {note.reference}
+                    </Link>
+                  </td>
+                  {/* WHICH TWO SHOPS, which is the first thing asked of a
+                      transfer and was only ever in the prose. */}
+                  {/* CLIPPED WITH THE WHOLE OF IT ON THE HOVER, which is
+                      what this product does with a long name rather than
+                      wrap the row to two lines - "Asked for by Main branch
+                      (pre-tenancy, unused)" is 44 characters and a row
+                      that grows for it is a row of a different height. */}
+                  <td title={note.origin || undefined}>
+                    {note.origin || (
+                      <span className="muted">Not recorded</span>
+                    )}
+                  </td>
+                  <td title={[mark(note, way).word, note.notes]
+                               .filter(Boolean).join(" \u00b7 ")}>
+                    <span className={`badge ${mark(note, way).tone}`}>
+                      {mark(note, way).word}
                     </span>
-                  ) : (
-                    <span className="feed-line-count mono">
-                      {note.status === "requested"
-                        ? `${line.sent} asked for`
-                        : line.counted === null
-                        ? `${line.sent} sent`
-                        : `${line.sent} sent, ${line.counted} counted`}
-                    </span>
-                  )}
-                  {off && (
-                    <span className="feed-line-off">these two disagree</span>
-                  )}
-                </li>
+                    {note.notes && (
+                      <div className="muted small tf-aside"
+                           title={note.notes}>{note.notes}</div>
+                    )}
+                  </td>
+                  {/* JUST THE COUNT. A "disagree" mark lived here for one
+                      rendering and was taken out again: `mark()` already
+                      puts "Counts disagree" in the Standing column beside
+                      it, so this was the same fact twice - and the second
+                      one did not fit, clipping the figure to "1…" on the
+                      only rows that had something to say. */}
+                  <td className="num">{note.lines.length}</td>
+                  <td className="small">
+                    {/* A DATE, OR THE WORDS FOR NOT HAVING ONE. The card
+                        put "Asked for by <whoever>" here when there was no
+                        date, which is a name in a column of dates and far
+                        too long for one - and who asked is already in
+                        Between. */}
+                    {note.counted_at
+                      ? `Counted ${fmtDate(note.counted_at)}`
+                      : note.despatched_at
+                        ? `Sent ${fmtDate(note.despatched_at)}`
+                        : "Not sent yet"}
+                  </td>
+                  <td className="actions">
+                    {/* The shop being asked decides, and only that shop
+                        sees this. "Send only some" opens the note, which
+                        is where a quantity per line belongs - it was an
+                        inline editor inside the card, and a card is what
+                        this list no longer is. */}
+                    {note.status === "requested" && way === "out" && maySend && (
+                      <>
+                        <BusyButton className="btn sm primary"
+                                    busyLabel="Sending it\u2026"
+                                    onClick={() => decide(note, "agree")}>
+                          <Check size={14} weight="bold" /> Agree
+                        </BusyButton>
+                        <BusyButton className="btn sm ghost"
+                                    busyLabel="Turning it down\u2026"
+                                    onClick={() => decide(note, "turn-down")}>
+                          <Prohibit size={14} weight="bold" /> Turn down
+                        </BusyButton>
+                        {/* SOME OF IT IS AN ANSWER, and the shop usually
+                            has some. A quantity per line needs room, so it
+                            opens where there is room instead of growing
+                            the row - which is the whole reason this list
+                            is a table now. */}
+                        <button type="button" className="btn sm ghost"
+                                title="Send only part of what was asked for"
+                                onClick={() => startCutting(note)}>
+                          Some\u2026
+                        </button>
+                      </>
+                    )}
+                    {note.status === "despatched" && way === "in" && mayCount && (
+                      <Link className="btn sm primary"
+                            to={`/branches/transfers/${note.id}`}>
+                        <ClipboardText size={14} /> Count it in
+                      </Link>
+                    )}
+                    {documentsFor(note).sent && (
+                      <BusyButton className="btn sm ghost" busyLabel="\u2026"
+                                  title="Download the IBT note"
+                                  aria-label={`IBT note for ${note.reference}`}
+                                  onClick={() => take(note, "sent")}>
+                        <FilePdf size={14} />
+                      </BusyButton>
+                    )}
+                    {documentsFor(note).received && (
+                      <BusyButton className="btn sm ghost" busyLabel="\u2026"
+                                  title="Download the receipt"
+                                  aria-label={`Receipt for ${note.reference}`}
+                                  onClick={() => take(note, "received")}>
+                        <Receipt size={14} />
+                      </BusyButton>
+                    )}
+                    {documentsFor(note).grv && (
+                      <BusyButton className="btn sm ghost" busyLabel="\u2026"
+                                  title="Download the GRV"
+                                  aria-label={`GRV for ${note.reference}`}
+                                  onClick={() => take(note, "grv")}>
+                        <Scales size={14} />
+                      </BusyButton>
+                    )}
+                  </td>
+                </tr>
               );
             })}
-          </ul>
-
-          <div className="btn-row">
-            {/* The shop being asked decides, and only that shop sees this. */}
-            {note.status === "requested" && way === "out" && maySend
-             && cutting !== note.id && (
-              <>
-                <BusyButton className="btn sm primary"
-                            busyLabel="Sending it…"
-                            onClick={() => decide(note, "agree")}>
-                  <Check size={14} weight="bold" /> Agree and send
-                </BusyButton>
-                {/* SOME OF IT IS AN ANSWER. The shop usually has part of
-                    what was asked for, and sending four of the six somebody
-                    is waiting for beats turning the whole thing down. */}
-                <button type="button" className="btn sm ghost"
-                        onClick={() => startCutting(note)}>
-                  Send only some…
-                </button>
-                <BusyButton className="btn sm ghost"
-                            busyLabel="Turning it down…"
-                            onClick={() => decide(note, "turn-down")}>
-                  <Prohibit size={14} weight="bold" /> Turn down
-                </BusyButton>
-              </>
-            )}
-            {cutting === note.id && (
-              <>
-                <BusyButton
-                  className="btn sm primary"
-                  busyLabel="Sending it…"
-                  onClick={() => decide(note, "agree",
-                    (note.lines ?? []).map((l) => ({
-                      line_id: l.id,
-                      quantity: Math.max(0, Number(picks[l.id]) || 0),
-                    })).filter((p) => p.quantity > 0))}>
-                  <Check size={14} weight="bold" /> Send what I have
-                </BusyButton>
-                <button type="button" className="btn sm ghost"
-                        onClick={() => setCutting(null)}>
-                  Never mind
-                </button>
-                <span className="muted small">
-                  Nought leaves a line behind, and the note tells them which.
-                </span>
-              </>
-            )}
-            {note.status === "despatched" && way === "in" && mayCount && (
-              <Link className="btn sm primary"
-                    to={`/branches/transfers/${note.id}`}>
-                <ClipboardText size={14} /> Count it in
-              </Link>
-            )}
-            {note.status === "counted" && (
-              <Link className="btn sm ghost" to="/branches/differences">
-                <Scales size={14} /> Where the counts disagree
-              </Link>
-            )}
-            {/* THE PAPER, ON BOTH SIDES OF EVERY NOTE.
-                 Both documents used to live on the receiving branch's count
-                 screen, so the shop whose stock had gone was the only party
-                 with no copy of the paperwork - and a transfer is the one
-                 record two shops argue about later. Each side can take
-                 either, at any point in the note's life where it says
-                 something true: the note from the moment there are lines,
-                 the receipt only once somebody has counted. See
-                 `transferDocuments.documentsFor`. */}
-            {documentsFor(note).sent && (
-              <BusyButton className="btn sm ghost" busyLabel="Downloading…"
-                          onClick={() => take(note, "sent")}>
-                <FilePdf size={14} /> IBT note
-              </BusyButton>
-            )}
-            {documentsFor(note).received && (
-              <BusyButton className="btn sm ghost" busyLabel="Downloading…"
-                          onClick={() => take(note, "received")}>
-                <FilePdf size={14} /> Receipt
-              </BusyButton>
-            )}
-            {/* THE ONE ACCOUNTS FILE, and the third reader of a transfer.
-                 The two above are written for the two branches - what left,
-                 and what was counted. This is the stock that went on a
-                 shelf, by batch and expiry, with a value: "we need a
-                 downloadable GRV in our IBT items". */}
-            {documentsFor(note).grv && (
-              <BusyButton className="btn sm ghost" busyLabel="Downloading…"
-                          onClick={() => take(note, "grv")}>
-                <FilePdf size={14} /> GRV
-              </BusyButton>
-            )}
-          </div>
-
-          {/* A FACT, AND FACTS DO NOT STAND IN A ROW OF BUTTONS. It sat
-              between the downloads at the same size and weight as their
-              labels, so a row of four things offered three you could press
-              and one you could not, with nothing to tell them apart. */}
-          {note.paper_document_id ? (
-            <p className="muted small feed-note-aside">
-              The signed sheet is on file.
-            </p>
-          ) : null}
-        </div>
-      ))}
+          </tbody>
+          {pick.bar}
+        </table>
+      </div>
+      )}
       {/* HOW MUCH THERE IS, WHICH IS THE POINT OF IT.
           This list was capped at two hundred with nothing said, and
           Chinamano's own history from their old system is 1,671 notes - so
           everything before the newest two hundred was unreachable from a
           screen that looked complete. The pager's count is the fix; its
           buttons are secondary. */}
+      {/* SENDING PART OF WHAT WAS ASKED FOR. It was an editor that grew
+          inside the note's card; the card is gone, and a quantity per line
+          is a dialog's worth of work rather than a table row's. */}
+      {cuttingNote && (
+        <div className="modal-backdrop" onClick={() => setCutting(null)}>
+          <div className="modal modal-narrow"
+               role="dialog" aria-modal="true"
+               aria-label={`Send part of ${cuttingNote.reference}`}
+               onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setCutting(null)} />
+            <h3>Send what you have</h3>
+            <p className="muted small">
+              Every line opens at what was asked for. Change the ones you
+              are short of. Nought leaves a line behind, and the note tells
+              them which.
+            </p>
+            <table className="dt tf-cut">
+              <thead>
+                <tr><Th>Medicine</Th><Th className="num">Asked</Th>
+                    <Th className="num">Sending</Th></tr>
+              </thead>
+              <tbody>
+                {cuttingNote.lines.map((line) => (
+                  <tr key={line.id}>
+                    <td>{line.product}</td>
+                    <td className="num mono">{line.sent}</td>
+                    <td className="num">
+                      <input className="feed-line-pick" type="number" min={0}
+                             max={line.sent ?? undefined}
+                             aria-label={`How many ${line.product} to send`}
+                             value={picks[line.id] ?? ""}
+                             onChange={(e) => setPicks((was) => ({
+                               ...was, [line.id]: e.target.value }))} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="modal-actions">
+              <BusyButton className="btn primary" busyLabel="Sending it\u2026"
+                onClick={() => decide(cuttingNote, "agree",
+                  (cuttingNote.lines ?? []).map((l) => ({
+                    line_id: l.id,
+                    quantity: Math.max(0, Number(picks[l.id]) || 0),
+                  })).filter((x) => x.quantity > 0))}>
+                <Check size={14} weight="bold" /> Send what I have
+              </BusyButton>
+              <button type="button" className="btn secondary"
+                      onClick={() => setCutting(null)}>Never mind</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {meta && meta.total > 0 && (
         <Pagination
           meta={meta}

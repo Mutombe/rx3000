@@ -20097,6 +20097,22 @@ button.fin-ack { cursor: pointer; }
 /* ---- the dock -----------------------------------------------------------
    No scrim. The routes it draws point at the page behind it, and a layer that
    blocks what it is pointing at is pointing at nothing. */
+/* THE PAGE LEAVES ROOM FOR THE DOCK WHILE IT IS OPEN.
+ *
+ * The dock's own note says the page behind stays usable on purpose, with no
+ * scrim. The scrim was never the problem: the dock IS an opaque panel, 30rem
+ * by up to 38, fixed over the bottom-right corner, and every control under
+ * it is unreachable. Measured on a supplier's record - a click on "Record an
+ * invoice" resolved to `div.ax-thread`, so the press never reached the
+ * button, and it was reported as the buttons not working.
+ *
+ * The foot of the page is padded by the dock's own measured height, so
+ * anything the page offers can be scrolled out from under it. `--ax-dock-h`
+ * is set by the dock itself from a ResizeObserver, because the panel grows
+ * with its conversation and doubles in `is-big` - a guessed constant would
+ * be wrong in three of its four states. */
+.ax-docked main { padding-bottom: calc(var(--ax-dock-h, 0px) + var(--s5)); }
+
 .ax-dock {
   position: fixed; right: var(--s5); bottom: var(--s5); z-index: 120;
   width: min(30rem, calc(100vw - 2 * var(--s5)));
@@ -29571,6 +29587,42 @@ tbody[aria-busy="true"] td {
   background: var(--e-money-soft);
   border-radius: 0 var(--r-md) var(--r-md) 0;
 }
+/* THE CARD'S CORNER AGREES WITH THE BLOCK THAT REACHES IT.
+ *
+ * This block is square down its leading edge - it is marked by a rule, and
+ * a rule that curves away from the thing it marks is not a rule. The card
+ * it sits in is rounded, and when the membership's own people are listed
+ * this block is the LAST thing in that card, so the two met: a square
+ * tinted corner with the card's eight-pixel curve peeling off beside it.
+ *
+ * Read off the rendered pixels rather than the stylesheet, which is why it
+ * took three tries to find: the block's own `border-radius` says bottom-left
+ * is already nought, and it is. The curve belonged to its parent.
+ *
+ * NOT `:last-child`, WHICH IS THE TRAP HERE. The block is the bottom-most
+ * thing in this card whenever it is drawn, but it is NOT the card's last
+ * DOM child: the prescriber and medicine fields come after it in the markup
+ * and above it on the screen. Measured with the membership showing - the
+ * block ends at 463 and the card at 466, its own padding - so the test is
+ * simply that the card holds one. `.card-ask` is drawn in exactly one
+ * place, under the patient search, so there is no other card to catch.
+ *
+ * Reported as "the bottom left corner of the patient search results should
+ * be sharp cornered especially when its showcasing the medical aid
+ * members": the "especially" is because that is the state in which the
+ * block reaches the bottom of the card at all. */
+/* AND IT HAS TO OUT-WEIGH THE RULE THAT ROUNDS THE CARD.
+   `.disp-dense .card.sec-patient` sets the `border-radius` SHORTHAND, which
+   resets all four corners, and at three classes it beats a two-class
+   longhand however far down the file that sits. Written at both weights:
+   the general one for anywhere else this block is drawn, and the console's
+   own so the console actually gets it. Checked in the BUILT stylesheet, not
+   only in the source - the first version was present in the bundle and
+   still losing, which reads exactly like a rule that never shipped. */
+.card:has(> .card-ask),
+.disp-dense .card.sec-patient:has(> .card-ask) {
+  border-bottom-left-radius: 0;
+}
 .card-ask-lead {
   display: block; margin-bottom: var(--s2);
   font-size: var(--t-sm); color: var(--ink);
@@ -30322,3 +30374,33 @@ tbody[aria-busy="true"] td {
 .sr-foot { display: flex; align-items: center; justify-content: space-between;
            gap: var(--s3); margin-top: var(--s3); flex-wrap: wrap; }
 .sr-acts { display: inline-flex; gap: var(--s2); }
+
+/* ---- the transfer list, which is a table now -------------------------- */
+/* FIXED, BECAUSE `Proportions` CANNOT WORK OTHERWISE. The colgroup it
+   writes is only honoured under `table-layout: fixed`; left to automatic
+   layout the browser sizes from content and every declared width is
+   ignored - the fault `a-mixed-calc-is-a-dead-column-width` is about. The
+   class was on the markup with no rule behind it for one rendering, which
+   `dead-classes` caught: a class that styles nothing looks exactly like one
+   that styles something. */
+.tf-table { table-layout: fixed; width: 100%; }
+/* A NOTE'S OWN WORDS ON ONE LINE. They were a paragraph inside a card; in a
+   row they are a caption, and the whole of them is on the hover. A wrapping
+   cell here is what made every row a different height, which is the one
+   thing a list of transfers must not be. */
+.tf-aside {
+  display: block; margin-top: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* The per-line quantities, in the dialog that replaced the editor which
+   used to grow inside a card. */
+.tf-cut { margin-top: var(--s3); }
+.tf-cut input { width: 6rem; text-align: right; }
+
+/* A REQUEST'S OWN NOTE, where a person wrote one. Same rule and the same
+   reason as `.tf-aside`: the machine's sentence now has a column, and a
+   human's note is a caption rather than a paragraph. */
+.rfq-note {
+  display: block; margin-top: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}

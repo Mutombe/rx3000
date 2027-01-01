@@ -179,11 +179,11 @@ export default function Rfqs() {
                      /* The seven headings below are written here and are the
                         same on every visit, so they are drawn rather than
                         ghosted; the actions column has no name to draw. */
-                     skeleton={<TableSkeleton cols={7}
-                       headers={["Reference", "Status", "Raised", "Lines",
-                                 "Replies", "Closes", ""]}
-                       widths={["16ch", "14ch", "11ch", "6ch", "10ch", "11ch",
-                                "10ch"]} />}>
+                     skeleton={<TableSkeleton cols={8}
+                       headers={["Reference", "Raised by", "Status", "Raised",
+                                 "Lines", "Replies", "Closes", ""]}
+                       widths={["16ch", "11ch", "14ch", "11ch", "6ch", "10ch",
+                                "11ch", "10ch"]} />}>
           {(rows?.length ?? 0) === 0 ? (
             <div className="empty">
               <b>No requests yet.</b>
@@ -198,7 +198,22 @@ export default function Rfqs() {
               <table className="dt">
                 <thead>
                   <tr>
-                    <Th>Reference</Th><Th>Status</Th><Th>Raised</Th>
+                    <Th>Reference</Th>
+                    {/* A COLUMN, NOT A SENTENCE IN THE FIRST CELL.
+                        The nightly job writes "Raised automatically:
+                        everything that has run out. Check it, then send
+                        it." into the request's notes, and the screen
+                        printed it as a wrapped second line under the
+                        reference - so the rows that the machine raised
+                        were two and three lines tall and the ones a person
+                        raised were one, and a list whose rows are
+                        different heights cannot be read down.
+                        The fact is a yes or a no, which is a column.
+                        Asked for in those words: "statements like [Raised
+                        automatically: ...] can just be column labels
+                        lablelled as Automatic/Auto-generated". */}
+                    <Th>Raised by</Th>
+                    <Th>Status</Th><Th>Raised</Th>
                     <Th className="num">Lines</Th>
                     <Th>Replies</Th><Th>Closes</Th><th className="actions" />
                   </tr>
@@ -208,14 +223,27 @@ export default function Rfqs() {
                     <tr key={r.id}>
                       <td>
                         <EntityLink to={`/rfqs/${r.id}`}>{r.reference}</EntityLink>
-                        {r.raised_automatically && (
+                        {/* A NOTE SOMEBODY TYPED still shows, and on one
+                            line with the whole of it on the hover. The
+                            machine's own sentence does not: the column
+                            beside this says it, and saying it twice is what
+                            made the row tall. */}
+                        {r.notes && !r.raised_automatically && (
+                          <div className="muted small rfq-note" title={r.notes}>
+                            {r.notes}
+                          </div>
+                        )}
+                      </td>
+                      <td className="small">
+                        {r.raised_automatically ? (
                           <span className="badge muted" title={
                             "Raised by the nightly job because these lines had "
                             + "run out. Nothing was sent to any supplier."}>
-                            raised for you
+                            Automatic
                           </span>
+                        ) : (
+                          <span className="muted">By hand</span>
                         )}
-                        {r.notes && <div className="muted small wrap">{r.notes}</div>}
                       </td>
                       <td><span className="badge muted">{SAYS_STATUS[r.status] ?? sentence(r.status)}</span></td>
                       <td className="small">{fmtDate(r.created_at)}</td>
