@@ -140,7 +140,7 @@ export default function PriceRules() {
         hint="What a customer pays when it is not the shelf price, and who decided"
         primary={
           <button className="btn" onClick={() => setWriting(true)}>
-            <Plus size={15} weight="bold" /> Write a rule
+            <Plus size={15} weight="bold" /> New rule
           </button>
         }
       />
@@ -205,7 +205,7 @@ export default function PriceRules() {
             the standing ones here.
           </p>
           <button className="btn" onClick={() => setWriting(true)}>
-            <Plus size={15} weight="bold" /> Write the first one
+            <Plus size={15} weight="bold" /> New rule
           </button>
         </div>
       )}

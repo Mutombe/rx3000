@@ -297,7 +297,7 @@ export default function PettyCash({ open: openIs, onOpen, hideTrigger }: {
                     if (open) { setOpen(false); startAfresh(); }
                     else { startAfresh(); setOpen(true); }
                   }}>
-            {open ? "Close" : "Record an expense"}
+            {open ? "Close" : "Add expense"}
           </button>
         )}
       >

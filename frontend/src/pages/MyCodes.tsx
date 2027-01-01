@@ -388,7 +388,7 @@ export default function MyCodes() {
                       <button type="button" className="btn secondary small"
                               onClick={() => open(c)}>
                         <PencilSimple size={13} />
-                        {own ? " Change" : " Make it mine"}
+                        {own ? " Change" : " Adopt"}
                       </button>
                     </td>
                     <td className="num">

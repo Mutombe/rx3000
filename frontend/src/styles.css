@@ -99,9 +99,47 @@
   /* Lifted with the ink. At 7% an edge was a rumour: on a laptop in a lit
      dispensary the card boundaries and table rules simply were not there, which
      is a large part of why the whole thing read as washed out. */
-  --line-soft: rgba(20, 20, 26, 0.10);   /* an edge, barely stated */
-  --line: rgba(20, 20, 26, 0.16);        /* separates one row from the next */
-  --line-strong: rgba(20, 20, 26, 0.26); /* used once per component, at most */
+  /* ---- THE LINES, AND WHY THEY WERE THE DULLNESS ----------------------
+   *
+   * Reported as "OUR SCREENS ARE TOO DULL IN ALL UI, I DONT KNOW IF ITS
+   * BECAUSE OF THE GREY YOU USED IN TEXT, BORDERS ETC, MAYBE ITS TOO
+   * LIGHT". Measured before changing anything, because the first guess was
+   * the text and the text was not at fault:
+   *
+   *     --ink       #14141a   18.35 : 1     --ink-soft   #57555f   7.32 : 1
+   *     --ink-mid   #3c3b47   11.00 : 1     --ink-faint  #6b6975   5.38 : 1
+   *
+   * Every one of those clears AA body text with room to spare. The lines
+   * did not clear anything:
+   *
+   *     --line-soft    1.23 : 1        --line-strong   1.78 : 1
+   *     --line         1.41 : 1
+   *
+   * WCAG 1.4.11 asks 3.0 of any boundary a person has to see - the edge of
+   * a control, the division between two regions. Every border in this
+   * product drew at roughly HALF that. A screen whose text is crisp and
+   * whose structure is invisible is exactly a screen that reads as dull:
+   * the words are there and nothing holds them.
+   *
+   * Three tiers, each with a job, each measured over --surface:
+   *
+   *   --line-soft    1.54  inside one component - a hairline between two
+   *                        segments of a rail, where a strong line would
+   *                        chop the instrument into pieces
+   *   --line         1.98  one row from the next, one card from the page
+   *   --line-strong  3.06  the edge of a CONTROL, and the only tier that
+   *                        has to meet 1.4.11, because it is the only one
+   *                        a person has to find in order to act
+   *
+   * Controls already reach for --line-strong (45 rules: every input,
+   * select, textarea and secondary button), so lifting that one value is
+   * what puts a real edge on every control in the product.
+   *
+   * Guarded by `qa/a-border-can-be-seen.py` - these are not numbers to
+   * nudge back down one at a time. */
+  --line-soft: rgba(20, 20, 26, 0.20);   /* within a component      1.54:1 */
+  --line: rgba(20, 20, 26, 0.30);        /* row from row, card from page 1.98:1 */
+  --line-strong: rgba(20, 20, 26, 0.46); /* the edge of a control   3.06:1 */
 
   /* ---- brand ----
    * The purple is the mark. It belongs on the logo, the wordmark and the sign-in
@@ -1780,6 +1818,70 @@ kbd, .kbd {
 .badge.muted { background: var(--surface-sunk); color: var(--ink-soft); border-color: var(--line); }
 .badge.sched { background: var(--sched-soft); color: var(--sched); border-color: color-mix(in srgb, var(--sched) 32%, transparent); }
 
+/* ---- A STATUS WORD CARRIES ITS COLOUR WHEREVER IT IS WRITTEN ----------
+ *
+ * Harvested from the running product across twenty screens: 78 distinct
+ * chips, and 41 of them drew GREY. Not because nobody had thought about
+ * them - because the tone was only ever written for `.badge`:
+ *
+ *     Draft      <span class="chip warn">        grey
+ *     Completed  <span class="chip ok">          grey
+ *     sent       <span class="pill tone-info">   grey
+ *     accepted   <span class="pill tone-ok">     grey
+ *     declined   <span class="pill tone-warn">   grey
+ *
+ * Every one of those call sites said what it meant. The stylesheet only
+ * listened when the word was spelled `badge`, so a receive-stock state, a
+ * quotation's verdict and an order's progress all came out the colour of
+ * nothing. Reported as "i also want you to color code things perfectly in
+ * every page, from status chips [eg in recieve stock list in state chips
+ * and buttons etc]".
+ *
+ * `dead-classes` could not catch this and was not wrong to miss it: it
+ * reads class TOKENS, and `warn` is genuinely styled - as `.badge.warn`.
+ * A token that is styled in one combination and bare in the one the
+ * markup actually uses is invisible to a token check. Hence a separate
+ * guard, `a-status-word-is-never-grey`, which reads the rendered colour.
+ *
+ * Both spellings of each tone, because both are in the markup already and
+ * making every call site agree is a sweep that would have to be repeated
+ * every time somebody writes the other one. */
+:is(.badge, .chip, .pill):is(.ok, .tone-ok, .good, .accepted) {
+  background: var(--ok-soft); color: var(--ok); border-color: var(--ok-line);
+}
+:is(.badge, .chip, .pill):is(.warn, .tone-warn, .warning, .draft) {
+  background: var(--warn-soft); color: var(--warn); border-color: var(--warn-line);
+}
+:is(.badge, .chip, .pill):is(.danger, .tone-danger, .bad, .tone-bad) {
+  background: var(--danger-soft); color: var(--danger);
+  border-color: var(--danger-line);
+}
+:is(.badge, .chip, .pill):is(.waiting, .tone-waiting, .info, .tone-info) {
+  background: var(--info-soft); color: var(--info); border-color: var(--info-line);
+}
+:is(.badge, .chip, .pill):is(.muted, .tone-muted) {
+  background: var(--surface-sunk); color: var(--ink-soft); border-color: var(--line);
+}
+/* A chip and a pill are the same object as a badge and were drawn by hand
+   wherever somebody needed one, so they inherit its shape too rather than
+   each carrying a near-copy of it. */
+.chip, .pill {
+  display: inline-flex; align-items: center; gap: var(--s1);
+  padding: 2px var(--s2); border-radius: var(--r-sm);
+  font-size: var(--t-xs); font-weight: 600; line-height: 1.6;
+  letter-spacing: 0.005em; white-space: nowrap;
+  border: 1px solid var(--line);
+}
+
+/* THE FOUR CLASSES THAT STYLED NOTHING, and said what they wanted in
+   their own names. `dead-classes` has listed them for months; each is a
+   word the markup uses to mean something and the sheet answered with
+   silence, which is the same visibility fault as the grey chips above. */
+.warn-text { color: var(--warn); font-weight: 600; }
+.cell-strong { font-weight: 650; color: var(--ink); }
+.cell-sub { font-size: var(--t-xs); color: var(--ink-soft); }
+.qd-billed { font-variant-numeric: tabular-nums; color: var(--e-money); }
+
 /* ---------- buttons ----------
    Every button lands on a control height. Pills are reserved for tags, not
    actions: a rectangle with a small radius reads as a control, not a chip. */
@@ -1936,8 +2038,18 @@ button.secondary, .btn.secondary {
 button.secondary:hover, .btn.secondary:hover { background: var(--hover); border-color: var(--ink-faint); }
 button.danger, .btn.danger { background: var(--danger); color: var(--on-danger); }
 button.danger:hover, .btn.danger:hover { background: var(--danger-hover); border-color: var(--danger-hover); }
+/* A GHOST IS STILL A BUTTON, AND IT HAD NO EDGE AT ALL.
+   `border-color: transparent` on a transparent ground is a word on the
+   page. Reported, pointing at the one on the branch-differences head:
+   "the button has the same color as the background as if you just wrote
+   on a white paper, where is your sense of visibility and good ui".
+   It keeps its quiet ground - that is what makes it a ghost rather than a
+   secondary - and takes the row-and-card tier for its edge, so it is
+   visibly a control while still standing behind the secondary beside it,
+   which holds the 3.06 control tier. */
 button.ghost, .btn.ghost {
-  background: transparent; color: var(--ink-mid); border-color: transparent;
+  background: transparent; color: var(--ink-mid);
+  border-color: var(--line);
   height: var(--control-sm); padding: 0 var(--s2);
 }
 button.ghost:hover, .btn.ghost:hover { background: var(--hover); color: var(--ink); }
@@ -9892,9 +10004,13 @@ button:not(.primary):not(.danger):not([class*="accent"]) .btn-count {
   --ink-soft: #a6a5b1;
   --ink-faint: #8b8a96;
 
-  --line-soft: rgba(255, 255, 255, 0.08);
-  --line: rgba(255, 255, 255, 0.13);
-  --line-strong: rgba(255, 255, 255, 0.24);
+  /* The same three tiers, measured over the dark --surface (#191920)
+     rather than assumed from the light ones: 1.48, 2.18 and 3.34. White at
+     low alpha lifts faster over a dark ground than black does over a light
+     one, so the alphas are not the light theme's numbers. */
+  --line-soft: rgba(255, 255, 255, 0.13);   /* 1.48:1 */
+  --line: rgba(255, 255, 255, 0.24);        /* 2.18:1 */
+  --line-strong: rgba(255, 255, 255, 0.36); /* 3.34:1 */
 
   --accent: #ebebf1;
   --accent-hover: #ffffff;

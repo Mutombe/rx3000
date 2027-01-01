@@ -1025,7 +1025,7 @@ export default function ReceiveStock() {
                   + money(Number(invoiceTotal)) + "."}
           </p>
           <button className="btn primary" onClick={open} disabled={opening}>
-            <Invoice /> {opening ? "Opening…" : "Start this delivery"}
+            <Invoice /> {opening ? "Opening…" : "Start"}
           </button>
         </div>
       )}

@@ -301,11 +301,11 @@ export default function Targets() {
               nobody asked about. */}
           <span className="spacer" />
           <button className="btn primary" onClick={propose}>
-            <ArrowsSplit size={15} weight="bold" /> Work out the split
+            <ArrowsSplit size={15} weight="bold" /> Split it
           </button>
           <button className="btn secondary" onClick={carry}
                   title="Keep last month's figures for this one">
-            Carry last month forward
+            Carry forward
           </button>
         </div>
 

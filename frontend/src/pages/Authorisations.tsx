@@ -312,7 +312,7 @@ export default function Authorisations() {
         hint="What each funder has agreed to cover, what has been drawn against it, and what is left"
         primary={
           <button className="btn primary" onClick={() => setAsking(true)}>
-            Request an authorisation
+            Request
           </button>
         }
       />
@@ -551,7 +551,7 @@ export default function Authorisations() {
         <div className="modal-backdrop" onClick={() => setAsking(false)}>
           <form className="modal lb-modal" onClick={(e) => e.stopPropagation()} onSubmit={request}>
           <ModalClose onClose={() => setAsking(false)} />
-            <h2>Request an authorisation
+            <h2>Request
               <InfoHint>
                 Sent to the funder for a decision. An approval comes back with
                 a quantity, an amount and dates it is valid between, all of

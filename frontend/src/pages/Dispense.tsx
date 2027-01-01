@@ -4544,7 +4544,7 @@ export default function Dispense() {
        that is where somebody looks for it, and dimmed rather than hidden on an
        empty table so the answer to "can I quote these" is on the screen. */
     { id: "dispense.flip-quote",
-      title: quoting ? "Make it a script" : "Make it a quote",
+      title: quoting ? "Make it a script" : "To quote",
       short: quoting ? "To a script" : "To a quote", group: "Start",
       when: () => items.length > 0,
       because: "Nothing on the table to quote",
@@ -7238,7 +7238,7 @@ export default function Dispense() {
       // save of a draft replaced its items wholesale — the endpoint deleted
       // and re-added them, so they came back with new ids — and finishing a
       // draft went through that same save. So the moment somebody pressed
-      // Save for later, every id on this screen was stale, the
+      // Hold, every id on this screen was stale, the
       // `.filter(Boolean)` quietly dropped the lot, and the dispense posted an
       // empty list. The server answered "No valid items selected", which is
       // true and reads as though the dispenser had chosen nothing.
@@ -9214,7 +9214,7 @@ export default function Dispense() {
                       : "Keep these medicines and price them as a quote, "
                         + "without dispensing anything"}>
               <ArrowsClockwise size={14} />{" "}
-              {quoting ? "Make it a script" : "Make it a quote"}
+              {quoting ? "Make it a script" : "To quote"}
             </button>
           )}
           <button className="btn secondary"
@@ -12346,7 +12346,7 @@ ${d.action}`}
                 ))}
                 {/* TAKE THE LINES AWAY, because this console clears and the
                     work on it is six medicines of typing. It sits with Hold
-                    and Save for later: the three things to do with a script
+                    and Hold: the three things to do with a script
                     that is not being finished right now. Shown only when there
                     is something to take - a button that copies nothing is an
                     affordance for an empty table. */}
@@ -12369,7 +12369,7 @@ ${d.action}`}
                   <BusyButton className="btn secondary" busyLabel="Saving…"
                               disabled={!patient || items.length === 0}
                               onClick={saveDraft}><Check size={14} weight="bold" /> 
-                    {fromRx?.draft ? "Save the draft" : "Save for later"}
+                    {fromRx?.draft ? "Save the draft" : "Hold"}
                   </BusyButton>
                 )}
                 {/* A quote commits nothing, so it is a different button rather

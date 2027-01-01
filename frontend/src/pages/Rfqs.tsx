@@ -128,7 +128,7 @@ export default function Rfqs() {
         }
         primary={
           <button className="btn primary" onClick={() => setRaising(true)}>
-            <Plus size={14} weight="bold" /> Ask for prices
+            <Plus size={14} weight="bold" /> Ask prices
           </button>
         }
       />
@@ -426,7 +426,7 @@ function NewRfq({ onClose, onRaised }: { onClose: () => void; onRaised: () => vo
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal rfq-new" onClick={(e) => e.stopPropagation()}>
         <ModalClose onClose={onClose} />
-        <h2>Ask for prices
+        <h2>Ask prices
           <InfoHint>
             Everything at or below its reorder level is here to start with.
             Search for anything else you want a price on, and set a quantity

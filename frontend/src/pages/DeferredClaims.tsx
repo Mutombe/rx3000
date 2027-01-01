@@ -168,7 +168,7 @@ export default function DeferredClaims() {
         take={<ExportButton dataset="claims" />}
         primary={rows.length ? (
           <button className="btn primary" disabled={busy !== null} onClick={submitAll}>
-            {busy === "all" ? "Sending…" : `Send everything held (${rows.length})`}
+            {busy === "all" ? "Sending…" : `Send all (${rows.length})`}
           </button>
         ) : undefined}
       />

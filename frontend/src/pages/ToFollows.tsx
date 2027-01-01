@@ -306,7 +306,7 @@ export default function ToFollows() {
            IS a list of people to tell could not. */
         also={tab === "ready" && ready.length > 0 ? (
           <button className="btn secondary" onClick={() => setTelling(true)}>
-            <Phone size={14} /> Tell {ready.filter((o) => o.patient_phone).length} it is in
+            <Phone size={14} /> Tell {ready.filter((o) => o.patient_phone).length}
           </button>
         ) : undefined}
         // Most of these are raised by a dispensing that came up short. This is
@@ -423,7 +423,7 @@ export default function ToFollows() {
                       in it. */}
                   {o.status === "outstanding" && o.can_settle_now && (
                     <BusyButton className="btn primary sm" onClick={() => settle(o)}>
-                      Give the rest
+                      Give rest
                       <span className="btn-count">{o.quantity_outstanding}</span>
                     </BusyButton>
                   )}

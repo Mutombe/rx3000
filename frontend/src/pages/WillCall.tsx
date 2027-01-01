@@ -322,7 +322,7 @@ export default function WillCall() {
         also={rows.length ? (
           <BusyButton className="btn secondary" onClick={textEveryone}
                       busyLabel="Telling them…">
-            <Phone size={14} /> Tell {rows.length} it is ready
+            <Phone size={14} /> Tell {rows.length}
           </BusyButton>
         ) : undefined}
       />

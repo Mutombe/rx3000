@@ -139,7 +139,7 @@ export default function TillExpenses() {
                 it, and a plus over the word Close is two instructions. */}
             {recording ? <X size={16} weight="bold" />
                        : <Plus size={16} weight="bold" />}
-            {recording ? " Close" : " Record an expense"}
+            {recording ? " Close" : " Add expense"}
           </button>
         }
       />

@@ -353,16 +353,16 @@ export default function TransferFeed() {
          * it as the second thing somebody would start here. */
         primary={maySend ? (
           <Link className="btn primary" to="/branches/transfers/new">
-            <Truck size={16} weight="bold" /> Send stock to a branch
+            <Truck size={16} weight="bold" /> Send
           </Link>
         ) : mayAsk ? (
           <Link className="btn primary" to="/branches/transfers/new?ask=1">
-            <HandArrowDown size={16} weight="bold" /> Ask a branch for stock
+            <HandArrowDown size={16} weight="bold" /> Request
           </Link>
         ) : undefined}
         also={(maySend && mayAsk) ? (
           <Link className="btn" to="/branches/transfers/new?ask=1">
-            <HandArrowDown size={16} weight="bold" /> Ask a branch for stock
+            <HandArrowDown size={16} weight="bold" /> Request
           </Link>
         ) : undefined}
       />
@@ -546,7 +546,7 @@ export default function TransferFeed() {
                     {note.status === "despatched" && way === "in" && mayCount && (
                       <Link className="btn sm primary"
                             to={`/branches/transfers/${note.id}`}>
-                        <ClipboardText size={14} /> Count it in
+                        <ClipboardText size={14} /> Receive
                       </Link>
                     )}
                     {documentsFor(note).sent && (

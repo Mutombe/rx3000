@@ -195,7 +195,7 @@ export default function Scripts() {
         // number, and the other half of that job — putting a new one on file —
         // lived on a different screen with no way to reach it from this one.
         primary={
-          <Link className="btn primary" to="/dispense"><Plus size={14} weight="bold" /> Capture a script</Link>
+          <Link className="btn primary" to="/dispense"><Plus size={14} weight="bold" /> Capture</Link>
         }
       />
 

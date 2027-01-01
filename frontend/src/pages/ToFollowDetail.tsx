@@ -240,7 +240,7 @@ export default function ToFollowDetail() {
                   </p>
                   {owed.can_settle_now && (
                     <BusyButton onClick={() => give()}>
-                      Give the rest ({owed.quantity_outstanding})
+                      Give rest ({owed.quantity_outstanding})
                     </BusyButton>
                   )}
                   {!owed.can_settle_now && owed.can_settle_partially && (

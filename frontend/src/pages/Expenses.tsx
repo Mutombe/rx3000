@@ -226,7 +226,7 @@ export default function Expenses() {
         }
         primary={
           <button className="btn primary" onClick={() => setOpen(true)}>
-            <Plus size={14} weight="bold" /> Record an expense
+            <Plus size={14} weight="bold" /> Add expense
           </button>
         }
       />
@@ -533,7 +533,7 @@ export default function Expenses() {
         <div className="modal-backdrop" onClick={() => setOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <ModalClose onClose={() => setOpen(false)} />
-            <h2><Bank size={18} /> Record an expense</h2>
+            <h2><Bank size={18} /> Add expense</h2>
             <div>
               <div className="field">
                 <label htmlFor="ex-what">What was it for</label>

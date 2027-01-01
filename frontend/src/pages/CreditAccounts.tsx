@@ -268,7 +268,7 @@ export default function CreditAccounts() {
         </Figure>{" "}owed in all</>}
         take={mayOpen ? (
           <button className="btn" onClick={() => openForm(null)}>
-            <Plus size={14} weight="bold" /> Open an account
+            <Plus size={14} weight="bold" /> New account
           </button>
         ) : undefined}
       />
@@ -459,7 +459,7 @@ export default function CreditAccounts() {
             <ModalClose onClose={() => setOpening(false)} />
             <h3>
               <Buildings size={16} />{" "}
-              {editing ? `Edit ${editing.name}` : "Open an account"}
+              {editing ? `Edit ${editing.name}` : "New account"}
             </h3>
             <div className="field">
               <label htmlFor="acct-name">Name</label>

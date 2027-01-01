@@ -145,7 +145,7 @@ export default function TransferDifferences() {
           className={`btn ghost${showSettled ? " is-on" : ""}`}
           onClick={() => setShowSettled((o) => !o)}
         >
-          {showSettled ? "Showing settled too" : "Show settled too"}
+          {showSettled ? "Hide settled" : "Settled too"}
         </button>
       </div>
 
@@ -279,7 +279,7 @@ export default function TransferDifferences() {
               ) : (
                 <div className="btn-row">
                   <button className="btn ghost" onClick={() => begin(row)}>
-                    {row.status === "open" ? "Say what happened" : "Settle it"}
+                    {row.status === "open" ? "Explain" : "Settle"}
                   </button>
                 </div>
               )
