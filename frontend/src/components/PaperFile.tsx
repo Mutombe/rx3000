@@ -45,7 +45,29 @@ export type FiledFile = {
   file_name: string;
   mime_type?: string;
   bytes?: number;
+  /** Where the bytes are, when they are not a claiming document.
+   *
+   *  THE SAME ARGUMENT THIS FILE OPENS WITH, MADE ABOUT A SECOND STORE.
+   *  Everything above is about `/api/claiming/documents/{id}/file`, because
+   *  that is the only place this was first asked to read from. A creditor's
+   *  paperwork lives behind `/api/payables/invoices/{id}/paper` and
+   *  `/api/payables/payments/{id}/receipt`, and `SupplierDetail` drew exactly
+   *  the dead `<a href>` described above for both of them - an absolute URL
+   *  with no Authorization header on it. Measured against the running API:
+   *  401 without a bearer token, 200 with one. The scan was on file and the
+   *  only control offering it could never have fetched it.
+   *
+   *  So the path is a property of the file rather than a constant in here,
+   *  and every screen that files paper gets the authenticated fetch, the
+   *  shell's save-then-open and the thumbnail, instead of re-deriving a link
+   *  that cannot work. Left out, it is the claiming path as before. */
+  path?: string;
 };
+
+/** Where to fetch a filed document's bytes from. */
+function where(file: FiledFile): string {
+  return file.path || `/api/claiming/documents/${file.id}/file`;
+}
 
 const AN_IMAGE = /^image\//i;
 const A_PDF = /pdf/i;
@@ -131,7 +153,7 @@ export function usePaperFile() {
        `window.open` on a blob URL and quietly doing nothing in the desktop
        shell. One of them was the cash office's Sheet button. */
     return openDocument(
-      `/api/claiming/documents/${file.id}/file`,
+      where(file),
       "that file",
       file.file_name || "document",
       file.mime_type || typeFromName(file.file_name) || undefined,
@@ -140,7 +162,7 @@ export function usePaperFile() {
 
   const save = useCallback(async (file: FiledFile) => {
     try {
-      await fetchFile(`/api/claiming/documents/${file.id}/file?download=1`,
+      await fetchFile(`${where(file)}${where(file).includes("?") ? "&" : "?"}download=1`,
                       file.file_name || "document", file.file_name);
     } catch (e) {
       toast.error(errorText(e, "That file could not be saved."));
@@ -189,7 +211,7 @@ export function PaperThumb({ file, onOpen }:
     setState("loading");
     (async () => {
       try {
-        const got = await api.blob(`/api/claiming/documents/${file.id}/file`);
+        const got = await api.blob(where(file));
         if (!alive) return;
         const made = URL.createObjectURL(got.body);
         held.current = made;
@@ -208,7 +230,11 @@ export function PaperThumb({ file, onOpen }:
         held.current = "";
       }
     };
-  }, [file.id, drawable]);
+    /* `file.path` is in the list because two documents can share an id across
+       two stores: invoice 4's paper and claiming document 4 are different
+       files. Keyed on the id alone, moving between them would have shown the
+       first one's thumbnail against the second one's name. */
+  }, [file.id, file.path, drawable]);
 
   const Icon = pdf ? FilePdf : picture ? ImageIcon : FileText;
   const what = state === "failed" ? "Will not open here"

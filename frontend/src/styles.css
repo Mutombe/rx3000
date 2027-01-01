@@ -3870,18 +3870,52 @@ th.mono { width: 10.5rem; }
    were given the one-button width and "Bill patient" + "Write off" hung 66px
    out of the table. A column whose contents do not fit is the whole reason a
    table starts scrolling sideways. */
+/* A CONTROL, NOT A `<button>` ELEMENT.
+ *
+ * These rungs counted `button` tags, and half the action cells in this
+ * product are not made only of them: a row that navigates somewhere carries a
+ * react-router `<Link className="btn">`, which renders an `<a>`. An `<a>`
+ * between two buttons BREAKS the sibling chain, so `button + button + button`
+ * no longer matches and the ladder silently falls to a lower rung.
+ *
+ * Measured on /suppliers, which is where it was reported. The cell holds
+ * Edit, Their codes, Statement and Retire - four controls, 423px of them -
+ * and the anchor in the middle meant only `button + button` matched, so the
+ * column was given 15.5rem. 248px for 423px of buttons: Statement hung 74px
+ * outside the cell and Retire 164px, and `overflow: hidden` took both.
+ *
+ * Twelve action cells across the front end mix a link with buttons, so this
+ * was twelve undercounts wearing one disguise. `.btn` is the thing every one
+ * of these controls actually carries, whatever element it came out as, and
+ * counting it is purely additive: everything that matched before still does.
+ *
+ * `qa/action-cells.mjs` had the same blind spot - it measured
+ * `querySelectorAll("button")` - which is why a clipped link never failed it.
+ * It counts `.btn` now too.
+ *
+ * `:where()` AND NOT `:is()`, WHICH IS NOT A STYLE CHOICE. This ladder is
+ * ordered by SOURCE, not by specificity - "widest last, so a three-button
+ * table is not caught by the two-button rule above it" - and that only holds
+ * while every rung weighs the same. Written `:is(button, .btn)` each rung
+ * gained a class per control, so the two-control rung outweighed both the
+ * `.btn-count` rule and the rungs below it: /to-follows dropped from 20.5rem
+ * to 15.5rem and "Cancel. Not coming" went 84px outside its cell. `:where()`
+ * contributes nothing to specificity, so each rung weighs exactly what
+ * `button + button` used to and the order written here is the order that
+ * applies. Caught by the guard below, on the run that was meant to prove
+ * this change. */
 th.actions { width: 11rem; }
-table:has(td.actions button + button),
-table:has(td.lb-actions button + button) { --actions-w: 15.5rem; }
-table:has(td.actions button + button + button),
-table:has(td.lb-actions button + button + button) { --actions-w: 19rem; }
+table:has(td.actions :where(button, .btn) + :where(button, .btn)),
+table:has(td.lb-actions :where(button, .btn) + :where(button, .btn)) { --actions-w: 15.5rem; }
+table:has(td.actions :where(button, .btn) + :where(button, .btn) + :where(button, .btn)),
+table:has(td.lb-actions :where(button, .btn) + :where(button, .btn) + :where(button, .btn)) { --actions-w: 19rem; }
 /* FOUR. A draft delivery now offers Carry on, Delete, Receival note and GRV,
    and the list stopped counting at three - so the fourth hung 23px past the
    right-hand edge, where `overflow: hidden` on the cell clipped it. Measured
    at 1500px: four of these need 327px against the 304 that three are given.
    Same ladder, one rung higher, and widest still wins by coming last. */
-table:has(td.actions button + button + button + button),
-table:has(td.lb-actions button + button + button + button) {
+table:has(td.actions :where(button, .btn) + :where(button, .btn) + :where(button, .btn) + :where(button, .btn)),
+table:has(td.lb-actions :where(button, .btn) + :where(button, .btn) + :where(button, .btn) + :where(button, .btn)) {
   --actions-w: 23rem;
 }
 table:has(td.actions > span),
@@ -3891,8 +3925,12 @@ table:has(td.lb-actions > span) { --actions-w: 17rem; }
    buttons were given, so the second one lost its last seven pixels. The count
    only appears once there are real to-follows in the database, which is why an
    empty table never showed it. */
+/* 21, NOT 20.5. Measured on /to-follows at 1500px: "Give the rest" with its
+   count plus "Cancel. Not coming" comes to 331px against the 328 this gave
+   them, so the last three pixels of the cancel went. Three pixels is still a
+   clipped control, and the guard is right to call it one. */
 table:has(td.actions .btn-count),
-table:has(td.lb-actions .btn-count) { --actions-w: 20.5rem; }
+table:has(td.lb-actions .btn-count) { --actions-w: 21rem; }
 /* A fixed primary slot is wider than the button it usually holds, because it
    also has to hold the sentence that replaces the button. Last, so it wins
    over the rules above when both apply.
@@ -8127,6 +8165,21 @@ th.bulk-tick,
 .sd-statement { margin-bottom: var(--s4); }
 .sd-statement .filter-bar { margin-bottom: var(--s2); }
 .sd-statement p { margin: 0; }
+/* WHAT THE TWO EMPTY BOXES ARE FOR, said before them.
+   The rail opened on "dd mmm yyyy  to  dd mmm yyyy" with no word anywhere
+   near it, which is a riddle rather than a filter - reported as a pasted
+   screenshot of exactly those three lines. A segment, not a floating label:
+   it takes the rail's own padding and hairline like every other part of the
+   instrument. */
+.sd-st-for {
+  font-size: var(--t-sm); font-weight: 600; color: var(--ink-mid);
+  white-space: nowrap;
+}
+/* ROOM BETWEEN THE DATES AND THE WORD THAT JOINS THEM. Six pixels is right
+   where a range is one segment among six on a crowded rail; on a rail
+   holding nothing else it reads as three controls shoved together. */
+.sd-st-bar .filter-range { gap: var(--s2); }
+.sd-st-bar .reg-to { padding: 0 2px; }
 
 /* Keying an invoice the pharmacy was sent, where the invoices are. Set in
    the panel rather than a dialog: it is a form about the list under it, and
@@ -21499,14 +21552,43 @@ body:has(.modal-backdrop) .ax-dock { display: none; }
  * columns in CSS makes adding one a change to every rule after it, and
  * nobody remembers that. Naming them makes the two independent. */
 .sup-table { table-layout: fixed; width: 100%; }
-/* "Never ordered from" is 150px of text and this column was 137px of room, so
-   it stopped mid-word. The 2% comes from the two widest columns, which hold a
-   name and an email and already truncate with a tooltip. */
-.sup-col-who     { width: 23%; }
-.sup-col-contact { width: 23%; }
-.sup-col-arrive  { width: 19%; }
-.sup-col-paid    { width: 15%; }
-.sup-col-terms   { width: 13%; }
+/* THE PERCENTAGES ARE GONE, AND THEY WERE NEVER BEING HONOURED.
+ *
+ * They were `.sup-col-who: 23%` through `.sup-col-terms: 13%`, summing to
+ * 93%, beside a 4rem tick column and an action column sized in rem. Under
+ * `table-layout: fixed` that is over-subscribed at every window width - the
+ * fixed columns keep their lengths and the percentages are silently rescaled
+ * to fit what is left. Measured at 1500px: the supplier column declared 23%
+ * and drew 19.3%. Nothing said so, and because both halves scale together
+ * the shortfall is identical on a laptop and on the dispensary's monitor,
+ * which is precisely the "no matter how wide the screen gets" in the report.
+ *
+ * `<Proportions>` is this front end's answer to exactly that: it takes the
+ * furniture columns off the top at the lengths they declared - including the
+ * action column, read from `--actions-w` rather than from its drawn width -
+ * and shares what is genuinely left among the rest in character units. The
+ * same array feeds the skeleton, so the ghost and the table are finally the
+ * same shape.
+ *
+ * The column widths now live beside the table in `Suppliers.tsx`, where the
+ * skeleton's already were. See `components/Proportions.tsx`. */
+
+/* FOUR CONTROLS WITH LONG WORDS ON THEM, which a ladder counting controls
+   cannot know about. Edit, Their codes, Statement and Retire measure 423px
+   together; the four-control rung is 23rem, sized for four short ones. A
+   count is a good guess at a width and this is the table it is wrong about,
+   so this table says what its own buttons measure. `Restore` is wider than
+   `Retire`, so a retired wholesaler is what the figure is taken from.
+ *
+ * ON THE HEADER CELL, NOT ON THE TABLE, and that is the whole reason it
+ * works. The ladder declares `--actions-w` on the TABLE, and its selector
+ * runs to five classes inside a `:has()` - nothing written `.sup-table { }`
+ * can out-specify that, and a per-table override that silently loses is
+ * worse than none. A property declared on the element that reads it beats
+ * an inherited one whatever the specificity of the rule that set it
+ * upstream, so this cannot be overtaken by the next rung somebody adds.
+ * `Proportions` reads the property off this same `th`. */
+.sup-table th.actions { --actions-w: 27.5rem; }
 /* An address that stops mid-word reads as a fault. This one says it has been
    cut, and hovering gives the whole of it. */
 .sup-email {
@@ -23899,7 +23981,13 @@ td.actions.dh-actions .dh-reversed {
    told apart at the width of the column rather than by reading. */
 .cp-have { color: var(--ok); display: inline-flex; align-items: center; gap: 4px; }
 
-.cp-modal { max-width: 1040px; width: calc(100vw - var(--s6)); }
+/* TWO DIALOGS, ONE SET OF RULES.
+   `SupplierPaper` is the same dialog as this one applied to a creditor's
+   file - an upload on the left, the page itself on the right - so it takes
+   these rules rather than a copy of them under another prefix. A copy is how
+   two dialogs that are meant to look identical stop looking identical, and
+   the second one is always the one nobody remembers to change. */
+.cp-modal, .sp-modal { max-width: 1040px; width: calc(100vw - var(--s6)); }
 /* A HEADER THAT SAYS WHAT THE DIALOG IS BEFORE IT SAYS WHICH CLAIM.
    It opened on a bare claim number in heading type with the patient under it
    in grey and a close button floating level with the number. Nothing on it
@@ -23912,18 +24000,18 @@ td.actions.dh-actions .dh-reversed {
    right. `min-height` is the band's line box, so the band is exactly as tall
    as a title whatever is in it - which is what lets the corner control be
    level with it, since the X derives its position from that same number. */
-.cp-head {
+.cp-head, .sp-head {
   display: flex; align-items: center; flex-wrap: wrap;
   gap: var(--s2) var(--s3); min-height: var(--modal-head-line);
 }
-.cp-eyebrow {
+.cp-eyebrow, .sp-eyebrow {
   display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto;
   font: 600 var(--t-xs)/1.4 inherit; letter-spacing: .04em;
   text-transform: uppercase; color: var(--ink-soft);
 }
 /* The reference, in title type. It is the heading of this dialog; the eyebrow
    in front of it says what kind of thing it is the heading of. */
-.cp-no { font-size: var(--t-lg); letter-spacing: -0.01em; }
+.cp-no, .sp-no { font-size: var(--t-lg); letter-spacing: -0.01em; }
 /* FAR RIGHT, AND RIGHT-ALIGNED TO THE EDGE IT ENDS ON. `margin-left: auto`
    rather than `space-between`, so the eyebrow and the reference stay together
    on the left instead of being pushed apart by the gap between them. */
@@ -23940,17 +24028,19 @@ td.actions.dh-actions .dh-reversed {
   content: "·"; margin-right: 6px; color: var(--ink-faint);
 }
 
-.cp-grid {
+.cp-grid, .sp-grid {
   display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
   gap: var(--s4); align-items: start;
 }
 /* ONE COLUMN ON A NARROW SCREEN, and the upload first: on a phone at the
    counter the thing being done is photographing the page. */
 @media (max-width: 860px) {
-  .cp-grid { grid-template-columns: minmax(0, 1fr); }
+  .cp-grid, .sp-grid { grid-template-columns: minmax(0, 1fr); }
 }
-.cp-side, .cp-main { min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
-.cp-side h4, .cp-main h4 { margin: 0; }
+.cp-side, .cp-main, .sp-side, .sp-doc {
+  min-width: 0; display: flex; flex-direction: column; gap: var(--s2);
+}
+.cp-side h4, .cp-main h4, .sp-side h4 { margin: 0; }
 /* WHAT THE PATIENT HAS ON FILE, SHUT. An archive that grows by one a month
    cannot be drawn open inside a dialog that does not grow: it pushed the
    upload form off the bottom. Closed it is one row; open it is a fixed box
@@ -24005,7 +24095,7 @@ td.actions.dh-actions .dh-reversed {
 /* THE PAGE BESIDE WHAT IS SAID ABOUT IT. A filed prescription was a filename
    and four grey lines; the question actually being asked about it - "is that
    the right page" - needs the page. */
-.cp-doc {
+.cp-doc, .sp-filed {
   display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3);
   align-items: start;
   padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-sm);
@@ -24024,7 +24114,15 @@ td.actions.dh-actions .dh-reversed {
    in one grey beside its details ghosted in another is two skeletons on one
    card, so they take the same fill. */
 .cp-doc-ghost .sk { background: var(--line); }
-.cp-doc-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cp-doc-body, .sp-filed-body {
+  min-width: 0; display: flex; flex-direction: column; gap: 4px;
+}
+/* The two things anybody wants to do with the page, said in words.
+   `PaperFileRow` carries both as icon buttons, which is right in a dense
+   list of documents and not findable enough in a dialog whose entire
+   purpose is this one file - and "downloadable" was the ask. */
+.sp-filed-acts { display: flex; gap: var(--s2); margin-top: var(--s2); }
+.sp-filed-note { margin: 0; }
 .cp-doc-head {
   display: flex; align-items: center; justify-content: space-between;
   gap: var(--s2);
@@ -24087,6 +24185,7 @@ td.actions.dh-actions .dh-reversed {
 .pf-name:hover { text-decoration: underline; }
 .pf-acts { display: inline-flex; align-items: center; gap: 0; flex: 0 0 auto; }
 .cp-doc-note { margin: 0; }
+/* `.sp-filed-note` is declared beside `.sp-filed-acts` above. */
 /* The button that offers a document again, and the sentence that says what
    pressing it does. Wrapping rather than nowrap: the sentence is the half
    that stops somebody fearing a double claim, so it must never be clipped. */
@@ -29952,24 +30051,15 @@ tbody[aria-busy="true"] td {
   outline: 2px solid var(--accent); outline-offset: 1px;
 }
 
-/* THE DOCUMENT BEHIND A ROW: open it, or put one there.
-   Both halves on one line so the column does not grow a second row when a
-   file is attached, and the file input itself is off-screen rather than
-   `display:none` - hidden that way it cannot be reached from the keyboard,
-   and its label is the control. */
-.fp { display: inline-flex; align-items: center; gap: var(--s2);
-      white-space: nowrap; }
-.fp-open { display: inline-flex; align-items: center; gap: 4px; }
-.fp-attach {
-  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
-  color: var(--ink-soft); font-size: .82em;
-}
-.fp-attach:hover { color: var(--accent); text-decoration: underline; }
-.fp-input {
-  position: absolute; width: 1px; height: 1px;
-  clip-path: inset(50%); overflow: hidden;
-}
-.fp-attach:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* `FiledPaper` AND ITS RULES ARE GONE. It drew "Open" as an `<a href>` at an
+   absolute API address beside a paperclip that replaced the file. An anchor
+   carries no Authorization header, so that link answered 401 against every
+   document it was offered for - measured on the running API - and a document
+   that will not fetch looks exactly like one that was never filed.
+   Replaced by `SupplierPaper`, which opens the creditor's page in the same
+   dialog the claims side uses: authenticated fetch, the page drawn rather
+   than named, and a download that works in the desktop shell too. The two
+   cells it was used in were the only two in the product. */
 
 /* WHO THE ORDERS ACTUALLY GO TO, marked on the row rather than left to be
    guessed at from four addresses. */
@@ -29978,9 +30068,11 @@ tbody[aria-busy="true"] td {
 .sc-acts { display: inline-flex; gap: var(--s1); justify-content: flex-end; }
 .sc-new input { width: 100%; }
 /* The table's standing ellipsis clipped "Open" to "Op…" - right for a
-   medicine name that is longer than its column and wrong for a pair of
-   controls, which are the width they are. */
-.fp-cell { white-space: nowrap; overflow: visible; text-overflow: clip; }
+   medicine name that is longer than its column and wrong for a control,
+   which is the width it is. `.fp-cell` was the name while `FiledPaper`
+   existed and was never actually put on a cell; `.sd-paper-cell` is, on the
+   creditor's two tables. */
+.sd-paper-cell { white-space: nowrap; overflow: visible; text-overflow: clip; }
 
 /* CHOOSING A FILE, drawn by this product rather than by Windows.
    A bare file input renders as a grey "Choose File" button in the operating

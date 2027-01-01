@@ -24,6 +24,7 @@ from ..database import get_db
 from ..models import (
     Branch, Campaign, Claim, Dispensing, Doctor, Message, Patient, Prescription,
     PrescriptionItem, Product, PurchaseOrder, PurchaseOrderItem, Sale, Shift,
+    ScriptDocument,
     StockBatch, StockMovement, Supplier, SupplierInvoice, SupplierPayment, User,
 )
 from ..services import (counselling, funder_calls, payables, repeat_supply,
@@ -108,6 +109,33 @@ def supplier(supplier_id: int, db: Session = Depends(get_db)):
                .order_by(func.sum(PurchaseOrderItem.quantity_received).desc())
                .limit(60).all())
 
+    # ------------------------------------------------- the paper on file
+    #
+    # WHAT THE DOCUMENT IS, NOT ONLY THAT THERE IS ONE. `has_paper` was a
+    # boolean, so the only thing a screen could draw was the word "Open" -
+    # and that word was an `<a href>` at an absolute API address, which
+    # carries no Authorization header and answered 401 every time. Nobody
+    # reported it because nobody could tell a document that would not fetch
+    # from one that was not there.
+    #
+    # With the name, the size and the type the record can show the page
+    # itself beside the invoice it bills for, which is the question actually
+    # being asked: is that the right invoice. One query for the lot of them,
+    # and never the bytes - a creditor with sixty bills must not send sixty
+    # PDFs down the wire to draw a list.
+    want = [x.document_id for x in (*invoices, *payments) if x.document_id]
+    papers = {}
+    if want:
+        for doc in (db.query(ScriptDocument.id, ScriptDocument.file_name,
+                             ScriptDocument.mime_type, ScriptDocument.byte_count,
+                             ScriptDocument.created_at, ScriptDocument.note)
+                      .filter(ScriptDocument.id.in_(want)).all()):
+            papers[doc.id] = {
+                "id": doc.id, "file_name": doc.file_name or "document",
+                "mime_type": doc.mime_type or "", "bytes": doc.byte_count or 0,
+                "at": doc.created_at, "note": doc.note or "",
+            }
+
     owed = round(sum((i.total or 0.0) - paid.get(i.id, 0.0) for i in invoices), 2)
     return {
         "id": row.id, "name": row.name,
@@ -135,16 +163,18 @@ def supplier(supplier_id: int, db: Session = Depends(get_db)):
                       "total": round(i.total or 0.0, 2),
                       "outstanding": round((i.total or 0.0) - paid.get(i.id, 0.0), 2),
                       "status": i.status, "order_id": i.order_id,
-                      # Whether the supplier's own invoice is on file. An
-                      # id, never the bytes: a hundred invoices must not
-                      # carry a hundred PDFs down the wire.
-                      "has_paper": i.document_id is not None}
+                      # Whether the supplier's own invoice is on file, and
+                      # what it is. An id, never the bytes: a hundred
+                      # invoices must not carry a hundred PDFs down the wire.
+                      "has_paper": i.document_id is not None,
+                      "paper": papers.get(i.document_id)}
                      for i in invoices],
         "payments": [{"id": p.id, "paid_on": p.paid_on,
                       "amount": round(p.amount or 0.0, 2),
                       "method": p.method, "reference": p.reference or "",
                       # The receipt, or the bank's proof the money went.
-                      "has_receipt": p.document_id is not None}
+                      "has_receipt": p.document_id is not None,
+                      "paper": papers.get(p.document_id)}
                      for p in payments],
         "supplies": [{"product_id": pid, "product": f"{name} {strength or ''}".strip(),
                       "units_received": int(units or 0),

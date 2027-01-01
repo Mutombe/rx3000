@@ -1,5 +1,5 @@
 """Supplier invoices, the three-way match, payments and creditor ageing."""
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import (APIRouter, Body, Depends, File, Form, HTTPException,
                      Query, UploadFile)
@@ -14,7 +14,7 @@ from ..models import (
     PurchaseOrder, Supplier, SupplierInvoice, SupplierInvoiceItem,
     SupplierPayment, User,
 )
-from ..services import creditor_statement, payables
+from ..services import creditor_statement, payables, pharmacy_identity
 
 router = APIRouter(prefix="/api/payables", tags=["payables"],
                    dependencies=[Depends(get_current_user)])
@@ -229,6 +229,53 @@ def creditor_statement_for(supplier_id: int,
     if not doc:
         raise HTTPException(404, "No such creditor.")
     return doc
+
+
+@router.get("/suppliers/{supplier_id}/statement.pdf")
+def creditor_statement_pdf_for(supplier_id: int,
+                               since: date | None = None,
+                               upto: date | None = None,
+                               db: Session = Depends(get_db),
+                               me: User = Depends(get_current_user)):
+    """The same statement, as a file to attach to an email.
+
+    WHY THIS EXISTS BESIDE THE ONE ABOVE
+
+    Pressing Statement used to open a print dialogue, and a print dialogue is
+    the right answer at a counter and the wrong one for what a creditor
+    statement is for: it is attached to an email querying a wholesaler's own
+    statement, three weeks after the period it covers. Asked for in those
+    words -- "when i click the statement button i need it to download the pdf
+    no print it".
+
+    It also closes a gap nobody would have found until it mattered: a till
+    running the desktop shell has no save-as-PDF printer, so on the machines
+    this product actually runs on there was no route to the file at all.
+
+    Built from `creditor_statement.statement` itself rather than from a second
+    query, so the document and the screen cannot disagree about what is owed.
+    """
+    from ..services import creditor_statement_pdf
+
+    doc = creditor_statement.statement(db, supplier_id, since=since, upto=upto)
+    if not doc:
+        raise HTTPException(404, "No such creditor.")
+    pdf = creditor_statement_pdf.build(
+        doc,
+        # The registered name over the door, not the one on the user's row
+        # and not the environment, which is not this tenant at all.
+        pharmacy=pharmacy_identity.name_of(db),
+        printed_by=(me.full_name or me.username or ""))
+    # A FILENAME SOMEBODY CAN FIND AGAIN. It lands in a downloads folder
+    # beside forty other things and is attached to an email an hour later,
+    # so it carries the creditor and the day rather than "statement.pdf".
+    safe = "".join(c for c in str(doc.get("supplier") or "supplier")
+                   if c.isalnum() or c in " -_").strip().replace(" ", "-")
+    stamp = datetime.utcnow().strftime("%Y-%m-%d")
+    return Response(content=pdf, media_type="application/pdf", headers={
+        "Content-Disposition":
+            f'attachment; filename="statement-{safe or "supplier"}-{stamp}.pdf"',
+    })
 
 
 @router.get("/payments")

@@ -39,6 +39,7 @@ import PageHead from "../components/PageHead";
 import ReportsPicker from "../components/ReportsPicker";
 import ExportButton from "../components/ExportButton";
 import Th from "../components/Th";
+import Proportions from "../components/Proportions";
 import { useRowPicker } from "../hooks/useRowPicker";
 import BulkAction from "../components/BulkAction";
 
@@ -76,6 +77,20 @@ interface Behaviour {
   delivers: boolean;
   few_orders: boolean;
 }
+
+/** One width per column, in column order, read by both the ghost and the
+ *  table itself.
+ *
+ *  THE GHOST AND THE TABLE WERE TWO DIFFERENT SHAPES. This array already
+ *  existed, beside the skeleton, and never reached the table - which declared
+ *  its own widths as percentages in the stylesheet, and did not get them
+ *  either, because five percentages summing to 93% cannot coexist with two
+ *  columns measured in rem. See the note on `.sup-table` in styles.css.
+ *
+ *  `4rem` is what `.bulk-tick` measures and `11rem` the standing width of an
+ *  action column - a floor, not the answer: `Proportions` reads the real
+ *  figure out of `--actions-w`, which for this table is 27.5rem. */
+const COLUMNS = ["4rem", "20ch", "18ch", "16ch", "10ch", "10ch", "11rem"];
 
 const BLANK = {
   name: "", contact_person: "", phone: "", email: "",
@@ -278,11 +293,7 @@ export default function Suppliers() {
                      skeleton={<TableSkeleton cols={7}
                        headers={["", "Supplier", "Contact", "How they arrive",
                                  "Paid to", "Terms", ""]}
-                       // 4rem is what `.bulk-tick` measures and 11rem what
-                       // `th.actions` does, so the ghost's two furniture
-                       // columns are the same width as the table's.
-                       widths={["4rem", "20ch", "18ch", "16ch", "10ch", "10ch",
-                                "11rem"]} />}>
+                       widths={COLUMNS} />}>
           {shown.length === 0 ? (
             <div className="empty">
               <b>No supplier matches that.</b>
@@ -296,15 +307,16 @@ export default function Suppliers() {
                   ellipsis — which reads as a rendering fault rather than as
                   a long address. */}
               <table className="dt sup-table">
+                <Proportions widths={COLUMNS} />
                 <thead>
                   <tr>
               {pick.head}
-                    <Th className="sup-col-who">Supplier</Th><Th className="sup-col-contact">Contact</Th>
+                    <Th>Supplier</Th><Th>Contact</Th>
                     {/* The column a buyer renewing terms argues from. It was
                         in the purchase orders all along and had no screen. */}
-                    <Th className="sup-col-arrive">How they arrive</Th>
-                    <Th className="sup-col-paid">Paid to</Th>
-                    <Th className="sup-col-terms">Terms</Th><th className="actions" />
+                    <Th>How they arrive</Th>
+                    <Th>Paid to</Th>
+                    <Th>Terms</Th><th className="actions" />
                   </tr>
                 </thead>
                 <tbody>

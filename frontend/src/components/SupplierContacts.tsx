@@ -11,7 +11,7 @@
  *  rather than leaving somebody to guess which of four addresses is live.
  */
 import { useCallback, useEffect, useState } from "react";
-import { Star, Trash } from "@phosphor-icons/react";
+import { Plus, Star, Trash } from "@phosphor-icons/react";
 import { api, errorText } from "../api";
 import { Panel } from "./RecordPage";
 import { GhostRows } from "./Skeleton";
@@ -93,10 +93,14 @@ export default function SupplierContacts({ supplierId, mayEdit }: {
         ? "Nobody is recorded at this supplier yet. The orders use whatever "
           + "is on the supplier's own details."
         : undefined}
+      /* PRIMARY, FOR THE SAME REASON AS "Record an invoice" ON THE PANEL
+         ABOVE. A ghost button has neither fill nor border, so the one thing
+         a panel invites somebody to do read as a grey caption. These were
+         the only two panel asides in the product still drawn that way. */
       aside={mayEdit && !adding ? (
-        <button type="button" className="btn ghost small"
+        <button type="button" className="btn primary small"
                 onClick={() => setAdding(true)}>
-          Add somebody
+          <Plus size={14} weight="bold" /> Add somebody
         </button>
       ) : undefined}
     >

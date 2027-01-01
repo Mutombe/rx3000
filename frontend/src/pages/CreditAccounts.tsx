@@ -321,7 +321,15 @@ export default function CreditAccounts() {
                 <Th align="right">Limit</Th>
                 <Th>Terms</Th>
                 <Th>Contact</Th>
-                <Th align="right">{""}</Th>
+                {/* `actions`, AND THE COLUMN HAD NO WIDTH WITHOUT IT.
+                    `table-layout: fixed` sizes a column from the header row
+                    alone, so the whole `--actions-w` ladder lands on
+                    `th.actions` - and this header was six unclassed cells.
+                    The table was declaring 19rem for its buttons and nothing
+                    was reading it: measured at 1500px, all six columns came
+                    out at exactly 226px, the equal share, and Close hung
+                    32px past the edge of its cell. */}
+                <Th align="right" className="actions">{""}</Th>
               </tr>
             </thead>
             <tbody>

@@ -5,11 +5,10 @@
  *  no answer short of running three reports.
  */
 import { useCallback, useEffect, useState } from "react";
-import { LinkSimple, Printer } from "@phosphor-icons/react";
-import { api, apiBase, errorText, fmtDate, fmtDateTime, money, sentence }
-  from "../api";
-import { printDocument } from "../document";
-import { letterhead } from "../letterhead";
+import { DownloadSimple, FilePdf, LinkSimple, Paperclip, Plus, Receipt }
+  from "@phosphor-icons/react";
+import { api, errorText, fmtDate, money, sentence } from "../api";
+import { useDownloads } from "../downloads";
 import { EntityLink } from "../components/Filters";
 import RecordPage, { Panel } from "../components/RecordPage";
 import { Block, Figure, GhostRows } from "../components/Skeleton";
@@ -19,10 +18,12 @@ import { useParams } from "react-router-dom";
 import Th from "../components/Th";
 import SupplierContacts from "../components/SupplierContacts";
 import SupplierInvoiceNew from "../components/SupplierInvoiceNew";
+import SupplierPaper, { SupplierPaperFile }
+  from "../components/SupplierPaper";
 import DateField from "../components/DateField";
 import { useSearchParams } from "react-router-dom";
 import SupplierReconcile from "../components/SupplierReconcile";
-import FiledPaper from "../components/FiledPaper";
+import PageTabs, { TabDef, usePageTabs } from "../components/PageTabs";
 import { useCan } from "../session";
 
 interface Order {
@@ -39,11 +40,16 @@ interface Invoice {
   total: number; outstanding: number; status: string; order_id: number | null;
   /** Whether the supplier's own invoice is on file behind the figures. */
   has_paper: boolean;
+  /** What that document is, where there is one: the name, the size and the
+   *  type, so the page itself can be drawn rather than only named. Never the
+   *  bytes - sixty bills must not send sixty PDFs to draw a list. */
+  paper: SupplierPaperFile | null;
 }
 interface Payment {
   id: number; paid_on: string; amount: number; method: string; reference: string;
   /** The receipt, or the bank's proof the money went. */
   has_receipt: boolean;
+  paper: SupplierPaperFile | null;
 }
 interface Supplies {
   product_id: number; product: string; units_received: number; last_cost: number;
@@ -81,7 +87,7 @@ export default function SupplierDetail() {
   const toast = useToast();
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState("");
-  const [printing, setPrinting] = useState(false);
+  const { fetchFile } = useDownloads();
 
   /** The statement, as a document rather than a screenshot of a table.
    *
@@ -105,65 +111,40 @@ export default function SupplierDetail() {
     }
   };
 
-  const printStatement = async () => {
-    setPrinting(true);
+  /** THE FILE, NOT THE PRINT DIALOGUE.
+   *
+   *  This used to fetch the statement as data, render it to HTML in the
+   *  browser and open a print window. Asked to stop: "when i click the
+   *  statement button i need it to download the pdf no print it".
+   *
+   *  The request is right for what the document is for. A creditor statement
+   *  is attached to an email querying the wholesaler's own statement, weeks
+   *  after the period it covers - nobody walks one to a counter. Printing it
+   *  so it can be saved as a PDF is two steps and a guess at which of the
+   *  machine's printers is the PDF one, and on a till running the desktop
+   *  shell there is no such printer at all, so the only people it ever
+   *  worked for were the ones in a browser.
+   *
+   *  WHAT THIS REMOVES: the window that opened first and could be read
+   *  before printing. The document is now built on the server, by
+   *  `creditor_statement_pdf`, off the same `statement()` call the screen
+   *  reads - so the letterhead is the pharmacy's registered one and the
+   *  figures cannot differ from the ones above.
+   *
+   *  `fetchFile` rather than an anchor: it carries the bearer token, it puts
+   *  the file in the machine's real Downloads folder when the desktop shell
+   *  is running, and it says where it went. */
+  const statementFile = async () => {
+    const query = new URLSearchParams({
+      ...(stFrom ? { since: stFrom } : {}),
+      ...(stTo ? { upto: stTo } : {}),
+    }).toString();
     try {
-      const [head, doc] = await Promise.all([
-        letterhead(),
-        api.get<any>(`/api/payables/suppliers/${id}/statement`
-                     + (stFrom || stTo
-                        ? `?${new URLSearchParams({
-                            ...(stFrom ? { since: stFrom } : {}),
-                            ...(stTo ? { upto: stTo } : {}),
-                          }).toString()}`
-                        : "")),
-      ]);
-      printDocument(head, {
-        kind: "Statement of account",
-        to: [doc.supplier, doc.contact, doc.phone, doc.email].filter(Boolean),
-        meta: [
-          { label: "Account", value: doc.account_code },
-          { label: "Date", value: fmtDate(doc.to) },
-          { label: "Period from", value: fmtDate(doc.from) },
-          { label: "Amount due", value: money(doc.amount_due), strong: true },
-        ],
-        columns: [
-          { key: "date", label: "Date", width: "22mm" },
-          { key: "reference", label: "Reference", width: "30mm" },
-          { key: "description", label: "Description" },
-          { key: "debit", label: "Debit", numeric: true, width: "24mm" },
-          { key: "credit", label: "Credit", numeric: true, width: "24mm" },
-          { key: "balance", label: "Balance", numeric: true, width: "26mm" },
-        ],
-        opening: {
-          description: "Balance brought forward",
-          balance: money(doc.brought_forward),
-        },
-        rows: doc.lines.map((l: any) => ({
-          date: fmtDate(l.date),
-          reference: l.reference,
-          description: l.description,
-          debit: l.debit == null ? "" : money(l.debit),
-          credit: l.credit == null ? "" : money(l.credit),
-          balance: money(l.balance),
-        })),
-        totals: {
-          description: "Closing balance",
-          debit: money(doc.debits),
-          credit: money(doc.credits),
-          balance: money(doc.closing),
-        },
-        ageing: [
-          ...doc.ageing.map((a: any) => ({ label: a.label, value: money(a.value) })),
-          { label: "Amount due", value: money(doc.amount_due), strong: true },
-        ],
-        note: head.terms
-          || "Please quote the account number shown above on every remittance.",
-      });
+      await fetchFile(
+        `/api/payables/suppliers/${id}/statement.pdf${query ? `?${query}` : ""}`,
+        `the statement for ${d?.name ?? "this supplier"}`);
     } catch (e) {
       toast.error(errorText(e, "That statement could not be produced."));
-    } finally {
-      setPrinting(false);
     }
   };
 
@@ -208,7 +189,52 @@ export default function SupplierDetail() {
   const [stOpen, setStOpen] = useState(params.get("statement") === "1");
   const mayManage = useCan("supplier.manage");
 
+  /** THE PAPER BEHIND ONE ROW, IN A DIALOG.
+   *
+   *  What was here was the word "Open" drawn as an `<a href>` at an absolute
+   *  API address, which carries no Authorization header: 401 every time,
+   *  against a document that was on file. See `SupplierPaper` for the
+   *  measurement. Null when nothing is open. */
+  const [paper, setPaper] = useState<{
+    what: string; reference: string; path: string; uploadTo: string;
+    paper: SupplierPaperFile | null; mayFile: boolean;
+  } | null>(null);
+
   const received = d?.orders.filter((o) => o.status === "received").length ?? 0;
+
+  /** THE HORIZONTAL NAV, WHERE THE INVOICES USED TO START.
+   *
+   *  Five lists and a reconciler ran down this page one under another, so
+   *  reading what a wholesaler had billed meant scrolling past their
+   *  behaviour, and reconciling meant scrolling past everything. Asked for
+   *  in those words: "we need to put a horizontal nav where the invoices
+   *  start and that horizontal nav will be where a user selects what they
+   *  want to see".
+   *
+   *  HOW THEY BEHAVE STAYS ABOVE IT, because it is not one of the things
+   *  being chosen between - it is the answer to the question a buyer opened
+   *  the supplier with, and it is three sentences rather than a list.
+   *
+   *  `usePageTabs` keeps the choice in `?tab=`, so a reconciliation can be
+   *  sent to a colleague as a link and survives a reload. A count of `null`
+   *  while the account is in flight pulses in place of a number rather than
+   *  claiming there are none. */
+  const TABS: TabDef<string>[] = [
+    { key: "invoices", label: "Invoices", count: d?.invoices.length ?? null,
+      hint: "What this wholesaler has billed, and what is still outstanding" },
+    { key: "orders", label: "Orders", count: d?.orders.length ?? null,
+      hint: "What has been asked for, what they promised and what arrived" },
+    { key: "payments", label: "Payments", count: d?.payments.length ?? null,
+      hint: "Money that has gone out to them" },
+    { key: "reconcile", label: "Reconcile",
+      hint: "Which payment covered which invoices" },
+    { key: "supplies", label: "What they supply",
+      count: d?.supplies.length ?? null,
+      hint: "Taken from what has actually been delivered" },
+    { key: "contacts", label: "Contacts",
+      hint: "Who the orders go to, and who to ring about an invoice" },
+  ];
+  const [tab, setTab] = usePageTabs(TABS, "invoices");
 
   return (
     <RecordPage
@@ -258,20 +284,19 @@ export default function SupplierDetail() {
                       icon={LinkSimple} iconSize={15} busyLabel="Making it…">
             Their order link
           </BusyButton>
-          {/* The words carried the progress here: "Preparing…" was how anybody
-              knew the statement was being built. With them gone the only
-              signal left was the button going grey, which looks exactly like
-              a button that is simply disabled — so the mark spins instead,
-              the way every other busy control in this product does. */}
           {/* A BARE PRINTER ICON WAS THE WHOLE CONTROL, and it produced
               the account from the beginning of time. Two things wrong with
               that: an icon with no word beside it is not findable -
               "you dont put Statement download, really?" - and a statement
               nobody can narrow is not the document a creditor is sent. The
               endpoint has taken `since` and `upto` since it was written;
-              only the screen never asked. */}
-          <button className="btn secondary" onClick={() => setStOpen((o) => !o)}>
-            <Printer size={15} /> Statement
+              only the screen never asked.
+              THE PRINTER MARK IS GONE WITH THE PRINTING. This opens the
+              period, and the period has the download on it; a printer over
+              a control that produces a file names the wrong machine. */}
+          <button className="btn secondary" onClick={() => setStOpen((o) => !o)}
+                  aria-expanded={stOpen}>
+            <Receipt size={15} /> Statement
           </button>
         </>
       )}
@@ -332,7 +357,20 @@ export default function SupplierDetail() {
     >
       {stOpen && (
         <div className="card sd-statement">
-          <div className="filter-bar">
+          {/* THE RAIL NOW READS LEFT TO RIGHT AS A SENTENCE.
+              It was an unlabelled pair of empty date boxes, a button reading
+              "Statement" on a bar already headed Statement, and a reset
+              wedged between them - all huddled in the left 600px of a
+              1336px rail with 730px of nothing after it. Asked for in those
+              words: "this filter with dated and statemets buttons should be
+              designed well with good horizontal spacing".
+              What is being chosen goes on the left, said in a word so the
+              two empty boxes are not a riddle; the reset sits against what
+              it resets; and the one thing the rail is for is pushed to the
+              far end by a spacer, which is the house way of using the width
+              rather than leaving it blank. */}
+          <div className="filter-bar sd-st-bar">
+            <span className="sd-st-for">Period</span>
             <span className="filter-range">
               <DateField value={stFrom}
                          onChange={(e) => setStFrom(e.target.value)}
@@ -342,21 +380,29 @@ export default function SupplierDetail() {
                          onChange={(e) => setStTo(e.target.value)}
                          ariaLabel="Statement to" />
             </span>
-            <button className="btn primary small" onClick={printStatement}
-                    disabled={printing}>
-              {printing ? "Preparing\u2026" : "Statement"}
-            </button>
-            <button className="btn ghost small"
-                    onClick={() => { setStFrom(""); setStTo(""); }}>
-              The whole account
-            </button>
+            {/* Only where there is something to clear. A reset beside two
+                empty boxes is a control that cannot do anything, and the
+                sentence below already says the whole account is what you
+                get. */}
+            {(stFrom || stTo) && (
+              <button className="btn ghost small"
+                      onClick={() => { setStFrom(""); setStTo(""); }}>
+                The whole account
+              </button>
+            )}
+            <span className="spacer" />
+            <BusyButton className="btn primary" icon={DownloadSimple}
+                        iconSize={15} onClick={statementFile}
+                        busyLabel={"Building it\u2026"}>
+              Download the statement
+            </BusyButton>
           </div>
           <p className="muted small">
             {stFrom || stTo
-              ? "Only the movements in that window, with the balance brought "
-                + "forward at the start of it."
-              : "Every movement on the account. Narrow it to send a creditor "
-                + "the period they are querying."}
+              ? "A PDF of the movements in that window, with the balance "
+                + "brought forward at the start of it."
+              : "A PDF of every movement on the account. Narrow it to send a "
+                + "creditor the period they are querying."}
           </p>
         </div>
       )}
@@ -414,16 +460,25 @@ export default function SupplierDetail() {
         )}
       </Panel>
 
+      <PageTabs tabs={TABS} tab={tab} setTab={setTab} />
+
+      {tab === "invoices" && (
       <Panel title="Invoices" count={d?.invoices.length}
              empty={d ? "Nothing has been billed by this supplier yet. "
                         + "Record one with the button beside this heading, "
                         + "or book a delivery in and the invoice comes "
                         + "with it."
                       : undefined}
+             /* PRIMARY, NOT GHOST. A ghost button has no fill and no border:
+                the one thing this panel invites somebody to do was drawn as
+                grey text in the corner and read as a caption. "you didnt
+                color other buttons in there like 'Record an invoice', it
+                needs to be blue like other buttons so that it can be
+                identified." */
              aside={mayInvoice && !billing ? (
-               <button type="button" className="btn ghost small"
+               <button type="button" className="btn primary small"
                        onClick={() => setBilling(true)}>
-                 Record an invoice
+                 <Plus size={14} weight="bold" /> Record an invoice
                </button>
              ) : undefined}>
         {/* THE PANEL COULD LIST INVOICES AND FILE PAPER AGAINST ONE THAT
@@ -469,15 +524,27 @@ export default function SupplierDetail() {
                   {/* THE PAPER BEHIND THE FIGURES. A creditor's query weeks
                       later - "your invoice says 1,240 and we have 1,204" -
                       is settled by opening it, not by re-reading the
-                      keying. */}
-                  <td>
-                    <FiledPaper
-                      filed={i.has_paper}
-                      what="invoice"
-                      href={`${apiBase}/api/payables/invoices/${i.id}/paper`}
-                      uploadTo={`/api/payables/invoices/${i.id}/paper`}
-                      disabled={!mayInvoice}
-                      onFiled={load} />
+                      keying.
+                      ONE CONTROL THAT OPENS A DIALOG, rather than an "Open"
+                      link beside an "Attach" label. The link was an
+                      `<a href>` at an absolute API address and answered 401
+                      every time, because an anchor carries no Authorization
+                      header - so the only route to a filed invoice was
+                      broken, and looked exactly like no invoice being
+                      filed. */}
+                  <td className="sd-paper-cell">
+                    <button type="button"
+                            className={`btn small ${i.has_paper ? "secondary" : "ghost"}`}
+                            onClick={() => setPaper({
+                              what: "invoice",
+                              reference: i.invoice_number,
+                              path: `/api/payables/invoices/${i.id}/paper`,
+                              uploadTo: `/api/payables/invoices/${i.id}/paper`,
+                              paper: i.paper, mayFile: mayInvoice })}>
+                      {i.has_paper
+                        ? <><FilePdf size={14} weight="fill" /> Open it</>
+                        : <><Paperclip size={13} /> Not on file</>}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -485,8 +552,9 @@ export default function SupplierDetail() {
           )}
         </table>
       </Panel>
+      )}
 
-      <div className="grid cols-2">
+      {tab === "orders" && (
         <Panel title="Orders" count={d?.orders.length}
                empty={d ? "No order has been raised with this supplier." : undefined}>
           <table className="dt">
@@ -542,7 +610,9 @@ export default function SupplierDetail() {
             )}
           </table>
         </Panel>
+      )}
 
+      {tab === "payments" && (
         <Panel title="Payments" count={d?.payments.length}
                empty={d ? "Nothing has been paid to this supplier." : undefined}>
           <table className="dt">
@@ -563,15 +633,21 @@ export default function SupplierDetail() {
                     <td className="num">{money(p.amount)}</td>
                     {/* The other half of the file: the invoice says what was
                         owed, this says it was paid. A supplier chasing a
-                        settled invoice is answered by sending it back. */}
-                    <td>
-                      <FiledPaper
-                        filed={p.has_receipt}
-                        what="receipt"
-                        href={`${apiBase}/api/payables/payments/${p.id}/receipt`}
-                        uploadTo={`/api/payables/payments/${p.id}/receipt`}
-                        disabled={!mayPay}
-                        onFiled={load} />
+                        settled invoice is answered by sending it back. Same
+                        dialog, same dead link it replaces. */}
+                    <td className="sd-paper-cell">
+                      <button type="button"
+                              className={`btn small ${p.has_receipt ? "secondary" : "ghost"}`}
+                              onClick={() => setPaper({
+                                what: "receipt",
+                                reference: p.reference || `Payment ${p.id}`,
+                                path: `/api/payables/payments/${p.id}/receipt`,
+                                uploadTo: `/api/payables/payments/${p.id}/receipt`,
+                                paper: p.paper, mayFile: mayPay })}>
+                        {p.has_receipt
+                          ? <><FilePdf size={14} weight="fill" /> Open it</>
+                          : <><Paperclip size={13} /> Not on file</>}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -579,14 +655,19 @@ export default function SupplierDetail() {
             )}
           </table>
         </Panel>
-      </div>
+      )}
 
-      {/* WHICH PAYMENT COVERED WHICH INVOICES. Below the two lists it
-          reconciles, because it is read after them. */}
-      <SupplierReconcile supplierId={id!} mayPay={mayPay} onChanged={load} />
+      {/* WHICH PAYMENT COVERED WHICH INVOICES. Its own tab, beside the two
+          lists it reconciles rather than stacked under both of them. */}
+      {tab === "reconcile" && (
+        <SupplierReconcile supplierId={id!} mayPay={mayPay} onChanged={load} />
+      )}
 
-      <SupplierContacts supplierId={id!} mayEdit={mayManage} />
+      {tab === "contacts" && (
+        <SupplierContacts supplierId={id!} mayEdit={mayManage} />
+      )}
 
+      {tab === "supplies" && (
       <Panel title="What they supply" count={d?.supplies.length}
              empty={d ? "Nothing has been received from this supplier yet, so there is nothing to list."
                       : undefined}
@@ -614,6 +695,22 @@ export default function SupplierDetail() {
           )}
         </table>
       </Panel>
+      )}
+
+      {paper && (
+        <SupplierPaper
+          what={paper.what}
+          reference={paper.reference}
+          path={paper.path}
+          uploadTo={paper.uploadTo}
+          paper={paper.paper}
+          mayFile={paper.mayFile}
+          /* Reload the account and shut the dialog: `paper` is a snapshot of
+             the row it was opened from, so leaving it open after a new file
+             lands would go on showing the one it replaced. */
+          onFiled={() => { load(); setPaper(null); }}
+          onClose={() => setPaper(null)} />
+      )}
     </RecordPage>
   );
 }
