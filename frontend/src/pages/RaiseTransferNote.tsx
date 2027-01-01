@@ -452,60 +452,67 @@ export default function RaiseTransferNote() {
             them carries the direction that two stacked dropdowns only
             implied. It flips with the act, so asking reads the way asking
             happens: the stock comes FROM them TO here. */}
+        {/* THE ROUTE, AND IT IS THE WHOLE OF WHAT THIS NOTE SAYS.
+            `From [x] \u2192 To [y]` on one line, the direction drawn rather
+            than implied, and it flips with the act so asking reads the way
+            asking happens.
+
+            BOTH ENDS ARE THE SAME SHAPE, which is what symmetry means here.
+            One end is usually a choice and the other usually is not - you
+            work where you work - and the settled one used to be bare text
+            beside a dropdown, so the row had a control on one side and a
+            sentence on the other. It is a field now too: the same box, the
+            same height, quietly filled and marked as not yours to change.
+
+            AND THE TWO ENDS ARE COLOURED BY WHAT THEY ARE, not decorated.
+            Stock leaving is spent and stock arriving is gained, which is
+            the one distinction a person has to get right on this screen,
+            and it is the distinction the product already draws in money's
+            own colours. The arrow takes the destination's colour, so the
+            direction and the gain are the same mark.
+
+            The sentence that used to hang off the settled end - "where you
+            work, so it is where the stock leaves from" - is gone. It
+            explained the obvious to somebody who had already read the word
+            in front of it. */}
         <div className="tn-route">
-          <div className="tn-end">
-            <span className="tn-end-what">{asks ? "Ask" : "From"}</span>
+          <div className="tn-end is-out">
             {mayChooseFrom ? (
               <Select
                 value={String(fromId ?? "")}
                 onChange={(v) => setFromId(v === "" ? "" : Number(v))}
                 ariaLabel={asks ? "Ask this branch" : "The branch it leaves"}
                 options={[{ value: "",
-                            label: branches === null ? "Loading…"
+                            label: branches === null ? "Loading\u2026"
                               : asks ? "Which branch has it"
                                      : "Which branch it leaves" },
                           ...live.map((b) => ({ value: String(b.id), label: b.name }))]}
               />
             ) : (
-              /* A FACT, NOT A DISABLED CONTROL. A greyed-out dropdown invites
-                 somebody to look for the permission that opens it; there is
-                 none, because this is simply where they work. `tn-is` is the
-                 one place a settled value is stated on this form. */
-              <p className="tn-is">
-                {myBranch?.name}
-                <span className="muted small">
-                  {" "}&mdash; where you work, so it is where the stock leaves
-                  from
-                </span>
-              </p>
+              /* A FACT IN THE SHAPE OF THE FIELD IT REPLACES. Not a
+                 disabled dropdown - a greyed-out control sends somebody
+                 looking for the permission that opens it, and there is
+                 none. It simply states where they work. */
+              <p className="tn-is" title="Where you work">{myBranch?.name}</p>
             )}
           </div>
           <ArrowRight className="tn-arrow" size={18} weight="bold"
                       aria-hidden="true" />
-          <div className="tn-end">
-            <span className="tn-end-what">{asks ? "Bring it to" : "To"}</span>
+          <div className="tn-end is-in">
             {mayChooseTo ? (
               <Select
                 value={String(toId ?? "")}
                 onChange={(v) => setToId(v === "" ? "" : Number(v))}
                 ariaLabel={asks ? "Bring it to" : "The branch it goes to"}
                 options={[{ value: "",
-                            label: branches === null ? "Loading…"
-                              : "Which branch it goes to" },
+                            label: branches === null ? "Loading\u2026"
+                              : asks ? "Which branch it comes to"
+                                     : "Which branch it goes to" },
                           ...live.filter((b) => b.id !== fromId)
                             .map((b) => ({ value: String(b.id), label: b.name }))]}
               />
             ) : (
-              /* The same settled fact as From carries when sending, on the
-                 other side of the note, because asking reverses which end
-                 is mine. */
-              <p className="tn-is">
-                {myBranch?.name}
-                <span className="muted small">
-                  {" "}&mdash; where you work, so it is where the stock is
-                  coming to
-                </span>
-              </p>
+              <p className="tn-is" title="Where you work">{myBranch?.name}</p>
             )}
           </div>
         </div>

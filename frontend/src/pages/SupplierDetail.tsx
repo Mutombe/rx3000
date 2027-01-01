@@ -14,12 +14,13 @@ import RecordPage, { Panel } from "../components/RecordPage";
 import { Block, Figure, GhostRows } from "../components/Skeleton";
 import BusyButton from "../components/BusyButton";
 import { useToast } from "../components/Toast";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import Th from "../components/Th";
 import SupplierContacts from "../components/SupplierContacts";
 import SupplierInvoiceNew from "../components/SupplierInvoiceNew";
 import SupplierPaper, { SupplierPaperFile }
   from "../components/SupplierPaper";
+import PaySupplier from "../components/PaySupplier";
 import DateField from "../components/DateField";
 import { useSearchParams } from "react-router-dom";
 import SupplierReconcile from "../components/SupplierReconcile";
@@ -176,6 +177,15 @@ export default function SupplierDetail() {
    *  delivery. See `SupplierInvoiceNew` for why half a wholesaler's billing
    *  never arrives with one. */
   const [billing, setBilling] = useState(false);
+  /** PAYING THEM, FROM THE RECORD THAT SHOWS WHAT IS OWED.
+   *
+   *  The Payments tab listed money that had gone out and offered no way to
+   *  record any, so the one screen that knows what this creditor is owed
+   *  sent somebody to the payables list to find them again. Asked for as
+   *  "where are the action buttons". `PaySupplier` is the till's own
+   *  dialog; nothing new is being invented here, it simply had no door on
+   *  this page. */
+  const [paying, setPaying] = useState(false);
   /** The window the statement covers. It has ALWAYS been narrowable - the
    *  endpoint takes `since` and `upto` - and the screen sent neither, so
    *  the only statement anybody could get was the whole account from the
@@ -369,8 +379,8 @@ export default function SupplierDetail() {
               it resets; and the one thing the rail is for is pushed to the
               far end by a spacer, which is the house way of using the width
               rather than leaving it blank. */}
-          <div className="filter-bar sd-st-bar">
-            <span className="sd-st-for">Period</span>
+          <div className="filter-bar">
+            <span className="filter-for">Period</span>
             <span className="filter-range">
               <DateField value={stFrom}
                          onChange={(e) => setStFrom(e.target.value)}
@@ -556,7 +566,16 @@ export default function SupplierDetail() {
 
       {tab === "orders" && (
         <Panel title="Orders" count={d?.orders.length}
-               empty={d ? "No order has been raised with this supplier." : undefined}>
+               empty={d ? "No order has been raised with this supplier." : undefined}
+               /* A LINK, NOT A DIALOG. Raising an order is a screen of its
+                  own - a basket of lines against a shelf - and a second
+                  one here would be a second place for the two to drift.
+                  This is the door to it, which the tab had none of. */
+               aside={d ? (
+                 <Link className="btn primary small" to="/orders">
+                   <Plus size={14} weight="bold" /> Raise an order
+                 </Link>
+               ) : undefined}>
           <table className="dt">
             <thead>
               <tr>
@@ -614,7 +633,13 @@ export default function SupplierDetail() {
 
       {tab === "payments" && (
         <Panel title="Payments" count={d?.payments.length}
-               empty={d ? "Nothing has been paid to this supplier." : undefined}>
+               empty={d ? "Nothing has been paid to this supplier." : undefined}
+               aside={mayPay && d ? (
+                 <button type="button" className="btn primary small"
+                         onClick={() => setPaying(true)}>
+                   <Plus size={14} weight="bold" /> Record a payment
+                 </button>
+               ) : undefined}>
           <table className="dt">
             <thead>
               <tr><Th>Paid</Th><Th>Method</Th><Th>Reference</Th>
@@ -695,6 +720,30 @@ export default function SupplierDetail() {
           )}
         </table>
       </Panel>
+      )}
+
+      {paying && d && (
+        <PaySupplier
+          supplierId={d.id}
+          supplier={d.name}
+          owed={d.owed}
+          /* Oldest first, which is the order a payment is allocated in and
+             the order `PaySupplier` expects. Only what is still owed: a
+             settled invoice on a payment dialog is a line nobody can do
+             anything with. */
+          invoices={d.invoices
+            .filter((i) => i.outstanding > 0.005)
+            .slice()
+            .sort((a, b) => (a.invoice_date || "").localeCompare(
+              b.invoice_date || ""))
+            .map((i) => ({
+              invoice_id: i.id, invoice_number: i.invoice_number,
+              invoice_date: i.invoice_date, due_date: i.due_date || "",
+              outstanding: i.outstanding, days_overdue: 0,
+              status: i.status,
+            }))}
+          onClose={() => setPaying(false)}
+          onPaid={() => { setPaying(false); load(); }} />
       )}
 
       {paper && (

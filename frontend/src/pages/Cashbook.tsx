@@ -100,6 +100,9 @@ export default function Cashbook() {
                       ]} />
             </span>
           )}
+          {/* Named, spaced and with the rail's width used: the shape the
+              supplier statement bar settled on. See `.filter-for`. */}
+          <span className="filter-for">Period</span>
           <span className="filter-range">
             <DateField value={since} onChange={(e) => setSince(e.target.value)}
                        ariaLabel="From" />
@@ -107,6 +110,7 @@ export default function Cashbook() {
             <DateField value={until} onChange={(e) => setUntil(e.target.value)}
                        ariaLabel="To" />
           </span>
+          <span className="spacer" />
           <RefreshButton onRefresh={load} what="the cash book" />
           {/* OFF THE SCREEN AND INTO A FILE, which it could not do.
               A cash book that can be narrowed by branch and by date and

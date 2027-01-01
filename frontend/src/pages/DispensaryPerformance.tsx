@@ -756,6 +756,7 @@ export default function DispensaryPerformance() {
               the screen's title reads as something that changes every panel
               under it, and this one changes one. */}
           <div className="dt-filters">
+            <span className="filter-for">Days</span>
             <span className="filter-range">
               <DateField value={from} title="From"
                          ariaLabel="Dispensers from"
@@ -770,6 +771,7 @@ export default function DispensaryPerformance() {
                 filters of the day": the question behind it is which shift,
                 and a dispensary's answer to "who was on when it was busy"
                 is not in a figure for the whole day. */}
+            <span className="filter-for">Hours</span>
             <span className="filter-range">
               <Select value={fromTime} onChange={setFromTime}
                       ariaLabel="From what time of day"
@@ -802,6 +804,7 @@ export default function DispensaryPerformance() {
                 Back to {data?.month_label || "the month"}
               </button>
             )}
+            <span className="spacer" />
             {/* WHAT IS ACTUALLY BEING COUNTED, in words, from what the
                 SERVER understood - not from what is in the pickers. A time
                 it could not read comes back blank, and the panel then says

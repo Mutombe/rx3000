@@ -183,6 +183,9 @@ export default function TillExpenses() {
                       ]} />
             </span>
           )}
+          {/* Named, spaced and with the rail's width used: the shape the
+              supplier statement bar settled on. See `.filter-for`. */}
+          <span className="filter-for">Period</span>
           <span className="filter-range">
             <DateField value={since} onChange={(e) => setSince(e.target.value)}
                        ariaLabel="From" />
@@ -190,6 +193,7 @@ export default function TillExpenses() {
             <DateField value={until} onChange={(e) => setUntil(e.target.value)}
                        ariaLabel="To" />
           </span>
+          <span className="spacer" />
           <RefreshButton onRefresh={load} what="the day book" />
           {/* THE WEEK'S SHEET, AS A FILE. This is the register a pharmacy
               already keeps by hand and hands to an accountant; being able

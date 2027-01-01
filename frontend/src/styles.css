@@ -6357,6 +6357,14 @@ img { -webkit-user-drag: none; user-select: none; }
      twenty where every other gap in the rail is twelve, which is the
      "inconsistent" part of an inconsistent gap. */
   margin: 0;
+  /* THE SAME RIGHT EDGE AS THE ROWS UNDER IT.
+     The list beneath this reserves ten pixels for its scrollbar, and the
+     head did not - so measured at 1600px the head ended at 1553 and every
+     row at 1543, and the panel had a ragged right edge nothing on the
+     screen explained. Reported as the History button not lining up with
+     the shortlist; it was the head overhanging, not the button falling
+     short. */
+  padding-right: 10px;
   font-size: var(--t-sm); text-transform: uppercase; letter-spacing: .06em;
   color: var(--ink-soft); font-weight: 600;
 }
@@ -7263,6 +7271,14 @@ td.sh-drawer { line-height: 1.25; }
   background: var(--surface-sunk); white-space: normal;
   padding-top: var(--s3); line-height: 1.5;
 }
+/* THE SCRIPT'S OWN CONTROLS, IN A COLUMN. They used to trail the
+   prescriber's name inside the same cell, so where they landed depended on
+   how long that name was and no two script headers agreed. Their own cell,
+   right-aligned over the Auto-refill column, gives the table one vertical
+   line of controls down its right-hand side - which is where every other
+   table in this product keeps them. */
+.rx-script-acts { white-space: nowrap; text-align: right; }
+.rx-script-acts > button + button { margin-left: var(--s1); }
 /* The controlled register. Four columns declare, four share, and the floor
    stops the four that share from falling below a person's name — this is the
    page an inspector is shown, and a prescriber's name cut in half on it is
@@ -7627,7 +7643,22 @@ td.lb-actions {
    identifiers left, actions right, one left edge, actions aligned to the top
    of the name rather than the bottom of whatever the left column grew into. */
 .rp-head { align-items: flex-start; }
-.rp-ident { min-width: 0; flex: 1 1 26rem; }
+/* ON THE WORD RAIL, WHICH EVERY OTHER PAGE HEAD IS ALREADY ON.
+ *
+ * `.page-head-said` takes `padding-left: var(--word-rail)` so that a page's
+ * title begins where the words inside a card begin. A record page does not
+ * use that class - it has its own identity block - so it never got the
+ * rail, and the fault was there on every detail page in the product.
+ *
+ * Measured on a supplier at 1600px, before: the trail above read from 105,
+ * the first words inside the card below from 105, and the record type, the
+ * name and the identifiers between them from 88. Seventeen pixels, on the
+ * one column a reader's eye runs straight down.
+ *
+ * The right-hand side was already right and is left alone: the back link
+ * ends at 1541, the last action button at 1541, and a card's words at 1541.
+ * Only the left was out. */
+.rp-ident { min-width: 0; flex: 1 1 26rem; padding-left: var(--word-rail); }
 /* THE COPY BUTTON HANGS IN A GUTTER, and the whole identity block moves over
    to make it. Put in front of the name alone it would push the name right and
    leave the record type above and the subtitle below on the old edge: a header
@@ -7636,9 +7667,18 @@ td.lb-actions {
    held open whether or not there is a number yet, so nothing moves when the
    record lands. The vertical offset is the one `.page-actions` uses, derived
    from the title's size so a change to the title carries it along. */
-.rp-ident.has-copy { position: relative; padding-left: 1.9rem; }
+/* THE GUTTER SITS ON THE RAIL, NOT INSTEAD OF IT.
+   This was a bare `1.9rem`, which replaced the rail above rather than
+   adding to it - so a record page with a copyable number put its mark at
+   the box edge while one without put its title on the rail, and the two
+   kinds of detail page did not agree with each other either. Added, so the
+   leftmost ink in the identity block is on the rail whichever page it is,
+   and the gutter the mark hangs in is measured from there. */
+.rp-ident.has-copy {
+  position: relative; padding-left: calc(var(--word-rail) + 1.9rem);
+}
 .rp-ident.has-copy > .rp-copy {
-  position: absolute; left: 0; margin-right: 0;
+  position: absolute; left: var(--word-rail); margin-right: 0;
   top: calc(var(--t-xs) + 2px + (var(--t-xl) * 1.2 / 2) - 8px);
 }
 /* Aligned with the name, not the last line of the identifiers. Bottom
@@ -8165,21 +8205,11 @@ th.bulk-tick,
 .sd-statement { margin-bottom: var(--s4); }
 .sd-statement .filter-bar { margin-bottom: var(--s2); }
 .sd-statement p { margin: 0; }
-/* WHAT THE TWO EMPTY BOXES ARE FOR, said before them.
-   The rail opened on "dd mmm yyyy  to  dd mmm yyyy" with no word anywhere
-   near it, which is a riddle rather than a filter - reported as a pasted
-   screenshot of exactly those three lines. A segment, not a floating label:
-   it takes the rail's own padding and hairline like every other part of the
-   instrument. */
-.sd-st-for {
-  font-size: var(--t-sm); font-weight: 600; color: var(--ink-mid);
-  white-space: nowrap;
-}
-/* ROOM BETWEEN THE DATES AND THE WORD THAT JOINS THEM. Six pixels is right
-   where a range is one segment among six on a crowded rail; on a rail
-   holding nothing else it reads as three controls shoved together. */
-.sd-st-bar .filter-range { gap: var(--s2); }
-.sd-st-bar .reg-to { padding: 0 2px; }
+/* `.sd-st-for` WAS THE FIRST ONE OF THESE, AND IS NOW THE HOUSE ONE.
+   It is declared as `.filter-for` below, beside the rail it belongs to, so
+   every rail in the product can say what its two empty boxes are for. The
+   supplier statement bar keeps its own class on the element for the rules
+   that are genuinely its own. */
 
 /* Keying an invoice the pharmacy was sent, where the invoices are. Set in
    the panel rather than a dialog: it is a form about the list under it, and
@@ -12009,6 +12039,46 @@ table.dt.sub th { font-size: var(--t-xs); }
 .dt-filters > .spacer + *,
 .toolbar > .spacer + * {
   border-left: none;
+}
+
+/* ---- WHAT A RAIL'S SEGMENTS ARE FOR, AND WHERE ITS ACTION SITS ----------
+ *
+ * Asked for about the day book's date rail, pointing at the supplier
+ * statement bar: "i think they should all be redesigned the way we design a
+ * date and statement trail like this in supplier detail page, all of
+ * components like this should be redesigned proffessionally to become like
+ * the one in the supplier detail page".
+ *
+ * Three things make that one read better than the rest, and all three are
+ * general, so they live here rather than on one screen:
+ *
+ *   A WORD IN FRONT OF THE DATES. A rail that opens on "dd mmm yyyy to dd
+ *   mmm yyyy" with nothing naming it is a riddle. `.filter-for` is a
+ *   segment like any other - it takes the rail's own padding and hairline -
+ *   and it says what is being chosen.
+ *
+ *   ROOM INSIDE THE RANGE. Six pixels between two date fields and the word
+ *   joining them is right where a range is one segment among six; on a rail
+ *   holding two or three it reads as controls shoved together.
+ *
+ *   THE RAIL USED ACROSS ITS WHOLE WIDTH. These rails are as wide as the
+ *   card and their contents huddled at the left end - measured on the
+ *   supplier statement bar at 1336px wide with 730px of nothing after the
+ *   last control. A `.spacer` before the trailing action puts what is being
+ *   chosen on the left and what is done with it on the right, which is how
+ *   the rail reads as one instrument rather than as a row that ran out.
+ */
+.filter-for {
+  font-size: var(--t-sm); font-weight: 600; color: var(--ink-mid);
+  white-space: nowrap;
+}
+:is(.filter-bar, .dt-filters, .toolbar) .filter-range { gap: var(--s2); }
+/* The word between the two halves of a range, whichever class it wears:
+   `reg-to` on the rails that named it, a bare `.muted` on the ones that
+   did not. */
+:is(.filter-bar, .dt-filters, .toolbar) .filter-range > .reg-to,
+:is(.filter-bar, .dt-filters, .toolbar) .filter-range > .muted {
+  padding: 0 2px;
 }
 /* A BOX AFTER A RAIL NEEDS MORE AIR THAN A TABLE DOES. Most screens put the
    table the rail filters directly beneath it, and 20px is right for that.
@@ -17453,8 +17523,19 @@ button.fin-ack { cursor: pointer; }
    it. Three loose sides and one tight one, on the one strip of this panel
    wide enough to ask for a name in, which is what reads as slipped.
    The two pixels underneath stay: they are the gap to the tiles, and the
-   rail's own two-pixel gap makes up the four. */
-.disp-with-worklist .wl-head { color: var(--ink-soft); padding: 0 0 2px; }
+   rail's own two-pixel gap makes up the four.
+
+   AND TEN ON THE RIGHT, which is the list's scrollbar.
+   The rows below reserve it and the head did not, so the panel's right
+   edge was ragged: measured at 1600px the head ended at 1553 and every row
+   at 1543. That is also what made the History button above look out of
+   line - the head was overhanging, not the button falling short. The base
+   rule further up this sheet says the same thing; it is written here too
+   because THIS is the rule that wins on the console, and a correction that
+   loses to a later selector is not a correction. */
+.disp-with-worklist .wl-head {
+  color: var(--ink-soft); padding: 0 10px 2px 0;
+}
 
 /* Its counters keep their shape in the well; the chosen one rises out of it.
  *
@@ -25662,37 +25743,45 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
 
 /* THE NOTE'S TWO ENDS, ON ONE LINE, WITH THE DIRECTION BETWEEN THEM.
  *
- * This was "From" over a dropdown beside "To" over a dropdown, in a plain
- * two-column form row, under a third labelled block and above a fourth. Four
- * labels stacked over four controls is a form; a transfer note is a route,
- * and a route has a direction, which nothing on the screen drew.
+ * This was "From" over a dropdown beside "To" over a dropdown in a plain
+ * two-column form row, under a third labelled block and above a fourth.
+ * Four labels stacked over four controls is a form; a transfer note is a
+ * route, and a route has a direction, which nothing on the screen drew.
  *
- * The arrow is the whole of the improvement: it says which way the stock
- * moves without a word, and it flips with the act, so asking reads the way
- * asking happens. The small word in front of each end is the end's NAME and
- * not a field label - it sits on the same line as the value, the way a
- * route is written. */
+ * SYMMETRY IS THE POINT, AND IT IS STRUCTURAL. The two ends are the same
+ * width, the same height and the same shape, whether an end is a choice or
+ * a settled fact - before, one side was a control and the other was a
+ * sentence, and no amount of spacing makes those two read as a pair.
+ *
+ * THE COLOUR IS THE DIRECTION, and it is the product's own money language
+ * rather than a new one: stock leaving is spent, stock arriving is gained.
+ * The same pair the till, the cash book and the register already use for
+ * out and in, so there is nothing new to learn. The arrow takes the
+ * arriving colour, so the mark that says which way and the mark that says
+ * what it costs are one mark. */
 .tn-route {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center; gap: var(--s3);
 }
-.tn-end { min-width: 0; display: flex; align-items: center; gap: var(--s2); }
-.tn-end > .sel, .tn-end > .sel-wrap { flex: 1 1 auto; min-width: 0; }
-.tn-end-what {
-  flex: 0 0 auto;
-  font-size: var(--t-xs); font-weight: 600; letter-spacing: .04em;
-  text-transform: uppercase; color: var(--ink-soft);
+.tn-end { min-width: 0; display: flex; }
+.tn-end > * { flex: 1 1 auto; min-width: 0; }
+/* The rule down the leading edge is the whole of the colour coding: a
+   strong fill on a field somebody is about to type into is a box shouting,
+   and these two are not shouting, they are labelled. */
+.tn-end > :is(.sel, .sel-trigger, .tn-is) {
+  border-left: 3px solid transparent;
 }
-.tn-arrow { flex: none; color: var(--ink-faint); }
+.tn-end.is-out > :is(.sel-trigger, .tn-is) { border-left-color: var(--danger); }
+.tn-end.is-in  > :is(.sel-trigger, .tn-is) { border-left-color: var(--ok); }
+.tn-arrow { flex: none; color: var(--ok); }
 /* ON A NARROW SCREEN THE ROUTE STACKS AND THE ARROW TURNS DOWN, because an
    arrow pointing right at a box underneath it points at nothing. */
 @media (max-width: 720px) {
   .tn-route { grid-template-columns: minmax(0, 1fr); }
-  .tn-arrow { transform: rotate(90deg); justify-self: start; }
+  .tn-arrow { transform: rotate(90deg); justify-self: center; }
 }
-/* The product search carries its own name, so the field has the mark in it
-   rather than a word over it. */
+
 /* `tn-search`, NOT `tn-add`, AND THAT WAS THE WHOLE OF IT.
    This field was first given `tn-add`, which this very screen already uses
    for the round + button on a search result - `.tn-add { width: 28px;
@@ -25777,12 +25866,21 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
    stopped lining up. One control, one height, and a fact standing in for a
    control is held to it. No border and no background, because there is no box
    here - the border round one thing is a claim that it can be edited. */
+/* A SETTLED END WEARS THE FIELD IT REPLACES.
+   It was bare text at the control's height, which lines up vertically and
+   still reads as a different kind of thing from the dropdown opposite it.
+   Given the same box, sunk rather than white and with no caret, the row is
+   a pair: one end you can change, one you cannot, and the difference is
+   said by the fill rather than by the absence of a border. */
 .tn-is {
-  display: flex; align-items: center; gap: var(--s2);
-  min-height: var(--control); margin: 0; padding: 0;
+  display: flex; align-items: center;
+  min-height: var(--control); margin: 0;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--surface-sunk);
   font-size: var(--t-base); font-weight: 600; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.tn-is .muted { font-weight: 400; }
 
 
 /* A plain horizontal group of buttons.
@@ -28013,11 +28111,25 @@ textarea.qd-in {
   border-radius: var(--r-sm);
   color: var(--ink); cursor: pointer;
 }
-.wl-dots { width: var(--control); height: var(--control); align-self: center; }
+/* AS NARROW AS THE GLYPH, BECAUSE THE WIDTH BELONGS TO THE SEARCH.
+   It took the full `--control`, 40px, for a 16px mark - so twenty-four
+   pixels of the rail's one row were empty, next to the field that has to
+   hold a patient's name. The HEIGHT still takes `--control`, which is what
+   keeps it on one baseline with the field; only the width gives way.
+   Asked for as "it should have minimum left and right padding so that
+   that space can be taken by the search component". */
+.wl-dots { width: 1.75rem; height: var(--control); align-self: center; }
 .wl-dots > svg { flex: 0 0 auto; }
 .wl-dots:hover { background: var(--hover); }
+/* OPEN IS NOT A BLACK BOX.
+   Pressed, it filled itself with full-strength ink and went white inside -
+   a solid black square in the corner of a quiet rail, which is the loudest
+   thing on the screen announcing the least important state on it. Said in
+   ink instead: the mark darkens, which is what every other toggle in this
+   product does, and the panel underneath has already changed to say what
+   was chosen. */
 .wl-dots[aria-expanded="true"] {
-  background: var(--ink); border-color: var(--ink); color: var(--surface);
+  background: var(--hover); color: var(--ink);
 }
 
 /* WHAT A THING IS, IN THE COLOUR IT ALREADY WEARS. Not new colours: the

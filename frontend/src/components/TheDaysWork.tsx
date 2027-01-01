@@ -305,6 +305,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
           {/* WHICH HOURS OF THOSE DAYS. The question behind "a time filter" is
               which shift, or which rush, and a figure for the whole day cannot
               answer it. */}
+          <span className="filter-for">Hours</span>
           <span className="filter-range">
             <Select value={fromTime} onChange={setFromTime}
                     ariaLabel="From what time of day"
@@ -342,6 +343,7 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
               Whole day, everyone
             </button>
           )}
+          <span className="spacer" />
           {/* WHAT IS ACTUALLY BEING COUNTED, FROM WHAT THE SERVER UNDERSTOOD.
               Not from the pickers: a time it could not read comes back blank,
               and the band is then showing the whole day whatever the control

@@ -1,107 +1,80 @@
-# 1.8.250
+# 1.8.251
 
-A corrected script now re-prices its own bag and moves the stock both ways,
-instead of leaving the old money at the till. The creditor screens gain a
-horizontal nav and a statement you can actually send. And a dispensary can
-at last write shorthand of its own.
+Alignment, mostly — the kind that is invisible until somebody points at it
+and then cannot be unseen. Plus a filter rail that now reads the same way
+on every screen that has one.
 
-## Altering a script no longer leaves the old price on the bag
+## Detail pages line up down their left edge
 
-Reported from the counter: after altering a script in the console **"the
-prices are not changing, the altered version is inheriting the prices from
-the previous script version"**, and **"sometimes it creating a new script
-completly after altering"**.
+Every record page in the product — a supplier, a patient, a product, a
+script — put its breadcrumb and the words inside its cards on one left
+edge, and the record's own type, name and identifiers on a different one.
 
-Both were the same cause, and it was a good deal worse than a display
-fault. Reproduced here on a script for 10 units at 18.00, altered to 40:
+Measured on a supplier at 1600px: the trail above read from 105, the first
+words inside the card below from 105, and the name between them from 88.
+Seventeen pixels, on the one column the eye runs straight down.
 
-- **Sent again inside two minutes**, the system recognised it as the same
-  press and handed back the bag that was already at the till — 10 units,
-  **180.00**, against a script that now said 40. The till would have
-  collected 180.00 for 720.00 of medicine, and nothing on any screen said
-  so.
-- **Sent again after two minutes**, it asked whether this was a further
-  supply. Answering yes — which a correction has to — left **two unpaid
-  bags against one script line**, 180.00 and 720.00, two dispensing records,
-  and the shelf down **fifty units for a patient owed forty**.
+The head's identity block now sits on the same rail as everything else, in
+the one place that decides it, so it is right on every detail page at once.
+A record with a copyable number puts that mark on the rail too, rather than
+replacing the rail with its own gutter.
 
-Which of the two happened depended on a stopwatch. The duplicate check only
-ever had two answers — the same press arriving twice, and a genuine second
-supply — and a correction is neither. It is the same bag, with the money and
-the medicine put right.
+The right-hand side was already correct and is untouched: the back link,
+the last action button and a card's words all end on the same pixel.
 
-So there is now a third answer. Correcting a script **supersedes the bag it
-is correcting**: what physically left goes back on the shelf as its own
-recorded movement, the bill is written again from what is left, the
-superseded dispensing records go, and a bag with nothing left on it is
-voided. One bag, the corrected figures, the right shelf.
+## The shortlist's own edge
 
-**And the money follows the medicine on a swap.** Changing a line from one
-drug to another corrected the product and the description on the bill and
-left the price alone — so a bag swapped from an 18.00 medicine to a 2.00 one
-went on asking for 18.00 under the new name. On a bag nobody has paid for,
-the line is re-priced and the total written again.
+- **The options button is no longer a black box when it is open.** Pressed,
+  it filled with full-strength ink and went white inside — the loudest
+  thing on a quiet rail, announcing the least important state on it. It
+  darkens instead, which is what every other toggle here does.
+- **It is as narrow as its mark**, and the width it gives up goes to the
+  search beside it. It was taking 40px for a 16px glyph, next to the field
+  that has to hold a patient's name.
+- **The head no longer overhangs the list beneath it.** The rows reserve
+  ten pixels for the scrollbar and the head did not, so the panel's right
+  edge was ragged — measured at 1600px, the head ended at 1553 and every
+  row at 1543. That is also what made the History button above look out of
+  line: it was the head overhanging, not the button falling short.
 
-**The stock moves both ways, as it always should have.** Swap x for y and
-what was taken for x goes back and y comes off instead; change a quantity
-and the difference moves. That half was already right on the swap, and is
-now right on the re-send as well.
+## One filter rail, everywhere
 
-**Three things are refused rather than guessed at**, and each names what to
-do instead: a bag somebody has already **paid** for (credit it at the till),
-a controlled medicine already written into the **register** (corrected by a
-signed entry, never by deleting what it refers to), and a bag behind a
-**claim the funder is still holding** (reverse that claim first).
+The day book, the cash book, the dispensary performance panel and the
+day's work each drew a date or time range in their own way, and the
+supplier statement's rail was the only one that read well. What made it
+better was general, so it is now the house rail rather than one screen's:
 
-## Shorthand of your own
+- **A word in front of the range.** *Period*, *Days*, *Hours* — a rail that
+  opens on "dd mmm yyyy to dd mmm yyyy" with nothing naming it is a riddle.
+- **Room inside the range**, so two date fields and the word joining them
+  are not three controls shoved together.
+- **The whole width used.** What is being chosen sits on the left and what
+  is done with it — Export, Refresh, the count — is pushed to the right,
+  instead of everything huddling at one end of a rail as wide as the card.
 
-My Codes could change what an installed code prints and put it back, and
-that was the whole of it — so a dispensary with its own shorthand, which is
-every dispensary, had no way to teach it.
+## Sending stock to another branch
 
-- **New code**, at the head of the page. Type what you will type, what it
-  should print, which group it belongs in and who it applies to.
-- **A search that finds nothing now offers to make it.** That is the moment
-  somebody knows they want a code, and the word they typed is carried into
-  the dialog.
-- **Your own codes appear in the book and in the picker** you summon while
-  writing directions. They expanded correctly when typed before this — they
-  simply appeared in no list anywhere.
-- **A code of your own is deleted, not hidden.** There is nothing underneath
-  it to come back to, and the control says which.
-- A code with a space in it, or ending in punctuation, is **refused with the
-  reason**: directions are read a word at a time, so neither could ever be
-  found.
+The two ends of the note are now the same field — the same width, the same
+height, the same shape — whether an end is a choice or the branch you work
+at. Before, one side was a dropdown and the other a sentence, and no amount
+of spacing makes those read as a pair.
 
-## The creditor's screens
+The colour is the direction, in the money language the product already
+speaks: stock leaving wears the spent colour, stock arriving the gained
+one, and the arrow between them takes the arriving colour. The sentence
+that hung off the settled end — "where you work, so it is where the stock
+leaves from" — is gone; it explained the obvious to somebody who had
+already read the word in front of it.
 
-- **The Statement button on the supplier list was cut off at every window
-  width**, along with Retire behind it. A column of buttons is sized by
-  counting them, and the count only recognised actual buttons — Statement is
-  a link, which broke the chain, so a cell holding four controls was sized
-  for two. Twelve cells across the product had the same undercount.
-- **A horizontal nav on the supplier record**, where the invoices used to
-  start: Invoices, Orders, Payments, Reconcile, What they supply, Contacts.
-  The view is kept in the address, so a reconciliation can be sent to a
-  colleague as a link.
-- **Record an invoice and Add somebody are blue.** They had no fill and no
-  border, so the one thing each panel invites you to do read as a caption.
-- **The filed invoice opens and downloads, and never could before.** The
-  Open link could not carry the session, so it was refused every time
-  against a document that was on file — which looks exactly like no document
-  being there. It is a proper dialog now: the page drawn, the filename, open
-  and download, and a drop zone to replace it. Receipts on payments too.
-- **Statement downloads a PDF instead of opening a print dialogue**, built
-  on the server with the period and the balance brought forward on its face.
-  On a till there was no save-as-PDF printer at all, so there had been no
-  route to the file.
+## Smaller
 
-## Smaller things, asked for and done
-
-- **The controlled register's cards open from anywhere on the card**, not
-  only from the medicine's name.
-- **Send stock to another branch reads as a route**, with the two ends on
-  one line and the direction drawn between them, and the field names inside
-  the fields rather than stacked above them.
-- **The prescriber's mark sits plainly in its field**, with no grey chip
-  behind it, the way the patient's does.
+- **A medical aid member is added by pressing the row**, not only the small
+  button at the end of it. The row already carried the pointer and the
+  hover of every other pickable row in the product, and did nothing.
+- **A supplier's Orders and Payments tabs have their own action** — Raise
+  an order, Record a payment. The Invoices and Contacts tabs always had
+  one; these two had none, so the record that knows what a creditor is
+  owed sent you elsewhere to pay them.
+- **A script's controls on a patient's record sit in a column.** They
+  trailed the prescriber's name inside the same cell, so where they landed
+  depended on how long that name was and no two rows agreed.

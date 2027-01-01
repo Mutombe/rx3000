@@ -639,8 +639,15 @@ export default function PatientDetail() {
                         reference instead of an Rx number, and rendered blank
                         here, so a half-captured script showed as a date and a
                         doctor with nothing to identify it. */}
+                    {/* THE CONTROLS GET A COLUMN, like every other row of
+                        controls in the product. They were trailing the
+                        doctor's name inside a `colSpan={7}` cell, so their
+                        position moved with the length of the prescriber's
+                        name and nothing lined up down the table - reported
+                        as "i dont see any order here, should action buttons
+                        be in their own column". */}
                     <tr className="rx-script">
-                      <td colSpan={7}>
+                      <td colSpan={6}>
                         <EntityLink kind="prescription" id={rx.id}>
                           <b className="script-id">
                             {rx.rx_number || rx.draft_ref || `#${rx.id}`}
@@ -652,6 +659,8 @@ export default function PatientDetail() {
                           </span>
                         )}
                         {" · "}{fmtDate(rx.date_prescribed)} · {rx.doctor?.name}
+                      </td>
+                      <td className="actions rx-script-acts">
                         {/* This went to the browser's print dialog and
                             nowhere else, on a till with a label roll plugged
                             into it. Held-back labels are still named rather

@@ -287,7 +287,22 @@ export default function WhoHoldsThisCard({
             whoever is collecting:
           </span>
           {answer.found.map((who) => (
-            <div key={who.code} className="product-pick pick-person">
+            /* THE WHOLE ROW ADDS THEM, not the button alone.
+               Every other `.product-pick` in this product is clickable -
+               the patient rows directly above this list are - and this one
+               carried the same class, the same pointer and the same hover
+               while doing nothing until the eight-pixel button at the far
+               end was hit. A row that looks pressable and is not is worse
+               than one that looks inert.
+               THE BUTTON STILL WINS ITS OWN PRESS, which is the rule
+               `RowLink` enforces on a table row: a click that lands on a
+               control is that control's. Here they do the same thing, so
+               the guard is about not firing `add` twice. */
+            <div key={who.code} className="product-pick pick-person"
+                 onClick={(e) => {
+                   if ((e.target as HTMLElement)?.closest("button")) return;
+                   void add(who);
+                 }}>
               <span>
                 <b>{who.name || "somebody they did not name"}</b>
                 <span className="muted mono"> {who.code}</span>
