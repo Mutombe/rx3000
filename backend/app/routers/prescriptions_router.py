@@ -873,7 +873,46 @@ def dispense(
     refusal would not have. See `services/dispense_attempts.py` for why the row
     is written on its own session.
     """
-    from ..services import dispense_attempts, already_at_the_till
+    from ..services import (already_at_the_till, correcting_the_bag,
+                            dispense_attempts)
+
+    # A CORRECTION IS THE THIRD ANSWER, AND THERE USED TO BE ONLY TWO.
+    #
+    # `already_at_the_till` knows a duplicate press from a further supply.
+    # A script sent again from Alter is neither: it is the same bag with the
+    # money and the medicine put right. Falling into either answer was
+    # wrong, and WHICH it fell into depended on a stopwatch - inside two
+    # minutes the standing sale came back untouched, so the till collected
+    # 180.00 for 720.00 of medicine; after two minutes the dispenser was
+    # asked, said yes, and got two pending sales against one script line
+    # with the shelf down fifty units for a patient owed forty. Both
+    # reproduced on 1 January 2027; see `services/correcting_the_bag.py`.
+    #
+    # So the bag being corrected is superseded FIRST - stock back, bill
+    # rewritten, dispensings gone - and the ordinary dispense below then
+    # produces one sale carrying the corrected figures. It refuses, naming
+    # the way out, where the money has been taken, where the controlled
+    # register holds the line, or where a funder still holds the claim.
+    superseded = None
+    if getattr(body, "altering", False):
+        standing = correcting_the_bag.standing_bag(
+            db, getattr(body, "item_ids", []) or [])
+        if standing is not None:
+            from ..models import PrescriptionItem
+            lines = (db.query(PrescriptionItem)
+                     .filter(PrescriptionItem.prescription_id == rx_id,
+                             PrescriptionItem.id.in_(
+                                 [int(i) for i in
+                                  (getattr(body, "item_ids", []) or []) if i]))
+                     .all())
+            try:
+                superseded = correcting_the_bag.supersede(
+                    db, db.get(Prescription, rx_id), lines, standing,
+                    user=user, reason="corrected and sent again")
+                db.commit()
+            except HTTPException:
+                db.rollback()
+                raise
 
     # THE SAME BAG, SENT TWICE. Checked before anything moves, because what
     # this route does cannot be undone by returning early from the middle of
@@ -885,7 +924,13 @@ def dispense(
     # KUSANGAYA TSITSI had THREE copies 1.8 and 1.3 seconds apart. See
     # `services/already_at_the_till.py` for the bands and why there are two
     # answers rather than one.
-    if not getattr(body, "send_anyway", False):
+    #
+    # NOT ON A CORRECTION. The bag it would have found has just been
+    # superseded above, and a correction that reached this check would be
+    # asked to confirm it is "a further supply" - which is precisely the
+    # question that produced the duplicates.
+    if not getattr(body, "send_anyway", False) and superseded is None \
+            and not getattr(body, "altering", False):
         standing = already_at_the_till.waiting_for(
             db, getattr(body, "item_ids", []) or [])
         if standing is not None:
@@ -902,7 +947,18 @@ def dispense(
                                 detail=already_at_the_till.said(standing))
 
     try:
-        return _dispense(rx_id, body, db, user, x_step_up, acting)
+        made = _dispense(rx_id, body, db, user, x_step_up, acting)
+        if superseded is not None and made is not None:
+            # WHAT WAS PUT RIGHT, SAID TO THE SCREEN. The counter has to know
+            # the earlier bag is gone, or they go looking for it on the
+            # awaiting-payment list. Set as an attribute rather than a key:
+            # `_dispense` hands back the Sale itself and `SaleOut` reads it
+            # off the object.
+            try:
+                made.superseded = superseded
+            except Exception:                              # noqa: BLE001
+                pass
+        return made
     except HTTPException as exc:
         # A refusal has usually left the transaction dirty - rows were built
         # before the check that said no - and the row below is written on its

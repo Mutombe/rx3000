@@ -3791,17 +3791,56 @@ def _correct_one_line(db: Session, rx, item, *, quantity=None,
             # medicine the patient never received, which is the misstatement
             # this whole correction exists to end.
             #
-            # The MEDICINE is corrected here. The MONEY is not: a sale that
-            # has been paid for cannot have its total quietly rewritten, and
-            # one that has not been paid for is re-priced at the till where
-            # somebody can see it happen. `needs_amendment` below is how the
-            # claim half is raised rather than guessed at.
+            # THE MONEY FOLLOWS THE MEDICINE, ON A BILL NOBODY HAS PAID.
+            #
+            # This corrected the product and the description and left the
+            # price alone, on the reasoning that an unpaid sale "is re-priced
+            # at the till where somebody can see it happen". Nothing at the
+            # till does that, and nothing ever did: the line was simply
+            # renamed, so a bag swapped from an 18.00 medicine to a 2.00 one
+            # went on asking for 18.00 under the new name. Reported from the
+            # counter as the altered script "inheriting the prices from the
+            # previous script version", which is exactly what it was doing.
+            #
+            # A PAID SALE IS STILL NOT REWRITTEN. Money that has changed
+            # hands is corrected at the till by a credit, in daylight, and
+            # `_claim_to_amend` raises the funder's half. Only a bill still
+            # being written is re-priced here, which is the same rule
+            # `_remove_line` applies when it takes a line off one.
+            touched_sales = set()
             for sold in db.query(SaleItem).filter(
                     SaleItem.prescription_item_id == item.id).all():
                 if sold.product_id != item.product_id:
                     continue
                 sold.product_id = swap_to.id
                 sold.description = swap_to.name
+                bill = db.get(Sale, sold.sale_id) if sold.sale_id else None
+                if bill is None or (bill.status or "") not in ("pending",
+                                                               "part_paid"):
+                    continue
+                was_each = float(sold.unit_price or 0.0)
+                now_each = round(swap_to.per_unit(), 2)
+                if abs(now_each - was_each) < 0.005:
+                    continue
+                sold.unit_price = now_each
+                sold.line_total = round(now_each * (sold.quantity or 0), 2)
+                touched_sales.add(bill.id)
+                changes.append(
+                    f"{bill.sale_number or f'#{bill.id}'} re-priced "
+                    f"{was_each:,.2f} to {now_each:,.2f} each")
+            # Written again from the lines, never patched by a difference:
+            # a total arrived at by adding a delta drifts from the rows under
+            # it the first time one of them is rounded.
+            for bill_id in touched_sales:
+                bill = db.get(Sale, bill_id)
+                rest = db.query(SaleItem).filter(
+                    SaleItem.sale_id == bill.id).all()
+                bill.total = round(
+                    sum(float(r.line_total or 0) for r in rest), 2)
+                bill.subtotal = round(
+                    sum(float(r.line_total or 0) / (1 + float(r.vat_rate or 0))
+                        for r in rest), 2)
+                bill.vat_amount = round(bill.total - bill.subtotal, 2)
         item.product_id = product_id
         # A PRICE AGREED FOR THE OTHER MEDICINE IS NOT A PRICE FOR THIS ONE.
         # Left in place, a swap would carry the old item's agreed price onto a
@@ -4612,10 +4651,35 @@ def set_my_code(code: str, body: dict, db: Session = Depends(get_db),
             400, "A code needs the words it should print. To stop it being "
                  "offered at all, hide it instead.")
 
+    # A CODE IS ONE TOKEN, BECAUSE THAT IS HOW IT IS FOUND.
+    #
+    # `sig.expand` splits the typed direction on whitespace and looks up each
+    # piece, so a code with a space in it can never match anything: it would
+    # save, it would be listed, and it would sit in the book doing nothing for
+    # ever. Refused here, where somebody can still change it, rather than
+    # discovered on a label. Same reason for the trailing punctuation: the
+    # expander strips `.,;` off a token before looking it up, so a code
+    # ending in one can never be found either.
+    tidy = (code or "").strip()
+    if not tidy:
+        raise HTTPException(400, "A code needs something to type.")
+    if any(c.isspace() for c in tidy):
+        raise HTTPException(
+            400, f"\u201c{tidy}\u201d has a space in it, and a code is one "
+                 "word: directions are read a word at a time, so this would "
+                 "never be found. Join it up, or use a hyphen.")
+    if tidy.rstrip(".,;") != tidy:
+        raise HTTPException(
+            400, f"\u201c{tidy}\u201d ends in punctuation, which is taken "
+                 "off a word before the book is consulted, so it would never "
+                 "be found. Drop the last character.")
+
     whom = _who(scope, user.id, branch_id)
     sig.set_override(db, code, user_id=whom[0], branch_id=whom[1],
                      expansion=expansion, caution=body.get("caution") or "",
-                     hidden=hidden, set_by=user.username or "")
+                     hidden=hidden, set_by=user.username or "",
+                     meaning=body.get("meaning") or "",
+                     category=body.get("category") or "")
     audit.note(db, user, "set the code " + code + " for " + scope)
     db.commit()
 

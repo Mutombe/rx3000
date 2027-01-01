@@ -20,11 +20,12 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowCounterClockwise, Eye, MagnifyingGlass, PencilSimple,
-         Printer } from "@phosphor-icons/react";
+         Plus, Printer, Trash } from "@phosphor-icons/react";
 
 import { api, errorText } from "../api";
 import ModalClose from "../components/ModalClose";
 import RecordPage, { Panel } from "../components/RecordPage";
+import Select from "../components/Select";
 import { TableSkeleton } from "../components/Skeleton";
 import Th from "../components/Th";
 import { useToast } from "../components/Toast";
@@ -36,8 +37,14 @@ interface Code {
   caution: string;
   /** Where this wording came from, so a line can say it. */
   scope: string;
-  /** What it was installed with, for the revert control to name. */
+  /** What it was installed with, for the revert control to name. Empty on a
+   *  code this pharmacy invented: there is no installed wording behind it,
+   *  and offering to "put it back" would offer to restore nothing. */
   standard: string;
+  /** Written here rather than inferred from an empty `standard`, because a
+   *  shipped code whose wording happens to be blank is a different thing
+   *  from one nobody shipped. */
+  own?: boolean;
 }
 
 interface Changed {
@@ -84,6 +91,19 @@ export default function MyCodes() {
   const [words, setWords] = useState("");
   const [scope, setScope] = useState("mine here");
   const [saving, setSaving] = useState(false);
+  /** WRITING A CODE OF ONE'S OWN, which this page could not do.
+   *
+   *  It could change what an installed code prints and put it back, and that
+   *  was the whole of it — so a dispensary with its own shorthand, which is
+   *  every dispensary, had no way to teach it. The server has always taken a
+   *  code it has never heard of (`set_override` writes one and `sig.table`
+   *  expands it); the book simply never listed one, and no button made one.
+   *  Asked for as "CRUD buttons to add custom directions, that one can then
+   *  summon whenrever they write their directions". */
+  const [adding, setAdding] = useState(false);
+  const [newCode, setNewCode] = useState("");
+  const [newWords, setNewWords] = useState("");
+  const [newGroup, setNewGroup] = useState("dispensary");
   const toast = useToast();
 
   const load = useCallback(() => {
@@ -147,6 +167,49 @@ export default function MyCodes() {
       .catch((e) => toast.error(errorText(e, "That was not put back.")));
   }
 
+  /** Put a code of this pharmacy's own into the book.
+   *
+   *  The same endpoint a change to an installed code uses, because from the
+   *  server's point of view they are the same act: an override at a scope.
+   *  The difference is only that nothing was there before, which is why the
+   *  dialog asks for the code itself and for the group it belongs in.
+   */
+  function create() {
+    const code = newCode.trim();
+    if (!code || !newWords.trim()) return;
+    setSaving(true);
+    api.put<{ says: string }>(
+      `/api/dosage-abbreviations/mine/${encodeURIComponent(code)}`,
+      { expansion: newWords.trim(), scope, category: newGroup })
+      .then((r) => {
+        toast.ok(r.says);
+        setAdding(false);
+        setNewCode(""); setNewWords("");
+        load();
+      })
+      /* The server refuses a code with a space in it or trailing
+         punctuation, because neither could ever be found in a typed
+         direction. Its sentence says which and what to do, so it is shown
+         rather than replaced with a general failure. */
+      .catch((e) => toast.error(errorText(e, "That code was not added.")))
+      .finally(() => setSaving(false));
+  }
+
+  /** Take a code of one's own out of the book altogether.
+   *
+   *  Deleting an override IS deleting the code where nothing was installed
+   *  underneath it, which is why this says "Delete" on one of these and
+   *  "Put back" on a changed standard code. Same call; different truth about
+   *  what is left afterwards.
+   */
+  function forget(code: string, at: string) {
+    api.delete<{ says: string }>(
+      `/api/dosage-abbreviations/mine/${encodeURIComponent(code)}`
+      + `?scope=${encodeURIComponent(at)}`)
+      .then(() => { toast.ok(`${code} is gone from your book.`); load(); })
+      .catch((e) => toast.error(errorText(e, "That code was not removed.")));
+  }
+
   function revertAll() {
     api.delete<{ says: string }>("/api/dosage-abbreviations/mine")
       .then((r) => { toast.ok(r.says); load(); })
@@ -167,6 +230,15 @@ export default function MyCodes() {
       subtitle={data?.says}
       error={error}
       loading={!data}
+      /* THE ONE CONTROL THIS PAGE DID NOT HAVE. Primary, at the head, where
+         the thing a page is for belongs - not a ghost link under four
+         hundred rows. */
+      actions={
+        <button type="button" className="btn primary"
+                onClick={() => { setAdding(true); setScope("mine here"); }}>
+          <Plus size={15} weight="bold" /> New code
+        </button>
+      }
     >
       {/* WHAT HAS BEEN CHANGED, first and on its own. This is the question
           somebody arrives with when they want to put something back, and
@@ -264,6 +336,20 @@ export default function MyCodes() {
             not hold prints exactly as it is typed, so nothing is lost by
             typing the words out.
           </p>
+          {/* AND THE OTHER ANSWER, WHICH IS THE POINT OF THE SEARCH FAILING.
+              Somebody looking for a code that is not here usually wants one,
+              and this is the moment they know it. The code they typed is
+              carried into the dialog. */}
+          <button type="button" className="btn primary small"
+                  onClick={() => {
+                    setNewCode(filter.trim());
+                    setNewWords("");
+                    setScope("mine here");
+                    setAdding(true);
+                  }}>
+            <Plus size={14} weight="bold" /> Make
+            &ldquo;{filter.trim()}&rdquo; a code
+          </button>
         </div>
       )}
 
@@ -312,14 +398,31 @@ export default function MyCodes() {
                           of this list altogether, so no row here is ever a
                           hidden one. Putting it back is done from the panel at
                           the top, which is where somebody looks for it. */}
-                      <button type="button" className="linkish"
-                              title={`Stop offering ${c.code} to me. `
-                                     + `It goes to the list at the top of this `
-                                     + `page, where it can be put back.`}
-                              aria-label={`Stop offering ${c.code} to me`}
-                              onClick={() => hide(c, true)}>
-                        <Eye size={14} />
-                      </button>
+                      {/* A CODE THIS PHARMACY INVENTED IS DELETED, NOT HIDDEN.
+                          Hiding an installed code leaves it in the list at the
+                          top to be put back; there is nothing underneath one of
+                          our own to come back to, so offering to hide it would
+                          leave a dead row nobody can explain. Two different
+                          acts, and the control says which. */}
+                      {c.own ? (
+                        <button type="button" className="linkish mc-drop"
+                                title={`Delete ${c.code}. It was not installed `
+                                       + `with the book, so there is nothing `
+                                       + `underneath it to come back to.`}
+                                aria-label={`Delete the code ${c.code}`}
+                                onClick={() => forget(c.code, c.scope)}>
+                          <Trash size={14} />
+                        </button>
+                      ) : (
+                        <button type="button" className="linkish"
+                                title={`Stop offering ${c.code} to me. `
+                                       + `It goes to the list at the top of this `
+                                       + `page, where it can be put back.`}
+                                aria-label={`Stop offering ${c.code} to me`}
+                                onClick={() => hide(c, true)}>
+                          <Eye size={14} />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -372,6 +475,90 @@ export default function MyCodes() {
                       disabled={saving || !words.trim()}
                       onClick={save}>
                 {saving ? "Saving…" : "Save this wording"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* WRITING A NEW ONE. Same dialog shape as changing one, because it is
+          the same decision plus the code itself: what to type, what it
+          prints, and who it applies to. */}
+      {adding && (
+        <div className="modal-backdrop" onClick={() => setAdding(false)}>
+          <div className="modal modal-narrow" onClick={(e) => e.stopPropagation()}>
+            <ModalClose onClose={() => setAdding(false)} />
+            <h3>A code of your own</h3>
+            <p className="muted">
+              Type it in a direction and it prints the words below. Anything
+              the book does not hold prints exactly as typed, so a code is
+              only ever a shortcut.
+            </p>
+
+            <div className="field">
+              <label htmlFor="mc-new-code">What you will type</label>
+              {/* ONE WORD, and the field says so before the server has to.
+                  A direction is read a word at a time, so a code with a
+                  space in it could never be found. */}
+              <input id="mc-new-code" value={newCode} autoFocus
+                     className="mono"
+                     maxLength={20}
+                     onChange={(e) => setNewCode(
+                       e.target.value.replace(/\s+/g, ""))}
+                     placeholder="prn2" />
+              <span className="muted small">
+                One word, no spaces. Case does not matter.
+              </span>
+            </div>
+
+            <div className="field">
+              <label htmlFor="mc-new-words">What it should print</label>
+              <input id="mc-new-words" value={newWords}
+                     maxLength={200}
+                     onChange={(e) => setNewWords(e.target.value)}
+                     placeholder="when required, up to twice a day" />
+              {newWords.trim() && (
+                <span className="muted small mc-preview">
+                  prints {newWords.trim().toUpperCase()}
+                </span>
+              )}
+            </div>
+
+            <div className="field">
+              <label htmlFor="mc-new-group">Where it belongs</label>
+              {/* The group decides where it sits in the picker somebody
+                  summons while writing a direction, which is the only place
+                  the grouping is actually read. */}
+              <Select id="mc-new-group" value={newGroup}
+                      onChange={setNewGroup} ariaLabel="Where it belongs"
+                      options={Object.entries(GROUPS).map(([key, label]) => (
+                        { value: key, label }))} />
+            </div>
+
+            <div className="field">
+              <label>Who this applies to</label>
+              {allowed.map((sc) => (
+                <label key={sc.key} className="mc-scope">
+                  <input type="radio" name="mc-new-scope" value={sc.key}
+                         checked={scope === sc.key}
+                         onChange={() => setScope(sc.key)} />
+                  <span>
+                    <b>{sc.label}</b>
+                    <span className="muted"> {sc.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            <div className="modal-actions">
+              <button type="button" className="btn primary"
+                      disabled={saving || !newCode.trim() || !newWords.trim()}
+                      onClick={create}>
+                {saving ? "Adding\u2026" : "Add this code"}
+              </button>
+              <button type="button" className="btn secondary"
+                      onClick={() => setAdding(false)}>
+                Cancel
               </button>
             </div>
           </div>

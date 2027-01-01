@@ -22,7 +22,7 @@
  * their own code, and the note records them.
  */
 import {
-  ArrowLeft, HandArrowDown, Plus, Trash, Truck,
+  ArrowLeft, ArrowRight, HandArrowDown, MagnifyingGlass, Plus, Trash, Truck,
 } from "@phosphor-icons/react";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -427,27 +427,43 @@ export default function RaiseTransferNote() {
             of the two capabilities is not being asked a question they
             cannot answer; the heading above already says which act they are
             performing. */}
+        {/* THE LABELS ARE GONE AND THE CONTROLS SAY THEIR OWN NAMES.
+            Asked for: "i think you can design this component better ...
+            field names can always go inside the field as the placeholders".
+            Four stacked label-over-control blocks is a form; what this
+            screen actually is is a ROUTE and a basket, and it now reads as
+            one - the two ends on one line with the direction drawn between
+            them, and the search under it saying what it is for.
+            Nothing is lost to a screen reader: every control that gave up
+            a visible label carries the same words as `ariaLabel`. */}
         {maySend && mayAsk && (
-          <div className="field tn-act">
-            <label>What this note is</label>
-            <Choice
-              value={act}
-              onChange={(v) => changeAct(v as "send" | "ask")}
-              options={[
-                { value: "send", label: "I am sending stock" },
-                { value: "ask", label: "I am asking for stock" },
-              ]}
-            />
-          </div>
+          <Choice
+            className="tn-act"
+            value={act}
+            onChange={(v) => changeAct(v as "send" | "ask")}
+            options={[
+              { value: "send", label: "I am sending stock" },
+              { value: "ask", label: "I am asking for stock" },
+            ]}
+          />
         )}
-        <div className="form-row">
-          <div className="field">
-            <label>{asks ? "Ask this branch" : "From"}</label>
+        {/* THE ROUTE, DRAWN AS A ROUTE. `From [x] -> To [y]` on one line is
+            the whole of what a transfer note says, and the arrow between
+            them carries the direction that two stacked dropdowns only
+            implied. It flips with the act, so asking reads the way asking
+            happens: the stock comes FROM them TO here. */}
+        <div className="tn-route">
+          <div className="tn-end">
+            <span className="tn-end-what">{asks ? "Ask" : "From"}</span>
             {mayChooseFrom ? (
               <Select
                 value={String(fromId ?? "")}
                 onChange={(v) => setFromId(v === "" ? "" : Number(v))}
-                options={[{ value: "", label: branches === null ? "Loading…" : "Choose…" },
+                ariaLabel={asks ? "Ask this branch" : "The branch it leaves"}
+                options={[{ value: "",
+                            label: branches === null ? "Loading…"
+                              : asks ? "Which branch has it"
+                                     : "Which branch it leaves" },
                           ...live.map((b) => ({ value: String(b.id), label: b.name }))]}
               />
             ) : (
@@ -464,13 +480,18 @@ export default function RaiseTransferNote() {
               </p>
             )}
           </div>
-          <div className="field">
-            <label>{asks ? "Bring it to" : "To"}</label>
+          <ArrowRight className="tn-arrow" size={18} weight="bold"
+                      aria-hidden="true" />
+          <div className="tn-end">
+            <span className="tn-end-what">{asks ? "Bring it to" : "To"}</span>
             {mayChooseTo ? (
               <Select
                 value={String(toId ?? "")}
                 onChange={(v) => setToId(v === "" ? "" : Number(v))}
-                options={[{ value: "", label: branches === null ? "Loading…" : "Choose…" },
+                ariaLabel={asks ? "Bring it to" : "The branch it goes to"}
+                options={[{ value: "",
+                            label: branches === null ? "Loading…"
+                              : "Which branch it goes to" },
                           ...live.filter((b) => b.id !== fromId)
                             .map((b) => ({ value: String(b.id), label: b.name }))]}
               />
@@ -489,8 +510,7 @@ export default function RaiseTransferNote() {
           </div>
         </div>
 
-        <div className="field">
-          <label>Add a product</label>
+        <div className="field tn-search">
           {/* DOWN GOES INTO THE RESULTS, exactly as on the receiving
               screen: type, look down, Enter. The keys are answered here
               and marked used, so the product-wide field flow stands aside
@@ -514,8 +534,15 @@ export default function RaiseTransferNote() {
                 e.preventDefault(); setQuery(""); setCursor(0);
               }
             }}
-            placeholder="Search by name or stock code"
+            aria-label="Add a product to this note"
+            placeholder={asks
+              ? "Add a product \u2014 search by name or stock code"
+              : "Add a product \u2014 search by name or stock code"}
           />
+          {/* The mark sits in the field rather than a word above it, which
+              is what the rest of this screen now does too. */}
+          <MagnifyingGlass className="tn-search-mark" size={16}
+                           aria-hidden="true" />
         </div>
       </div>
 

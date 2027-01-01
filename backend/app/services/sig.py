@@ -686,6 +686,43 @@ def book(db: Session, *, user_id: int | None = None,
                 "scope": (over or {}).get("scope", "the standard book"),
                 "standard": row["expansion"],
             })
+    # A CODE OF THIS DISPENSER'S OWN MAKING, WHICH THIS WALK CANNOT REACH.
+    #
+    # Everything above is a pass over `shipped()`, so an override is only ever
+    # a new WORDING for a code this software already knows. A dispenser who
+    # invented one of their own - and `set_override` has always let them, and
+    # `table()` has always expanded it - got a code that worked when typed and
+    # appeared in no list anywhere: not in the picker they summon while
+    # writing directions, not in their own book, not on the printed sheet.
+    # The one place it showed was "what is not the installed wording", which
+    # is the revert list, where it read as a change to something that does not
+    # exist.
+    #
+    # Reported as the gap it is: "under my codes page i dont see an CRUD
+    # buttons to add custom directions, that one can then summon whenrever
+    # they write their directions". The buttons were missing, and so was the
+    # half of the book they would have written into.
+    #
+    # Their own, last in their group: the curated order above is the order a
+    # direction is composed in, and a pharmacy's additions follow it.
+    known = {row["code"].lower() for row in rows}
+    for code, over in sorted(mine.items()):
+        if code in known or over.get("hidden") or not over.get("expansion"):
+            continue
+        shown += 1
+        groups.setdefault(over.get("category") or "dispensary", []).append({
+            "code": over.get("code") or code,
+            "expansion": over["expansion"],
+            "meaning": over.get("meaning") or "",
+            "caution": over.get("caution") or "",
+            "scope": over.get("scope", "mine here"),
+            # NOTHING TO PUT BACK TO. It was never installed, so the revert
+            # control must not offer to restore a wording that never existed -
+            # the screen reads this to tell the two apart.
+            "standard": "",
+            "own": True,
+        })
+
     ordered = {k: groups[k] for k in order if k in groups}
     ordered.update({k: v for k, v in groups.items() if k not in order})
     return {"count": shown, "groups": ordered}
@@ -805,7 +842,8 @@ def book_for(db: Session, *, user_id: int | None = None,
 def set_override(db: Session, code: str, *, user_id: int | None,
                  branch_id: int | None, expansion: str = "",
                  caution: str = "", hidden: bool = False,
-                 set_by: str = "") -> None:
+                 set_by: str = "", meaning: str = "",
+                 category: str = "") -> None:
     """Write one override at one scope, replacing any at the same scope."""
     from ..models import DosageAbbreviationOverride
 
@@ -827,6 +865,16 @@ def set_override(db: Session, code: str, *, user_id: int | None,
     existing.caution = (caution or "").strip()[:200]
     existing.hidden = bool(hidden)
     existing.set_by = (set_by or "")[:50]
+    # WHICH GROUP IT BELONGS IN, on a code this pharmacy invented.
+    #
+    # Only written where something was given: a change to a SHIPPED code must
+    # not move it out of the group the rest of its family lives in just
+    # because the form that edited it sent no category. A code of somebody's
+    # own has nowhere to inherit one from, and the screen asks.
+    if (meaning or "").strip():
+        existing.meaning = meaning.strip()[:200]
+    if (category or "").strip():
+        existing.category = category.strip()[:40]
 
 
 def revert(db: Session, code: str, *, user_id: int | None,

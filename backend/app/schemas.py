@@ -1556,6 +1556,16 @@ class SaleOut(ORM):
     #: sent to nothing, so the screen had no way to tell the two apart and the
     #: button invited a second press that did nothing.
     transferred_at: Optional[datetime] = None
+    #: THE BAG THIS ONE REPLACED, where it replaced one.
+    #:
+    #: Set only on a correction sent again from Alter. The counter has to be
+    #: told the earlier sale is gone, or they go looking for it on the
+    #: awaiting-payment list and find it voided with no explanation. Carries
+    #: the sale it superseded and what was undone to get there - stock back
+    #: on the shelf, a bill re-totalled or voided. Null on every ordinary
+    #: dispensing, which is nearly all of them.
+    #: See `services/correcting_the_bag.py`.
+    superseded: Optional[dict] = None
     tenders: list[TenderOut] = []
     items: list[SaleItemOut] = []
     claim: Optional[ClaimOut] = None

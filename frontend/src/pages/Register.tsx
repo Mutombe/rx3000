@@ -458,8 +458,30 @@ export default function Register() {
               </p>
             )}
             {shown.map((d) => (
+              /* THE WHOLE CARD OPENS THE PAGE, not the name alone.
+                 A card is a hit target the size of a card, and this one
+                 behaved like a link with a card drawn round it: the figures,
+                 the stock code and all the space beside them did nothing.
+                 Asked for as "make sure the card body is clickable not just
+                 the name".
+                 THE CONTROLS INSIDE STILL WIN, which is the rule `RowLink`
+                 exists to enforce on a table row and the same one here: a
+                 press that lands on the tick or the download is theirs, and
+                 must not also open the register. `RowLink` itself is a
+                 `<tr>` that navigates to a route; this opens a page in
+                 place, so it borrows the rule rather than the component.
+                 The name is still a real button, so the card is still
+                 reachable and operable from the keyboard - a div with an
+                 onClick is not. */
               <div key={d.product_id}
-                   className={`reg-drug${picked.includes(d.product_id) ? " picked" : ""}`}>
+                   className={`reg-drug${picked.includes(d.product_id) ? " picked" : ""}`}
+                   onClick={(e) => {
+                     if (e.defaultPrevented || e.button !== 0) return;
+                     const hit = e.target as HTMLElement | null;
+                     if (hit?.closest("a, button, input, label")) return;
+                     setDrug(d);
+                     setPage(1);
+                   }}>
                 {/* The full name stays reachable on hover and to a
                     screen reader: a register page you cannot identify is
                     not one you should be opening. */}

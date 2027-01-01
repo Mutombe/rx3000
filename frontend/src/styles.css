@@ -16900,15 +16900,30 @@ button.fin-ack { cursor: pointer; }
    bigger to hold them — and they were then drawn at 22px, smaller than the
    route tabs they are supposed to outweigh. They carry the weight now: each is
    its own shaped control, not an icon floating in a gap. */
+/* AND NO RULES AROUND THEM EITHER. The two hairlines fenced the marks off
+   into a compartment of their own inside the field, which is the other half
+   of what was reported as "a background behind the stethoscope". A mark sits
+   in the field; it is not a section of it. */
 .lane-tools {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px;
-  padding: 0 6px; border-left: 1px solid var(--line); border-right: 1px solid var(--line);
+  padding: 0 4px;
 }
+/* NO FILL BEHIND THE MARK.
+ *
+ * These carried `background: var(--surface-sunk)`, so each sat in a grey
+ * chip inside a field that is already a box. Reported about the prescriber:
+ * "remove the backgound behind the stethoscope icon, it has to sit in the
+ * field plainly like the icon in the patient field" - and the patient's
+ * control is `.lane-icon-btn`, which is transparent until it is hovered.
+ * The fill was doing no work: these are marks in a field, not buttons on a
+ * toolbar, and the hover state below is what says they can be pressed.
+ * One that has something to SAY still fills itself - see `.is-alert` - so
+ * the signal that mattered is the only thing now drawing a box. */
 .lane-tool {
   position: relative; display: inline-grid; place-items: center;
   width: 30px; height: 30px; padding: 0;
   border: 1px solid transparent; border-radius: var(--r-sm);
-  background: var(--surface-sunk);
+  background: transparent;
   color: var(--ink-mid); cursor: pointer;
   transition: background var(--m-hover) var(--m-ease), border-color var(--m-hover) var(--m-ease), color var(--m-hover) var(--m-ease);
 }
@@ -23380,6 +23395,16 @@ td.actions.dh-actions .dh-reversed {
 }
 .mc-scope input { margin-top: 3px; }
 .mc-sheet { margin-top: var(--s4); font-size: var(--t-xs); }
+/* DELETING ONE OF OUR OWN IS NOT HIDING AN INSTALLED ONE, and the two sit in
+   the same column. The bin is tinted so the difference is seen before the
+   tooltip is read - there is nothing underneath a code this pharmacy
+   invented to put back. */
+.mc-drop { color: var(--danger); }
+.mc-drop:hover { color: var(--danger-hover); }
+/* What the code will actually print, under the field, in the capitals a
+   label prints in. A direction is read off a box at arm's length, so showing
+   it in sentence case while typing is showing the wrong thing. */
+.mc-preview { display: block; margin-top: 2px; letter-spacing: .01em; }
 
 /* A FORMULA, AS IT IS BEING WORKED OUT.
    The columns only appear once somebody has said a strength: until then this is
@@ -25634,6 +25659,55 @@ body:has(.disp-dense):has(.lock-bar) { --tc-clear: 9.5rem; }
    rendered and looked at. A control's width is a claim about how much there
    is to choose between. Capped at the width of the two fields below it. */
 .tn-act { max-width: 32rem; }
+
+/* THE NOTE'S TWO ENDS, ON ONE LINE, WITH THE DIRECTION BETWEEN THEM.
+ *
+ * This was "From" over a dropdown beside "To" over a dropdown, in a plain
+ * two-column form row, under a third labelled block and above a fourth. Four
+ * labels stacked over four controls is a form; a transfer note is a route,
+ * and a route has a direction, which nothing on the screen drew.
+ *
+ * The arrow is the whole of the improvement: it says which way the stock
+ * moves without a word, and it flips with the act, so asking reads the way
+ * asking happens. The small word in front of each end is the end's NAME and
+ * not a field label - it sits on the same line as the value, the way a
+ * route is written. */
+.tn-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center; gap: var(--s3);
+}
+.tn-end { min-width: 0; display: flex; align-items: center; gap: var(--s2); }
+.tn-end > .sel, .tn-end > .sel-wrap { flex: 1 1 auto; min-width: 0; }
+.tn-end-what {
+  flex: 0 0 auto;
+  font-size: var(--t-xs); font-weight: 600; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--ink-soft);
+}
+.tn-arrow { flex: none; color: var(--ink-faint); }
+/* ON A NARROW SCREEN THE ROUTE STACKS AND THE ARROW TURNS DOWN, because an
+   arrow pointing right at a box underneath it points at nothing. */
+@media (max-width: 720px) {
+  .tn-route { grid-template-columns: minmax(0, 1fr); }
+  .tn-arrow { transform: rotate(90deg); justify-self: start; }
+}
+/* The product search carries its own name, so the field has the mark in it
+   rather than a word over it. */
+/* `tn-search`, NOT `tn-add`, AND THAT WAS THE WHOLE OF IT.
+   This field was first given `tn-add`, which this very screen already uses
+   for the round + button on a search result - `.tn-add { width: 28px;
+   height: 28px }`, further down this sheet. So the search box was drawn
+   28 pixels wide, and the rule written for it lost to the later one on
+   source order with identical specificity. Measured at 28px against the
+   1,336 it should be, which is a field collapsed to an icon.
+   A class name is an identifier, and two things answering to one name is
+   the same fault in CSS as anywhere else. */
+.tn-search { position: relative; width: 100%; }
+.tn-search > input { padding-right: 2.25rem; }
+.tn-search-mark {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  color: var(--ink-faint); pointer-events: none;
+}
 
 /* WHERE A TRANSFER STARTED, under the sentence saying where it is now.
    Quieter than the standing line and marked with the turn-back arrow,
@@ -28203,7 +28277,13 @@ textarea.qd-in {
   border: 1px solid var(--line); border-radius: var(--r-md);
   transition: border-color 120ms ease, background 120ms ease;
 }
+/* THE WHOLE CARD IS THE HIT TARGET, so the whole card says so. It showed a
+   hover state it could not honour: only the name opened anything, and a
+   pointer over the figures was an arrow over a card that had just lit up. */
+.reg-drug { cursor: pointer; }
 .reg-drug:hover { border-color: var(--ink-soft); background: var(--surface-sunk); }
+/* The controls are their own targets inside it, and keep their own cursor. */
+.reg-drug-controls { cursor: default; }
 .reg-drug.picked { border-color: var(--accent); }
 .reg-drug-controls {
   grid-column: 2; grid-row: 1 / span 2;
@@ -28246,9 +28326,25 @@ textarea.qd-in {
 .reg-drug-held.none { color: var(--ink-faint); font-weight: 400; }
 .reg-drug-said { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .reg-dot { flex: none; opacity: .5; }
-.reg-drug-tick { display: grid; place-items: center; padding: 2px; }
+/* THE TICK AND THE DOWNLOAD SIT ON ONE LINE, and they did not.
+   Measured at 1500px: the tick's centre came out at 268 and the download's
+   at 272, because the two wrappers were different heights and each centred
+   its own contents rather than sharing a line. Four pixels is enough to
+   read as a step, and on a wall of cards it reads as twenty of them.
+   One height for both, set from the taller of the two - the download is a
+   `small` button - so neither can drift from the other again. */
+.reg-drug-tick, .reg-drug-get {
+  display: grid; place-items: center;
+  min-height: var(--control-sm); padding: 0;
+  /* `margin: 0` IS THE FIX, and one height only made it provable.
+     `.reg-drug-tick` is a `<label>`, and this sheet gives every label
+     `margin-bottom: var(--s2)` so that one sitting OVER a field has air
+     under it. This label sits BESIDE a button, so those 8px pushed its box
+     down and centring left its middle 4px above the download's - half the
+     margin, exactly. Measured at 1500px: 268 against 272, then equal. */
+  margin: 0;
+}
 .reg-drug-tick input { width: 15px; height: 15px; cursor: pointer; }
-.reg-drug-get { display: grid; place-items: center; }
 /* The skeleton is the card's own two rows, so nothing moves when it fills. */
 .reg-drug-ghost { pointer-events: none; }
 .reg-drug-ghost .sk-line {
