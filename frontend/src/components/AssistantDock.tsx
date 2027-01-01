@@ -13,7 +13,7 @@
  *  it. A thing that reappears after being dismissed is not a feature, it is a
  *  pop-up.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import ClaudeIcon from "./ClaudeIcon";
 import { X, ArrowSquareOut, CornersOut, CornersIn, NotePencil }
   from "@phosphor-icons/react";
@@ -26,6 +26,11 @@ import AssistantChat from "./AssistantChat";
 const OPEN = "assistant_dock_open";
 const SEEN = "assistant_dock_seen";
 const BIG = "assistant_dock_big";
+//: Where somebody dragged it to, as a distance from the bottom-right corner.
+//: Kept per browser, like the size beside it: where a panel should sit
+//: depends on what the person is doing and on their screen, and neither is
+//: a thing the pharmacy should decide for them.
+const SPOT = "assistant_dock_spot";
 
 /** Whether the dock should be showing. Read once at mount and kept here, so
  *  the top bar button and the dock cannot disagree about it. */
@@ -106,6 +111,73 @@ export default function AssistantDock({ open, onClose }: {
   // which one to type into.
   const onItsOwnPage = useLocation().pathname.startsWith("/assistant");
 
+  /** WHERE IT SITS, AND THE DRAG THAT MOVES IT.
+   *
+   *  Asked for: "the RX-Assistant dock should be possible to swerve to
+   *  other areas of the interface, sort of drag and move". It is pinned to
+   *  the bottom-right, which is the right default and the wrong place when
+   *  the thing being read is underneath it.
+   *
+   *  Held as an offset FROM the bottom-right rather than as a left/top, so
+   *  it keeps its corner when the window is resized - a panel stored at
+   *  x:1400 is off-screen on a laptop, and a till and an office machine are
+   *  not the same width.
+   *
+   *  Dragged by the header only: a drag anywhere on the panel would take
+   *  the conversation with it the moment somebody tried to select a line of
+   *  an answer to copy. */
+  const [spot, setSpot] = useState<{ dx: number; dy: number }>(() => {
+    try {
+      const said = JSON.parse(readStored(SPOT) || "null");
+      return said && typeof said.dx === "number" && typeof said.dy === "number"
+        ? said : { dx: 0, dy: 0 };
+    } catch { return { dx: 0, dy: 0 }; }
+  });
+  const dragFrom = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
+
+  /** Keep it on the screen, whatever was stored and wherever it was let go.
+   *  A panel dragged half off the edge and left there is one nobody can get
+   *  back, because the thing you would grab to move it is the part that is
+   *  gone. */
+  const holdOn = useCallback((dx: number, dy: number) => {
+    const box = panel.current?.getBoundingClientRect();
+    const w = box?.width ?? 480;
+    const h = box?.height ?? 420;
+    const edge = 16;
+    return {
+      dx: Math.min(Math.max(dx, -(window.innerWidth - w - edge)), 0),
+      dy: Math.min(Math.max(dy, -(window.innerHeight - h - edge)), 0),
+    };
+  }, []);
+
+  function startDrag(e: React.PointerEvent) {
+    // Not from a button in the header: those are its controls.
+    if ((e.target as HTMLElement)?.closest("button, a")) return;
+    dragFrom.current = { x: e.clientX, y: e.clientY, dx: spot.dx, dy: spot.dy };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+  function onDrag(e: React.PointerEvent) {
+    const from = dragFrom.current;
+    if (!from) return;
+    setSpot(holdOn(from.dx + (e.clientX - from.x),
+                   from.dy + (e.clientY - from.y)));
+  }
+  function endDrag(e: React.PointerEvent) {
+    if (!dragFrom.current) return;
+    dragFrom.current = null;
+    try { (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId); }
+    catch { /* the pointer was already gone */ }
+    try { writeStored(SPOT, JSON.stringify(spot)); } catch { /* private */ }
+  }
+
+  /** A window that shrank must not leave it outside. */
+  useEffect(() => {
+    if (!open) return;
+    const settle = () => setSpot((was) => holdOn(was.dx, was.dy));
+    window.addEventListener("resize", settle);
+    return () => window.removeEventListener("resize", settle);
+  }, [open, holdOn]);
+
   // Only to know whether there is anything to put down; the conversation
   // itself is drawn by the chat.
   const thread = useSyncExternalStore(subscribeThread, getThread, getThread);
@@ -175,8 +247,21 @@ export default function AssistantDock({ open, onClose }: {
     // point at that page, and a layer that blocks the thing it is pointing at
     // would be pointing at nothing.
     <aside className={`ax-dock${big ? " is-big" : ""}`} ref={panel}
-           aria-label="RX-Assistant">
-      <header className="ax-dock-head">
+           aria-label="RX-Assistant"
+           style={{ transform: `translate(${spot.dx}px, ${spot.dy}px)` }}>
+      {/* THE HEADER IS THE HANDLE. `touch-action: none` on it is what lets a
+          pointer drag work on a touchscreen till: without it the browser
+          claims the gesture for scrolling and the panel never moves. */}
+      <header className="ax-dock-head ax-dock-grab"
+              onPointerDown={startDrag}
+              onPointerMove={onDrag}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
+              onDoubleClick={() => {
+                setSpot({ dx: 0, dy: 0 });
+                try { writeStored(SPOT, ""); } catch { /* private */ }
+              }}
+              title="Drag to move it. Double-click to put it back.">
         <span className="ax-dock-name">
           <ClaudeIcon size={14} /> RX-Assistant
         </span>

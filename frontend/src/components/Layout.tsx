@@ -63,6 +63,7 @@ import {
   TrendUp,
   Gauge,
   Target,
+  PushPin,
 } from "@phosphor-icons/react";
 import React, { ReactNode, useEffect, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -76,6 +77,7 @@ import { api, configureLocale, fmtDateTime, setToken, takeTheShopSession,
 import { User } from "../types";
 import { readStored, writeStored } from "../storage";
 import { mostUsed, opened } from "../mostUsed";
+import { pinned as readPins, togglePin } from "../pinnedScreens";
 import { shortCount, useNavCounts } from "../hooks/useNavCounts";
 import { useRailWidth } from "../hooks/useRailWidth";
 import { useSession, WORKS_IN } from "../session";
@@ -885,6 +887,24 @@ export default function Layout({ children }: { children: ReactNode }) {
     setTop(mostUsed(who, railPaths));
   }, [session.known, who, railPaths]);
 
+  /** WHAT THIS PERSON DECIDED TO KEEP AT THE TOP.
+   *
+   *  Beside "Most used" rather than instead of it, because a habit and a
+   *  decision are different facts - see `pinnedScreens.ts`. Unlike the
+   *  habits this one moves the moment it is pressed: somebody who has just
+   *  pinned a screen is watching to see that it worked. */
+  const [pins, setPins] = useState<string[]>([]);
+  React.useEffect(() => {
+    if (!session.known || !who) return;
+    setPins(readPins(who));
+  }, [session.known, who]);
+  const pin = React.useCallback((path: string) => {
+    if (!who) return;
+    setPins(togglePin(who, path));
+  }, [who]);
+  const isPinned = React.useCallback(
+    (path: string) => pins.includes(path), [pins]);
+
   /** The rail's own definition of a path, for the shortcuts above to draw
    *  with. Taken from `visibleNav` so the icon, the label and the colour are
    *  the ones the section below uses - a shortcut that looked different from
@@ -1235,6 +1255,33 @@ export default function Layout({ children }: { children: ReactNode }) {
           {shortCount(counts[l.to])}
         </span>
       )}
+      {/* THE PIN, AND IT IS NOT A LINK.
+          Inside the NavLink so it sits on the row without the row needing a
+          second layout, and it stops the press going through - otherwise
+          pinning a screen would also navigate to it, which is the one thing
+          somebody arranging their rail does not want.
+          Hidden until the row is hovered or the screen is already pinned:
+          forty-seven pins drawn at rest is a rail of pins. Never in the
+          collapsed rail, where there is no room and no label to aim at. */}
+      {!collapsed && who > 0 && (
+        <span
+          role="button"
+          tabIndex={0}
+          className={`nav-pin${isPinned(l.to) ? " is-on" : ""}`}
+          aria-label={isPinned(l.to)
+            ? `Unpin ${l.label} from the top`
+            : `Pin ${l.label} to the top`}
+          aria-pressed={isPinned(l.to)}
+          title={isPinned(l.to) ? "Unpin it" : "Pin it to the top"}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); pin(l.to); }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" && e.key !== " ") return;
+            e.preventDefault(); e.stopPropagation(); pin(l.to);
+          }}
+        >
+          <PushPin size={13} weight={isPinned(l.to) ? "fill" : "regular"} />
+        </span>
+      )}
     </NavLink>
     );
   }
@@ -1318,6 +1365,17 @@ export default function Layout({ children }: { children: ReactNode }) {
               Absent until somebody has a habit, which is the whole of its
               empty state: a heading over nothing would be the product asking
               to be configured. */}
+          {/* PINNED FIRST, because it was chosen. "Most used" is earned and
+              sits under it; the two are different claims and a rail that
+              mixed them could not say which was which. */}
+          {pins.length > 0 && (
+            <div>
+              <div className="nav-section">Pinned</div>
+              {pins.map((path) => byPath.get(path))
+                   .filter((l): l is NavLinkDef => Boolean(l))
+                   .map((l) => navLink(l, "pin"))}
+            </div>
+          )}
           {top.length > 0 && (
             <div>
               <div className="nav-section">Most used</div>

@@ -9163,18 +9163,27 @@ export default function Dispense() {
               script by the time it is pasted. */}
           <CopyNumber value={fromRx?.number}
                       what={fromRx?.draft ? "reference" : "Rx number"} />
-          <div className="disp-scriptid-what">
-            <span className={`disp-scriptid-no${fromRx || (!quoting && nextNumber) ? " is-number" : ""}`}>
-              {typing ? "Label" : fromRx ? fromRx.number
-                : quoting ? "Quote" : nextNumber ?? "New script"}
-            </span>
-            <span className="disp-scriptid-date">
-              {fmtDate(fromRx?.date ?? new Date().toISOString().slice(0, 10))}
-              {typing ? " · not a script" : fromRx?.draft ? " · N-Repeat"
-                : fromRx ? "" : quoting ? " · not a script"
-                : nextNumber ? " · taken on dispensing" : " · numbered on dispensing"}
-            </span>
-          </div>
+          {/* ONE LINE, NOT A STACK. The number and its date were a
+              two-line block beside a row of full-height buttons, so
+              nothing in the head shared a centre with anything else and
+              the copy mark had to be nudged up to the first line by hand.
+              On one line the whole head has one middle: the mark, the
+              number and the date all centre against New script and
+              History across the page.
+              THE DATE IS A CHIP, to its right. Under the number it was a
+              second line of grey text competing with the number for the
+              eye; beside it, quietly filled, it reads as what it is - a
+              fact about the number, not a heading of its own. */}
+          <span className={`disp-scriptid-no${fromRx || (!quoting && nextNumber) ? " is-number" : ""}`}>
+            {typing ? "Label" : fromRx ? fromRx.number
+              : quoting ? "Quote" : nextNumber ?? "New script"}
+          </span>
+          <span className="disp-scriptid-when">
+            {fmtDate(fromRx?.date ?? new Date().toISOString().slice(0, 10))}
+            {typing ? " · not a script" : fromRx?.draft ? " · N-Repeat"
+              : fromRx ? "" : quoting ? " · not a script"
+              : nextNumber ? " · taken on dispensing" : " · numbered on dispensing"}
+          </span>
         </div>
         <span className="spacer" />
         <div className="page-actions">

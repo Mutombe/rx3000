@@ -12041,6 +12041,28 @@ table.dt.sub th { font-size: var(--t-xs); }
   border-left: none;
 }
 
+/* ONE HEIGHT FOR EVERY SEGMENT ON A RAIL.
+ *
+ * A rail is drawn as one instrument - a single bordered box with hairlines
+ * between its parts - and that only reads if the parts are the same height.
+ * They were not. Measured across five rails: a `Select` stood 40, a tick box
+ * 19, the word naming a range 17, and the rail centred the three of them
+ * against each other so the hairlines between them stopped and started at
+ * different places. Reported as "the dispensay perfomance filters are not
+ * design well, they dont have the same height".
+ *
+ * `align-self: stretch` gives every segment the rail's own height, and the
+ * inline-flex centres each one's contents inside it, so a word, a tick and a
+ * dropdown all sit on one centre line and every divider runs the full height.
+ *
+ * Only the boxes: `input` and `button` already stand `--control` by the
+ * product's own control rules, and `.spacer` is the absence of a segment. */
+:is(.filter-bar, .dt-filters, .toolbar) > :is(span, div, label):not(.spacer) {
+  align-self: stretch;
+  display: inline-flex; align-items: center;
+  min-height: var(--control);
+}
+
 /* ---- WHAT A RAIL'S SEGMENTS ARE FOR, AND WHERE ITS ACTION SITS ----------
  *
  * Asked for about the day book's date rail, pointing at the supplier
@@ -12347,6 +12369,39 @@ table.dt.sub th { font-size: var(--t-xs); }
     :has(input[type="search"], .filter-search, .dt-count))
   > :last-child:not(:first-child):not(.btn) {
   margin-left: auto;
+}
+
+/* AND THE ACTIONS AT THE END GO RIGHT TOO, WHICH IS THE OTHER HALF.
+ *
+ * The rule above pushes a trailing NON-button to the far edge and excludes
+ * `.btn` by name, so on every rail that ends in a button - which is most of
+ * them - the controls stayed huddled at the left and the rail's width
+ * trailed off into nothing. Reported three times, the last time as "i'm
+ * seeing it everywhere from the controlled register's top bar, dispensary
+ * perfomance top fillter, cashbook filter, i'm crying out loud".
+ *
+ * Fifty of the fifty-six rails in this product were in that state. They are
+ * not fixed one at a time: this says the rule once, which is also what
+ * stops the fifty-first being written wrong.
+ *
+ * WHAT IS BEING CHOSEN ON THE LEFT, WHAT IS DONE WITH IT ON THE RIGHT. The
+ * trailing RUN of actions moves, not just the last one, so Refresh and
+ * Export travel together instead of Export leaving Refresh behind.
+ *
+ *   `:is(.btn, .exp)`                     an action
+ *   `:not(:is(.btn,.exp) + :is(.btn,.exp))`  the FIRST of the run
+ *   `:not(:has(~ :not(.btn):not(.exp)))`  nothing but actions after it
+ *   `:not(:first-child)`                  a rail of nothing but buttons is
+ *                                         a button row, and stays put
+ */
+:is(.filter-bar, .dt-filters, .toolbar)
+  > :is(.btn, .exp):not(:first-child):not(:is(.btn, .exp) + :is(.btn, .exp)):not(
+      :has(~ :not(.btn):not(.exp))) {
+  margin-left: auto;
+  /* No hairline in mid-air. The rail rules its segments apart with a
+     `border-left`, and a divider across a gap divides nothing. `.btn` is
+     already excluded from that rule; `.exp` is not. */
+  border-left: none;
 }
 /* THE TWO EXCEPTIONS BELOW REPEAT THE RAIL CLASS ON PURPOSE.
  *
@@ -17241,26 +17296,39 @@ button.fin-ack { cursor: pointer; }
 /* The copy button in front, then the number over its date. A row holding a
    column, rather than one column of three things: the button belongs to both
    lines, so it sits beside the pair instead of above the date. */
+/* THE HEAD HAS ONE MIDDLE.
+   This was a two-line stack - number over date - beside a row of
+   full-height buttons, so nothing in the head shared a centre line with
+   anything else and the copy mark needed a hand-written offset to reach
+   the number's line. On one line everything centres, including against
+   New script and History at the far end of the same row. */
 .disp-scriptid {
-  display: flex; align-items: flex-start;
+  display: flex; align-items: center; gap: var(--s2);
   min-width: 0; line-height: 1.2; padding-left: 2px;
 }
-/* ON THE NUMBER'S LINE, NOT THE BLOCK'S MIDDLE.
-   The button sits beside a two-line stack - the number, then the date - and
-   centring it against the pair put it in the gap between them, reading as a
-   control belonging to neither. Given the height of the first line it centres
-   inside that instead, so the glyph and the number share a centre line while
-   the number and the date keep their common left edge. */
-.disp-scriptid > .copy-no {
-  height: calc(var(--t-md) * 1.2);
-  align-self: flex-start;
+/* THE MARK IS THE SAME SIZE AS WHAT IT COPIES, and needs no offset now:
+   the row centres it. It was given the height of the number's line by hand
+   so that it would reach up out of a stack's middle. */
+.disp-scriptid > .copy-no { align-self: center; }
+/* BIG ENOUGH TO BE THE HEAD OF THIS PAGE. It was `--t-md` against a row of
+   full-height controls, which is the size of a field label, not of the one
+   thing on the screen people read out over a telephone. */
+.disp-scriptid-no {
+  font-size: var(--t-lg); font-weight: 700; white-space: nowrap;
 }
-.disp-scriptid-what {
-  display: flex; flex-direction: column; justify-content: center; min-width: 0;
+.disp-scriptid-no.is-number {
+  font-family: var(--font-mono, ui-monospace, monospace); letter-spacing: .02em;
 }
-.disp-scriptid-no { font-size: var(--t-md); font-weight: 700; white-space: nowrap; }
-.disp-scriptid-no.is-number { font-family: var(--font-mono, ui-monospace, monospace); letter-spacing: .02em; }
-.disp-scriptid-date { font-size: var(--t-sm); color: var(--ink-soft); white-space: nowrap; }
+/* A SOFT CHIP, BESIDE THE NUMBER RATHER THAN UNDER IT. A second line of
+   grey text under a heading competes with the heading; a filled chip beside
+   it reads as a fact about the number. */
+.disp-scriptid-when {
+  display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0;
+  padding: 2px var(--s2); border-radius: 999px;
+  background: var(--surface-sunk); border: 1px solid var(--line);
+  font-size: var(--t-xs); color: var(--ink-soft); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
 .disp-dense .disp-head .disp-routes { margin: 0 var(--s3) 0 0; }
 
 /* ========================================================================
@@ -20112,6 +20180,13 @@ button.fin-ack { cursor: pointer; }
  * with its conversation and doubles in `is-big` - a guessed constant would
  * be wrong in three of its four states. */
 .ax-docked main { padding-bottom: calc(var(--ax-dock-h, 0px) + var(--s5)); }
+
+/* THE HEADER IS A HANDLE. `touch-action: none` is what makes a pointer
+   drag work on a touchscreen till - without it the browser takes the
+   gesture for scrolling and the panel never moves - and `cursor: grab`
+   is the only thing on screen that says it can be moved at all. */
+.ax-dock-grab { cursor: grab; touch-action: none; user-select: none; }
+.ax-dock-grab:active { cursor: grabbing; }
 
 .ax-dock {
   position: fixed; right: var(--s5); bottom: var(--s5); z-index: 120;
@@ -30404,3 +30479,27 @@ tbody[aria-busy="true"] td {
   display: block; margin-top: 1px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+
+/* ---- pinning a screen to the top of the rail -------------------------- */
+/* THE PIN IS QUIET UNTIL IT IS WANTED. Forty-seven of them drawn at rest is
+   a rail of pins rather than a rail of screens, so it appears on hover, on
+   keyboard focus, and permanently on a row that is already pinned - which is
+   the one row where the mark is information rather than an offer. */
+.nav a .nav-pin {
+  margin-left: auto; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: var(--r-sm);
+  color: var(--ink-faint); cursor: pointer;
+  opacity: 0; transition: opacity var(--m-hover) var(--m-ease),
+                          color var(--m-hover) var(--m-ease);
+}
+.nav a:hover .nav-pin,
+.nav a:focus-within .nav-pin,
+.nav a .nav-pin:focus-visible,
+.nav a .nav-pin.is-on { opacity: 1; }
+.nav a .nav-pin:hover { color: var(--ink); background: var(--hover); }
+.nav a .nav-pin.is-on { color: var(--accent); }
+/* A count and a pin on one row: the count keeps the far end, the pin sits
+   inboard of it, and neither pushes the label. */
+.nav a:has(.nav-count) .nav-pin { margin-left: var(--s1); }
+.nav a .nav-count { margin-left: auto; }
