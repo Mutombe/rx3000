@@ -1498,10 +1498,30 @@ td {
  * Scoped to a table that is a card's own child. A table inside a modal, a
  * panel or a nested layout is written to something else's edge and must not
  * be dragged out of it. */
+/* A WRAPPER THAT ONLY HOLDS A STATE MUST NOT MOVE THE TABLE.
+ *
+ * This read `.card > .dt-scroll > table` and nothing else, so the pull was
+ * cancelled outright the moment anything sat between the card and the
+ * table - and several screens put something there. `.refreshable` is a div
+ * that exists to carry a loading tint; `.cu-scroll` is one that exists to
+ * carry an overflow. Neither is a box anybody can see and neither is meant
+ * to be a new edge to write to.
+ *
+ * Measured at 1680px across thirteen list screens: the same `table.dt`
+ * carried `margin: -12px` on Debtor Accounts, Suppliers, Orders, Cash Book,
+ * Quotations, Will Call and Dispensing History, and `margin: 0` on Patients,
+ * Scripts, Repeats and Till Expenses - which is a twelve-pixel step in where
+ * a column starts, between screens that look like each other and are read
+ * one after another. Reported with arrows down both edges of two of them.
+ *
+ * So the pass-through wrappers are named, at either depth they occur. They
+ * are named rather than matched by `*` on purpose: the rule below this one
+ * exists because a table inside a modal or a panel is written to something
+ * else's edge, and a descendant selector would drag those out too. */
 .card > table,
-.card > .dt > table,
-.card > .dt-scroll > table,
-.card > .table-wrap > table {
+.card > :is(.dt, .dt-scroll, .table-wrap, .refreshable, .cu-scroll) > table,
+.card > :is(.refreshable, .cu-scroll)
+      > :is(.dt, .dt-scroll, .table-wrap) > table {
   width: calc(100% + (var(--s3) * 2));
   margin-left: calc(var(--s3) * -1);
   margin-right: calc(var(--s3) * -1);
@@ -15453,7 +15473,9 @@ table.dt.sub th { font-size: var(--t-xs); }
      "not enough room" into "no sentence at all": with nothing allowed onto a
      second line, the only flexible child paid for all of it. */
   flex-wrap: wrap; max-height: none; overflow: visible;
-  padding: 6px var(--s3); margin-top: var(--s2);
+  /* 3px above and below, which is what the lane fields keep inside
+     their own card - see the commit row's own block further down. */
+  padding: 3px var(--s3); margin-top: var(--s2);
   /* THE STRIP DOES NOT SHRINK.
 
      It was `flex: 0 1 auto` with `min-height: 0`, which is a licence to be
@@ -16042,6 +16064,26 @@ td.hist-paper-col {
 .disp-dense .disp-bar .disp-commit-row { flex: 0 0 auto; flex-wrap: nowrap; gap: var(--s2); }
 .disp-dense .disp-bar .disp-commit-row > .field {
   grid-template-columns: auto 5.5rem; margin: 0;
+}
+
+/* ONE HEIGHT ACROSS THE BAR, AND THE SAME EDGE THE FIELDS ABOVE KEEP.
+   Measured on the live console at 1680px, this row held four controls at
+   three heights: the delivery checkbox 19, the initials field 32, Hold 26
+   and Finish 26 - inside a 38px bar, so Finish sat 6px off the top and
+   bottom while the Patient / Prescriber / Medicine fields directly above it
+   sit 3px off theirs. Asked for as "their relationship with the outer border
+   should be like the one that the top patient etc fields have".
+
+   So the whole row takes `--control-sm`, the 32 the initials field already
+   had and the only height on the scale that leaves 3px above and below in a
+   38px bar. One height, one top, one bottom, and Finish now meets the bar's
+   edge the way a lane field meets its card's. */
+.disp-dense .disp-bar .disp-commit-row > * { height: var(--control-sm); }
+.disp-dense .disp-bar .disp-commit-row > .cbx {
+  display: inline-flex; align-items: center;
+}
+.disp-dense .disp-bar .disp-commit-row > .btn {
+  height: var(--control-sm); align-self: center;
 }
 .disp-kbd {
   margin-left: 6px; padding: 1px 4px; border-radius: 3px;
@@ -26735,9 +26777,20 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
   gap: var(--s3); flex-wrap: wrap;
 }
 .days-work-head h3 { margin: 0; }
+/* THE SAME HEIGHT AS EVERY OTHER FILTER ON THIS PAGE.
+   Measured across the page's three filter groups: twenty-eight controls at
+   exactly two heights, 40 and 32 - the month select, the two export buttons,
+   Targets, Refresh and both hour selects at 40, and this group's six day
+   chips and its Export at 32. Two rows of filters on one screen at two
+   heights is the "the filters dont even have the same components height"
+   that was reported, and there is no reason for the difference: a day chip
+   narrows the same question the hour selects narrow. */
 .days-work-when {
   display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap;
 }
+.days-work-when > .seg > button,
+.days-work-when > .btn,
+.days-work-when .btn.small { height: var(--control); }
 .days-work-dates { display: flex; align-items: center; gap: var(--s2); }
 /* NO ORPHAN ON THE LAST ROW.
  *
@@ -26753,10 +26806,37 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
  *
  * 20rem rather than 13: at 1450px it lays seven out as four and three,
  * which is the balanced reading of seven, instead of six and a hole. */
+/* AND THEN THE CURE BECAME THE COMPLAINT.
+ *
+ * Flex-wrap does fill a short last row, and it fills it by GROWING the items
+ * on it - so seven tiles laid out as four and three gave a first row whose
+ * columns start at 38 / 430 / 824 / 1219 and a second whose columns start at
+ * 38 / 563 / 1088. Every row full, no row lining up with the row above it.
+ * Reported in a screenshot as "the number components are thrown around...
+ * where is the symmetry".
+ *
+ * A fixed column count is the thing that has columns. Four across, so seven
+ * reads as four and three with one cell empty at the end - aligned, which is
+ * what symmetry means here - and so that a tile count that changes with the
+ * day cannot change where the tiles sit. Two steps down for narrow screens
+ * rather than three: three columns leaves seven as 3/3/1, which is the
+ * orphan the flex version was written to avoid. */
 .days-work-figures {
-  display: flex; flex-wrap: wrap; gap: var(--s3);
+  display: grid; gap: var(--s3);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* AND EVERY ROW THE SAME HEIGHT. Measured, the first row of tiles stood 77
+     and the second 64, because each row sized itself to its own tallest
+     hint. Side by side at two heights is the thing that was called
+     unsymmetrical; one track height makes the block a block. */
+  grid-auto-rows: 1fr;
 }
-.days-work-figures > .dw-stat { flex: 1 1 20rem; min-width: 0; }
+@media (max-width: 1180px) {
+  .days-work-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .days-work-figures { grid-template-columns: minmax(0, 1fr); }
+}
+.days-work-figures > .dw-stat { min-width: 0; }
 
 /* WHAT KIND OF FIGURE IT IS, IN THE COLOUR THAT ALREADY MEANS IT.
    The product teaches four families - person, prescriber, script, medicine,
@@ -28515,6 +28595,27 @@ textarea.qd-in {
    was chosen. */
 .wl-dots[aria-expanded="true"] {
   background: var(--hover); color: var(--ink);
+}
+
+/* THE OPTIONS BUTTON, NOW INSIDE THE FRAME WITH THE REFRESH.
+   It used to be a sibling of `.wl-find-wrap`, so it took the last 36px of
+   the head and the frame stopped short of the rows beneath it - measured at
+   1680px, rows to 1623 and the frame to 1587. Asked for in those words:
+   "make sure the OPTION button is inside its borders the way the refresh
+   button is inside its borders, which means they will be side by side
+   inside the search bar".
+
+   Inside, it is the refresh's twin and takes the refresh's measurements:
+   36px square, inset by the 2px the frame's own padding leaves. The
+   standalone rules above still apply wherever the control is used on its
+   own; these override only the copy that lives in the frame. */
+.wl-find-wrap > .wl-dots {
+  width: 36px; height: 36px; align-self: center;
+  color: var(--ink-soft);
+}
+.wl-find-wrap > .wl-dots:hover,
+.wl-find-wrap > .wl-dots[aria-expanded="true"] {
+  color: var(--ink); background: var(--hover);
 }
 
 /* WHAT A THING IS, IN THE COLOUR IT ALREADY WEARS. Not new colours: the

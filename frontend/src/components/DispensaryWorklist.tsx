@@ -878,6 +878,17 @@ export default function DispensaryWorklist({
             title="Refresh"
             aria-label="Refresh the worklist"
           />
+          <button type="button" className="wl-dots"
+                  aria-expanded={moreOpen}
+                  title={moreOpen
+                    ? "Back to what came before"
+                    : "Waiting, time-critical, overdue, asked, chronic, due"}
+                  onClick={() => {
+                    if (moreOpen) show("history");
+                    setMoreOpen(!moreOpen);
+                  }}>
+            <DotsThreeVertical size={16} weight="bold" />
+          </button>
         </span>
         {/* WHAT PUTS A ROW ON THE LIST YOU ARE LOOKING AT.
             Each of these words - Waiting, Asked, Chronic, Due - is one
@@ -901,17 +912,15 @@ export default function DispensaryWorklist({
             It was briefly a full-width bar under the heading, which made
             a door into a row of the list and put two controls on two
             lines where the rail has room for one. */}
-        <button type="button" className="wl-dots"
-                aria-expanded={moreOpen}
-                title={moreOpen
-                  ? "Back to what came before"
-                  : "Waiting, time-critical, overdue, asked, chronic, due"}
-                onClick={() => {
-                  if (moreOpen) show("history");
-                  setMoreOpen(!moreOpen);
-                }}>
-          <DotsThreeVertical size={16} weight="bold" />
-        </button>
+        {/* IT SAT OUTSIDE THE FRAME, WHICH IS WHY THE PANEL LOOKED CROOKED.
+            Measured at 1680px: the rows ran 1323..1623 and the search frame
+            stopped at 1587, because this button took the last 36px of the
+            row as a sibling. So the comment above claiming the frame's
+            edges line up with the strip below was true on the left and
+            wrong on the right, by exactly the width of this control.
+            Inside the frame, beside the refresh, both of them borderless:
+            one instrument, two actions, and the frame reaches the same
+            right edge as every row under it. */}
       </div>
 
       {/* The three numbers a dispenser acts on, before any list — and each one

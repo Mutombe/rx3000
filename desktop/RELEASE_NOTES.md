@@ -1,62 +1,93 @@
-# 1.8.258
+# 1.8.259
 
-**A remittance advice now settles the claims it pays for.** Tested end to
-end on a real CIMAS statement. The border greys are back where they were.
+**The screen is measured against itself.** The dispensary console's top row
+— Patient, Prescriber, Medicine — is what the counter points at when it
+says something looks right: three fields of one height, sitting 3px inside
+the card that holds them, on all four sides. Everything in this release is
+that row applied somewhere it had not been, and two new guards hold the
+rest of the product to it rather than to a number typed in a test.
 
-## The borders are back
+## The bar along the foot of the console
 
-They were lifted last release to clear the contrast a boundary needs, and
-the measurement behind that stands: at these values a line draws at 1.23,
-1.41 and 1.78 against the surface where WCAG asks 3.0 of an edge somebody
-has to find. The heavier screens were looked at and rejected, which is the
-answer that counts — a measurement says what a number is, not whether a
-product looks right.
+Four controls at three heights: the delivery tick 19, the initials field
+32, Hold 26, Finish 26 — inside a 38px bar, so **Finish stood 6px off the
+top and bottom while the fields directly above it stood 3px off theirs**.
+All four now take the one height that leaves the same 3px the reference
+keeps, above, below and at the end of the row.
 
-The ghost button keeps the edge it was given. That was a separate report
-about a control with a transparent ground **and** a transparent border, on
-the branch-differences head, which is not a faint control but an invisible
-one.
+## The worklist's search box
 
-## Importing a remittance: what was tested, and what was broken
+Its rows ran to the panel's edge and the box stopped 36px short of them,
+because the options button was sitting *outside* the frame and taking the
+last of the row. The refresh was already inside. Both are inside now, side
+by side, and the frame fills its row edge to edge.
 
-Run against a real CIMAS advice, two pages, four payment lines, 3,827.25
-paid. The reading was never the problem — all four lines, both totals to
-the cent, the payment reference, the date the money landed and the reason
-code on the short-paid line all came out exactly. Two things downstream
-of that did not work.
+## The cursor starts where the work starts
 
-**Only one line in four reached a claim.** Three of them quote the
-pharmacy's own invoice number, which is what CIMAS put in that column —
-their legend at the foot of the statement says so: *"Invoice Number: Your
-invoice number"*. The matcher tried our claim number, the switch's
-reference, then the member and the amount, and never the thing actually
-printed. So 3,817.25 of 3,827.25 landed `unmatched`, and **the one real
-shortfall on the statement — 75.80 against reason 6, "amount claimed
-exceeds tariff" — was invisible to the shortfall chase**, because that
-list can only see a line that reached a claim.
+Reported more than once **with the fix already in place**, and the guard
+was what broke it both times. The test was "is anything focused? then leave
+it alone" — which is right for a dispenser mid-word and wrong for every
+real way of arriving: click Dispensary in the rail and the focus is on the
+link just clicked; press New script and it is on the button just pressed.
+Both are focus, so both bailed, and the counter was asked to click into the
+patient box on every single script.
 
-It is matched on now, beside the claim number rather than below the
-guesses: a sale number is ours and unique, so it is evidence, not
-inference. The claim is reached through the sale, so a sale with no claim
-declines and falls through to the rungs below.
+A link is not a field and a button is not a field. Only somebody part-way
+through typing into one of the console's own boxes is protected now, and
+the cursor lands in the first empty field on both paths.
 
-**And no claim was settled, on any advice, ever.** A CIMAS statement
-prints no currency anywhere on either page — no symbol, no code, not even
-on the payment line. Settlement across a currency nobody has stated is
-refused, and rightly: a funder echoes our own figure back in their money,
-so the amounts agree and only the currencies can tell you that USD 45 came
-back as ZiG 45. But there was nowhere to say what the advice was in, so
-every matched line became `wrong_money` and the money was never credited.
+## Where a column starts
 
-The importer now has a **Paid in** field. Left empty it still refuses, as
-before. It is there for the person holding the document and the bank
-deposit, who can see what the parser cannot.
+A table inside a card is pulled back out by the padding its own outer cells
+carry, so the first column's text lands on the card's rail rather than
+12px inside it. Right for months — and it named the table's wrapper, so
+**any div between the card and the table cancelled it**, and several
+screens have one: a div that carries a loading tint, a div that carries an
+overflow. Neither is a box anybody can see.
 
-### The same statement, before and after
+Measured across twelve list screens: the same table carried `-12px` on
+Debtor Accounts, Suppliers, Orders, Cash Book, Quotations, Will Call and
+Dispensing History, and `0` on Patients, Scripts, Repeats and Till
+Expenses. A twelve-pixel step in where a column begins, between screens
+read one after another. One answer on all twelve now.
 
-| | before | after |
-|---|---|---|
-| lines matched | 1 of 4 | **4 of 4** |
-| shortfall found | 0.00 | **75.80**, with its reason |
-| claims settled | none | the money credited, dated |
-| second import | refused | refused |
+## Dispensary performance
+
+The seven figures were laid out by wrapping, which fills a short last row
+by **growing** what is on it — so the first row's columns began at 105,
+487, 869 and 1251 and the second's at 105, 614 and 1124. Every row full,
+no row lining up with the row above it. They are columns now: four across,
+every row the same height.
+
+And the page's filters stood at two heights — the month, the exports,
+Targets, Refresh and both hour selects at 40, the six day chips and their
+Export at 32. One height across all twenty-six.
+
+## The sidebar, and every document that leaves the building
+
+Also in this release, from the work before it.
+
+**A rail name fits on one line.** Of 80 names, 44 were already one word, so
+length was never the fault: `.nav-label` had no layout rule at all, and a
+long name held its width and shoved the pin and the count off the end of
+the row. The budget is smaller than it looks, too — every row carries a pin
+at `opacity: 0` which is still 20px wide and in the flow, taking 36px off
+every name whether anybody hovers it or not. Eleven names were cut to fit
+what is left. One screen had been listed twice under two different names;
+the supplier quote screen sat one section from the customer quote screen
+under near-identical words.
+
+**Every document is drawn in one palette.** `brand.py` has held one sampled
+from the wordmark for months and eight generators were not using it. Not
+one stray was a bad colour — every one was a near-miss of a tier that
+already existed, which is why nobody saw it. The workbooks were worse:
+all three declared their own near-black header, in three different
+near-blacks, none of them ours. They carry the wordmark navy now.
+
+## Guards
+
+Four new ones, each catching its own plant: the console's edges and
+heights, a list table's rail, a rail name's width, and a document's
+palette. The first reads its reference off the screen rather than from a
+number in the file, so the day the console's top row moves, everything
+measured against it is required to move with it.

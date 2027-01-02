@@ -2373,6 +2373,11 @@ export default function Dispense() {
     // was open has taken one since it last asked.
     refreshNextNumber();
     window.scrollTo({ top: 0, behavior: "smooth" });
+    // AND THE CURSOR GOES BACK TO THE START OF THE WORK. Without this the
+    // focus is left on the New script button that was just pressed, so the
+    // counter is asked to click into the patient box before they can type -
+    // on every script. See `startTheCursor`.
+    startTheCursor();
   }
 
   /** THE SAME TABLE, ASKING THE OTHER QUESTION.
@@ -4347,19 +4352,55 @@ export default function Dispense() {
    *  thing anybody did on this screen was click into the patient field. It
    *  is the first link of the chain and it was missing.
    *
-   *  Three guards, all of them about not stealing a focus somebody else
-   *  wanted. A script opened off the worklist arrives with a patient and
-   *  lines already on it, and the dispenser is not looking for the patient
-   *  box. Anything already focused is left alone. And it runs once.
+   *  THIS HAS BEEN REPORTED AS BROKEN MORE THAN ONCE WITH THE FIX IN PLACE,
+   *  AND BOTH TIMES THE GUARD WAS WHAT BROKE IT. The old test was "is
+   *  anything at all focused? then leave it alone", which is right for a
+   *  dispenser already typing and wrong for every real way of arriving here.
+   *  Measured: click Dispensary in the rail and the focus is on
+   *  `A.active.nav-primary`, the link just clicked; press New script and it
+   *  is on `BUTTON.btn.secondary`, the button just pressed. Both are "focus",
+   *  so both bailed, and the counter was asked to click into the patient box
+   *  on every single script.
+   *
+   *  A LINK IS NOT A FIELD AND A BUTTON IS NOT A FIELD. The only focus worth
+   *  protecting is somebody part-way through typing into one of this screen's
+   *  own boxes, so that is exactly what is tested.
+   *
+   *  AND IT READS THE SCREEN, NOT THE STATE, for the reason `laneAdvance`
+   *  gives a few lines up: a field already settled renders a name and an X
+   *  instead of an input, and a cleared one has not re-rendered on the tick
+   *  the click is handled. Walking the lane in order and taking the first
+   *  empty box cannot disagree with what the dispenser is looking at. It
+   *  retries for about a second because on a cold open the lane is still
+   *  inside Suspense when the first tick fires.
    */
+  const startTheCursor = useCallback(() => {
+    let tries = 0;
+    const go = () => {
+      tries += 1;
+      const live = document.activeElement as HTMLElement | null;
+      const midSentence = !!live
+        && live.matches("input, textarea, select, [contenteditable='true']")
+        && !!live.closest(".sec, .disp-grid, .wl");
+      if (midSentence) return;
+      for (const hk of ["patient", "doctor", "product"]) {
+        const box = document.querySelector<HTMLInputElement>(`[data-hk='${hk}']`);
+        if (!box) continue;
+        if ((box.value || "").trim()) continue;
+        box.focus();
+        box.select?.();
+        return;
+      }
+      if (tries < 12) window.setTimeout(go, 80);
+    };
+    window.setTimeout(go, 60);
+  }, []);
+
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      const live = document.activeElement;
-      if (live && live !== document.body && live.tagName !== "HTML") return;
-      if (patientRef.current || itemsRef.current.length) return;
-      document.querySelector<HTMLElement>("[data-hk='patient']")?.focus();
-    }, 160);
-    return () => window.clearTimeout(t);
+    // A script opened off the worklist arrives with a patient and lines
+    // already on it, and the dispenser is not looking for the patient box.
+    if (patientRef.current || itemsRef.current.length) return;
+    startTheCursor();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
