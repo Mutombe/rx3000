@@ -885,7 +885,9 @@ def to_xlsx(db: Session, key: str, given: dict, **kw) -> bytes:
     """
     from openpyxl import Workbook
     from openpyxl.cell import WriteOnlyCell
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.styles import Border, Side
+
+    from .. import brand
     from openpyxl.utils import get_column_letter
 
     report, params, rows = _all_rows(db, key, given, **kw)
@@ -893,11 +895,10 @@ def to_xlsx(db: Session, key: str, given: dict, **kw) -> bytes:
     sheet = book.create_sheet(report.title[:31] or "Report")
 
     money_format = '#,##0.00'
-    thin = Side(style="thin", color="DDDDDD")
-    head_font = Font(bold=True, color="FFFFFF")
-    head_fill = PatternFill("solid", fgColor="2F2F3A")
-    centred = Alignment(horizontal="center")
-    left = Alignment(horizontal="left")
+    paper = brand.xl_styles()
+    thin = paper["rule"]
+    head_font, head_fill = paper["head_font"], paper["head_fill"]
+    centred, left = paper["centred"], paper["left"]
 
     def styled(value, **attrs):
         cell = WriteOnlyCell(sheet, value=value)
@@ -922,14 +923,14 @@ def to_xlsx(db: Session, key: str, given: dict, **kw) -> bytes:
     sheet.freeze_panes = f"A{header_row + 1}"
 
     # SECOND PASS: write, in order, because write-only allows no other order.
-    sheet.append([styled(report.title, font=Font(bold=True, size=13))])
+    sheet.append([styled(report.title, font=paper["title"])])
     stamp = ", ".join(
         f"{k}: {v.isoformat() if isinstance(v, (date, datetime)) else v}"
         for k, v in params.items() if v not in (None, "")
     )
     sheet.append([styled(
         f"{stamp}    generated {datetime.now():%Y-%m-%d %H:%M}",
-        font=Font(size=9, italic=True, color="777777"))])
+        font=paper["note"])])
     sheet.append([])
     sheet.append([styled(c.header, font=head_font, fill=head_fill,
                          alignment=centred) for c in report.columns])
@@ -966,7 +967,7 @@ def to_xlsx(db: Session, key: str, given: dict, **kw) -> bytes:
 
     if totals:
         double = Border(top=Side(style="double"))
-        bold = Font(bold=True)
+        bold = paper["bold"]
         line = []
         for i, column in enumerate(report.columns, start=1):
             if column.key in totals:

@@ -50,11 +50,11 @@ from reportlab.platypus import (BaseDocTemplate, Frame, PageTemplate,
 
 from . import brand
 
-LINE = brand.colors.HexColor("#c9ccd4")
-WASH = brand.colors.HexColor("#f2f3f6")
+LINE = brand.RULE
+WASH = brand.TINT
 #: The medicines under a bill. Quieter than the invoice they explain:
 #: a detail line in the same weight as its bill reads as another bill.
-SOFT = brand.colors.HexColor("#5b6070")
+SOFT = brand.SOFT
 #: How many carried-over transactions a statement prints. One account
 #: holds 1,850 of them and this is a document somebody reads; the
 #: Excel export carries every row for an office that wants them all.

@@ -70,10 +70,10 @@ from reportlab.platypus import (BaseDocTemplate, Frame, PageTemplate,
 
 from . import brand
 
-LINE = colors.HexColor("#d7d9de")
-WASH = colors.HexColor("#f5f6f8")
-SHORT = colors.HexColor("#b3261e")
-OVER = colors.HexColor("#8a6100")
+LINE = brand.RULE
+WASH = brand.TINT
+SHORT = brand.STOP
+OVER = brand.WARN
 
 
 def _money(value) -> str:
@@ -193,9 +193,9 @@ def build(stored: dict, *, shift, pharmacy: str, branch: str = "",
     words = variance_words(result)
     tint = (WASH if abs(float(result.get("cash_variance") or 0.0)) < 0.005
             or not result.get("float_counted", True) else
-            colors.HexColor("#fdf0ef")
+            brand.STOP_WASH
             if float(result.get("cash_variance") or 0.0) < 0
-            else colors.HexColor("#fdf7e8"))
+            else brand.WARN_WASH)
     box = Table([[Paragraph(f"<b>{words}</b>", st["body"])]],
                 colWidths=[doc.width])
     box.setStyle(TableStyle([
@@ -396,8 +396,8 @@ def build(stored: dict, *, shift, pharmacy: str, branch: str = "",
         ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
         ("TOPPADDING", (0, 1), (-1, 1), 16),
         ("LINEBELOW", (0, 1), (-1, 1), 0.5, LINE),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#6b7280")),
-        ("TEXTCOLOR", (0, 2), (-1, 2), colors.HexColor("#6b7280")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), brand.SOFT),
+        ("TEXTCOLOR", (0, 2), (-1, 2), brand.SOFT),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
     ]))
     flow.append(sign)

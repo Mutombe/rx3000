@@ -215,13 +215,14 @@ def unpaid_workbook(db: Session, *, days: int = 270,
     that adds them is wrong in both.
     """
     from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill
+
+    from . import brand
 
     lines = unpaid(db, days=days, scheme_id=scheme_id)
     book = Workbook()
     book.remove(book.active)
-    head_font = Font(bold=True, color="FFFFFF")
-    head_fill = PatternFill("solid", fgColor="2F2F3A")
+    paper = brand.xl_styles()
+    head_font, head_fill = paper["head_font"], paper["head_fill"]
 
     currencies = sorted({r["currency"] for r in lines}) or [FALLBACK_CURRENCY]
     for currency in currencies:
@@ -253,7 +254,8 @@ def workbook(db: Session, *, days: int = 270,
              scheme_id: int | None = None) -> bytes:
     """The two sheets, in the order and the wording this pharmacy already uses."""
     from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
+
+    from . import brand
 
     detail = rows(db, days=days, scheme_id=scheme_id)
     since = date.today() - timedelta(days=max(1, days))
@@ -262,15 +264,15 @@ def workbook(db: Session, *, days: int = 270,
     summary = book.active
     summary.title = "Summary"
 
-    bold = Font(bold=True)
-    head_font = Font(bold=True, color="FFFFFF")
-    head_fill = PatternFill("solid", fgColor="2F2F3A")
+    paper = brand.xl_styles()
+    bold = paper["bold"]
+    head_font, head_fill = paper["head_font"], paper["head_fill"]
 
-    summary.cell(row=1, column=1, value="Claims Reconciliation").font = Font(
-        bold=True, size=14)
-    summary.cell(row=2, column=1,
-                 value=f"Generated {datetime.now():%Y-%m-%d %H:%M}").font = Font(
-        size=9, italic=True, color="777777")
+    summary.cell(row=1, column=1,
+                 value="Claims Reconciliation").font = paper["title"]
+    summary.cell(
+        row=2, column=1,
+        value=f"Generated {datetime.now():%Y-%m-%d %H:%M}").font = paper["note"]
 
     at = 4
     for currency in sorted({r["currency"] for r in detail}):
@@ -280,7 +282,7 @@ def workbook(db: Session, *, days: int = 270,
         for i, header in enumerate(SUMMARY_HEADERS, start=1):
             cell = summary.cell(row=at, column=i, value=header)
             cell.font, cell.fill = head_font, head_fill
-            cell.alignment = Alignment(horizontal="center")
+            cell.alignment = paper["centred"]
         at += 1
 
         by_scheme: dict[int, list[dict]] = {}

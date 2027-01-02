@@ -740,6 +740,40 @@ a:hover { opacity: 0.75; }
   border: 1px solid transparent;
   transition: background var(--m-hover) var(--m-ease), color var(--m-hover) var(--m-ease);
 }
+
+/* A RAIL NAME IS ONE LINE, AT EVERY WIDTH.
+ *
+ * `.nav a` above is `height: var(--control)` - a fixed 44px row - and
+ * `.nav-label` had no layout rule of its own anywhere in this file. So a name
+ * too wide for the rail wrapped onto a second line inside a box with no room
+ * for one, and the row did not grow: both lines drew over each other's
+ * descenders and the pair sat clipped against the row's own edges.
+ *
+ * Measured at the default 248px rail: nothing wraps as the rail stands, seven
+ * names wrap the moment their row gains a count badge, and thirteen wrap with
+ * no badge at all once somebody drags the rail down to the 200px minimum
+ * `useRailWidth` itself allows. The names below were shortened so the first
+ * two cases cannot arise; this rule is why the third cannot either.
+ *
+ * ELLIPSIS RATHER THAN WRAP, BECAUSE A FIXED ROW CANNOT SHOW TWO LINES.
+ * Truncation in a 44px row is a name somebody can still read the start of and
+ * hover for the rest - `.nav a` already carries the full name in its
+ * `aria-label`. Wrapping in the same row is two half-names on top of each
+ * other, which is not a degradation, it is a fault. This holds at any rail
+ * width, any browser zoom and in any translation, which is more than a
+ * careful set of short names can promise on its own. */
+.nav-label {
+  /* Take the room that is going spare, and be allowed to give room back.
+     `min-width: auto` is a flex item's default and means "never shrink below
+     my own text", which is how a name kept its full width and pushed the pin
+     and the count off the end of the row instead. */
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .nav a:hover { opacity: 1; background: var(--hover); color: var(--ink); }
 .nav a.active { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
 
@@ -30767,7 +30801,19 @@ tbody[aria-busy="true"] td {
 .nav a .nav-pin.is-on { opacity: 1; }
 .nav a .nav-pin:hover { color: var(--ink); background: var(--hover); }
 .nav a .nav-pin.is-on { color: var(--accent); }
-/* A count and a pin on one row: the count keeps the far end, the pin sits
-   inboard of it, and neither pushes the label. */
+/* A count and a pin on one row: the count keeps the far end and the pin sits
+   inboard of it.
+   THIS USED TO CLAIM "and neither pushes the label", WHICH WAS NOT TRUE. The
+   pin is `opacity: 0` at rest, so it is invisible - but it is still
+   `width: 20px; flex: 0 0 auto` in the flow, and with its margin and the
+   row's 12px gap it takes 36px off EVERY name in the rail, on every row,
+   whether or not anybody ever hovers it. Measured at the default 248px rail:
+   a name has 121px when its row has no count and 85px when it has one, not
+   the 157px the arithmetic suggests if the pin is forgotten.
+   The space is reserved rather than reclaimed on purpose: an absolutely
+   positioned pin would fade in ON TOP of the end of the name it belongs to,
+   and one that took its width only on hover would jog every row under the
+   cursor. The cost is real and it is the feature's, so it is written down
+   here and the names are chosen to fit what is left. */
 .nav a:has(.nav-count) .nav-pin { margin-left: var(--s1); }
 .nav a .nav-count { margin-left: auto; }

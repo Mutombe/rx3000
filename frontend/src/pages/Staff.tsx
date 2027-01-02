@@ -162,7 +162,7 @@ export default function StaffPage() {
   return (
     <div className="page">
       <PageHead
-        title="Staff"
+        title="Staff Logins"
         sub="Who works here, and what they may do"
         hint="A password is never typed here. The system issues one and shows it once."
         count={shown.length}

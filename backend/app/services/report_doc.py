@@ -678,7 +678,7 @@ def data_table(style: dict, report, rows: list[dict], totals: dict | None, *,
 
 #: The hairline under a data row. Lighter than the house rule: thirty of them
 #: down a page at the house weight is a timetable.
-GRID_RULE = colors.HexColor("#e9ebf1")
+GRID_RULE = brand.RULE_SOFT
 
 
 def closing_note(style: dict, *, width: float, lines: list[str],

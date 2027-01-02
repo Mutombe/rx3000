@@ -385,18 +385,19 @@ def workbook(answer: dict) -> bytes:
     from io import BytesIO
 
     from openpyxl import Workbook
-    from openpyxl.styles import Alignment, Font, PatternFill
+
+    from . import brand
 
     book = Workbook()
     sheet = book.active
     sheet.title = "Owed"
 
-    bold = Font(bold=True)
-    head_font = Font(bold=True, color="FFFFFF")
-    head_fill = PatternFill("solid", fgColor="2B2A4C")
+    paper = brand.xl_styles()
+    bold = paper["bold"]
+    head_font, head_fill = paper["head_font"], paper["head_fill"]
 
     sheet["A1"] = f"{answer['scheme']}: what is owed"
-    sheet["A1"].font = Font(bold=True, size=14)
+    sheet["A1"].font = paper["title"]
     sheet["A2"] = (f"As at {answer['as_at']}, claims raised in the last "
                    f"{answer['days']} days")
     sheet["A3"] = ("Showing: "
@@ -416,7 +417,7 @@ def workbook(answer: dict) -> bytes:
     for i, (label, _) in enumerate(SHEET_COLUMNS, start=1):
         cell = sheet.cell(row=at, column=i, value=label)
         cell.font, cell.fill = head_font, head_fill
-        cell.alignment = Alignment(horizontal="center")
+        cell.alignment = paper["centred"]
     at += 1
 
     for row in answer["claims"]:

@@ -56,8 +56,8 @@ from reportlab.platypus import (BaseDocTemplate, Frame, PageTemplate,
 
 from . import brand
 
-LINE = brand.colors.HexColor("#c9ccd4")
-WASH = brand.colors.HexColor("#f2f3f6")
+LINE = brand.RULE
+WASH = brand.TINT
 #: How many movements a statement prints. A two-year account runs to
 #: hundreds and this is a document somebody reads; the window is the
 #: instrument for narrowing it, and the screen says so.

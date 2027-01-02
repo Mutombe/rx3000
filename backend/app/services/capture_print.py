@@ -268,7 +268,7 @@ def build(capture: dict, *, pharmacy: str, pharmacy_address: str = "",
     # sentence in a different table and the medicine it belongs to is three
     # columns away; here the line is struck down its left edge.
     for at in marks:
-        style.append(("LINEBEFORE", (0, at), (0, at), 1.6, colors.HexColor("#a8341f")))
+        style.append(("LINEBEFORE", (0, at), (0, at), 1.6, brand.STOP))
     table.setStyle(TableStyle(style))
     flow.append(table)
 

@@ -263,7 +263,8 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       { to: "/will-call", label: "Will Call", icon: Bag, needs: SCRIPTS },
       // What has already gone out, as against what is still to go. A
       // dispensary is asked about yesterday several times a day.
-      { to: "/dispensing-history", label: "Dispensing History",
+      { to: "/dispensing-history", label: "History",
+        page: "Dispensing History",
         icon: ClockCounterClockwise, needs: SCRIPTS },
       // Today, as it is happening: how much has gone out, what is waiting,
       // how long people wait, what is on hold. History is the ledger; this
@@ -281,13 +282,13 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       { to: "/scripts", label: "Scripts", icon: Prescription, needs: SCRIPTS },
       { to: "/repeats", label: "Repeats", icon: ArrowsClockwise, needs: SCRIPTS },
       { to: "/compounding", label: "Compounding", icon: Flask, needs: SCRIPTS },
-      { to: "/register", label: "Controlled Register", icon: Notebook,
-        needs: SCRIPTS },
+      { to: "/register", label: "Register", page: "Controlled Register",
+        icon: Notebook, needs: SCRIPTS },
       { to: "/deliveries", label: "Deliveries", icon: Van, needs: SCRIPTS },
       { to: "/drivers", label: "Drivers", icon: IdentificationCard,
         needs: SCRIPTS },
-      { to: "/reminders", label: "Patient Adherence", icon: BellRinging,
-        needs: SCRIPTS },
+      { to: "/reminders", label: "Adherence", page: "Patient Adherence",
+        icon: BellRinging, needs: SCRIPTS },
       // THE SHORTHAND, AND WHOSE IT IS. Reachable from the picker mid-script
       // too, but a dispenser setting their codes up does it at the start of a
       // shift rather than halfway through somebody's prescription, and a page
@@ -362,7 +363,9 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
         page: "Stock Departments", icon: ChartBar, needs: STOCK },
       // What each line earns against the money it ties up. The buying
       // conversation, which units sold alone cannot have.
-      { to: "/stock-performance", label: "Stock Performance", icon: TrendUp, needs: "reports.money" },
+      { to: "/stock-performance", label: "Performance",
+        page: "Stock Performance", icon: TrendUp,
+        needs: "reports.money" },
       { to: "/orders", label: "Procurement", icon: Truck, needs: STOCK },
       // A DELIVERY THAT ARRIVED WITH NO ORDER BEHIND IT, which is ordinary
       // trade here and had no screen. Receiving walked `order.items`, so a
@@ -377,7 +380,8 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // only be reached by following a link off an order.
       // Asking around before buying. Beside Procurement because it is the
       // step before an order, not a separate concern.
-      { to: "/rfqs", label: "Quotes", icon: Scales, needs: STOCK },
+      { to: "/rfqs", label: "RFQs", page: "Quotes", icon: Scales,
+        needs: STOCK },
       { to: "/suppliers", label: "Suppliers", icon: Buildings, needs: STOCK },
       { to: "/stock-take", label: "Stock Take", page: "Stock Take",
         icon: ClipboardText, needs: STOCK },
@@ -452,7 +456,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // does not answer: not who to chase today, but how much is owed and how
       // old it is. The same screen appears under Accounts, because the
       // bookkeeper needs it and should not be reading a different one.
-      { to: "/claim-receivables", label: "What Funders Owe",
+      { to: "/claim-receivables", label: "Funder Claims",
         page: "Claims Receivable", icon: Coins, needs: "reports.money" },
       { to: "/claim-check", label: "Before Sending", page: "Claim Check",
         icon: ShieldCheck, needs: CLAIMS },
@@ -471,8 +475,8 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // Money that arrived against nothing. It works what remittances
       // brought in, so it sits under them — and it is the only queue
       // here where the money is already the pharmacy's.
-      { to: "/claim-matching", label: "Payments to Match",
-        page: "Claim Matching", icon: LinkSimple, needs: CLAIMS },
+      { to: "/claim-matching", label: "Matching",
+        page: "Payments to Match", icon: LinkSimple, needs: CLAIMS },
       // The paper each claim was built from. A funder holding a claim back
       // asks to see the doctor's own writing, and the answer used to be a
       // box in a storeroom filed by nothing anybody could search.
@@ -502,7 +506,7 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // behind it is adjudicated in this software and filed with nobody,
       // which looks on the console exactly like a funder having answered.
       // Nothing in the product said which schemes those were.
-      { to: "/claims-routing", label: "Claims Routing", page: "Claims Routing",
+      { to: "/claims-routing", label: "Routing", page: "Claims Routing",
         icon: ShareNetwork, needs: CLAIMS },
       { to: "/claiming-calendar", label: "Scheme Calendar", icon: CalendarCheck,
         needs: CLAIMS },
@@ -582,7 +586,8 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // against a figure, and this is where that figure is decided - and
       // where the months before this software are loaded, because a target
       // for December is argued about by reading September.
-      { to: "/targets", label: "Targets and Month End", page: "Targets",
+      { to: "/targets", label: "Month End",
+        page: "Targets and Month End",
         icon: Target, needs: "reports.money" },
       // WHAT WAS SPENT. The counter half is recording one; the management
       // half is reading them against the till, which is why it sits here
@@ -623,7 +628,8 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
         icon: Buildings, needs: CRM },
       { to: "/helpdesk", label: "Cases", icon: Headset, needs: CRM },
       { to: "/marketing", label: "Campaigns", icon: Megaphone, needs: CRM },
-      { to: "/crm-reports", label: "Revenue Intelligence", icon: Presentation,
+      { to: "/crm-reports", label: "Revenue",
+        page: "Revenue Intelligence", icon: Presentation,
         needs: CRM },
     ],
   },
@@ -674,7 +680,8 @@ const NAV: { section: string; links: NavLinkDef[] }[] = [
       // without a terminal: `POST /api/auth/users` had no caller in the
       // product at all, so a pharmacist who started on Monday could not sign
       // in on Monday, and a leaver could not be switched off.
-      { to: "/staff", label: "Staff", icon: UsersThree, needs: "staff.manage" },
+      { to: "/staff", label: "Logins", page: "Staff Logins",
+        icon: UsersThree, needs: "staff.manage" },
       // The staff file and the payroll moved out to their own People
       // section above. `/staff` stays here, because signing in is
       // administration and employing somebody is not.

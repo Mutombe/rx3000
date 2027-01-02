@@ -220,8 +220,9 @@ def _signatures(st, pairs: list[tuple[str, str]]) -> Table:
         signing.append(len(widths))
         widths.append(span * mm)
         names.append(Paragraph(value or "&nbsp;", st["small"]))
-        labels.append(Paragraph(f"<font size=7 color='#8a8a99'>{label}</font>",
-                                st["small"]))
+        quiet = brand.xl(brand.FAINT)
+        labels.append(Paragraph(
+            f"<font size=7 color='#{quiet}'>{label}</font>", st["small"]))
     table = Table([names, labels], colWidths=widths, hAlign="LEFT")
     style = [
         ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),

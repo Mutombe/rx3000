@@ -62,10 +62,78 @@ SOFT = colors.HexColor("#4a4956")
 FAINT = colors.HexColor("#8a8a99")
 #: Rules and row tints, tinted toward the navy so they belong to it.
 RULE = colors.HexColor("#d5dae6")
+#: The same rule, a tier down, for a hairline that repeats. Thirty rules at
+#: the weight above, down one page, is a timetable rather than a table.
+RULE_SOFT = colors.HexColor("#e9ebf1")
 TINT = colors.HexColor("#f2f4f9")
 #: State, kept outside the brand palette on purpose — see the module note.
 STOP = colors.HexColor("#9e3226")
 GO = colors.HexColor("#1f6b4f")
+#: The third state. A cash drawer that is OVER is not wrong and is not right,
+#: and printing it in the same red as a shortage sends a supervisor looking
+#: for a theft that did not happen.
+WARN = colors.HexColor("#8a6100")
+#: The wash behind a state, for a row that has to be found by eye across a
+#: page of rows. Tinted off its own ink rather than picked separately, so a
+#: state and its background cannot disagree about which state it is.
+STOP_WASH = colors.HexColor("#fbeeec")
+WARN_WASH = colors.HexColor("#fdf6e8")
+GO_WASH = colors.HexColor("#edf5f1")
+
+
+def xl(colour) -> str:
+    """A palette colour as openpyxl spells it: "RRGGBB", no hash.
+
+    THE SPREADSHEETS WERE THE HALF OF THE ESTATE NOBODY BRANDED. Every PDF in
+    this product comes through the palette above; every workbook it exports
+    was typing its own near-black into a `PatternFill` — `2F2F3A` in the
+    report engine and in the reconciliation sheet, `2B2A4C` in claims
+    receivable. Three shades of almost-navy, none of them ours, on documents
+    that leave the pharmacy exactly as often as the PDFs do.
+
+    They are not a separate palette and there is no reason for them to be one.
+    reportlab wants a Color and openpyxl wants a string; this turns the first
+    into the second so the two cannot drift apart.
+    """
+    return colour.hexval()[2:]
+
+
+def xl_styles() -> dict:
+    """The fonts and fills every RX5000 workbook is set in.
+
+    The same job `styles()` does for a PDF, for the other half of what this
+    product hands people. Three builders were each declaring a bold white
+    header over a near-black fill, and the three near-blacks were different,
+    so the reconciliation sheet, the receivables workbook and every report
+    export looked like three companies' spreadsheets.
+
+    WHY THE FACE IS NOT SET, AND THAT IS NOT AN OVERSIGHT. A PDF carries its
+    type inside it; a workbook only names a font, and the reader's own machine
+    supplies it. Setting Manrope here would brand the file on the one machine
+    that has it and fall back to whatever Excel picks on every other one, and
+    a pharmacy emailing a statement to a funder cannot know which it went to.
+    So a workbook is branded by colour, which travels, and left in the
+    reader's default face, which works.
+    """
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+    rule = Side(style="thin", color=xl(RULE))
+    return {
+        "title": Font(bold=True, size=14, color=xl(INK)),
+        "note": Font(size=9, italic=True, color=xl(FAINT)),
+        "head_font": Font(bold=True, color="FFFFFF"),
+        "head_fill": PatternFill("solid", fgColor=xl(INK)),
+        "bold": Font(bold=True, color=xl(BODY)),
+        "body": Font(color=xl(BODY)),
+        "tint": PatternFill("solid", fgColor=xl(TINT)),
+        "stop": Font(bold=True, color=xl(STOP)),
+        "warn": Font(bold=True, color=xl(WARN)),
+        "go": Font(bold=True, color=xl(GO)),
+        "rule": rule,
+        "box": Border(left=rule, right=rule, top=rule, bottom=rule),
+        "centred": Alignment(horizontal="center"),
+        "left": Alignment(horizontal="left"),
+    }
 
 _registered = False
 
