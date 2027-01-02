@@ -12299,10 +12299,43 @@ table.dt.sub th { font-size: var(--t-xs); }
   > :is(.btn, button):not(.primary):not(.danger):hover {
   background: var(--hover);
 }
-/* AND THE RAIL'S OWN CORNERS ARE THE ONLY ROUND ONES. A segment at either
-   end sits inside a 12px radius; its own square corner against that curve
-   is the "sharp corners inside curved corners" in the report. Nothing
-   inside draws a corner now, so there is nothing to disagree. */
+/* AND THE SEGMENTS AT EITHER END TAKE THE RAIL'S OWN CORNER.
+ *
+ * What stood here claimed "nothing inside draws a corner now, so there is
+ * nothing to disagree". That was true of the BORDERS - the rule above had
+ * just taken them off - and it was never true of the GROUNDS, which is the
+ * half the eye actually sees. Reported again with an arrow on the word
+ * "Hours": "the inner border does not curve, it looks like its sharp corner
+ * and goes straight without curving and yet its in a border that curves,
+ * AND ITS HAPPENING IN A LOT OF COMPONENTS".
+ *
+ * Swept across twenty screens, and it was nine places on five of them, all
+ * one shape: a first or last segment painting a ground at radius 0 inside a
+ * rail rounded to 8. `.filter-for`, the word in front of the range - the one
+ * the arrow is on. `.filter-dim`, the sentence at the tail. `.exp`'s button,
+ * which is deliberately filled blue and was therefore a square blue block in
+ * a rounded white frame. And every quiet segment at either end the moment a
+ * pointer lands on it, because hover hands it `var(--hover)`.
+ *
+ * NOT `overflow: hidden` ON THE RAIL, which is the one-line version of this
+ * and would be a bug: these rails hold selects and date pickers whose panels
+ * open beyond the rail, and a clipping ancestor would cut them off - the same
+ * trap `.dt` carries a comment about for sticky cells.
+ *
+ * The inner radius is the rail's own less the distance the segment sits
+ * inside it: a 1px hairline and 2px of padding, so three. A segment in the
+ * middle of the rail keeps its square corners, which is right - they meet
+ * its neighbours' hairlines, not the frame. */
+:is(.filter-bar, .dt-filters, .toolbar) > :first-child,
+:is(.filter-bar, .dt-filters, .toolbar) > :first-child > .btn {
+  border-start-start-radius: calc(var(--r-md) - 3px);
+  border-end-start-radius: calc(var(--r-md) - 3px);
+}
+:is(.filter-bar, .dt-filters, .toolbar) > :last-child,
+:is(.filter-bar, .dt-filters, .toolbar) > :last-child > .btn {
+  border-start-end-radius: calc(var(--r-md) - 3px);
+  border-end-end-radius: calc(var(--r-md) - 3px);
+}
 
 /* ---- WHAT A RAIL'S SEGMENTS ARE FOR, AND WHERE ITS ACTION SITS ----------
  *
@@ -26821,14 +26854,37 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
  * day cannot change where the tiles sit. Two steps down for narrow screens
  * rather than three: three columns leaves seven as 3/3/1, which is the
  * orphan the flex version was written to avoid. */
+/* ONE RAIL ON A DESKTOP, WHATEVER THE COUNT.
+ *
+ * Asked for in those words: "these things need to fit in the same horizontal
+ * single rail in desktop screens". Four across put the seventh tile on a
+ * second row; before that, wrapping put it there and grew it to fill the
+ * row, so the two rows did not even share columns.
+ *
+ * `grid-auto-flow: column` with one auto column track is the thing that says
+ * "all of them, in one row, equal" without naming a number - which matters,
+ * because the tile count is not fixed: the shortfalls tile and the
+ * dispensary/front-shop split come and go with the day. A
+ * `repeat(7, …)` would be right this afternoon and wrong tomorrow.
+ *
+ * Below the desktop it steps back to rows, and there it IS a fixed count
+ * rather than `auto-fit`, so the columns of the second row line up under the
+ * columns of the first. */
 .days-work-figures {
   display: grid; gap: var(--s3);
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  /* AND EVERY ROW THE SAME HEIGHT. Measured, the first row of tiles stood 77
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  /* AND EVERY TILE THE SAME HEIGHT. Measured, the first row of tiles stood 77
      and the second 64, because each row sized itself to its own tallest
      hint. Side by side at two heights is the thing that was called
      unsymmetrical; one track height makes the block a block. */
   grid-auto-rows: 1fr;
+}
+@media (max-width: 1460px) {
+  .days-work-figures {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 @media (max-width: 1180px) {
   .days-work-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -26836,6 +26892,13 @@ td.sh-acts > .btn + .btn { margin-left: var(--s1); }
 @media (max-width: 680px) {
   .days-work-figures { grid-template-columns: minmax(0, 1fr); }
 }
+/* A TILE IS NARROW NOW, SO ITS WORDS HAVE TO GIVE WAY BEFORE ITS BOX DOES.
+   Seven across a 1,358px card is about 184px each, and "MEDICAL AIDS
+   ALLOWED" does not fit on one line at that width. The label wraps and the
+   hint wraps; what must not happen is a long unbroken figure pushing the
+   track wider than its share and taking the rail back to two rows. */
+.dw-stat .label, .dw-stat .hint { overflow-wrap: anywhere; }
+.dw-stat .value { overflow-wrap: anywhere; }
 .days-work-figures > .dw-stat { min-width: 0; }
 
 /* WHAT KIND OF FIGURE IT IS, IN THE COLOUR THAT ALREADY MEANS IT.

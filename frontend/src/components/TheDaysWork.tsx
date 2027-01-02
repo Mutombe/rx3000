@@ -271,19 +271,17 @@ export default function TheDaysWork({ branchId }: { branchId?: number | null }) 
 
   return (
     <section className="card days-work">
+      {/* NO HEADING AND NO DATE LINE HERE ANY MORE.
+          Asked for: "remove shit like [The day's work / Saturday, January 2],
+          its already under the main tittle on top". It is - the page head
+          above this card carries the period and the latest day traded - and
+          the two of them took a 62px row across the top of the card to repeat
+          it, which is also what stopped the two filter groups reading as one
+          row. Which window is chosen is said by the chip that is pressed, and
+          which window was actually APPLIED is said by `.dt-count` at the tail
+          of the hours rail, which is the more honest of the two because it
+          comes back from the server rather than from the control. */}
       <div className="days-work-head">
-        <div>
-          <h3>The day&rsquo;s work</h3>
-          <p className="muted small">
-            {said
-              ? (said.from === said.to
-                  ? new Date(`${said.from}T00:00:00`).toLocaleDateString(
-                      undefined, { weekday: "long", day: "numeric",
-                                   month: "long" })
-                  : `${said.from} to ${said.to}`)
-              : "Working it out"}
-          </p>
-        </div>
           {/* THE HOURS AND THE PHARMACIST, BETWEEN THE HEADING AND THE DAYS.
               A RAIL RATHER THAN MORE CHIPS, still: the chips are one question -
               which days - and answer it by replacing each other, while these

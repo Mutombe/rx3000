@@ -1,93 +1,75 @@
-# 1.8.259
+# 1.8.260
 
-**The screen is measured against itself.** The dispensary console's top row
-— Patient, Prescriber, Medicine — is what the counter points at when it
-says something looks right: three fields of one height, sitting 3px inside
-the card that holds them, on all four sides. Everything in this release is
-that row applied somewhere it had not been, and two new guards hold the
-rest of the product to it rather than to a number typed in a test.
+**Nothing square sits in a rounded corner, and the day's work is one rail.**
 
-## The bar along the foot of the console
+## The sharp corner inside the curved one
 
-Four controls at three heights: the delivery tick 19, the initials field
-32, Hold 26, Finish 26 — inside a 38px bar, so **Finish stood 6px off the
-top and bottom while the fields directly above it stood 3px off theirs**.
-All four now take the one height that leaves the same 3px the reference
-keeps, above, below and at the end of the row.
+Reported three times, and the first two answers were half of it:
 
-## The worklist's search box
+> "the inner border does not curve, it looks like its sharp corner and goes
+> straight without curving and yet its in a border that curves, AND ITS
+> HAPPENING IN A LOT OF COMPONENTS IN THE UI"
 
-Its rows ran to the panel's edge and the box stopped 36px short of them,
-because the options button was sitting *outside* the frame and taking the
-last of the row. The refresh was already inside. Both are inside now, side
-by side, and the frame fills its row edge to edge.
+A filter rail is one bordered box with hairlines between its parts, rounded
+at the corners. The earlier fix took the **borders** off the controls inside
+it and left a comment in the stylesheet saying "nothing inside draws a corner
+now, so there is nothing to disagree". That was true of borders and never
+true of **grounds**, which is the half anybody actually sees — so the fault
+came back wearing a different class name.
 
-## The cursor starts where the work starts
+Swept across twenty screens: **nine places on five of them**, all one shape.
+The word in front of a range — the one the arrow was on. The dim sentence at
+the tail of a rail. The Export's button, which is deliberately filled blue
+and was therefore a square blue block inside a rounded white frame. And every
+quiet segment at either end, the moment a pointer lands on it and hover hands
+it a ground.
 
-Reported more than once **with the fix already in place**, and the guard
-was what broke it both times. The test was "is anything focused? then leave
-it alone" — which is right for a dispenser mid-word and wrong for every
-real way of arriving: click Dispensary in the rail and the focus is on the
-link just clicked; press New script and it is on the button just pressed.
-Both are focus, so both bailed, and the counter was asked to click into the
-patient box on every single script.
+The segments at either end now take the rail's own corner, less the hairline
+and the padding they sit inside. A segment in the middle keeps its square
+corners, which is right — those meet their neighbours' hairlines, not the
+frame.
 
-A link is not a field and a button is not a field. Only somebody part-way
-through typing into one of the console's own boxes is protected now, and
-the cursor lands in the first empty field on both paths.
+**Not by clipping the rail**, which is the one-line version and would be a
+bug: these rails hold selects and date pickers whose panels open beyond the
+rail, and a clipping ancestor would cut them off.
 
-## Where a column starts
+## The day's work, in one rail
 
-A table inside a card is pulled back out by the padding its own outer cells
-carry, so the first column's text lands on the card's rail rather than
-12px inside it. Right for months — and it named the table's wrapper, so
-**any div between the card and the table cancelled it**, and several
-screens have one: a div that carries a loading tint, a div that carries an
-overflow. Neither is a box anybody can see.
+Three things, all asked for:
 
-Measured across twelve list screens: the same table carried `-12px` on
-Debtor Accounts, Suppliers, Orders, Cash Book, Quotations, Will Call and
-Dispensing History, and `0` on Patients, Scripts, Repeats and Till
-Expenses. A twelve-pixel step in where a column begins, between screens
-read one after another. One answer on all twelve now.
+1. **The seven figures are one horizontal row** on a desktop. They were four
+   and three, and before that they were wrapped — which fills a short last
+   row by *growing* what is on it, so the two rows did not even share
+   columns. Measured now: seven tiles, 179px each, the same 191px pitch all
+   the way across, and every one of them 85px tall.
+2. **Both filter groups are on one row.** Which hours and which days are two
+   halves of one narrowing and they now read as one line, 46px tall.
+3. **The heading and the date line are gone.** "The day's work" and
+   "Saturday, January 2" took a 62px row across the top of the card to repeat
+   what the page head above already says, and they were what pushed the two
+   filter groups apart. Which window is chosen is said by the chip that is
+   pressed; which window was *applied* is said at the tail of the hours rail,
+   and that one is the more honest of the two because it comes back from the
+   server rather than from the control.
 
-## Dispensary performance
-
-The seven figures were laid out by wrapping, which fills a short last row
-by **growing** what is on it — so the first row's columns began at 105,
-487, 869 and 1251 and the second's at 105, 614 and 1124. Every row full,
-no row lining up with the row above it. They are columns now: four across,
-every row the same height.
-
-And the page's filters stood at two heights — the month, the exports,
-Targets, Refresh and both hour selects at 40, the six day chips and their
-Export at 32. One height across all twenty-six.
-
-## The sidebar, and every document that leaves the building
-
-Also in this release, from the work before it.
-
-**A rail name fits on one line.** Of 80 names, 44 were already one word, so
-length was never the fault: `.nav-label` had no layout rule at all, and a
-long name held its width and shoved the pin and the count off the end of
-the row. The budget is smaller than it looks, too — every row carries a pin
-at `opacity: 0` which is still 20px wide and in the flow, taking 36px off
-every name whether anybody hovers it or not. Eleven names were cut to fit
-what is left. One screen had been listed twice under two different names;
-the supplier quote screen sat one section from the customer quote screen
-under near-identical words.
-
-**Every document is drawn in one palette.** `brand.py` has held one sampled
-from the wordmark for months and eight generators were not using it. Not
-one stray was a bad colour — every one was a near-miss of a tier that
-already existed, which is why nobody saw it. The workbooks were worse:
-all three declared their own near-black header, in three different
-near-blacks, none of them ours. They carry the wordmark navy now.
+The column count is not written down as a number, because the tile count is
+not fixed — the shortfalls tile and the dispensary/front-shop split come and
+go with the day. Below the desktop it steps back to four, then two, then one,
+and there the count *is* fixed so that the second row's columns line up under
+the first row's.
 
 ## Guards
 
-Four new ones, each catching its own plant: the console's edges and
-heights, a list table's rail, a rail name's width, and a document's
-palette. The first reads its reference off the screen rather than from a
-number in the file, so the day the console's top row moves, everything
-measured against it is required to move with it.
+`qa/nothing-square-sits-in-a-rounded-corner.mjs` walks every rounded, painted
+box on twenty screens, finds the children sitting hard against its inside
+corners and asks whether they are as round there as their parent is. It looks
+for a shape rather than a class, so a tenth place wearing a name nobody has
+thought of yet is caught by the same walk.
+
+It also counts something it cannot fix. CSS can select the first and last
+**child** of a rail; it cannot select the child that happens to start or end a
+**wrapped line**, so a rail on two rows has corner positions no rule can
+reach. One rail does this. Rather than excuse it by name — it wrapped on one
+measurement and not the next, which made the guard flap — the wrap is
+detected on the page, those corners are set aside, and the number of wrapped
+rails is asserted in its own right, because that is the fault underneath.
